@@ -412,11 +412,17 @@ export function ImportExcelDialog({
               ? `🎉 Đã nhập xong: ${kq.tao_moi} dòng tạo mới, ${kq.cap_nhat} dòng cập nhật` +
                 (kq.khong_doi > 0 ? `, ${kq.khong_doi} dòng không đổi.` : ".")
               : !kq.hop_le
-                ? `⚠️ File có ${kq.loi.length} chỗ chưa hợp lệ — sửa trong file rồi chọn lại. ` +
+                ? `⚠️ Đọc ${kq.tong_dong} dòng, có ${kq.loi.length} chỗ chưa hợp lệ, sửa trong file rồi chọn lại. ` +
                   "Chưa có dòng nào được ghi."
                 : `✅ Đọc được ${kq.tong_dong} dòng: ${kq.tao_moi} tạo mới, ${kq.cap_nhat} cập nhật` +
                   (kq.khong_doi > 0 ? `, ${kq.khong_doi} không đổi.` : ".")}
           </div>
+
+          {(kq.canh_bao?.length ?? 0) > 0 && (
+            <ul className="imx__canh-bao">
+              {kq.canh_bao!.map((c, i) => <li key={i}>{c.dong > 0 ? `Dòng ${c.dong}: ` : ""}{c.noi_dung}</li>)}
+            </ul>
+          )}
 
           {kq.loi.length > 0 && (
             <div className="imx__wrap">

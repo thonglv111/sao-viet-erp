@@ -289,6 +289,7 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
     dv = TuThemDonVi(db, actor_id=getattr(actor, "id", None), nguon="nhập từ MISA")
     thieu_loai: list[int] = []
     dvt_la: dict[str, list[int]] = {}
+    dvt_hieu: dict[str, tuple[str, str, list[int]]] = {}
     ke_hoach: list[tuple[mx.DongVatTu, str, object | None, str | None]] = []
     for d in gop.values():
         if len(d.ma) > 50:
@@ -324,9 +325,17 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
             kq.loi.append(DongBao(d.dong, f'Mã "{d.ma}" đang ở danh mục {dang}, file ghi "{d.loai}". '
                                           "Phần mềm không chuyển mặt hàng giữa hai danh mục."))
             continue
-        dvt = dv.tra(d.dvt) if d.dvt.strip() else None
-        if d.dvt.strip() and dvt is None:
-            dvt_la.setdefault(_khoa_dvt(d.dvt), []).append(d)
+        dvt = None
+        if d.dvt.strip():
+            khop = dv.khop(d.dvt)
+            if khop.loai == "nhieu":
+                kq.loi.append(DongBao(d.dong, dv.cau_loi_nhieu(d.dvt, khop)))
+                continue
+            dvt = khop.ma
+            if khop.loai == "bo_dau":
+                dvt_hieu.setdefault(_khoa_dvt(d.dvt), (d.dvt.strip(), khop.ten or "", []))[2].append(d.dong)
+            elif dvt is None:
+                dvt_la.setdefault(_khoa_dvt(d.dvt), []).append(d)
         ke_hoach.append((d, kind, obj, dvt))
 
     # ĐVT chưa có trong danh mục ⇒ TỰ THÊM đơn vị mới lúc ghi (`don_vi_tu_them`). Gom theo ĐVT để báo
@@ -342,6 +351,9 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
         kq.canh_bao.append(DongBao(ds[0].dong, (
             f'ĐVT "{ten_dvt}" ({len(ds)} mã) chưa có trong danh mục Đơn vị & quy đổi — '
             f'{"đã thêm" if ghi else "sẽ thêm"} đơn vị mới mã "{ma}".')))
+
+    for chu_goc, ten_dv, ds_dong in sorted(dvt_hieu.values(), key=lambda x: min(x[2])):
+        kq.canh_bao.append(DongBao(min(ds_dong), f'ĐVT "{chu_goc}" hiểu là "{ten_dv}" ({len(ds_dong)} dòng).'))
 
     if thieu_loai:
         dau = ", ".join(map(str, thieu_loai[:10])) + (" …" if len(thieu_loai) > 10 else "")

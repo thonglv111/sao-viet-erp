@@ -35,7 +35,7 @@ from ..repositories.xe_repo import XeRepository
 from ..repositories.vat_lieu_kho_repo import (
     _GiayRepo, _HangThuongMaiRepo, _ThanhPhamRepo, _VatTuRepo,
 )
-from .catalog_excel import NHAN_TRANG_THAI, CatalogExcelSpec, Cot, NguCanh, SheetCon
+from .catalog_excel import NHAN_TRANG_THAI, CatalogExcelSpec, Cot, NguCanh, SheetCon, quy_dvt
 
 # ======================================================================================
 # Resolver dùng chung — dịch MÃ NGHIỆP VỤ ↔ id
@@ -169,7 +169,14 @@ def _doc_dvt_them(gt: Any, ctx: NguCanh) -> list[str]:
     co = ctx.nho("dvt_ma", lambda: {(d.ma or "").strip().lower()
                                     for d in DonViDoRepository(ctx.db).all_rows()})
     nguoc = ctx.nho("dvt_ma_theo_ten", lambda: DonViDoRepository(ctx.db).ma_theo_ten())
-    return [t if t.lower() in co else nguoc.get(t.lower(), t) for t in _tach_danh_sach(gt, ctx)]
+    return [t if t.lower() in co else nguoc.get(t.lower()) or quy_dvt(t, ctx)
+            for t in _tach_danh_sach(gt, ctx)]
+
+
+def _doc_don_vi_gia(gt: Any, ctx: NguCanh) -> str:
+    """Ô "Đơn vị giá" của file: chữ khớp bỏ dấu một đơn vị thì đổi ra mã, khớp nhiều đơn vị thì báo lỗi
+    ô (cùng luật `TuThemDonVi.khop` với mọi đường nhập file); còn lại giữ nguyên chữ, service tra tiếp."""
+    return quy_dvt(str(gt).strip(), ctx)
 
 
 def _ghi_dvt_them(gt: Any, ctx: NguCanh) -> str:
@@ -375,7 +382,7 @@ GIAY = CatalogExcelSpec(
         Cot("Tên", "ten", rong=32),
         Cot("Định lượng (gsm)", "gsm", kieu="nguyen", rong=16),
         Cot("Loại", "loai", rong=10, doc=_DOC_LOAI_GIAY, ghi=_GHI_LOAI_GIAY),
-        Cot("Đơn vị giá", "don_vi_gia", rong=14),
+        Cot("Đơn vị giá", "don_vi_gia", rong=14, doc=_doc_don_vi_gia),
         Cot("ĐVT thêm", "don_vi_them", rong=16, doc=_doc_dvt_them, ghi=_ghi_dvt_them),
         Cot("Đơn giá", "don_gia", kieu="so", rong=16),
         Cot("Ghi chú", "ghi_chu", rong=32),
@@ -393,7 +400,7 @@ VAT_TU = CatalogExcelSpec(
     cot=(
         Cot("Mã", "ma"),
         Cot("Tên", "ten", rong=32),
-        Cot("Đơn vị giá", "don_vi_gia", rong=14),
+        Cot("Đơn vị giá", "don_vi_gia", rong=14, doc=_doc_don_vi_gia),
         Cot("ĐVT thêm", "don_vi_them", rong=16, doc=_doc_dvt_them, ghi=_ghi_dvt_them),
         Cot("Ghi chú", "ghi_chu", rong=32),
         CO_ACTIVE,
@@ -411,7 +418,7 @@ THANH_PHAM = CatalogExcelSpec(
         # sổ) — nhưng vẫn phải có cột, vì nó là KHOÁ khớp dòng. `customer_id` cố ý vắng mặt: từ
         # mg 0228 thành phẩm không còn thuộc về khách, cột chỉ còn để tra lịch sử.
         Cot("Tên", "ten", rong=32),
-        Cot("Đơn vị giá", "don_vi_gia", rong=14),
+        Cot("Đơn vị giá", "don_vi_gia", rong=14, doc=_doc_don_vi_gia),
         Cot("Ghi chú", "ghi_chu", rong=32),
         CO_ACTIVE,
     ),
@@ -456,6 +463,9 @@ def _doc_gia_ban(gt: Any, ctx: NguCanh) -> dict[str, int]:
         dvt = dvt.strip().lower()
         ma = dvt if dvt in co else nguoc.get(dvt)
         if not ma:
+            ma = quy_dvt(dvt, ctx)
+            ma = ma if ma.lower() in co else None
+        if not ma:
             raise ValueError(f'Đơn vị "{dvt}" ở cột Giá bán không có trong danh mục Đơn vị.')
         ra[ma.lower()] = _so_tien(gia)
     return ra
@@ -483,7 +493,7 @@ def _ma_dvt(gt: Any, ctx: NguCanh) -> str:
     if chu in co:
         return chu
     nguoc = ctx.nho("dvt_ma_theo_ten", lambda: DonViDoRepository(ctx.db).ma_theo_ten())
-    return (nguoc.get(chu) or chu).lower()
+    return (nguoc.get(chu) or quy_dvt(chu, ctx)).lower()
 
 
 def _htm_truoc_khi_ghi(du_lieu: dict, ctx: NguCanh, cu) -> dict:
@@ -513,7 +523,7 @@ def _htm_truoc_khi_ghi(du_lieu: dict, ctx: NguCanh, cu) -> dict:
 _COT_HTM = (
     Cot("Mã", "ma"),
     Cot("Tên", "ten", rong=32),
-    Cot("Đơn vị giá", "don_vi_gia", rong=14),
+    Cot("Đơn vị giá", "don_vi_gia", rong=14, doc=_doc_don_vi_gia),
     Cot("ĐVT thêm", "don_vi_them", rong=16, doc=_doc_dvt_them, ghi=_ghi_dvt_them),
 )
 _COT_HTM_CUOI = (

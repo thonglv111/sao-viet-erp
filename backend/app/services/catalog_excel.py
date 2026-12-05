@@ -41,6 +41,7 @@ from io import BytesIO
 from typing import Any, Callable
 
 from ..repositories.catalog_base import SIZE_TRAN
+from .misa_excel import NHAN_DONG_CHAN
 
 #: Sheet ẨN ghi loại danh mục + phiên bản định dạng — chặn nhập nhầm file của màn khác.
 SHEET_META = "_meta"
@@ -584,6 +585,19 @@ class KetQua:
     canh_bao: list[tuple[int, str]] = dc_field(default_factory=list)
 
 
+def quy_dvt(chu: str, ctx: "NguCanh") -> str:
+    """Chữ ĐVT trong ô → mã đơn vị theo luật chung (`TuThemDonVi.khop`). Chữ khớp đúng hoặc khớp bỏ dấu
+    một đơn vị thì trả mã (kể cả chữ NFD); chưa có thì trả nguyên chữ cho nơi gọi xử lý như cũ; khớp nhiều đơn vị thì
+    ném `ValueError`, ô đó thành lỗi dòng kèm tên cột."""
+    tu_them = ctx._bo_nho.get("tu_them_dvt")
+    if tu_them is None or not chu.strip():
+        return chu
+    khop = tu_them.khop(chu)
+    if khop.loai == "nhieu":
+        raise ValueError(tu_them.cau_loi_nhieu(chu, khop))
+    return khop.ma if khop.ma is not None else chu
+
+
 def _tach_dvt(nhan: str, gt: Any) -> list[str]:
     """Các chữ ĐVT trong một ô: "ĐVT thêm" cách nhau dấu phẩy, "Giá bán" dạng `hộp: 150000; cái: 15000`
     (ô chỉ có con số thì không có ĐVT), cột khác là một ĐVT."""
@@ -606,17 +620,25 @@ def _tu_them_don_vi(spec: "CatalogExcelSpec", ctx: "NguCanh", tieu_de: list[str]
         return
     from .don_vi_tu_them import TuThemDonVi
 
-    tu_them = TuThemDonVi(ctx.db, actor_id=actor_id, nguon="nhập Excel")
+    tu_them = ctx.nho("tu_them_dvt", lambda: TuThemDonVi(ctx.db, actor_id=actor_id, nguon="nhập Excel"))
     gap: dict[str, list[int]] = {}
+    hieu: dict[str, tuple[str, str, list[int]]] = {}
     for c in spec.cot:
         if c.nhan not in spec.cot_don_vi or (i := c.vi_tri(tieu_de)) is None:
             continue
         for so_dong, hang in enumerate(dong_chinh, start=2):
             for chu in _tach_dvt(c.nhan, hang[i] if i < len(hang) else None):
-                if tu_them.tra(chu) is None and not tu_them.la_ten_trung(chu) and len(chu) <= 60:
+                khop = tu_them.khop(chu)
+                if khop.loai == "bo_dau":
+                    ds = hieu.setdefault(chu.strip(), (chu.strip(), khop.ten or "", []))[2]
+                elif khop.loai == "khong" and len(chu) <= 60:
                     ds = gap.setdefault(chu.strip(), [])
-                    if so_dong not in ds:
-                        ds.append(so_dong)
+                else:
+                    continue    # đúng luôn, hoặc khớp nhiều đơn vị: ô đó báo lỗi lúc đọc (`quy_dvt`)
+                if so_dong not in ds:
+                    ds.append(so_dong)
+    for chu, ten, ds in sorted(hieu.values(), key=lambda x: min(x[2])):
+        kq.canh_bao.append((min(ds), f'ĐVT "{chu}" hiểu là "{ten}" ({len(ds)} dòng).'))
     for chu, ds in sorted(gap.items(), key=lambda x: min(x[1])):
         ma = tu_them.dam_bao(chu)
         if ma is not None:
@@ -660,6 +682,11 @@ def _bang(ws) -> tuple[list[str], list[tuple]]:
     tieu_de = [str(h).strip() if h is not None else "" for h in next(hang, ())]
     dong = [r for r in hang if r and not all(o is None for o in r)]
     return tieu_de, dong
+
+
+def _la_dong_chan(hang) -> bool:
+    """Dòng chân "Số dòng = 2183" chép từ MISA: ô đầu bắt đầu bằng nhãn đó thì bỏ qua, không đếm."""
+    return bool(hang) and isinstance(hang[0], str) and hang[0].strip().startswith(NHAN_DONG_CHAN)
 
 
 def _khoa_ma(ma: Any) -> str:
@@ -822,6 +849,8 @@ def nhap_excel(spec: CatalogExcelSpec, svc, InModel, du_lieu: bytes, *,
     ke_hoach: list[tuple[int, str, Any, dict, set[str]]] = []
     da_gap: set[str] = set()
     for so_dong, hang in enumerate(dong_chinh, start=2):
+        if _la_dong_chan(hang):
+            continue
         kq.tong_dong += 1
         ma = _chuoi(hang[i_ma] if i_ma < len(hang) else None)
         if not ma:
@@ -1137,7 +1166,10 @@ def _loi_pydantic_theo_cot(e, spec: CatalogExcelSpec | None) -> list[tuple[str, 
         ctx = x.get("ctx") or {}
         gioi_han = {"greater_than_equal": ("ge", "≥"), "less_than_equal": ("le", "≤"),
                     "greater_than": ("gt", ">"), "less_than": ("lt", "<")}.get(x.get("type"))
-        if gioi_han and gioi_han[0] in ctx:
+        if x.get("type") == "string_too_long" and "max_length" in ctx:
+            ra.append((truong, ten, f'Cột "{ten}" dài quá {ctx["max_length"]} ký tự '
+                                    f'(đang {len(str(x.get("input") or ""))}).'))
+        elif gioi_han and gioi_han[0] in ctx:
             ra.append((truong, ten, f'Cột "{ten}" phải {gioi_han[1]} {_so_viet(ctx[gioi_han[0]])}.'))
         else:
             ra.append((truong, ten, f'Giá trị không hợp lệ ở cột "{ten}".'))
@@ -1167,7 +1199,13 @@ def _cau_loi_pydantic(e, spec: CatalogExcelSpec | None = None) -> LoiO:
         ctx = x.get("ctx") or {}
         gioi_han = {"greater_than_equal": ("ge", "≥"), "less_than_equal": ("le", "≤"),
                     "greater_than": ("gt", ">"), "less_than": ("lt", "<")}.get(x.get("type"))
-        if gioi_han and gioi_han[0] in ctx:
+        if x.get("type") == "string_too_long" and "max_length" in ctx:
+            cau = f'Cột "{ten}" dài quá {ctx["max_length"]} ký tự (đang {len(str(x.get("input") or ""))}).'
+            if cau not in cau_rieng:
+                cau_rieng.append(cau)
+            if ten not in cot_rieng:
+                cot_rieng.append(ten)
+        elif gioi_han and gioi_han[0] in ctx:
             cau = f'Cột "{ten}" phải {gioi_han[1]} {_so_viet(ctx[gioi_han[0]])}.'
             if cau not in cau_rieng:
                 cau_rieng.append(cau)

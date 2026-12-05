@@ -46,7 +46,7 @@ class GiayGiaVersionRow(BaseModel):
 
 # ---- Giấy ----
 class GiayIn(BaseModel):
-    ma: str = Field(min_length=1, max_length=30)
+    ma: str = Field(min_length=1, max_length=50)
     ten: str = Field(min_length=1, max_length=150)
     gsm: int | None = Field(default=None, gt=0)   # không bắt buộc (mg 0475)
     # Loại Giấy / Sóng (mg 0426) — luật "tối đa 1 mỗi loại" ở tính giá + lệnh bám vào đây.
@@ -108,7 +108,7 @@ class VatTuChipRow(BaseModel):
 
 
 class VatTuIn(BaseModel):
-    ma: str = Field(min_length=1, max_length=30)
+    ma: str = Field(min_length=1, max_length=50)
     ten: str = Field(min_length=1, max_length=150)
     don_vi_gia: str | None = None
     # Đơn vị khai thêm ngoài ĐVT chính (mg 0390). Vắng = không đụng; [] / None = chỉ ĐVT chính.
@@ -153,7 +153,7 @@ class ThanhPhamIn(BaseModel):
     phiếu đã ghi sổ.
     """
 
-    ma: str = Field(min_length=1, max_length=30)
+    ma: str = Field(min_length=1, max_length=50)
     ten: str = Field(min_length=1, max_length=150)
     customer_id: int | None = None
     don_vi_gia: str | None = None
@@ -190,7 +190,7 @@ class ThanhPhamRow(BaseModel):
 
 class HangThuongMaiIn(BaseModel):
     """Ô khai màn Hàng thương mại (chỉ In Hà Phương). Giá bán theo từng ĐVT, không quy đổi."""
-    ma: str = Field(min_length=1, max_length=30)
+    ma: str = Field(min_length=1, max_length=50)
     ten: str = Field(min_length=1, max_length=150)
     don_vi_gia: str | None = None
     don_vi_them: list[str] | None = None

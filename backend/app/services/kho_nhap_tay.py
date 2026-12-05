@@ -46,7 +46,7 @@ from ..repositories.kho_khoa_so_repo import KhoKhoaSoRepository
 from ..repositories.kho_ky_ton_repo import KhoKyTonRepository
 from .catalog_excel import PHIEN_BAN, SHEET_META, ExcelSaiMan
 from .kho_giay import DON_VI_TO_KHO, chuan_kho, kg_tu_to, la_kho_to
-from .don_vi_tu_them import TuThemDonVi
+from .don_vi_tu_them import TuThemDonVi, khoa_dvt
 from .kho_nhat_ky_ton import gom, target_dong_ton
 from .quy_doi_service import don_vi_dung_duoc, don_vi_map
 from .vat_lieu_kho_service import VatLieuKhoError
@@ -472,6 +472,10 @@ class KhoNhapTayService:
         dvt = _chu(d.dvt)
         if not dvt:
             loi("dvt", "Chưa ghi ĐVT.")
+        elif hang is not None:
+            dvt = self._chuan_dvt(d.dong, dvt, loi)
+            if dvt is None:
+                return None
 
         if hang is None or not dvt:
             return None
@@ -534,6 +538,9 @@ class KhoNhapTayService:
         dvt = _chu(d.dvt)
         if not dvt:
             return None     # "Chưa ghi ĐVT" báo ở bước kiểm ĐVT
+        dvt = self._chuan_dvt(d.dong, dvt, loi)
+        if dvt is None:
+            return None
         data: dict[str, Any] = {"ma": ma, "ten": ten}
         if loai == "giay":
             gsm, ok = _so(d.dinh_luong)
@@ -565,6 +572,19 @@ class KhoNhapTayService:
             return None
         self._ma_moi[khoa] = (loai, obj, d.dong)
         return loai, obj
+
+    def _chuan_dvt(self, dong: int, dvt: str, loi) -> str | None:
+        """Chữ ĐVT theo luật chung của mọi đường nhập file (`TuThemDonVi.khop`): khớp bỏ dấu chỉ ra một
+        đơn vị thì đổi ra mã đơn vị đó kèm cảnh báo, khớp nhiều đơn vị thì báo lỗi dòng và trả None."""
+        kq = self._tu_them.khop(dvt)
+        if kq.loai == "nhieu":
+            loi("dvt", self._tu_them.cau_loi_nhieu(dvt, kq))
+            return None
+        if kq.loai == "bo_dau":
+            muc = self._dvt_hieu.setdefault(khoa_dvt(dvt), [dvt, kq.ten or "", set()])
+            muc[2].add(dong)
+            return kq.ma
+        return dvt
 
     def _ma_don_vi(self, chu: str) -> str:
         """Mã đơn vị của chữ người ghi: đúng mã thì giữ, đúng tên (duy nhất) thì đổi ra mã."""
@@ -759,6 +779,7 @@ class KhoNhapTayService:
         self._tao_duoc, self._ma_moi, self._nguoi = frozenset(tao_duoc), {}, user
         self._tu_them = TuThemDonVi(self.db, actor_id=getattr(user, "id", None), nguon="nhập kho")
         self._dv_moi: list[CanhBao] = []
+        self._dvt_hieu: dict[str, list] = {}
         self._ghi = ghi
         kq = KetQua()
         vt = self.vi_tri_kho(kho_id)
@@ -799,6 +820,8 @@ class KhoNhapTayService:
             lam.append(k)
         kq.loi.sort(key=lambda x: (x.dong, x.cot))
         kq.canh_bao.extend(self._dv_moi)
+        for chu_goc, ten_dv, ds_dong in self._dvt_hieu.values():
+            kq.canh_bao.append(CanhBao(min(ds_dong), f"ĐVT “{chu_goc}” hiểu là “{ten_dv}” ({len(ds_dong)} dòng)."))
         kq.canh_bao.sort(key=lambda x: x.dong)
         kq.ma_moi = [f"{obj.ma} ({TEN_LOAI[kind]})" for kind, obj, _ in self._ma_moi.values()]
         if kq.loi:

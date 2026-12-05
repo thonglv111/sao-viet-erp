@@ -730,6 +730,19 @@ tên (\oo{chiếc} thành \oo{chiec}). Bảng xem trước ghi rõ từng đơn 
 cần đổi qua lại với đơn vị khác thì mở danh mục Đơn vị khai thêm. Luật này áp cho \oo{Nhập Excel} ở Giấy,
 Vật tư khác, Thành phẩm, cho \oo{Nhập từ MISA}, và cho mã mới tạo lúc nhập kho.
 
+Trước khi thêm, phần mềm dò chữ ĐVT trong file với đơn vị đã có theo thứ tự này. Một, chữ trùng tên hoặc mã
+đơn vị, không phân biệt hoa thường: \oo{Tờ}, \oo{TỜ}, \oo{tỜ} đều là đơn vị \oo{tờ}. Riêng trường hợp trùng mã
+mà không trùng tên, nếu chữ bỏ dấu ra từ hai đơn vị trở lên thì vẫn báo lỗi như bước ba: \oo{BO} trùng mã đơn vị
+\oo{bộ} nhưng cũng khớp \oo{bó}, nên không được tự lấy \oo{bộ}. Hai, chưa trùng thì bỏ dấu cả
+hai phía rồi so lại: nếu chỉ ra đúng một đơn vị thì lấy đơn vị đó (\oo{TO} thành \oo{tờ}, \oo{Hop} thành \oo{hộp}),
+và bảng xem trước ghi một dòng cảnh báo cho biết chữ nào được hiểu là đơn vị nào. Ba, nếu chỉ ra từ hai đơn vị
+trở lên thì dòng đó báo lỗi, ví dụ \oo{BO} khớp cả \oo{bó} lẫn \oo{bộ}: phần mềm không tự chọn và không tự thêm
+đơn vị, bạn ghi lại đúng dấu rồi nhập lại. Bốn, chữ không giống đơn vị nào thì tự thêm như trên.
+
+Mã giấy, vật tư khác, thành phẩm và hàng thương mại dài tối đa 50 ký tự. Mã dài hơn thì dòng đó báo lỗi
+\oo{dài quá 50 ký tự} kèm số ký tự đang có. Dòng chân \oo{Số dòng = \ldots} mà MISA chép vào cuối file
+được bỏ qua, không tính là một dòng dữ liệu.
+
 Màn \oo{Giấy} và \oo{Vật tư khác} có thêm \oo{Xuất MISA} và \oo{Nhập từ MISA}. Hai nút này dùng file
 \oo{Danh mục vật tư} của MISA, gồm cả giấy lẫn vật tư khác. MISA không phân biệt hai loại, nên mã chưa có trong
 phần mềm phải ghi cột \oo{Loại hàng} ngay sau cột ĐVT, là \oo{Giấy} hoặc \oo{Vật tư khác}. File tải bằng
