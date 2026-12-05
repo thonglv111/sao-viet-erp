@@ -16,7 +16,8 @@ import { getInitials } from "../shared/helpers";
 import { NHAN_MAY } from "../shared/mayCham";
 
 /** Mốc thời gian hai dòng: giờ trên, ngày dưới (cùng khuôn cột Duyệt lúc), để cột hẹp lại. */
-function gioTrenNgayDuoi(v: string) {
+function gioTrenNgayDuoi(v: string | null | undefined) {
+  if (!v) return "—";
   const t = fmtDateTimePhut(v);
   const i = t.indexOf(" ");
   if (i < 0) return t;
