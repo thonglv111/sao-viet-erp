@@ -448,7 +448,7 @@ _HD += _dong("nhan_su", "cham_cong", {
     "approve_attendance_device": "Duyệt máy chấm công",
     "reject_attendance_device": "Từ chối máy chấm công",
     "revoke_attendance_device": "Thu hồi máy chấm công",
-    "cancel_attendance_device": "Huỷ đăng ký máy chấm công",
+    "cancel_attendance_device": "Huỷ yêu cầu duyệt máy chấm công",
     "update_attendance_device_settings": "Đổi luật bắt buộc máy chấm công",
 })
 _HD += _dong("nhan_su", "yeu_cau_chinh_cong", {

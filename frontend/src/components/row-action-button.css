@@ -16,6 +16,9 @@
   border-radius: var(--r-2);
 }
 
+.btn.rowact__btn--ok { color: var(--moss); }
+.btn.rowact__btn--ok:hover:not(:disabled) { background: var(--moss-soft, var(--rule-hair)); }
+
 .rowact__icon-btn > svg {
   flex: none;
 }

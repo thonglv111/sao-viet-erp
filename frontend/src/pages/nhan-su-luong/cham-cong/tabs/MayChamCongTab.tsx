@@ -5,13 +5,28 @@ import { Search } from "lucide-react";
 import { api, type DeviceRow } from "../../../../api/client";
 import { ConfirmDialog } from "../../../../components/ConfirmDialog";
 import { EmptyRow } from "../../../../components/EmptyState";
+import { RowActionButton } from "../../../../components/RowActionButton";
 import { PhanTrangDayDu } from "../../../../components/PhanTrangDayDu";
 import { StatusTabs } from "../../../../components/StatusTabs";
 import { useKhiTickDoi } from "../../../../hooks/useKhiTickDoi";
+import { useHep } from "../../../../lib/useHep";
 import { phatToast } from "../../../../lib/toastNoi";
 import { fmtDateTimePhut } from "../../../../utils/format";
 import { getInitials } from "../shared/helpers";
 import { NHAN_MAY } from "../shared/mayCham";
+
+/** Mốc thời gian hai dòng: giờ trên, ngày dưới (cùng khuôn cột Duyệt lúc), để cột hẹp lại. */
+function gioTrenNgayDuoi(v: string) {
+  const t = fmtDateTimePhut(v);
+  const i = t.indexOf(" ");
+  if (i < 0) return t;
+  return (
+    <div className="cc-may-nguoi">
+      <span>{t.slice(0, i)}</span>
+      <span className="cc-may-nguoi__ma">{t.slice(i + 1)}</span>
+    </div>
+  );
+}
 
 const TAB_MAY: { key: string; label: string; demKey: string }[] = [
   { key: "cho_duyet", label: "Chờ duyệt", demKey: "cho_duyet" },
@@ -31,6 +46,7 @@ export function MayChamCongTab({
   onDoi?: () => void;
 }) {
   const [tt, setTt] = useState("cho_duyet");
+  const hep = useHep();
   const [items, setItems] = useState<DeviceRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [dem, setDem] = useState<Record<string, number> | null>(null);
@@ -214,7 +230,34 @@ export function MayChamCongTab({
     return () => ro.disconnect();
   }, [tt, items]);
   const soCot = tt === "cho_duyet" ? 7 : tt === "dang_dung" ? 6 : 7;
-  const nutXuLy = (r: DeviceRow) =>
+  const nutXuLy = (r: DeviceRow) => {
+    const moHop = (dat: (r: DeviceRow) => void) => () => {
+      setLyDo("");
+      dat(r);
+    };
+    if (!hep) {
+      // Bảng desktop/tablet: chỉ biểu tượng nhỏ + tooltip.
+      if (r.trang_thai === "cho_duyet") {
+        return (
+          <div className="cc-may-xuly cc-may-xuly--icon">
+            <RowActionButton dense ok label="Duyệt" icon="check" disabled={busy} onClick={() => duyet(r)} />
+            <RowActionButton dense danger label="Từ chối" icon="x" disabled={busy} onClick={moHop(setTuChoi)} />
+          </div>
+        );
+      }
+      if (r.trang_thai === "dang_dung") {
+        return (
+          <div className="cc-may-xuly cc-may-xuly--icon">
+            <RowActionButton dense danger label="Thu hồi" icon="rotateCcw" disabled={busy} onClick={moHop(setThuHoi)} />
+          </div>
+        );
+      }
+      return null;
+    }
+    // Thẻ điện thoại: giữ nút chữ, vùng chạm 44px.
+    return nutChu(r);
+  };
+  const nutChu = (r: DeviceRow) =>
     r.trang_thai === "cho_duyet" ? (
       <div className="cc-adjust-actions-group cc-may-xuly">
         <button className="btn btn--primary cc-btn-approve" onClick={() => duyet(r)} disabled={busy}>
@@ -373,12 +416,12 @@ export function MayChamCongTab({
                           )}
                         </td>
                       ) : (
-                        <td title={fmtDateTimePhut(r.requested_at)}>{fmtDateTimePhut(r.requested_at)}</td>
+                        <td title={fmtDateTimePhut(r.requested_at)}>{gioTrenNgayDuoi(r.requested_at)}</td>
                       )}
                       {tt === "cho_duyet" && (
                         <td className="cc-may-cat" title={r.may_dang_dung_cu ?? undefined}>{r.may_dang_dung_cu ?? "—"}</td>
                       )}
-                      {tt === "dang_dung" && <td>{r.last_used_at ? fmtDateTimePhut(r.last_used_at) : "—"}</td>}
+                      {tt === "dang_dung" && <td>{r.last_used_at ? gioTrenNgayDuoi(r.last_used_at) : "—"}</td>}
                       {tt === "all" && (
                         <td className="cc-may-ghichu">
                           {r.decision_note ? <span title={r.decision_note}>{r.decision_note}</span> : "—"}
@@ -453,7 +496,7 @@ export function MayChamCongTab({
       <ConfirmDialog
         open={thuHoi != null}
         title="Thu hồi máy chấm công"
-        message={thuHoi ? `${thuHoi.ten_nhan_vien ?? `NV#${thuHoi.employee_id}`} sẽ không chấm công được trên máy ${thuHoi.ten_may} nữa. Muốn chấm lại, họ phải đăng ký máy và chờ duyệt.` : undefined}
+        message={thuHoi ? `${thuHoi.ten_nhan_vien ?? `NV#${thuHoi.employee_id}`} sẽ không chấm công được trên máy ${thuHoi.ten_may} nữa. Lần chấm sau, máy họ dùng sẽ tự gửi yêu cầu, chờ duyệt xong mới chấm được.` : undefined}
         confirmLabel="Thu hồi"
         cancelLabel="Thôi"
         danger

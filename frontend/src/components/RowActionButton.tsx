@@ -16,6 +16,8 @@ interface RowActionButtonProps {
   variant?: "accent" | "ghost";
   loading?: boolean;
   danger?: boolean;
+  /** Sắc xanh lá cho thao tác đồng ý (Duyệt). */
+  ok?: boolean;
   /** Nút thấy được nhưng bấm không được. Tooltip vẫn hiện vì nó nằm ở `<span>` bọc ngoài —
    *  `:hover` trên chính nút disabled thì trình duyệt nuốt mất sự kiện. */
   disabled?: boolean;
@@ -29,6 +31,7 @@ export function RowActionButton({
   variant = "ghost",
   loading = false,
   danger = false,
+  ok = false,
   disabled = false,
   onClick,
 }: RowActionButtonProps) {
@@ -37,6 +40,7 @@ export function RowActionButton({
     "md-page__rowbtn",
     dense ? "rowact__icon-btn" : "",
     danger ? "md-page__rowbtn--danger" : "",
+    ok ? "rowact__btn--ok" : "",
   ]
     .filter(Boolean)
     .join(" ");

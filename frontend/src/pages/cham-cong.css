@@ -8539,11 +8539,14 @@
 .cc-may-table .cc-may-th-xuly,
 .cc-may-table .cc-may-td-xuly { text-align: right; }
 .cc-may-table .cc-may-xuly { justify-content: flex-end; }
+.cc-may-xuly--icon { display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.cc-may-xuly--icon .btn.rowact__icon-btn { width: 28px; height: 28px; flex: 0 0 28px; }
 .cc-may-table .cc-may-cot-chon { width: 40px; min-width: 40px; padding-left: 14px; padding-right: 0; text-align: left; }
 .cc-may-table .cc-may-cat {
-  max-width: 190px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cc-may-chon { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--rust); cursor: pointer; vertical-align: middle; }
 .cc-may-nguoi { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
@@ -8563,9 +8566,10 @@
 .cc-may-canh-bao { margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--tt-cam-fg); white-space: normal; }
 /* Ghi chú: chữ thường màu mờ, không khung, cắt ellipsis. */
 .cc-may-table .cc-may-ghichu {
-  max-width: 240px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ash-2);
 }
 
