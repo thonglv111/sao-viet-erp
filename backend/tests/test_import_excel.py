@@ -477,8 +477,8 @@ def test_sua_cong_thuc_o_sheet_chinh(client, seed_credentials):
 
 
 def test_giay_o_don_gia_trong_la_0_khong_vo_500(client, seed_credentials):
-    """`giay_nguyen.don_gia` NOT NULL: ô Đơn giá trống phải ghi 0 (cả dòng cũ lẫn dòng mới),
-    như form làm ở `_giu_gia_giay` — trước 28/10/2026 nó đi thẳng None xuống DB và nổ 500."""
+    """`giay_nguyen.don_gia` NOT NULL: ô Đơn giá trống ở dòng MỚI ghi 0 (trước 28/10/2026 nó đi thẳng
+    None xuống DB và nổ 500); ở dòng CŨ thì giữ nguyên giá đang lưu (ô trống = giữ nguyên, 05/12/2026)."""
     h = _login(client, **seed_credentials)
     nen = _dung_nen(client, h)
     prefix, ten = PREFIX["giay"], SPECS["giay"].tieu_de[:31]
@@ -496,8 +496,8 @@ def test_giay_o_don_gia_trong_la_0_khong_vo_500(client, seed_credentials):
     ws.append(moi)
 
     kq = _nhap(client, h, prefix, _bytes(wb), mode="commit").json()
-    assert kq["hop_le"] and (kq["tao_moi"], kq["cap_nhat"]) == (1, 1), kq
-    assert client.get(f"{prefix}/{nen['giay']['id']}", headers=h).json()["don_gia"] == 0
+    assert kq["hop_le"] and (kq["tao_moi"], kq["cap_nhat"]) == (1, 0), kq
+    assert client.get(f"{prefix}/{nen['giay']['id']}", headers=h).json()["don_gia"] == 28000
     tim = client.get(prefix, params={"q": "GI-MOI"}, headers=h).json()
     assert [r["don_gia"] for r in tim["items"] if r["ma"] == "GI-MOI"] == [0]
 
@@ -621,21 +621,22 @@ def test_sua_goi_bao_tri_khong_lam_mat_khoa_khong_co_cot(client, seed_credential
     assert goi["viec"] == "Tra dầu đổi tên" and goi["dung_phut"] == 60
 
 
-def test_o_trong_xoa_gia_tri_con_cot_vang_mat_thi_giu_nguyen(client, seed_credentials):
-    """Hai luật ngược nhau trên cùng một ô trống — phân biệt bằng CỘT CÓ trong tiêu đề hay không."""
+def test_o_trong_va_cot_vang_mat_deu_giu_nguyen(client, seed_credentials):
+    """Ô trống (cột có mặt) và cột vắng mặt đều giữ nguyên giá trị đang lưu."""
     h = _login(client, **seed_credentials)
     nen = _dung_nen(client, h)
     prefix, ten = PREFIX["kho_hang"], SPECS["kho_hang"].tieu_de[:31]
 
-    # (a) cột "Ghi chú" CÓ mặt, ô để trống ⇒ xoá giá trị.
+    # (a) cột "Ghi chú" CÓ mặt, ô để trống ⇒ GIỮ NGUYÊN (05/12/2026), không còn là xoá trắng.
+    ghi_chu_cu = client.get(f"{prefix}/{nen['kho_hang']['id']}", headers=h).json()["ghi_chu"]
     wb = _xuat(client, h, prefix)
     tieu_de = _bang(wb[ten])[0]
     for hang in wb[ten].iter_rows(min_row=2):
         if hang[tieu_de.index("Mã")].value == MA["kho_hang"]:
             hang[tieu_de.index("Ghi chú")].value = None
-    assert _nhap(client, h, prefix, _bytes(wb), mode="commit").json()["cap_nhat"] == 1
+    assert _nhap(client, h, prefix, _bytes(wb), mode="commit").json()["cap_nhat"] == 0
     r = client.get(f"{prefix}/{nen['kho_hang']['id']}", headers=h).json()
-    assert r["ghi_chu"] is None and r["vi_tri"] == "Dãy A"
+    assert r["ghi_chu"] == ghi_chu_cu and r["vi_tri"] == "Dãy A"
 
     # (b) file CHỈ có "Mã" + "Tên" ⇒ mọi cột khác giữ nguyên, không bị hiểu là xoá trắng.
     noi_dung = _wb_tu(["Mã", "Tên"], [[MA["kho_hang"], "Kho đổi tên"]],
@@ -644,6 +645,24 @@ def test_o_trong_xoa_gia_tri_con_cot_vang_mat_thi_giu_nguyen(client, seed_creden
     assert kq["hop_le"] and kq["cap_nhat"] == 1, kq
     r = client.get(f"{prefix}/{nen['kho_hang']['id']}", headers=h).json()
     assert r["ten"] == "Kho đổi tên" and r["vi_tri"] == "Dãy A"
+
+
+def test_o_trang_thai_trong_khong_ngung_dung_ma_da_co(client, seed_credentials):
+    """File chép dữ liệu vào mẫu, cột Trạng thái để trống: nhập đè lên mã đã có KHÔNG được ngưng dùng
+    (05/12/2026: trước đây ô trống đọc là "Không" nên cả danh mục giấy thành ngưng dùng)."""
+    h = _login(client, **seed_credentials)
+    nen = _dung_nen(client, h)
+    prefix, ten = PREFIX["giay"], SPECS["giay"].tieu_de[:31]
+    wb = _xuat(client, h, prefix)
+    tieu_de = _bang(wb[ten])[0]
+    for hang in wb[ten].iter_rows(min_row=2):
+        if hang[tieu_de.index("Mã")].value == MA["giay"]:
+            hang[tieu_de.index("Trạng thái")].value = None
+            hang[tieu_de.index("Ghi chú")].value = None
+    kq = _nhap(client, h, prefix, _bytes(wb), mode="commit").json()
+    assert kq["hop_le"] and kq["cap_nhat"] == 0, kq
+    r = client.get(f"{prefix}/{nen['giay']['id']}", headers=h).json()
+    assert r["active"] is True and r["ghi_chu"] == "gc"
 
 
 def test_thieu_sheet_con_thi_giu_nguyen_du_lieu_con(client, seed_credentials):

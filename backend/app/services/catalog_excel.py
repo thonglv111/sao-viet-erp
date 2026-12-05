@@ -987,11 +987,10 @@ def _doc_dong_chinh(spec: CatalogExcelSpec, hang, co_mat: dict[str, int], ctx: N
         i = co_mat[c.nhan]
         gt = hang[i] if i < len(hang) else None
         if _rong(gt):
-            # Cột VẮNG mặt không vào tới đây (`co_mat` lọc trước) — nên chỗ này đúng là "người ta
-            # xoá trắng ô". Với dòng TẠO MỚI thì để mặc định của schema lo, đừng ép None.
-            if cu is not None:
-                thong[c.field] = False if c.kieu == "bool" else None
-                tu_cot.add(c.field)
+            # Ô trống = GIỮ NGUYÊN giá trị đang lưu (chủ dự án chốt 05/12/2026). Trước đây ô trống là
+            # xoá trắng, nên file chép dữ liệu vào mẫu mà để trống cột Trạng thái nhập đè lên mã đã
+            # có là ngưng dùng cả danh mục. Muốn xoá một giá trị thì sửa trên màn. Dòng TẠO MỚI thì
+            # mặc định của schema lo.
             continue
         try:
             thong[c.field] = _doc_o(c, gt, ctx)

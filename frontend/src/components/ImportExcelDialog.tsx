@@ -325,7 +325,7 @@ export function ImportExcelDialog({
                 </li>
                 <li>
                   <strong>Xử lý dòng:</strong> Mã đã có sẽ <strong>CẬP NHẬT</strong>, mã mới sẽ{" "}
-                  <strong>TẠO MỚI</strong>.
+                  <strong>TẠO MỚI</strong>. Ô để trống giữ nguyên giá trị đang có.
                 </li>
                 <li>
                   <strong>An toàn dữ liệu:</strong> Cả file là 1 lượt xử lý. Nếu có 1 dòng chưa hợp
