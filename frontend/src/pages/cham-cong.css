@@ -8465,7 +8465,7 @@
 }
 
 /* ==========================================================================
-   MÁY CHẤM CÔNG (04/12/2026) — dòng trong thẻ Trung tâm Chấm công + tab của người duyệt
+   MÁY CHẤM CÔNG (04/12/2026, đợt 2 05/12/2026) — dòng trong thẻ Trung tâm Chấm công + tab của người duyệt
    ========================================================================== */
 
 /* Dòng thấp cùng ngôn ngữ với .cc-employee-sub-chip: biểu tượng nhỏ, một câu ngắn căn trái, tối đa một nút.
@@ -8517,29 +8517,6 @@
   border: 1px solid transparent;
 }
 
-/* Đầu tab Máy chấm công: chữ trạng thái công tắc + công tắc. */
-.cc-may-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  background: var(--canvas);
-  border: 1px solid var(--rule-soft);
-  border-radius: var(--r-5);
-  font-size: 13px;
-  color: var(--ash);
-}
-.cc-may-bar__chu--bam { cursor: pointer; user-select: none; }
-.cc-may-bar__tt { color: var(--ink); font-weight: var(--fw-medium, 500); }
-.cc-may-bar__cong-tac { cursor: pointer; }
-.cc-may-bar__cong-tac input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.cc-may-bar__cong-tac input:focus-visible + .shift-switch__slider {
-  outline: 2px solid var(--rust);
-  outline-offset: 2px;
-}
-
 /* Thanh công cụ: ô tìm + chip tab con cùng một hàng, hẹp thì xuống hàng gọn. */
 .cc-may-loc {
   display: flex;
@@ -8579,6 +8556,11 @@
   font-weight: var(--fw-regular, 400);
 }
 .cc-may-nguoi__ma { font-size: 11px; color: var(--ash-2); }
+/* Máy chờ duyệt nghi cùng một điện thoại với máy của người khác: cảnh báo màu cam dưới tên máy,
+   chữ thường, không viền một cạnh, được bẻ dòng (câu dài hơn ô thường). */
+.cc-may-table .cc-may-td-may { width: 190px; min-width: 170px; max-width: 210px; }
+.cc-may-cat-ten { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-may-canh-bao { margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--tt-cam-fg); white-space: normal; }
 /* Ghi chú: chữ thường màu mờ, không khung, cắt ellipsis. */
 .cc-may-table .cc-may-ghichu {
   max-width: 240px;
@@ -8625,7 +8607,6 @@
   .cc-may-table .cc-adjust-actions-group .btn { min-height: 44px; min-width: 76px; }
   .cc-may-table .cc-may-chon { width: 22px; height: 22px; }
   .cc-may-duyet-nhieu { min-height: 44px; }
-  .cc-may-bar__cong-tac { padding: 11px 0; }
   .cc-may-tim { flex: 1 1 100%; min-width: 0; max-width: none; }
   /* Ba chip phải vừa 375px: đè luật chip điện thoại chung (`.stabs.stabs .stabs__tab` flex:none, đệm 14px)
      bằng selector nặng hơn, chip chia đều bề ngang thay vì cuộn ngang. */

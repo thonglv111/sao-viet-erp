@@ -43,6 +43,10 @@ export function ActionDialog({
   const isTransition = true;
 
   async function submit() {
+    if (!effective) {
+      setError("Chọn ngày hiệu lực.");
+      return;
+    }
     if (kind === "promote" && !newPos.trim()) {
       setError("Nhập chức danh mới.");
       return;

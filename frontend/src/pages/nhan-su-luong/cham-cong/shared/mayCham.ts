@@ -1,8 +1,8 @@
-// Câu trạng thái dòng "Máy chấm công" ở tab Chấm công của tôi (spec 2026-12-04-may-cham-cong-design.md).
+// Câu trạng thái dòng "Máy chấm công" ở tab Chấm công của tôi (spec 2026-12-04-may-cham-cong-design.md, Đợt 2).
 // Tách thuần để test: chọn câu + nút theo `trang_thai_may_nay`, không đụng React.
 import type { MayChamStatus, TrangThaiMayCham } from "../../../../api/client";
 
-export type HanhDongMay = "dang_ky" | "huy";
+export type HanhDongMay = "huy";
 
 export interface DongMay {
   /** Một câu trạng thái. */
@@ -27,13 +27,13 @@ function boChamCuoi(s: string): string {
   return s.trim().replace(/[.\s]+$/u, "");
 }
 
-/** Công tắc bật mà máy này chưa hợp lệ: băng vàng phía trên đã nói lý do, nên dòng máy chỉ dùng câu ngắn. */
+/** Máy này chưa cho chấm: chỉ khi đang chờ duyệt hoặc là máy của người khác (máy chủ khoá nút bằng `can_check`).
+ *  `chua_co_may` / `can_duyet` thì nút chấm vẫn bấm được (bấm sẽ tự nhận máy / gửi yêu cầu đổi máy). */
 export function chanVayMay(m: MayChamStatus): boolean {
-  return m.bat_buoc && m.trang_thai_may_nay !== "dang_dung";
+  return m.trang_thai_may_nay === "cho_duyet" || m.trang_thai_may_nay === "cua_nguoi_khac";
 }
 
 export function dongMayCham(m: MayChamStatus): DongMay {
-  const ngan = chanVayMay(m);
   switch (m.trang_thai_may_nay) {
     case "dang_dung":
       return {
@@ -41,45 +41,28 @@ export function dongMayCham(m: MayChamStatus): DongMay {
         nut: null,
         mo: true,
       };
-    case "chua_dang_ky":
-      return m.may_dang_dung
-        ? {
-            cau: ngan
-              ? `Máy chấm công của bạn: ${m.may_dang_dung.ten_may}`
-              : `Máy chấm công của bạn là ${m.may_dang_dung.ten_may}. Muốn chấm trên máy này thì xin đổi máy.`,
-            nut: { nhan: "Xin đổi sang máy này", hanhDong: "dang_ky" },
-            mo: false,
-          }
-        : {
-            cau: ngan ? "Máy này chưa đăng ký chấm công." : "Máy này chưa là máy chấm công của bạn.",
-            nut: { nhan: "Đăng ký máy này", hanhDong: "dang_ky" },
-            mo: false,
-          };
+    case "chua_co_may":
+      return { cau: "Lần chấm đầu tiên sẽ lấy máy này làm máy chấm công của bạn.", nut: null, mo: false };
+    case "can_duyet": {
+      // Máy này từng bị từ chối thì nói lý do trước, rồi mới tới việc chấm ở đây sẽ làm gì.
+      const tuChoi = m.may_nay?.trang_thai === "tu_choi";
+      const lyDo = boChamCuoi(m.may_nay?.decision_note ?? "");
+      const dau = tuChoi ? (lyDo ? `Máy này từng bị từ chối: ${lyDo}. ` : "Máy này từng bị từ chối. ") : "";
+      const sau = m.may_dang_dung
+        ? `Máy chấm công của bạn là ${m.may_dang_dung.ten_may}. Chấm ở đây sẽ gửi yêu cầu đổi sang máy này.`
+        : "Máy chấm công cũ của bạn đã bị thu hồi. Chấm ở đây sẽ gửi yêu cầu dùng máy này.";
+      return { cau: dau + sau, nut: null, mo: false };
+    }
     case "cho_duyet": {
       const gio = gioPhut(m.may_nay?.requested_at);
-      const goc = gio ? `Đang chờ duyệt máy này (gửi ${gio})` : "Đang chờ duyệt máy này";
-      return { cau: ngan ? goc : `${goc}.`, nut: { nhan: "Huỷ yêu cầu", hanhDong: "huy" }, mo: false };
-    }
-    case "tu_choi": {
-      const lyDo = boChamCuoi(m.may_nay?.decision_note ?? "");
       return {
-        cau: ngan ? "Máy này bị từ chối" : lyDo ? `Máy này bị từ chối: ${lyDo}.` : "Máy này bị từ chối.",
-        nut: { nhan: "Đăng ký lại", hanhDong: "dang_ky" },
+        cau: gio ? `Đang chờ duyệt máy này (gửi ${gio}).` : "Đang chờ duyệt máy này.",
+        nut: { nhan: "Huỷ yêu cầu", hanhDong: "huy" },
         mo: false,
       };
     }
-    case "thu_hoi":
-      return {
-        cau: ngan ? "Máy này đã bị thu hồi" : "Máy này đã bị thu hồi.",
-        nut: { nhan: "Đăng ký lại", hanhDong: "dang_ky" },
-        mo: false,
-      };
     case "cua_nguoi_khac":
-      return {
-        cau: ngan ? "Máy này là máy chấm công của người khác" : "Máy này đang là máy chấm công của người khác.",
-        nut: null,
-        mo: false,
-      };
+      return { cau: "Máy này đang là máy chấm công của người khác.", nut: null, mo: false };
   }
 }
 

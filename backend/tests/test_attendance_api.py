@@ -595,6 +595,7 @@ def test_logs_and_timesheet_department_scope(client):
 
     ub = _make_worker("wb", dept_b)
     eb_id = _link_employee(client, token, full_name="NV B", dept_id=dept_b, user_id=ub)
+    client.cookies.clear()  # NV B là một trình duyệt khác: không mang cookie máy của NV A
     client.post("/api/attendance/check", json={"latitude": 10.0, "longitude": 106.0}, headers=_h(create_access_token(str(ub))))
 
     year, month = _vn_year_month()
@@ -1189,6 +1190,9 @@ def test_HCNS_cham_bu_ngay_MAI_bi_chan(client):
 
 
 def _cham(client, token):
+    # Lần chấm đầu tự nhận máy và đặt cookie; TestClient dùng chung một kho cookie nên dọn trước, để
+    # mỗi người chấm như một trình duyệt riêng (không thì cookie máy của người trước lọt sang người sau).
+    client.cookies.clear()
     return client.post("/api/attendance/check",
                        json={"latitude": 10.0, "longitude": 106.0}, headers=_h(token))
 

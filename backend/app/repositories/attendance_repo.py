@@ -17,9 +17,9 @@ from ..models.attendance import (
     AttendanceLog,
     AttendancePeriod,
     AttendancePeriodLine,
-    AttendanceSetting,
     DEV_CHO_DUYET,
     DEV_DANG_DUNG,
+    DEV_THU_HOI,
     REQ_APPROVED,
     REQ_PENDING,
     WorkLocation,
@@ -516,6 +516,24 @@ class AttendanceRepository:
             .order_by(AttendanceDevice.id)
         ).scalars())
 
+    def da_tung_co_may(self, employee_id: int) -> bool:
+        """Có bản ghi `dang_dung` hoặc `thu_hoi` nào của nhân viên này chưa (= từng có máy được dùng)."""
+        M = AttendanceDevice
+        return self.db.execute(
+            select(M.id).where(M.employee_id == employee_id,
+                               M.trang_thai.in_((DEV_DANG_DUNG, DEV_THU_HOI))).limit(1)
+        ).first() is not None
+
+    def may_trung_van_tay(self, van_tay: str, *, tru_employee_id: int) -> list[tuple]:
+        """Dòng `(máy, nhân viên)` của NGƯỜI KHÁC đang `dang_dung`/`cho_duyet` cùng vân tay."""
+        M = AttendanceDevice
+        return [tuple(r) for r in self.db.execute(
+            select(M, Employee).join(Employee, M.employee_id == Employee.id)
+            .where(M.van_tay == van_tay, M.employee_id != tru_employee_id,
+                   M.trang_thai.in_((DEV_DANG_DUNG, DEV_CHO_DUYET)))
+            .order_by(M.id)
+        ).all()]
+
     def ten_phong(self, department_id: int | None) -> str | None:
         if department_id is None:
             return None
@@ -577,22 +595,3 @@ class AttendanceRepository:
         if employee_ids is not None:
             stmt = stmt.where(M.employee_id.in_(employee_ids))
         return int(self.db.execute(stmt).scalar_one())
-
-    # --- attendance_settings -----------------------------------------------
-
-    def get_setting(self) -> AttendanceSetting | None:
-        return self.db.execute(
-            select(AttendanceSetting).order_by(AttendanceSetting.id).limit(1)
-        ).scalars().first()
-
-    def save_setting(self, **fields) -> AttendanceSetting:
-        row = self.get_setting()
-        if row is None:
-            row = AttendanceSetting(**fields)
-            self.db.add(row)
-        else:
-            for k, v in fields.items():
-                setattr(row, k, v)
-        self.db.commit()
-        self.db.refresh(row)
-        return row

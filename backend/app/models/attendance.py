@@ -325,22 +325,12 @@ class AttendanceDevice(Base):
     decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # SHA-256 hex vân tay phần cứng do FE tính (đợt 2). CHỈ dùng để giữ lại chờ duyệt khi trùng máy của
+    # người khác, không bao giờ để cho phép chấm. Không hiện ở màn nào.
+    van_tay: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     revoked_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
-
-
-class AttendanceSetting(Base):
-    """Cấu hình chấm công toàn công ty (một dòng, id nhỏ nhất)."""
-
-    __tablename__ = "attendance_settings"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    bat_buoc_may_cham: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="false"
-    )
-    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

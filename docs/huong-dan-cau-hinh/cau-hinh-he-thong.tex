@@ -415,26 +415,28 @@ là được chấm hộ. Máy chấm công khoá việc bấm \oo{Vào}, \oo{Ra
 của từng người. Đăng nhập, xem công, gửi phiếu và mọi màn khác trên máy tính vẫn dùng như cũ.
 \end{boicanh}
 
-Nhân viên mở tab \oo{Chấm công của tôi} trên điện thoại của mình. Dòng ngay trên nút chấm cho biết máy này đã là
-máy chấm công chưa. Bấm \oo{Đăng ký máy này} để gửi yêu cầu duyệt. Đã có máy khác thì nút là \oo{Xin đổi sang
-máy này}. Mỗi người chỉ có một máy đang dùng. Một máy chỉ chấm cho một người: đăng nhập tài khoản khác trên máy
-đó thì không đăng ký được.
+Luật luôn bật, không có công tắc và không có nút đăng ký. Lần chấm đầu tiên của nhân viên, máy đang bấm tự thành
+máy chấm công của người đó, không cần ai duyệt. Từ đó chỉ chấm được trên máy đó: bấm \oo{Vào} hay \oo{Ra} từ
+trình duyệt khác, tab ẩn danh hay điện thoại khác thì lượt chấm không được ghi, phần mềm tự gửi yêu cầu đổi sang
+máy mới và báo ngay trên màn. Mỗi người chỉ có một yêu cầu đang chờ, yêu cầu mới thay yêu cầu cũ. Dòng ngay trên
+nút chấm cho biết máy này đang là máy chấm công, sắp được nhận ở lần chấm đầu, hay đang chờ duyệt (kèm nút
+\oo{Huỷ yêu cầu}).
+
+Một máy chỉ chấm cho một người: đăng nhập tài khoản khác trên máy đó thì nút chấm bị khoá. Người chưa từng có máy
+mà điện thoại có vẻ trùng với máy chấm công của người khác (ví dụ mở trình duyệt khác trên cùng điện thoại) thì
+lần chấm đầu không được tự nhận, yêu cầu được gửi để người duyệt xác nhận.
 
 \rong[0.9\linewidth]{3d-may-cham-cong.png}
 
 Người có quyền \oo{Duyệt máy chấm công} thấy tab \oo{Máy chấm công}, số trên tab là số máy đang chờ. Chip
 \oo{Chờ duyệt} có nút \oo{Duyệt} và \oo{Từ chối}. Từ chối phải ghi lý do, nhân viên nhận được ngay. Tick nhiều
-dòng để duyệt một lượt. Duyệt máy mới thì máy cũ của người đó tự thôi dùng. Chip \oo{Đang dùng} có nút
-\oo{Thu hồi}, dùng khi nhân viên mất máy hoặc nghỉ việc.
+dòng để duyệt một lượt. Duyệt máy mới thì máy cũ của người đó tự thôi dùng. Yêu cầu nghi trùng điện thoại có
+dòng chữ cam \oo{Có thể cùng một điện thoại với máy chấm công của} kèm tên người kia, xem kỹ trước khi duyệt.
+Chip \oo{Đang dùng} có nút \oo{Thu hồi}, dùng khi nhân viên mất máy hoặc nghỉ việc. Máy tự nhận ở lần chấm đầu
+ghi \oo{Tự nhận ở lần chấm đầu} ở cột người duyệt.
 
-Dòng \oo{Chỉ chấm trên máy đã duyệt} ở đầu tab, mặc định tắt. Khi tắt, ai cũng chấm được như trước, máy đã duyệt
-chỉ được ghi kèm vào lượt chấm. Khi bật, người chưa có máy được duyệt, đổi trình duyệt, mở tab ẩn danh hay
-mượn máy người khác đều không bấm được nút chấm, lý do hiện ngay trên màn. Chỉ người có quyền \oo{Điểm chấm
-công} với phạm vi \oo{Tất cả} mới bật, tắt được, người khác chỉ thấy chữ \oo{Đang tắt} hay \oo{Đang bật}.
-
-Nên bật sau khi mọi người đã đăng ký và được duyệt máy: hộp xác nhận lúc bật báo còn bao nhiêu máy chờ duyệt.
-Nhân viên xoá dữ liệu trình duyệt hay đổi điện thoại thì phải đăng ký lại. Người không có điện thoại vẫn được
-chấm tay như hiện nay.
+Nhân viên xoá dữ liệu trình duyệt hay đổi điện thoại thì lần chấm sau tự gửi yêu cầu, chờ duyệt xong mới chấm
+được. Máy bị thu hồi cũng vậy. Người không có điện thoại vẫn được chấm tay như hiện nay.
 
 \Needspace*{18\baselineskip}
 \subsection{Loại nghỉ phép}\label{nhan-su-nghi-phep}

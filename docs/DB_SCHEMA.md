@@ -1844,7 +1844,7 @@ mét quanh BẤT KỲ điểm `is_active` nào (kiểm khoảng cách Haversine 
 | `fault_party`        | `String(20)` → `VARCHAR(20)`                           | —                                | yes  | —              | Nguyên nhân chấm bù: `nv_quen`/`may_hong`/`duyet`/`khac`. Migration 0016.                                               |
 | `created_by_user_id` | `Integer` → `INTEGER`                                  | —                                | yes  | —              | User (HCNS) thực hiện điều chỉnh. Migration 0016.                                                                       |
 | `created_at`         | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | —                                | no   | now (UTC)      | Khi ghi máy.                                                                                                            |
-| `device_id`          | `Integer` → `INTEGER`                                  | **FK→attendance_devices.id**     | yes  | —              | Máy chấm công đã dùng cho lượt này (ON DELETE SET NULL). NULL = lượt cũ / chấm tay / công tắc tắt mà không có máy hợp lệ. Migration 0498. |
+| `device_id`          | `Integer` → `INTEGER`                                  | **FK→attendance_devices.id**     | yes  | —              | Máy chấm công đã dùng cho lượt này (ON DELETE SET NULL). NULL = lượt cũ (trước khi luôn bắt buộc máy) / chấm tay. Migration 0498. |
 
 **Keys & indexes**
 
@@ -1978,7 +1978,7 @@ Yêu cầu chỉnh công: NV tự gửi (giải trình 1 ngày công) → HCNS d
 
 ### `attendance_devices`
 
-Máy chấm công (04/12/2026): một trình duyệt trên một máy đã hoặc đang xin được duyệt để chấm công GPS. Nhận diện bằng cookie HttpOnly `cham_cong_may` chứa mã ngẫu nhiên 32 byte, DB chỉ lưu SHA-256 của mã. Một mã gắn đúng một nhân viên; mỗi nhân viên tối đa một máy `dang_dung` và một máy `cho_duyet`. Bảng do `create_all` tạo; migration 0498 dựng lại nếu thiếu.
+Máy chấm công (04/12/2026): một trình duyệt trên một máy đã hoặc đang xin được duyệt để chấm công GPS. Nhận diện bằng cookie HttpOnly `cham_cong_may` chứa mã ngẫu nhiên 32 byte, DB chỉ lưu SHA-256 của mã. Một mã gắn đúng một nhân viên; mỗi nhân viên tối đa một máy `dang_dung` và một máy `cho_duyet`. Bảng do `create_all` tạo; migration 0498 dựng lại nếu thiếu. Đợt 2 (05/12/2026): máy `dang_dung` có `decided_by` NULL là máy tự nhận ở lần chấm đầu (không ai duyệt); bảng `attendance_settings` (công tắc bắt buộc) đã gỡ ở migration 0503.
 
 | Column | Type (Py → SQL) | Key | Null | Default | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -1992,6 +1992,7 @@ Máy chấm công (04/12/2026): một trình duyệt trên một máy đã hoặ
 | `decided_by` | `Integer` → `INTEGER` | — | yes | — | User id người duyệt / từ chối. |
 | `decided_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc duyệt / từ chối. |
 | `decision_note` | `String(500)` → `VARCHAR(500)` | — | yes | — | Lý do từ chối / thu hồi. |
+| `van_tay` | `String(64)` → `VARCHAR(64)` | **IX** | yes | — | SHA-256 hex vân tay phần cứng do FE tính (đợt 2, migration 0503). Chỉ để giữ lại chờ duyệt khi trùng máy `dang_dung`/`cho_duyet` của người khác, không bao giờ để cho phép chấm; không hiện ở màn nào. Máy `dang_dung` cũ chưa có thì điền ở lượt chấm thành công kế tiếp. |
 | `revoked_by` | `Integer` → `INTEGER` | — | yes | — | User id người thu hồi. |
 | `revoked_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc thu hồi. |
 | `last_used_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lần chấm công gần nhất bằng máy này. |
@@ -2001,25 +2002,8 @@ Máy chấm công (04/12/2026): một trình duyệt trên một máy đã hoặ
 
 - Primary key: `id`.
 - Unique: `token_hash`.
-- Indexes: `ix_attendance_devices_employee_id`, `ix_attendance_devices_trang_thai`.
+- Indexes: `ix_attendance_devices_employee_id`, `ix_attendance_devices_trang_thai`, `ix_attendance_devices_van_tay`.
 - Foreign keys: `employee_id FK→employees.id` (CASCADE).
-
----
-
-### `attendance_settings`
-
-Cấu hình chấm công toàn công ty (04/12/2026), một dòng (id nhỏ nhất); chưa có dòng nào nghĩa là mọi giá trị mặc định. Bảng do `create_all` tạo; migration 0498 dựng lại nếu thiếu.
-
-| Column | Type (Py → SQL) | Key | Null | Default | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `id` | `Integer` → `INTEGER` | **PK** | no | auto | Khóa chính. |
-| `bat_buoc_may_cham` | `Boolean` → `BOOLEAN` | — | no | `false` | Công tắc "Chỉ chấm trên máy đã duyệt". |
-| `updated_by` | `Integer` → `INTEGER` | — | yes | — | User id người đổi gần nhất. |
-| `updated_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc đổi gần nhất. |
-
-**Keys & indexes**
-
-- Primary key: `id`.
 
 ---
 

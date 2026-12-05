@@ -21160,3 +21160,25 @@ MIGRATIONS.append(("0499_tach_o_duyet_may_cham_cong", _migrate_tach_o_duyet_may_
 # mg 0327 (mọi FK tới users đều CASCADE). Chạy lại đúng hàm 0327: nó chỉ đổi FK nào chưa CASCADE, giữ tên
 # constraint, nên DB nào đã đúng thì không có gì để làm. SQLite bỏ qua như 0327.
 MIGRATIONS.append(("0502_fk_users_cascade_hoa_don_mua", _migrate_user_fks_delete_cascade))
+
+
+def _migrate_may_cham_cong_dot2(db: Session) -> None:
+    """0503 (05/12/2026) — Máy chấm công đợt 2: thêm `attendance_devices.van_tay` (+ index) và gỡ bảng
+    `attendance_settings` (công tắc bắt buộc bị bỏ, luật luôn bật).
+
+    Đọc inspector TRƯỚC lệnh ghi đầu tiên. Raw SQL đích danh cột. Idempotent, chạy được cả Postgres
+    lẫn SQLite (DROP TABLE IF EXISTS và CREATE INDEX IF NOT EXISTS đều có ở cả hai)."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    bang = set(insp.get_table_names())
+    cot = _existing_columns(insp, "attendance_devices") if "attendance_devices" in bang else None
+    if cot is not None:
+        if "van_tay" not in cot:
+            db.execute(text("ALTER TABLE attendance_devices ADD COLUMN van_tay VARCHAR(64)"))
+        db.execute(text("CREATE INDEX IF NOT EXISTS ix_attendance_devices_van_tay "
+                        "ON attendance_devices (van_tay)"))
+    db.execute(text("DROP TABLE IF EXISTS attendance_settings"))
+    db.commit()
+
+
+MIGRATIONS.append(("0503_may_cham_cong_dot2", _migrate_may_cham_cong_dot2))

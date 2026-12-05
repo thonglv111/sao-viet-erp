@@ -81,8 +81,6 @@ export function ChamCongPage({
   const canApproveYcch = can("cham_cong", "approve");
   // Tab Máy chấm công (04/12/2026) có ô riêng "Duyệt máy chấm công" — không còn dùng chung ô Duyệt yêu cầu chỉnh công.
   const canDuyetMay = can("cham_cong", "approve_devices");
-  // Công tắc "Chỉ chấm trên máy đã duyệt" đòi ô Điểm chấm công + phạm vi cả công ty (máy chủ chặn đúng thế).
-  const canCongTacMay = canDiemChamCong && scopeOf("cham_cong") === "all";
   // Ô TỰ PHỤC VỤ (đợt 3) — quản trị TẮT ĐƯỢC. Không hỏi thì tắt xong nút vẫn bày ra, bấm
   // mới ăn 403: trông như hệ thống hỏng chứ không như "anh không có quyền".
   const tuPhucVu = useSelfService();
@@ -260,7 +258,7 @@ export function ChamCongPage({
         <AdjustRequestsTab token={token!} canAdjust={canApproveYcch} eventTick={eventTick} />
       )}
       {tab === "may-cham" && canDuyetMay && (
-        <MayChamCongTab token={token!} canToggle={canCongTacMay} eventTick={eventTick} onDoi={taiSoMay} />
+        <MayChamCongTab token={token!} eventTick={eventTick} onDoi={taiSoMay} />
       )}
     </main>
   );

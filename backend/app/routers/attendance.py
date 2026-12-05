@@ -44,8 +44,6 @@ from ..schemas.attendance import (
     CheckResultOut,
     DayDetailOut,
     DeviceOut,
-    DeviceSettingsIn,
-    DeviceSettingsOut,
     DevicesOut,
     RejectDeviceIn,
     RevokeDeviceIn,
@@ -534,11 +532,17 @@ def check(body: CheckIn, request: Request, response: Response, svc: Service,
     token = request.cookies.get(COOKIE_MAY)
     try:
         res = svc.check(user=user, luot=body.luot, latitude=body.latitude, longitude=body.longitude,
-                        accuracy=body.accuracy, may_token=token)
+                        accuracy=body.accuracy, may_token=token, van_tay=body.van_tay,
+                        user_agent=request.headers.get("user-agent"))
     except AttendanceError as exc:
         _raise(exc)
-    if res.get("device_id") is not None and token:
-        _set_may_cookie(response, token)  # chấm thành công ⇒ gia hạn thêm 400 ngày
+    # Mã mới (tự nhận / yêu cầu đổi máy) hoặc chấm thành công bằng máy cũ (gia hạn thêm 400 ngày).
+    # Lượt bị giữ vẫn trả 200 để Set-Cookie không bị mất.
+    ma = res.get("cookie_token") or (token if res.get("device_id") is not None else None)
+    if ma:
+        _set_may_cookie(response, ma)
+    if res.get("bao_nguoi_duyet"):
+        _notify_device_pending()
     nearest = res["nearest_location"]
     return CheckResultOut(
         success=res["success"],
@@ -551,6 +555,7 @@ def check(body: CheckIn, request: Request, response: Response, svc: Service,
         vi_tri_gan_dung=res.get("vi_tri_gan_dung", False),
         message=res["message"],
         log=AttendanceLogOut.model_validate(res["log"]) if res["log"] is not None else None,
+        may_cho_duyet=bool(res.get("may_cho_duyet", False)),
     )
 
 
@@ -1031,10 +1036,10 @@ def reject_adjust_request(
 
 
 # --- Máy chấm công (04/12/2026): chỉ nhận lượt chấm từ trình duyệt đã được duyệt -----------------
-# Spec docs/superpowers/specs/2026-12-04-may-cham-cong-design.md. Ô duyệt máy là ô chi tiết riêng
-# `cham_cong:approve_devices` (một ô = một tab, tách khỏi `approve` của yêu cầu chỉnh công; phạm vi vẫn
-# lấy từ dòng Chấm công); công tắc toàn công ty đòi ô Điểm chấm
-# công + phạm vi cả công ty.
+# Spec docs/superpowers/specs/2026-12-04-may-cham-cong-design.md (mục Đợt 2 là luật đang chạy). Ô duyệt
+# máy là ô chi tiết riêng `cham_cong:approve_devices` (một ô = một tab, tách khỏi `approve` của yêu cầu
+# chỉnh công; phạm vi vẫn lấy từ dòng Chấm công). Không còn công tắc và nút đăng ký: máy tự nhận ở
+# lần chấm đầu, đổi máy thì lượt chấm từ máy mới tự gửi yêu cầu (xem `POST /check`).
 
 
 def _notify_device_pending() -> None:
@@ -1045,18 +1050,6 @@ def _notify_device_decision(emp, decision: str, note: str | None = None) -> None
     if emp is not None and emp.user_id is not None:
         hub.publish(emp.user_id, {"type": "device_decision", "decision": decision, "note": note})
     _notify_device_pending()
-
-
-@router.post("/me/device/register", response_model=DeviceOut)
-def register_device(request: Request, response: Response, svc: Service, user: SelfWriter) -> DeviceOut:
-    try:
-        dev, token = svc.may.dang_ky(user=user, token=request.cookies.get(COOKIE_MAY),
-                                     user_agent=request.headers.get("user-agent"))
-    except AttendanceError as exc:
-        _raise(exc)
-    _set_may_cookie(response, token)
-    _notify_device_pending()
-    return DeviceOut(**svc.may.out(dev, svc.employees.get_by_id(dev.employee_id)))
 
 
 @router.post("/me/device/cancel", response_model=DeviceOut)
@@ -1125,21 +1118,3 @@ def revoke_device(
         _raise(exc)
     _notify_device_decision(emp, "revoked", dev.decision_note)
     return DeviceOut(**svc.may.ket_qua(dev, emp))
-
-
-@router.get("/device-settings", response_model=DeviceSettingsOut)
-def get_device_settings(svc: Service, authz: Authz,
-                        user: Annotated[User, Depends(get_current_user)]) -> DeviceSettingsOut:
-    # Người duyệt cần thấy trạng thái công tắc; người cấu hình điểm chấm công cũng vậy.
-    if not (authz.can(user, MODULE, "approve_devices") or authz.can(user, MODULE, "manage_locations")):
-        raise HTTPException(status_code=403, detail="Bạn không có quyền thực hiện thao tác này")
-    return DeviceSettingsOut(bat_buoc=svc.may.bat_buoc())
-
-
-@router.put("/device-settings", response_model=DeviceSettingsOut)
-def put_device_settings(
-    body: DeviceSettingsIn, svc: Service,
-    user: Annotated[User, Depends(_ghi_cau_hinh_chung("update", "Bắt buộc máy chấm công",
-                                                      "manage_locations"))],
-) -> DeviceSettingsOut:
-    return DeviceSettingsOut(bat_buoc=svc.may.dat_bat_buoc(actor=user, value=body.bat_buoc))

@@ -1,19 +1,23 @@
 """Máy chấm công — chặn chấm công hộ (spec 2026-12-04-may-cham-cong-design).
 
-Lượt chấm GPS chỉ nhận từ trình duyệt đã được duyệt, nhận diện bằng cookie HttpOnly `cham_cong_may`.
+Lượt chấm GPS chỉ nhận từ trình duyệt là máy chấm công của chính nhân viên (đợt 2, 05/12/2026: lần chấm đầu tự
+nhận máy, máy khác tự gửi yêu cầu đổi máy, trùng vân tay thì chờ duyệt), nhận diện bằng cookie HttpOnly `cham_cong_may`.
 TestClient dùng MỘT kho cookie cho mọi người gọi, nên mỗi lần gọi đều dọn kho rồi nạp đúng cookie
 của "trình duyệt" đang đóng vai — nếu không thì cookie của người này lọt sang người kia.
 """
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.db_migrations import _migrate_may_cham_cong, _migrate_tach_o_duyet_may_cham_cong
+from app.db_migrations import (
+    _migrate_may_cham_cong, _migrate_may_cham_cong_dot2, _migrate_tach_o_duyet_may_cham_cong,
+)
 from app.models.attendance import AttendanceDevice, AttendanceLog
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
@@ -51,14 +55,28 @@ def _nv(client, admin, username: str, ten: str, dept: str = "Hành chính nhân 
     return emp_id, create_access_token(str(uid))
 
 
-def _dat_cong_tac(client, admin, bat: bool):
-    r = client.put("/api/attendance/device-settings", json={"bat_buoc": bat}, headers=_h(admin))
-    assert r.status_code == 200, r.text
+def _db_may(emp_id: int, ma: str, *, trang_thai: str = "dang_dung", van_tay: str | None = None,
+            ten: str = "Chrome trên Android", tu_nhan: bool = False) -> int:
+    """Chèn thẳng một máy vào DB (mã thô `ma` ⇒ SHA-256) để dựng sẵn trạng thái, khỏi đi qua `check`."""
+    db = SessionLocal()
+    try:
+        dev = AttendanceDevice(
+            employee_id=emp_id, token_hash=hashlib.sha256(ma.encode()).hexdigest(), ten_may=ten,
+            trang_thai=trang_thai, van_tay=van_tay,
+            decided_by=None if (tu_nhan or trang_thai == "cho_duyet") else 1,
+            decided_at=None if trang_thai == "cho_duyet" else datetime.now(timezone.utc))
+        db.add(dev)
+        db.commit()
+        return dev.id
+    finally:
+        db.close()
 
 
-def _dang_ky(client, tok, ua=UA_ANDROID, cookie=None):
-    r = _goi(client, "POST", "/api/attendance/me/device/register", tok, cookie=cookie, ua=ua)
-    return r, r.cookies.get(CK)
+def _cham(client, tok, *, cookie=None, ua=UA_ANDROID, van_tay=None, toa_do=None):
+    body = dict(toa_do or TAI_XUONG)
+    if van_tay is not None:
+        body["van_tay"] = van_tay
+    return _goi(client, "POST", "/api/attendance/check", tok, cookie=cookie, ua=ua, json=body)
 
 
 def _duyet(client, admin, dev_id: int):
@@ -67,13 +85,39 @@ def _duyet(client, admin, dev_id: int):
     return r.json()
 
 
-def _chu_hop_le(client, admin, username="nv-may", ten="NV May"):
-    """NV đã có máy `dang_dung`: trả (emp_id, token đăng nhập, cookie máy, id máy)."""
+def _chu_hop_le(client, admin, username="nv-may", ten="NV May", van_tay=None):
+    """NV đã có máy `dang_dung` (được duyệt): trả (emp_id, token đăng nhập, cookie máy, id máy)."""
     emp_id, tok = _nv(client, admin, username, ten)
-    r, ck = _dang_ky(client, tok)
-    assert r.status_code == 200, r.text
-    _duyet(client, admin, r.json()["id"])
-    return emp_id, tok, ck, r.json()["id"]
+    ma = f"ma-{username}"
+    return emp_id, tok, ma, _db_may(emp_id, ma, van_tay=van_tay)
+
+
+def _cho_duyet(client, admin, username="nv-cd", ten="NV Cho Duyet", dept="Hành chính nhân sự"):
+    """NV có một yêu cầu `cho_duyet`: trả (emp_id, token đăng nhập, cookie của yêu cầu, id yêu cầu)."""
+    emp_id, tok = _nv(client, admin, username, ten, dept)
+    ma = f"cd-{username}"
+    return emp_id, tok, ma, _db_may(emp_id, ma, trang_thai="cho_duyet")
+
+
+def _dem_may(emp_id: int | None = None, trang_thai: str | None = None) -> int:
+    db = SessionLocal()
+    try:
+        q = db.query(AttendanceDevice)
+        if emp_id is not None:
+            q = q.filter(AttendanceDevice.employee_id == emp_id)
+        if trang_thai is not None:
+            q = q.filter(AttendanceDevice.trang_thai == trang_thai)
+        return q.count()
+    finally:
+        db.close()
+
+
+def _dem_log(emp_id: int) -> int:
+    db = SessionLocal()
+    try:
+        return db.query(AttendanceLog).filter(AttendanceLog.employee_id == emp_id).count()
+    finally:
+        db.close()
 
 
 def _setup_cham(client):
@@ -82,92 +126,299 @@ def _setup_cham(client):
     return admin
 
 
-# --- đăng ký ---------------------------------------------------------------------------------
+VT_A = "a" * 64
+VT_B = "b" * 64
 
 
-def test_dang_ky_tao_cho_duyet_va_dat_cookie(client):
+# --- lần chấm đầu tự nhận máy (luật B) ----------------------------------------------------------
+
+
+def test_lan_cham_dau_tu_nhan_may_va_dat_cookie(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-dk", "NV Dang Ky")
-    r, ck = _dang_ky(client, tok)
+    emp_id, tok = _nv(client, admin, "nv-dau", "NV Lan Dau")
+    r = _cham(client, tok, van_tay=VT_A)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["trang_thai"] == "cho_duyet" and body["ten_may"] == "Chrome trên Android"
+    assert body["success"] is True and body["may_cho_duyet"] is False
+    ck = r.cookies.get(CK)
     assert ck and len(ck) >= 40
     set_cookie = r.headers["set-cookie"].lower()
     assert "httponly" in set_cookie and "path=/api/attendance" in set_cookie
     assert "samesite=lax" in set_cookie and f"max-age={400 * 24 * 3600}" in set_cookie
-    # DB chỉ giữ SHA-256 của mã.
     db = SessionLocal()
     try:
-        dev = db.get(AttendanceDevice, body["id"])
-        assert dev.token_hash == hashlib.sha256(ck.encode()).hexdigest() and dev.token_hash != ck
+        dev = db.query(AttendanceDevice).filter(AttendanceDevice.employee_id == emp_id).one()
+        # DB chỉ giữ SHA-256 của mã; máy tự nhận: dang_dung, không người duyệt, requested = decided.
+        assert dev.token_hash == hashlib.sha256(ck.encode()).hexdigest() != ck
+        assert dev.trang_thai == "dang_dung" and dev.decided_by is None and dev.decision_note is None
+        assert dev.decided_at is not None and dev.decided_at == dev.requested_at
+        assert dev.ten_may == "Chrome trên Android" and dev.van_tay == VT_A
+        log = db.query(AttendanceLog).filter(AttendanceLog.employee_id == emp_id).one()
+        assert log.device_id == dev.id and body["log"]["device_id"] == dev.id
     finally:
         db.close()
+    st = _goi(client, "GET", "/api/attendance/me/status", tok, cookie=ck).json()
+    assert st["may_cham"]["trang_thai_may_nay"] == "dang_dung" and st["can_check"] is True
+    assert st["may_cham"]["may_nay"]["tu_nhan"] is True
 
 
-def test_dang_ky_lai_cung_trinh_duyet_khong_tao_trung(client):
+def test_lan_dau_ngoai_vung_khong_tao_may(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-trung", "NV Trung")
-    r1, ck = _dang_ky(client, tok)
-    r2, _ = _dang_ky(client, tok, cookie=ck)
-    assert r2.status_code == 200 and r2.json()["id"] == r1.json()["id"]
-    db = SessionLocal()
-    try:
-        assert db.query(AttendanceDevice).count() == 1
-    finally:
-        db.close()
+    emp_id, tok = _nv(client, admin, "nv-xa", "NV Xa")
+    r = _cham(client, tok, toa_do={"latitude": 11.0, "longitude": 106.0})
+    assert r.status_code == 200 and r.json()["success"] is False and r.json()["within_range"] is False
+    assert r.json()["may_cho_duyet"] is False and CK not in r.cookies
+    assert _dem_may(emp_id) == 0 and _dem_log(emp_id) == 0
 
 
-def test_cookie_cua_nguoi_khac_bi_409(client):
+def test_van_tay_sai_dang_coi_nhu_khong_gui_khong_422(client):
     admin = _setup_cham(client)
-    _, tok_a, ck_a, _ = _chu_hop_le(client, admin, "nv-a", "Nguyễn Văn A")
-    _, tok_b = _nv(client, admin, "nv-b", "NV B")
-    r, _ = _dang_ky(client, tok_b, cookie=ck_a)
-    assert r.status_code == 409
-    assert "Nguyễn Văn A" in r.json()["detail"] and "Mỗi máy chỉ chấm cho một người" in r.json()["detail"]
+    emp_id, tok = _nv(client, admin, "nv-vt-sai", "NV Van Tay Sai")
+    r = _cham(client, tok, van_tay="khong-phai-hex")
+    assert r.status_code == 200 and r.json()["success"] is True
     db = SessionLocal()
     try:
-        assert db.query(AttendanceDevice).count() == 1  # không tạo yêu cầu
+        assert db.query(AttendanceDevice).filter(AttendanceDevice.employee_id == emp_id).one().van_tay is None
     finally:
         db.close()
+    emp2, tok2 = _nv(client, admin, "nv-vt-dai", "NV Van Tay Dai")
+    assert _cham(client, tok2, van_tay="a" * 65).status_code == 200
 
 
-def test_dang_ky_khi_da_co_may_cho_duyet_khac_thi_huy_cu(client):
+# --- máy khác ⇒ tự gửi yêu cầu đổi máy (luật C) ------------------------------------------------
+
+
+def test_cham_tu_trinh_duyet_khac_tao_dung_mot_yeu_cau_roi_huy_cai_cu(client, monkeypatch):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-huy", "NV Huy")
-    r1, _ = _dang_ky(client, tok, ua=UA_ANDROID)
-    r2, ck2 = _dang_ky(client, tok, ua=UA_IPHONE)  # trình duyệt khác (không cookie)
-    assert r2.json()["id"] != r1.json()["id"] and r2.json()["ten_may"] == "Safari trên iPhone"
+    emp_id, tok, ck_cu, id_cu = _chu_hop_le(client, admin, "nv-doi-may", "NV Doi May")
+    goi_sse = []
+    monkeypatch.setattr("app.routers.attendance._notify_device_pending", lambda: goi_sse.append(1))
+    r1 = _cham(client, tok, ua=UA_IPHONE)  # không cookie
+    assert r1.status_code == 200, r1.text
+    b1 = r1.json()
+    assert b1["success"] is False and b1["within_range"] is True and b1["may_cho_duyet"] is True
+    assert b1["log"] is None and 'Máy chấm công của bạn là "Chrome trên Android"' in b1["message"]
+    ck1 = r1.cookies.get(CK)
+    assert ck1 and ck1 != ck_cu and "httponly" in r1.headers["set-cookie"].lower()
+    assert _dem_log(emp_id) == 0 and _dem_may(emp_id, "cho_duyet") == 1 and len(goi_sse) == 1
+    # Bấm lại từ một trình duyệt khác nữa: yêu cầu cũ thành huy, vẫn một yêu cầu chờ, không báo SSE lại.
+    r2 = _cham(client, tok, ua=UA_ANDROID)
+    ck2 = r2.cookies.get(CK)
+    assert r2.json()["may_cho_duyet"] is True and ck2 and ck2 != ck1
+    assert _dem_may(emp_id, "cho_duyet") == 1 and _dem_may(emp_id, "huy") == 1 and len(goi_sse) == 1
+    assert _dem_may(emp_id, "dang_dung") == 1  # máy cũ không bị đụng
     db = SessionLocal()
     try:
-        assert db.get(AttendanceDevice, r1.json()["id"]).trang_thai == "huy"
-        assert db.get(AttendanceDevice, r2.json()["id"]).trang_thai == "cho_duyet"
+        cu = db.query(AttendanceDevice).filter(AttendanceDevice.token_hash ==
+                                               hashlib.sha256(ck1.encode()).hexdigest()).one()
+        assert cu.trang_thai == "huy"
     finally:
         db.close()
-    # Huỷ yêu cầu của chính mình.
+    # Người duyệt thấy dòng chờ, biết đây là đổi máy.
+    ds = client.get("/api/attendance/devices?trang_thai=cho_duyet", headers=_h(admin)).json()
+    dong = ds["items"][0]
+    assert dong["may_dang_dung_cu"] == "Chrome trên Android" and dong["ten_nhan_vien"] == "NV Doi May"
+    assert dong["tu_nhan"] is False and dong["trung_voi"] is None
+    # Máy cũ vẫn chấm được.
+    ok = _cham(client, tok, cookie=ck_cu)
+    assert ok.json()["success"] is True and ok.json()["log"]["device_id"] == id_cu
+
+
+def test_cham_ra_tu_trinh_duyet_khac_cung_bi_giu_cham_ra_bang_may_minh_thanh_cong(client, monkeypatch):
+    from app.services.attendance_service import AttendanceService
+    admin = _setup_cham(client)
+    emp_id, tok, ck, dev_id = _chu_hop_le(client, admin, "nv-ra", "NV Cham Ra")
+    vao = _cham(client, tok, cookie=ck)
+    assert vao.json()["success"] is True and vao.json()["check_type"] == "in"
+    # Ngay sau lượt vào (trong 90 giây, KHÔNG tắt chống bấm lại): trình duyệt khác chấm RA vẫn bị giữ.
+    r = _cham(client, tok, ua=UA_IPHONE)
+    b = r.json()
+    assert r.status_code == 200 and b["success"] is False and b["may_cho_duyet"] is True
+    assert b["log"] is None and CK in r.cookies
+    assert _dem_log(emp_id) == 1 and _dem_may(emp_id, "cho_duyet") == 1
+    # Chấm RA bằng máy mình (tắt chống bấm lại để lượt ra không bị coi là bấm lại) ⇒ thành công.
+    monkeypatch.setattr(AttendanceService, "CHONG_BAM_LAI_GIAY", 0)
+    ra = _cham(client, tok, cookie=ck)
+    assert ra.json()["success"] is True and ra.json()["check_type"] == "out"
+    assert ra.json()["log"]["device_id"] == dev_id and _dem_log(emp_id) == 2
+
+
+def test_may_bi_thu_hoi_thi_lan_sau_gui_yeu_cau_khong_tu_nhan(client):
+    admin = _setup_cham(client)
+    emp_id, tok = _nv(client, admin, "nv-thu-hoi", "NV Thu Hoi")
+    ck_cu = "ma-thu-hoi-cu"
+    _db_may(emp_id, ck_cu, trang_thai="thu_hoi")
+    r = _cham(client, tok, cookie=ck_cu)  # chính máy đã bị thu hồi
+    b = r.json()
+    assert r.status_code == 200 and b["success"] is False and b["may_cho_duyet"] is True
+    assert "đã bị thu hồi" in b["message"] and "chờ duyệt" in b["message"]
+    assert _dem_may(emp_id, "dang_dung") == 0 and _dem_may(emp_id, "cho_duyet") == 1
+    assert _dem_log(emp_id) == 0
+
+
+def test_may_tu_nhan_bi_thu_hoi_van_tinh_la_tung_co_may(client, monkeypatch):
+    # Lượt chấm thứ hai trong 90 giây bị coi là bấm lại (trả lượt vừa ghi) nên tắt chống bấm lại ở ca này.
+    from app.services.attendance_service import AttendanceService
+    monkeypatch.setattr(AttendanceService, "CHONG_BAM_LAI_GIAY", 0)
+    admin = _setup_cham(client)
+    emp_id, tok = _nv(client, admin, "nv-tn-th", "NV Tu Nhan Thu Hoi")
+    ck = _cham(client, tok).cookies.get(CK)
+    dev_id = client.get("/api/attendance/devices?trang_thai=dang_dung", headers=_h(admin)).json()["items"][0]["id"]
+    assert client.post(f"/api/attendance/devices/{dev_id}/revoke", json={}, headers=_h(admin)).status_code == 200
+    r = _cham(client, tok, cookie=ck)
+    assert r.json()["may_cho_duyet"] is True and _dem_may(emp_id, "dang_dung") == 0
+
+
+# --- chặn sớm (luật E) ---------------------------------------------------------------------------
+
+
+def test_cookie_la_yeu_cau_cho_cua_chinh_minh_bi_400(client):
+    admin = _setup_cham(client)
+    emp_id, tok, ck, _ = _cho_duyet(client, admin, "nv-e1", "NV E Mot")
+    r = _cham(client, tok, cookie=ck)
+    assert r.status_code == 400 and "đang chờ duyệt" in r.json()["detail"]
+    assert _dem_log(emp_id) == 0 and _dem_may(emp_id) == 1
+
+
+def test_cookie_la_may_cua_nguoi_khac_bi_400_khong_tao_gi(client):
+    admin = _setup_cham(client)
+    _, _, ck_a, _ = _chu_hop_le(client, admin, "nv-a", "Nguyễn Văn A")
+    emp_b, tok_b = _nv(client, admin, "nv-b", "NV B")
+    r = _cham(client, tok_b, cookie=ck_a)
+    assert r.status_code == 400 and "máy chấm công của người khác" in r.json()["detail"]
+    assert _dem_may() == 1 and _dem_log(emp_b) == 0
+    # Cả máy đang chờ duyệt của người khác cũng chặn.
+    _, _, ck_c, _ = _cho_duyet(client, admin, "nv-c", "NV C")
+    assert _cham(client, tok_b, cookie=ck_c).status_code == 400
+    assert _dem_may(emp_b) == 0
+
+
+# --- trùng vân tay (luật D) ---------------------------------------------------------------------
+
+
+def test_trung_van_tay_voi_may_cua_nguoi_khac_thi_khong_tu_nhan(client):
+    admin = _setup_cham(client)
+    _chu_hop_le(client, admin, "nv-chu-may", "Trần Thị Chủ", van_tay=VT_A)
+    emp_b, tok_b = _nv(client, admin, "nv-muon", "NV Muon May")
+    r = _cham(client, tok_b, van_tay=VT_A, ua=UA_IPHONE)
+    b = r.json()
+    assert r.status_code == 200 and b["success"] is False and b["may_cho_duyet"] is True
+    assert "cần người duyệt xác nhận" in b["message"] and "Trần Thị Chủ" not in b["message"]
+    assert CK in r.cookies and _dem_log(emp_b) == 0
+    assert _dem_may(emp_b, "dang_dung") == 0 and _dem_may(emp_b, "cho_duyet") == 1
+    ds = client.get("/api/attendance/devices?trang_thai=cho_duyet", headers=_h(admin)).json()
+    dong = next(x for x in ds["items"] if x["employee_id"] == emp_b)
+    assert dong["trung_voi"] == "Trần Thị Chủ" and dong["may_dang_dung_cu"] is None
+    # `trung_voi` chỉ có ở dòng chờ duyệt; dòng đang dùng thì null.
+    dang = client.get("/api/attendance/devices?trang_thai=dang_dung", headers=_h(admin)).json()["items"][0]
+    assert dang["trung_voi"] is None
+
+
+def test_van_tay_khac_thi_tu_nhan_va_may_tu_choi_hay_thu_hoi_cua_nguoi_khac_khong_tinh(client):
+    admin = _setup_cham(client)
+    emp_a, _ = _nv(client, admin, "nv-vt-a", "NV A")
+    _db_may(emp_a, "ma-a-th", trang_thai="thu_hoi", van_tay=VT_B)  # không tính: không sống
+    _chu_hop_le(client, admin, "nv-vt-c", "NV C", van_tay=VT_A)
+    emp_b, tok_b = _nv(client, admin, "nv-vt-b", "NV B")
+    r = _cham(client, tok_b, van_tay=VT_B)
+    assert r.json()["success"] is True and _dem_may(emp_b, "dang_dung") == 1
+
+
+def test_may_dang_dung_cu_chua_co_van_tay_duoc_dien_khi_cham_thanh_cong(client):
+    admin = _setup_cham(client)
+    emp_id, tok, ck, dev_id = _chu_hop_le(client, admin, "nv-dien-vt", "NV Dien Van Tay")
+    r = _cham(client, tok, cookie=ck, van_tay=VT_A)
+    assert r.json()["success"] is True
+    db = SessionLocal()
+    try:
+        dev = db.get(AttendanceDevice, dev_id)
+        assert dev.van_tay == VT_A and dev.last_used_at is not None
+    finally:
+        db.close()
+    # Gia hạn cookie 400 ngày với cùng mã.
+    assert r.cookies.get(CK) == ck and f"max-age={400 * 24 * 3600}" in r.headers["set-cookie"].lower()
+
+
+# --- /me/status: năm trạng thái ------------------------------------------------------------------
+
+
+def test_me_status_nam_trang_thai(client):
+    admin = _setup_cham(client)
+
+    def st(tok, cookie=None):
+        return _goi(client, "GET", "/api/attendance/me/status", tok, cookie=cookie).json()
+
+    # chua_co_may: không cookie; hoặc cookie là máy tu_choi/huy của chính mình.
+    emp0, tok0 = _nv(client, admin, "nv-s0", "NV S0")
+    s0 = st(tok0)
+    assert s0["may_cham"]["trang_thai_may_nay"] == "chua_co_may" and s0["can_check"] is True
+    assert s0["check_block_reason"] is None and "bat_buoc" not in s0["may_cham"]
+    _db_may(emp0, "ma-s0-tc", trang_thai="tu_choi")
+    _db_may(emp0, "ma-s0-huy", trang_thai="huy")
+    assert st(tok0, "ma-s0-tc")["may_cham"]["trang_thai_may_nay"] == "chua_co_may"
+    assert st(tok0, "ma-s0-huy")["may_cham"]["trang_thai_may_nay"] == "chua_co_may"
+    assert st(tok0, "ma-s0-tc")["may_cham"]["may_nay"]["trang_thai"] == "tu_choi"
+    # dang_dung.
+    emp1, tok1, ck1, id1 = _chu_hop_le(client, admin, "nv-s1", "NV S1")
+    s1 = st(tok1, ck1)
+    assert s1["may_cham"]["trang_thai_may_nay"] == "dang_dung" and s1["can_check"] is True
+    assert s1["may_cham"]["may_dang_dung"]["id"] == id1 and s1["may_cham"]["may_nay"]["tu_nhan"] is False
+    # can_duyet: có máy đang dùng, đứng ở trình duyệt khác; hoặc máy đã thu hồi.
+    s2 = st(tok1)
+    assert s2["may_cham"]["trang_thai_may_nay"] == "can_duyet" and s2["can_check"] is True
+    assert s2["check_block_reason"] is None and s2["may_cham"]["may_dang_dung"]["id"] == id1
+    emp3, tok3 = _nv(client, admin, "nv-s3", "NV S3")
+    _db_may(emp3, "ma-s3-th", trang_thai="thu_hoi")
+    s3 = st(tok3, "ma-s3-th")
+    assert s3["may_cham"]["trang_thai_may_nay"] == "can_duyet" and s3["may_cham"]["may_dang_dung"] is None
+    # cho_duyet: khoá, có lý do.
+    _, tok4, ck4, _ = _cho_duyet(client, admin, "nv-s4", "NV S4")
+    s4 = st(tok4, ck4)
+    assert s4["may_cham"]["trang_thai_may_nay"] == "cho_duyet" and s4["can_check"] is False
+    assert "chờ duyệt" in s4["check_block_reason"]
+    # cua_nguoi_khac: khoá, có lý do; máy chờ của người khác cũng vậy.
+    s5 = st(tok0, ck1)
+    assert s5["may_cham"]["trang_thai_may_nay"] == "cua_nguoi_khac" and s5["can_check"] is False
+    assert "người khác" in s5["check_block_reason"] and s5["may_cham"]["may_nay"] is None
+    assert st(tok0, ck4)["may_cham"]["trang_thai_may_nay"] == "cua_nguoi_khac"
+    # Preview không áp luật máy (chỉ vẽ vòng địa lý).
+    assert _goi(client, "POST", "/api/attendance/me/preview", tok0, cookie=ck1, json=TAI_XUONG).status_code == 200
+
+
+# --- đã gỡ ------------------------------------------------------------------------------------
+
+
+def test_endpoint_dang_ky_va_cong_tac_da_go(client):
+    admin = _setup_cham(client)
+    _, tok = _nv(client, admin, "nv-go", "NV Go")
+    assert _goi(client, "POST", "/api/attendance/me/device/register", tok).status_code in (404, 405)
+    for token in (admin, tok):
+        assert client.get("/api/attendance/device-settings", headers=_h(token)).status_code in (404, 405)
+        assert client.put("/api/attendance/device-settings", json={"bat_buoc": True},
+                          headers=_h(token)).status_code in (404, 405)
+
+
+# --- duyệt / từ chối / thu hồi / huỷ ---------------------------------------------------------
+
+
+def test_huy_yeu_cau_cua_chinh_minh(client):
+    admin = _setup_cham(client)
+    emp_id, tok, _, did = _cho_duyet(client, admin, "nv-huy", "NV Huy")
     c = _goi(client, "POST", "/api/attendance/me/device/cancel", tok)
-    assert c.status_code == 200 and c.json()["trang_thai"] == "huy"
+    assert c.status_code == 200 and c.json()["trang_thai"] == "huy" and c.json()["id"] == did
     assert _goi(client, "POST", "/api/attendance/me/device/cancel", tok).status_code == 400
-    # Máy `huy` đăng ký lại được: cấp mã mới, bản ghi mới.
-    r3, ck3 = _dang_ky(client, tok, cookie=ck2)
-    assert r3.status_code == 200 and r3.json()["id"] not in (r1.json()["id"], r2.json()["id"])
-    assert ck3 != ck2
-
-
-# --- duyệt / từ chối / thu hồi ---------------------------------------------------------------
 
 
 def test_duyet_may_moi_thu_hoi_may_cu(client):
     admin = _setup_cham(client)
     _, tok, ck_cu, id_cu = _chu_hop_le(client, admin, "nv-doi", "NV Doi")
-    r, ck_moi = _dang_ky(client, tok, ua=UA_IPHONE)
-    id_moi = r.json()["id"]
+    assert _cham(client, tok, ua=UA_IPHONE).json()["may_cho_duyet"] is True
     ds = client.get("/api/attendance/devices?trang_thai=cho_duyet", headers=_h(admin)).json()
-    dong = next(x for x in ds["items"] if x["id"] == id_moi)
-    assert dong["may_dang_dung_cu"] == "Chrome trên Android" and dong["ten_nhan_vien"] == "NV Doi"
+    id_moi = ds["items"][0]["id"]
+    assert ds["items"][0]["may_dang_dung_cu"] == "Chrome trên Android"
     assert ds["dem_theo_tab"] == {"cho_duyet": 1, "dang_dung": 1, "all": 2}
     ap = _duyet(client, admin, id_moi)
-    assert ap["trang_thai"] == "dang_dung" and ap["decided_by_name"]
+    assert ap["trang_thai"] == "dang_dung" and ap["decided_by_name"] and ap["tu_nhan"] is False
     db = SessionLocal()
     try:
         cu = db.get(AttendanceDevice, id_cu)
@@ -180,9 +431,7 @@ def test_duyet_may_moi_thu_hoi_may_cu(client):
 
 def test_reject_bat_buoc_ly_do_va_revoke(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-tc", "NV Tu Choi")
-    r, ck = _dang_ky(client, tok)
-    did = r.json()["id"]
+    emp_id, tok, ck, did = _cho_duyet(client, admin, "nv-tc", "NV Tu Choi")
     assert client.post(f"/api/attendance/devices/{did}/reject", json={}, headers=_h(admin)).status_code == 422
     assert client.post(f"/api/attendance/devices/{did}/reject", json={"note": "   "},
                        headers=_h(admin)).status_code == 400
@@ -194,9 +443,10 @@ def test_reject_bat_buoc_ly_do_va_revoke(client):
     _, tok2, _, id2 = _chu_hop_le(client, admin, "nv-th", "NV Thu Hoi")
     rv = client.post(f"/api/attendance/devices/{id2}/revoke", json={"note": "Mất máy"}, headers=_h(admin))
     assert rv.status_code == 200 and rv.json()["trang_thai"] == "thu_hoi"
-    # Máy tu_choi / thu_hoi đăng ký lại được.
-    r2, ck2 = _dang_ky(client, tok, cookie=ck)
-    assert r2.status_code == 200 and r2.json()["trang_thai"] == "cho_duyet" and ck2 != ck
+    # Bị từ chối thì chưa từng có máy: chấm lại từ chính trình duyệt đó ⇒ tự nhận với mã mới.
+    r2 = _cham(client, tok, cookie=ck)
+    assert r2.json()["success"] is True and r2.cookies.get(CK) not in (None, ck)
+    assert _dem_may(emp_id, "dang_dung") == 1
 
 
 def _vai_duyet(ten_vai: str, pham_vi: str, dept_name: str, *, update=False, manage_locations=False,
@@ -221,9 +471,7 @@ def _vai_duyet(ten_vai: str, pham_vi: str, dept_name: str, *, update=False, mana
 
 def test_ngoai_pham_vi_phong_khong_duyet_duoc(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-pv", "NV Phong Khac", dept="Kinh doanh")
-    r, _ = _dang_ky(client, tok)
-    did = r.json()["id"]
+    _, tok, _, did = _cho_duyet(client, admin, "nv-pv", "NV Phong Khac", dept="Kinh doanh")
     qua_ly = _vai_duyet("Probe Duyet Dept", "department", "Sản xuất")
     assert client.get("/api/attendance/devices?trang_thai=all", headers=_h(qua_ly)).json()["total"] == 0
     for viec, body in (("approve", None), ("reject", {"note": "x"}), ("revoke", {})):
@@ -238,15 +486,13 @@ def test_ngoai_pham_vi_phong_khong_duyet_duoc(client):
 
 def test_ho_chi_co_o_chinh_cong_khong_duyet_duoc_may_403(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-o1", "NV O Mot")
-    did = _dang_ky(client, tok)[0].json()["id"]
+    _, tok, _, did = _cho_duyet(client, admin, "nv-o1", "NV O Mot")
     chi_chinh_cong = _vai_duyet("Probe Chi Chinh Cong", "all", "Hành chính nhân sự",
                                 duyet_may=False, chinh_cong=True)
     assert client.get("/api/attendance/devices", headers=_h(chi_chinh_cong)).status_code == 403
     for viec, body in (("approve", None), ("reject", {"note": "x"}), ("revoke", {})):
         rr = client.post(f"/api/attendance/devices/{did}/{viec}", json=body, headers=_h(chi_chinh_cong))
         assert rr.status_code == 403, (viec, rr.text)
-    assert client.get("/api/attendance/device-settings", headers=_h(chi_chinh_cong)).status_code == 403
     assert client.get("/api/attendance/notify-summary",
                       headers=_h(chi_chinh_cong)).json()["may_cham_cho_duyet"] == 0
     # Máy vẫn chờ duyệt, chưa ai đổi được trạng thái.
@@ -255,12 +501,10 @@ def test_ho_chi_co_o_chinh_cong_khong_duyet_duoc_may_403(client):
 
 def test_ho_chi_co_o_duyet_may_duyet_duoc_may_nhung_khong_duyet_chinh_cong(client):
     admin = _setup_cham(client)
-    _, tok = _nv(client, admin, "nv-o2", "NV O Hai")
-    did = _dang_ky(client, tok)[0].json()["id"]
+    _, tok, _, did = _cho_duyet(client, admin, "nv-o2", "NV O Hai")
     chi_may = _vai_duyet("Probe Chi Duyet May", "all", "Hành chính nhân sự")
     assert client.get("/api/attendance/devices", headers=_h(chi_may)).status_code == 200
     assert client.get("/api/attendance/notify-summary", headers=_h(chi_may)).json()["may_cham_cho_duyet"] == 1
-    assert client.get("/api/attendance/device-settings", headers=_h(chi_may)).status_code == 200
     ok = client.post(f"/api/attendance/devices/{did}/approve", json=None, headers=_h(chi_may))
     assert ok.status_code == 200 and ok.json()["trang_thai"] == "dang_dung"
     # Ô Duyệt yêu cầu chỉnh công là ô khác: vẫn 403.
@@ -280,120 +524,6 @@ def test_migration_tach_o_duyet_may_rot_tu_can_approve():
         kq = dict(db.execute(text("SELECT id, can_approve_devices FROM role_permissions")).all())
     # Vai đang duyệt chỉnh công ở Chấm công được ô mới; vai không có hoặc module khác thì không.
     assert [bool(kq[1]), bool(kq[2]), bool(kq[3])] == [True, False, False]
-
-
-# --- công tắc ----------------------------------------------------------------------------------
-
-
-def test_put_cong_tac_thieu_manage_locations_403(client):
-    admin = _setup_cham(client)
-    tok = _vai_duyet("Probe Khong Diem", "all", "Hành chính nhân sự", update=True)
-    r = client.put("/api/attendance/device-settings", json={"bat_buoc": True}, headers=_h(tok))
-    assert r.status_code == 403
-    assert client.get("/api/attendance/device-settings", headers=_h(tok)).json() == {"bat_buoc": False}
-    tok2 = _vai_duyet("Probe Co Diem", "all", "Hành chính nhân sự", update=True, manage_locations=True)
-    ok = client.put("/api/attendance/device-settings", json={"bat_buoc": True}, headers=_h(tok2))
-    assert ok.status_code == 200 and ok.json() == {"bat_buoc": True}
-    _dat_cong_tac(client, admin, False)
-    assert client.get("/api/attendance/device-settings", headers=_h(admin)).json() == {"bat_buoc": False}
-    # Người không có ô nào cả: không đọc được.
-    _, nv = _nv(client, admin, "nv-cfg", "NV Cfg")
-    assert client.get("/api/attendance/device-settings", headers=_h(nv)).status_code == 403
-
-
-def test_cong_tac_bat_khong_cookie_bi_chan_khong_ghi_log(client):
-    admin = _setup_cham(client)
-    emp_id, tok = _nv(client, admin, "nv-chan", "NV Chan")
-    _dat_cong_tac(client, admin, True)
-    st = _goi(client, "GET", "/api/attendance/me/status", tok).json()
-    assert st["can_check"] is False and "chưa có máy chấm công" in st["check_block_reason"].lower()
-    assert st["may_cham"]["trang_thai_may_nay"] == "chua_dang_ky" and st["may_cham"]["bat_buoc"] is True
-    r = _goi(client, "POST", "/api/attendance/check", tok, json=TAI_XUONG)
-    assert r.status_code == 400
-    assert _goi(client, "POST", "/api/attendance/me/preview", tok, json=TAI_XUONG).status_code == 200
-    db = SessionLocal()
-    try:
-        assert db.query(AttendanceLog).filter(AttendanceLog.employee_id == emp_id).count() == 0
-    finally:
-        db.close()
-    # Đang chờ duyệt: lời giải thích đổi theo trạng thái.
-    r2, ck = _dang_ky(client, tok)
-    st2 = _goi(client, "GET", "/api/attendance/me/status", tok, cookie=ck).json()
-    assert st2["may_cham"]["trang_thai_may_nay"] == "cho_duyet" and "chờ duyệt" in st2["check_block_reason"]
-    assert _goi(client, "POST", "/api/attendance/check", tok, cookie=ck, json=TAI_XUONG).status_code == 400
-    client.post(f"/api/attendance/devices/{r2.json()['id']}/reject", json={"note": "Chưa rõ máy"},
-                headers=_h(admin))
-    st3 = _goi(client, "GET", "/api/attendance/me/status", tok, cookie=ck).json()
-    assert st3["may_cham"]["trang_thai_may_nay"] == "tu_choi" and "Chưa rõ máy" in st3["check_block_reason"]
-
-
-def test_cong_tac_bat_dung_cookie_cham_duoc_ghi_device_id(client):
-    admin = _setup_cham(client)
-    emp_id, tok, ck, dev_id = _chu_hop_le(client, admin, "nv-ok", "NV Ok")
-    _dat_cong_tac(client, admin, True)
-    st = _goi(client, "GET", "/api/attendance/me/status", tok, cookie=ck).json()
-    assert st["can_check"] is True and st["may_cham"]["trang_thai_may_nay"] == "dang_dung"
-    assert st["may_cham"]["may_dang_dung"]["id"] == dev_id
-    assert _goi(client, "POST", "/api/attendance/me/preview", tok, cookie=ck, json=TAI_XUONG).status_code == 200
-    r = _goi(client, "POST", "/api/attendance/check", tok, cookie=ck, json=TAI_XUONG)
-    assert r.status_code == 200 and r.json()["success"] is True
-    assert r.json()["log"]["device_id"] == dev_id
-    # Chấm thành công ⇒ gia hạn cookie 400 ngày với cùng mã.
-    assert r.cookies.get(CK) == ck and f"max-age={400 * 24 * 3600}" in r.headers["set-cookie"].lower()
-    db = SessionLocal()
-    try:
-        assert db.get(AttendanceDevice, dev_id).last_used_at is not None
-        assert db.query(AttendanceLog).filter(AttendanceLog.employee_id == emp_id).one().device_id == dev_id
-    finally:
-        db.close()
-
-
-def test_cong_tac_bat_cookie_may_cua_nguoi_khac_bi_chan(client):
-    admin = _setup_cham(client)
-    _, tok_a, ck_a, _ = _chu_hop_le(client, admin, "nv-a2", "NV A")
-    emp_b, tok_b = _nv(client, admin, "nv-b2", "NV B")
-    _dat_cong_tac(client, admin, True)
-    st = _goi(client, "GET", "/api/attendance/me/status", tok_b, cookie=ck_a).json()
-    assert st["may_cham"]["trang_thai_may_nay"] == "cua_nguoi_khac" and st["can_check"] is False
-    assert st["may_cham"]["may_nay"] is None
-    r = _goi(client, "POST", "/api/attendance/check", tok_b, cookie=ck_a, json=TAI_XUONG)
-    assert r.status_code == 400
-    db = SessionLocal()
-    try:
-        assert db.query(AttendanceLog).filter(AttendanceLog.employee_id == emp_b).count() == 0
-    finally:
-        db.close()
-
-
-def test_cong_tac_bat_nguoi_co_may_cu_dung_may_la_bi_nhac_ten_may(client):
-    admin = _setup_cham(client)
-    _, tok, ck, _ = _chu_hop_le(client, admin, "nv-lạ", "NV La")
-    _dat_cong_tac(client, admin, True)
-    st = _goi(client, "GET", "/api/attendance/me/status", tok).json()  # trình duyệt khác, chưa đăng ký
-    assert st["can_check"] is False and 'Chrome trên Android' in st["check_block_reason"]
-    assert st["may_cham"]["trang_thai_may_nay"] == "chua_dang_ky"
-
-
-def test_cong_tac_tat_cham_nhu_cu_va_van_ghi_device_neu_cookie_khop(client):
-    admin = _setup_cham(client)
-    emp_id, tok = _nv(client, admin, "nv-tat", "NV Tat")
-    # Công tắc tắt (mặc định), chưa có máy nào: chấm như cũ.
-    assert client.get("/api/attendance/device-settings", headers=_h(admin)).json() == {"bat_buoc": False}
-    r = _goi(client, "POST", "/api/attendance/check", tok, json=TAI_XUONG)
-    assert r.status_code == 200 and r.json()["success"] is True and r.json()["log"]["device_id"] is None
-    assert CK not in r.cookies
-    # Có máy đang dùng và cookie khớp: vẫn ghi device_id + cập nhật lần dùng cuối.
-    rd, ck = _dang_ky(client, tok)
-    _duyet(client, admin, rd.json()["id"])
-    st = _goi(client, "GET", "/api/attendance/me/status", tok).json()
-    assert st["can_check"] is True and st["may_cham"]["bat_buoc"] is False  # tắt ⇒ không chặn
-    from app.services import attendance_service as svc_mod
-    svc_mod.AttendanceService.CHONG_BAM_LAI_GIAY = 0
-    try:
-        r2 = _goi(client, "POST", "/api/attendance/check", tok, cookie=ck, json=TAI_XUONG)
-    finally:
-        svc_mod.AttendanceService.CHONG_BAM_LAI_GIAY = 90
-    assert r2.status_code == 200 and r2.json()["log"]["device_id"] == rd.json()["id"]
 
 
 # --- tên máy + migration -----------------------------------------------------------------------
@@ -429,3 +559,31 @@ def test_migration_may_cham_cong_chay_hai_lan_khong_loi():
         assert "device_id" in {c["name"] for c in insp.get_columns("attendance_logs")}
         assert db.execute(text("SELECT device_id FROM attendance_logs WHERE id = 1")).scalar() is None
         assert db.execute(text("SELECT COUNT(*) FROM attendance_settings")).scalar() == 0
+
+
+def test_migration_may_cham_cong_dot2_them_van_tay_go_bang_cai_dat_chay_hai_lan():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE employees (id INTEGER PRIMARY KEY)"))
+        c.execute(text("CREATE TABLE attendance_logs (id INTEGER PRIMARY KEY, employee_id INTEGER)"))
+    with Session(engine) as db:
+        _migrate_may_cham_cong(db)  # dựng trạng thái đợt 1: có attendance_settings, chưa có van_tay
+        db.execute(text("INSERT INTO attendance_settings (bat_buoc_may_cham) VALUES (1)"))
+        db.execute(text("INSERT INTO employees (id) VALUES (1)"))
+        db.execute(text("INSERT INTO attendance_devices (employee_id, token_hash, ten_may, trang_thai, "
+                        "requested_at, created_at) VALUES (1, 'h', 'Chrome trên Android', 'dang_dung', "
+                        "'2026-12-04 00:00:00', '2026-12-04 00:00:00')"))
+        db.commit()
+        assert "van_tay" not in {c["name"] for c in inspect(db.get_bind()).get_columns("attendance_devices")}
+        _migrate_may_cham_cong_dot2(db)
+        _migrate_may_cham_cong_dot2(db)  # chạy lại không lỗi
+        insp = inspect(db.get_bind())
+        assert "van_tay" in {c["name"] for c in insp.get_columns("attendance_devices")}
+        assert "attendance_settings" not in insp.get_table_names()
+        assert "ix_attendance_devices_van_tay" in {i["name"] for i in insp.get_indexes("attendance_devices")}
+        # Dòng cũ còn nguyên, van_tay NULL.
+        assert db.execute(text("SELECT van_tay FROM attendance_devices WHERE employee_id = 1")).scalar() is None
+    # DB chưa có bảng máy (trạng thái lạ): chỉ DROP IF EXISTS, không lỗi.
+    engine2 = create_engine("sqlite+pysqlite:///:memory:")
+    with Session(engine2) as db:
+        _migrate_may_cham_cong_dot2(db)

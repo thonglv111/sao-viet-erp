@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 
 # --- work locations ---------------------------------------------------------
@@ -140,6 +140,16 @@ class CheckIn(BaseModel):
     # Chiều đang hiện trên nút người bấm ("in"/"out"): máy chủ chỉ gộp lượt gửi lại CÙNG chiều và từ
     # chối khi màn đã cũ. Rỗng / giá trị lạ = client cũ, chấm như trước.
     luot: str | None = None
+    # SHA-256 hex (64 ký tự) vân tay phần cứng do FE tính. Sai dạng / quá dài / không phải chuỗi ⇒ coi như
+    # không gửi (None), KHÔNG 422: vân tay chỉ để giữ lại chờ duyệt, thiếu nó thì chấm vẫn chạy.
+    van_tay: str | None = None
+
+    @field_validator("van_tay", mode="before")
+    @classmethod
+    def _van_tay_hop_le(cls, v):
+        if isinstance(v, str) and len(v) == 64 and all(c in "0123456789abcdefABCDEF" for c in v):
+            return v.lower()
+        return None
 
 
 class NearestLocationOut(BaseModel):
@@ -158,6 +168,7 @@ class CheckResultOut(BaseModel):
     vi_tri_gan_dung: bool = False          # bị từ chối vì trình duyệt chỉ cho vị trí gần đúng
     message: str
     log: AttendanceLogOut | None = None
+    may_cho_duyet: bool = False            # lượt bị giữ lại chờ duyệt máy (đổi máy / trùng vân tay), không ghi
 
 
 class PreviewOut(BaseModel):
@@ -218,6 +229,10 @@ class DeviceOut(BaseModel):
     last_used_at: datetime | None = None
     # Tên máy đang dùng hiện tại của người đó — chỉ có ở dòng chờ duyệt (để biết đây là đổi máy).
     may_dang_dung_cu: str | None = None
+    # Máy tự nhận ở lần chấm đầu (không ai duyệt): suy ra từ `decided_by IS NULL` ở máy dang_dung/thu_hoi.
+    tu_nhan: bool = False
+    # Tên nhân viên có máy `dang_dung`/`cho_duyet` khác cùng vân tay — chỉ tính ở dòng chờ duyệt của GET /devices.
+    trung_voi: str | None = None
 
     @field_serializer("requested_at", "decided_at", "last_used_at")
     def _utc(self, dt: datetime | None) -> str | None:
@@ -225,11 +240,11 @@ class DeviceOut(BaseModel):
 
 
 class MayChamOut(BaseModel):
-    # chua_dang_ky | cho_duyet | dang_dung | tu_choi | thu_hoi | cua_nguoi_khac
+    # dang_dung | chua_co_may (bấm chấm sẽ tự nhận) | can_duyet (bấm chấm sẽ gửi yêu cầu đổi máy)
+    # | cho_duyet | cua_nguoi_khac
     trang_thai_may_nay: str
     may_nay: DeviceOut | None = None
     may_dang_dung: DeviceOut | None = None
-    bat_buoc: bool = False
 
 
 class DevicesOut(BaseModel):
@@ -246,14 +261,6 @@ class RejectDeviceIn(BaseModel):
 
 class RevokeDeviceIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
-
-
-class DeviceSettingsIn(BaseModel):
-    bat_buoc: bool
-
-
-class DeviceSettingsOut(BaseModel):
-    bat_buoc: bool
 
 
 class MyStatusOut(BaseModel):

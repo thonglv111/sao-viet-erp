@@ -1,5 +1,7 @@
 # Máy chấm công — chặn chấm công hộ (04/12/2026)
 
+> **Đợt 2 (05/12/2026) thay một phần bản này** — xem mục "Đợt 2" ở cuối. Luật 3, 5, 6, API đăng ký/công tắc và phần giao diện dòng máy + công tắc bên dưới là của đợt 1, đã bị thay.
+
 ## Vấn đề
 
 `AttendanceService.check()` chỉ kiểm tài khoản đăng nhập + toạ độ trình duyệt gửi lên nằm trong bán kính. Người vắng đưa mật khẩu cho đồng nghiệp đang ở xưởng, đồng nghiệp đăng nhập trên máy mình (trình duyệt khác, tab ẩn danh…) là chấm hộ được.
@@ -97,3 +99,54 @@ Không đổi (công tắc đặt ở tab Máy chấm công để người duy�
 ## Tài liệu
 
 Cuốn `docs/huong-dan-cau-hinh/cau-hinh-he-thong.tex`, chương Nhân sự, phần Chấm công: thêm đoạn Máy chấm công (đăng ký, duyệt, công tắc bắt buộc, khi nào mở).
+
+## Đợt 2 (05/12/2026) — tự nhận máy ở lần chấm đầu, luôn bắt buộc, vân tay phần cứng
+
+Chủ dự án chốt 05/12: bỏ nút "Đăng ký máy này", bỏ hẳn công tắc (luật luôn bật), lần chấm đầu tự nhận máy; chặn "một điện thoại nhiều trình duyệt/tab ẩn danh cho nhiều tài khoản" bằng mã máy (cookie) + vân tay phần cứng. KHÔNG dùng IP.
+
+### Luật
+
+A. **Luôn bắt buộc.** Không còn công tắc. Lượt chấm GPS chỉ ghi khi cookie khớp máy `dang_dung` của chính người đó — trừ trường hợp tự nhận máy đầu (luật B).
+
+B. **Tự nhận máy đầu.** Nhân viên "chưa từng có máy" (không có bản ghi nào `dang_dung` hoặc `thu_hoi`) mà lượt chấm đi qua đủ kiểm tra giờ/ca + trong vùng + sai số ⇒ tạo máy `dang_dung` ngay (`decided_by` NULL, `decided_at` = lúc đó, `tu_nhan` suy ra từ `decided_by IS NULL AND trang_thai IN (dang_dung, thu_hoi)`), cấp cookie, ghi lượt chấm. Huỷ mọi yêu cầu `cho_duyet` cũ của người đó. Không cần ai duyệt, không đẩy SSE. Ngoại lệ: luật D.
+
+C. **Máy khác ⇒ tự gửi yêu cầu đổi máy.** Người đã/từng có máy mà chấm từ trình duyệt không phải máy `dang_dung` của mình (không cookie, cookie là máy `tu_choi`/`thu_hoi`/`huy` của mình) ⇒ lượt chấm KHÔNG ghi; tạo yêu cầu `cho_duyet` (yêu cầu `cho_duyet` cũ của người đó chuyển `huy` — mỗi người tối đa MỘT yêu cầu chờ), cấp cookie mới, trả `success=false` kèm lời "Máy chấm công của bạn là "X". Đã gửi yêu cầu đổi sang máy này, chờ duyệt." (chưa có máy đang dùng thì "Máy chấm công cũ của bạn đã bị thu hồi. Đã gửi yêu cầu dùng máy này, chờ duyệt."). Đẩy SSE `device_pending_changed` CHỈ khi người đó trước đó chưa có yêu cầu chờ nào (người mới vào hàng chờ). Việc tạo yêu cầu / tự nhận chỉ xảy ra ở đúng chỗ lượt chấm sắp được ghi (sau kiểm tra giờ, toạ độ, trong vùng, sai số) — ngoài vùng thì trả lỗi ngoài vùng như cũ, không tạo gì.
+
+D. **Trùng vân tay ⇒ chờ duyệt.** Ở luật B, nếu `van_tay` gửi lên trùng `van_tay` của một máy `dang_dung` hoặc `cho_duyet` của NGƯỜI KHÁC ⇒ không tự nhận; tạo yêu cầu `cho_duyet` như luật C, lời: "Máy này cần người duyệt xác nhận trước khi chấm. Đã gửi yêu cầu, chờ duyệt." (không nêu tên người kia cho nhân viên). Vân tay CHỈ dùng để giữ lại chờ duyệt, KHÔNG BAO GIỜ dùng để cho phép chấm.
+
+E. **Chặn sớm (400, như hiện nay, không tạo gì):** cookie là máy `cho_duyet`/`dang_dung` của người khác ⇒ "Máy này đang là máy chấm công của người khác. Hãy chấm công trên máy của bạn."; cookie là yêu cầu `cho_duyet` của chính mình ⇒ "Máy này đang chờ duyệt. Chờ người duyệt xong mới chấm công được."
+
+F. **Vân tay phần cứng** (FE tính, gửi kèm `POST /check`): SHA-256 hex của chuỗi chuẩn hoá từ các trị giống nhau giữa Chrome/Firefox/Samsung Internet trên cùng máy: `min(screen.width,screen.height)`, `max(...)`, `devicePixelRatio` làm tròn 2 số lẻ, `screen.colorDepth`, `navigator.hardwareConcurrency`, `navigator.maxTouchPoints`, `Intl.DateTimeFormat().resolvedOptions().timeZone`. KHÔNG dùng `deviceMemory`, WebGL renderer, canvas, platform, UA (khác nhau giữa trình duyệt). Không tính được (thiếu `crypto.subtle`) ⇒ gửi `null`. Máy chủ lưu `attendance_devices.van_tay` (String 64, null, index); máy `dang_dung` cũ chưa có vân tay thì điền ở lượt chấm thành công kế tiếp. Không hiện vân tay hay IP ở bất kỳ màn nào.
+
+G. Duyệt / từ chối / thu hồi, ô quyền `cham_cong:approve_devices`, phạm vi, luật "một trình duyệt chỉ của một người" giữ như đợt 1.
+
+### Dữ liệu (đợt 2)
+
+- `attendance_devices.van_tay` String(64) NULL, index — migration mới.
+- Gỡ model + bảng `attendance_settings` (migration `DROP TABLE IF EXISTS attendance_settings`), gỡ khỏi `docs/DB_SCHEMA.md`. Nhãn nhật ký `update_attendance_device_settings` GIỮ trong `audit_registry.py` cho dòng nhật ký cũ.
+- Nhãn nhật ký mới `auto_attendance_device` = "Tự nhận máy chấm công"; `register_attendance_device` đổi nhãn thành "Gửi yêu cầu đổi máy chấm công".
+
+### API (đợt 2)
+
+- `POST /check` body thêm `van_tay: string | null` (≤64). Phản hồi `CheckResultOut` thêm `may_cho_duyet: bool` (true khi lượt bị giữ vì luật C/D). Máy chủ đặt cookie khi cấp mã mới (tự nhận hoặc yêu cầu mới) và khi chấm thành công (gia hạn) — trả 200 để cookie không bị mất (HTTPException bỏ cookie).
+- `GET /me/status` → `may_cham = { trang_thai_may_nay, may_nay, may_dang_dung }` (BỎ `bat_buoc`). `trang_thai_may_nay` ∈ `dang_dung` | `chua_co_may` (bấm sẽ tự nhận) | `can_duyet` (bấm sẽ gửi yêu cầu) | `cho_duyet` | `cua_nguoi_khac`. `can_check=false` + `check_block_reason` CHỈ với `cho_duyet` và `cua_nguoi_khac`; `chua_co_may`, `can_duyet` thì nút chấm vẫn bấm được.
+- `DeviceOut` thêm `tu_nhan: bool` và `trung_voi: string | null` (tên nhân viên có máy `dang_dung`/`cho_duyet` khác cùng vân tay; chỉ tính cho dòng `cho_duyet` ở `GET /devices`, còn lại null).
+- GỠ `POST /me/device/register`, `GET /device-settings`, `PUT /device-settings` (và schema `DeviceSettingsIn/Out`). Giữ `POST /me/device/cancel`.
+
+### Giao diện (đợt 2)
+
+Dòng máy trong thẻ Trung tâm Chấm công (không còn nút Đăng ký):
+
+| `trang_thai_may_nay` | Câu | Nút |
+| --- | --- | --- |
+| `dang_dung` | Máy chấm công: Chrome trên Android | — |
+| `chua_co_may` | Lần chấm đầu tiên sẽ lấy máy này làm máy chấm công của bạn. | — |
+| `can_duyet`, có máy đang dùng | Máy chấm công của bạn là Safari trên iPhone. Chấm ở đây sẽ gửi yêu cầu đổi sang máy này. | — |
+| `can_duyet`, không có máy đang dùng | Máy chấm công cũ của bạn đã bị thu hồi. Chấm ở đây sẽ gửi yêu cầu dùng máy này. | — |
+| `can_duyet`, `may_nay.trang_thai = tu_choi` | Thêm trước câu: "Máy này từng bị từ chối: <lý do>." | — |
+| `cho_duyet` | Đang chờ duyệt máy này (gửi 08:12). | Huỷ yêu cầu |
+| `cua_nguoi_khac` | Máy này đang là máy chấm công của người khác. | — |
+
+- Vòng nút ghi "MÁY CHƯA ĐƯỢC DUYỆT" chỉ ở `cho_duyet`/`cua_nguoi_khac`. `chua_co_may`/`can_duyet` nút chấm như thường; bấm mà máy chủ trả `may_cho_duyet=true` ⇒ toast/băng báo đúng lời máy chủ, tải lại `/me/status` (dòng sang `cho_duyet`).
+- Tab Máy chấm công: GỠ dòng công tắc + hộp xác nhận bật. Dòng `cho_duyet` có `trung_voi` ⇒ dưới tên máy một dòng cảnh báo màu cam "Có thể cùng một điện thoại với máy chấm công của <tên>." Cột người duyệt / "Duyệt lúc" của máy `tu_nhan` ghi "Tự nhận ở lần chấm đầu".
+- Điện thoại 375px và màn rộng giữ chuẩn đã nghiệm thu ở đợt 1.

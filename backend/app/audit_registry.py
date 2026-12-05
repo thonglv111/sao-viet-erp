@@ -440,9 +440,11 @@ _HD += _dong("nhan_su", "cham_cong", {
     "lock_attendance_period": "Khoá kỳ công",
     "reopen_attendance_period": "Mở lại kỳ công",
 })
-# Máy chấm công (04/12/2026): đăng ký / duyệt / từ chối / thu hồi / huỷ máy, và công tắc bắt buộc.
+# Máy chấm công (04/12/2026, đợt 2 05/12): tự nhận máy, gửi yêu cầu đổi máy, duyệt / từ chối / thu hồi / huỷ
+# máy. `update_attendance_device_settings` (công tắc, đã gỡ) giữ nhãn để dòng nhật ký cũ vẫn đọc được.
 _HD += _dong("nhan_su", "cham_cong", {
-    "register_attendance_device": "Đăng ký máy chấm công",
+    "auto_attendance_device": "Tự nhận máy chấm công",
+    "register_attendance_device": "Gửi yêu cầu đổi máy chấm công",
     "approve_attendance_device": "Duyệt máy chấm công",
     "reject_attendance_device": "Từ chối máy chấm công",
     "revoke_attendance_device": "Thu hồi máy chấm công",

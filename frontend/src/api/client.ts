@@ -5551,6 +5551,14 @@ export interface EmployeeInitialSalaryInput {
   note?: string | null;
 }
 
+/** Ô ngày xoá trống (`ChonNgay` trả "") thì backend (`date | None`) trả 422 — gửi null thay vì "". */
+const NGAY_HO_SO = ["hire_date", "probation_end_date", "date_of_birth", "national_id_date"] as const;
+function ngayRongThanhNull<T extends object>(input: T, keys: readonly string[]): T {
+  const out = { ...input } as Record<string, unknown>;
+  for (const k of keys) if (out[k] === "") out[k] = null;
+  return out as T;
+}
+
 export interface EmployeeInput {
   full_name: string;
   department_id: number | null;
@@ -5573,7 +5581,7 @@ export interface EmployeeInput {
   pit_tax_code?: string | null;
   dependents_count?: number;
   /** Cách tính thuế TNCN — chỉ ghi được khi actor có `nhan_su:edit_salary`; thiếu quyền thì
-   *  backend BỎ QUA field này (không 403). Gửi null = 422 (schema có pattern). */
+   *  backend BỎ QUA field này (không 403). null (ô bị che) được nhận và bỏ qua; `update` cũng không gửi. */
   pit_mode?: PitMode;
   bank_account?: string | null;
   bank_name?: string | null;
@@ -5721,6 +5729,8 @@ export interface CheckResult {
   vi_tri_gan_dung?: boolean;   // bị từ chối vì trình duyệt chỉ cho vị trí gần đúng
   message: string;
   log: AttendanceLog | null;
+  /** Lượt chấm bị giữ vì máy này phải chờ duyệt (đã tự gửi yêu cầu); `message` là lời máy chủ nói. */
+  may_cho_duyet: boolean;
 }
 
 export interface AttendancePreview {
@@ -5766,23 +5776,19 @@ export interface DeviceOut {
   decided_at?: string | null;
   decision_note?: string | null;
   last_used_at?: string | null;
+  /** Máy do hệ thống tự nhận ở lần chấm đầu (không ai duyệt). */
+  tu_nhan: boolean;
+  /** Tên nhân viên có máy khác cùng vân tay phần cứng (chỉ dòng chờ duyệt ở danh sách người duyệt). */
+  trung_voi: string | null;
 }
 
 /** Trạng thái của TRÌNH DUYỆT đang dùng đối với máy chấm công (suy từ cookie `cham_cong_may`). */
-export type TrangThaiMayNay =
-  | "chua_dang_ky"
-  | "cho_duyet"
-  | "dang_dung"
-  | "tu_choi"
-  | "thu_hoi"
-  | "cua_nguoi_khac";
+export type TrangThaiMayNay = "dang_dung" | "chua_co_may" | "can_duyet" | "cho_duyet" | "cua_nguoi_khac";
 
 export interface MayChamStatus {
   trang_thai_may_nay: TrangThaiMayNay;
   may_nay: DeviceOut | null;
   may_dang_dung: DeviceOut | null;
-  /** Công tắc toàn công ty "Chỉ chấm trên máy đã duyệt". */
-  bat_buoc: boolean;
 }
 
 /** Một dòng ở tab Máy chấm công (người duyệt). */
@@ -5801,6 +5807,10 @@ export interface DeviceRow {
   last_used_at: string | null;
   /** Tên máy đang dùng hiện tại của người đó (nếu có) — có thì đây là yêu cầu ĐỔI máy. */
   may_dang_dung_cu: string | null;
+  /** Máy do hệ thống tự nhận ở lần chấm đầu. */
+  tu_nhan: boolean;
+  /** Tên nhân viên có máy khác cùng vân tay phần cứng (chỉ dòng chờ duyệt). */
+  trung_voi: string | null;
 }
 
 export interface AttendanceStatus {
@@ -13834,7 +13844,7 @@ export const api = {
     create(token: string, input: EmployeeInput): Promise<EmployeeCreateOut> {
       return authed<EmployeeCreateOut>("/api/employees", token, {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify(ngayRongThanhNull(input, NGAY_HO_SO)),
       });
     },
     update(token: string, id: number, input: EmployeeInput): Promise<EmployeeUpdateOut> {
@@ -13843,7 +13853,7 @@ export const api = {
       const { pit_mode, ...rest } = input;
       return authed<EmployeeUpdateOut>(`/api/employees/${id}`, token, {
         method: "PUT",
-        body: JSON.stringify(pit_mode ? input : rest),
+        body: JSON.stringify(ngayRongThanhNull(pit_mode ? input : rest, NGAY_HO_SO)),
       });
     },
     /** Gán ca mặc định (an toàn — chỉ đụng default_shift_id). Dùng cho panel Gán ca ở Chấm công. */
@@ -13873,7 +13883,7 @@ export const api = {
     transition(token: string, id: number, input: EmployeeTransitionInput): Promise<EmployeeDetail> {
       return authed<EmployeeDetail>(`/api/employees/${id}/transitions`, token, {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify(ngayRongThanhNull(input, ["effective_date", "probation_end_date"])),
       });
     },
     events(token: string, id: number): Promise<{ items: EmployeeEvent[] }> {
@@ -13995,11 +14005,12 @@ export const api = {
       latitude: number,
       longitude: number,
       accuracy?: number,
+      vanTay: string | null = null,
       luot: "in" | "out" | null = null,
     ): Promise<CheckResult> {
       return authed<CheckResult>("/api/attendance/check", token, {
         method: "POST",
-        body: JSON.stringify({ latitude, longitude, accuracy, luot }),
+        body: JSON.stringify({ latitude, longitude, accuracy, van_tay: vanTay, luot }),
       });
     },
     /** Dry-run geofence (không ghi log) cho card chấm "sống". */
@@ -14008,11 +14019,6 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ latitude, longitude, accuracy }),
       });
-    },
-    /** Đăng ký trình duyệt này làm máy chấm công — máy chủ đặt cookie `cham_cong_may`
-     *  (`credentials: "include"` đã gắn sẵn ở `request`). 409 nếu máy đang là của người khác. */
-    registerDevice(token: string): Promise<DeviceOut> {
-      return authed<DeviceOut>("/api/attendance/me/device/register", token, { method: "POST" });
     },
     cancelDevice(token: string): Promise<DeviceOut> {
       return authed<DeviceOut>("/api/attendance/me/device/cancel", token, { method: "POST" });
@@ -14032,14 +14038,6 @@ export const api = {
     revokeDevice(token: string, id: number, note?: string): Promise<DeviceRow> {
       return authed<DeviceRow>(`/api/attendance/devices/${id}/revoke`, token, {
         method: "POST", body: JSON.stringify({ note: note || null }),
-      });
-    },
-    deviceSettings(token: string): Promise<{ bat_buoc: boolean }> {
-      return authed<{ bat_buoc: boolean }>("/api/attendance/device-settings", token);
-    },
-    setDeviceSettings(token: string, batBuoc: boolean): Promise<{ bat_buoc: boolean }> {
-      return authed<{ bat_buoc: boolean }>("/api/attendance/device-settings", token, {
-        method: "PUT", body: JSON.stringify({ bat_buoc: batBuoc }),
       });
     },
     myLogs(token: string): Promise<{ items: AttendanceLog[] }> {

@@ -1,5 +1,5 @@
-// Dòng "Máy chấm công" trong thẻ Trung tâm Chấm công (tab Chấm công của tôi): một câu trạng thái và
-// tối đa một nút. Lý do chặn chấm vẫn do `check_block_reason` nói, dòng này không nhắc lại.
+// Dòng "Máy chấm công" trong thẻ Trung tâm Chấm công (tab Chấm công của tôi): một câu trạng thái, chỉ
+// có nút "Huỷ yêu cầu" khi đang chờ duyệt (Đợt 2: máy tự nhận / tự gửi yêu cầu ở lượt chấm, không còn nút đăng ký).
 import { useState } from "react";
 import { Smartphone } from "lucide-react";
 import { ApiError, api, type MayChamStatus } from "../../../../api/client";
@@ -14,7 +14,7 @@ export function DongMayCham({
 }: {
   token: string;
   may: MayChamStatus;
-  /** Gọi sau khi gửi/huỷ thành công → nạp lại trạng thái chấm công. */
+  /** Gọi sau khi huỷ thành công → nạp lại trạng thái chấm công. */
   onDoi: () => void;
 }) {
   const [dangGui, setDangGui] = useState(false);
@@ -37,8 +37,7 @@ export function DongMayCham({
 
   function bamNut() {
     if (!dong.nut || dangGui) return;
-    if (dong.nut.hanhDong === "huy") setHoiHuy(true);
-    else void chay(() => api.attendance.registerDevice(token), "Đã gửi yêu cầu duyệt máy");
+    setHoiHuy(true);
   }
 
   return (
@@ -48,14 +47,14 @@ export function DongMayCham({
         <span className="cc-may-cham__cau" title={dong.cau}>{dong.cau}</span>
         {dong.nut && (
           <button type="button" className="btn btn--ghost cc-may-cham__nut" onClick={bamNut} disabled={dangGui}>
-            {dangGui && dong.nut.hanhDong === "dang_ky" ? "Đang gửi…" : dong.nut.nhan}
+            {dong.nut.nhan}
           </button>
         )}
       </div>
       <ConfirmDialog
         open={hoiHuy}
         title="Huỷ yêu cầu duyệt máy?"
-        message="Máy này sẽ không được duyệt nữa. Muốn chấm công trên máy này, bạn đăng ký lại."
+        message="Máy này sẽ không được duyệt nữa. Lần chấm công sau trên máy này sẽ gửi lại yêu cầu."
         confirmLabel="Huỷ yêu cầu"
         cancelLabel="Giữ lại"
         busy={dangGui}
