@@ -190,6 +190,7 @@ export function MyCheckIn({
         pos.coords.latitude,
         pos.coords.longitude,
         pos.coords.accuracy,
+        isOut ? "out" : "in",
       );
       setResult(res);
       load();

@@ -533,7 +533,7 @@ def check(body: CheckIn, request: Request, response: Response, svc: Service,
           user: SelfWriter) -> CheckResultOut:
     token = request.cookies.get(COOKIE_MAY)
     try:
-        res = svc.check(user=user, latitude=body.latitude, longitude=body.longitude,
+        res = svc.check(user=user, luot=body.luot, latitude=body.latitude, longitude=body.longitude,
                         accuracy=body.accuracy, may_token=token)
     except AttendanceError as exc:
         _raise(exc)

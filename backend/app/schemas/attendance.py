@@ -137,6 +137,9 @@ class CheckIn(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     # `coords.accuracy` (mét) của trình duyệt. Rỗng = client cũ, chấm như trước.
     accuracy: float | None = Field(default=None, ge=0)
+    # Chiều đang hiện trên nút người bấm ("in"/"out"): máy chủ chỉ gộp lượt gửi lại CÙNG chiều và từ
+    # chối khi màn đã cũ. Rỗng / giá trị lạ = client cũ, chấm như trước.
+    luot: str | None = None
 
 
 class NearestLocationOut(BaseModel):

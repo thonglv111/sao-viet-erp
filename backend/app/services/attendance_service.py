@@ -1208,7 +1208,7 @@ class AttendanceService:
                         else f"Ngoài phạm vi '{nearest.name}' — còn cách {meters_out:.0f} m."),
         }
 
-    def check(self, *, user, latitude, longitude, accuracy=None,
+    def check(self, *, user, latitude, longitude, accuracy=None, luot: str | None = None,
               may_token: str | None = None) -> dict:
         """Attempt a GPS check-in/out. Returns a result dict; a log is created ONLY when
         the point is inside some active location's radius (chặn cứng) and the browser did not
@@ -1221,13 +1221,21 @@ class AttendanceService:
         # Hai lượt bấm của cùng một người (bấm đúp, mạng chậm bấm lại, hai máy) xếp hàng ở đây.
         self.employees.khoa_de_cham(emp.id)
         now_local = datetime.now(timezone.utc).astimezone(VN_TZ)
-        vua_cham = self._luot_vua_cham(emp.id, now_local)
+        luot = luot if luot in (CHECK_IN, CHECK_OUT) else None
+        vua_cham = self._luot_vua_cham(emp.id, now_local, luot)
         if vua_cham is not None:
             return vua_cham
         shift, work_day = self._shift_for_check(emp, now_local)
         check_type, block_reason, ot_mode = self._check_timing(emp.id, shift, work_day, now_local)
         if block_reason is not None:
             raise AttendanceValidationError(block_reason)
+        if luot is not None and luot != check_type:
+            # Màn đã cũ (mở trên hai máy, vừa chấm ở máy kia): nút đang hiện một chiều mà lượt kế tiếp
+            # là chiều kia. Ghi theo máy chủ thì sai ý người bấm ⇒ không ghi, bảo tải lại.
+            dung = "VÀO" if check_type == CHECK_IN else "RA"
+            raise AttendanceValidationError(
+                f"Màn hình chấm công chưa cập nhật: lượt kế tiếp của bạn là chấm {dung}. "
+                "Tải lại trang rồi chấm lại.")
         try:
             lat, lon = float(latitude), float(longitude)
         except (TypeError, ValueError):
@@ -1284,15 +1292,19 @@ class AttendanceService:
 
     # Hai lượt chấm của cùng một người cách nhau dưới bấy nhiêu giây = một lần bấm bị gửi lại (bấm
     # đúp, mạng chập chờn tự thử lại, giờ cao điểm máy chủ chậm nên bấm thêm). Không chặn thì lượt
-    # sau thành "RA" ngay sau "VÀO" — cả ngày công bị ghi sai. Không ai vào rồi ra thật trong 90 giây.
+    # sau thành "RA" ngay sau "VÀO" — cả ngày công bị ghi sai. Client gửi `luot` (chiều trên nút) thì
+    # chỉ gộp khi CÙNG chiều: vào xong bấm "Chấm ra" ngay là lượt RA thật (05/12/2026, ca 14:18→14:20).
     CHONG_BAM_LAI_GIAY = 90
 
-    def _luot_vua_cham(self, employee_id: int, now_local: datetime) -> dict | None:
+    def _luot_vua_cham(self, employee_id: int, now_local: datetime,
+                       luot: str | None = None) -> dict | None:
         """Lượt hợp lệ vừa ghi trong `CHONG_BAM_LAI_GIAY` giây ⇒ trả lại ĐÚNG kết quả đó (không ghi
         thêm), để người bấm lại vẫn thấy "đã chấm" chứ không thấy lỗi."""
         last = self.attendance.last_log(employee_id)
         if last is None or not last.within_range:
             return None
+        if luot is not None and last.check_type != luot:
+            return None          # người bấm chiều kia: lượt mới thật, không phải gửi lại
         luc = _as_utc(last.checked_at).astimezone(VN_TZ)
         if not (0 <= (now_local - luc).total_seconds() < self.CHONG_BAM_LAI_GIAY):
             return None
