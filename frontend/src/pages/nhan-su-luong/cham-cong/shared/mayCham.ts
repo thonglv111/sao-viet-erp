@@ -42,15 +42,15 @@ export function dongMayCham(m: MayChamStatus): DongMay {
         mo: true,
       };
     case "chua_co_may":
-      return { cau: "Lần chấm đầu tiên sẽ lấy máy này làm máy chấm công của bạn.", nut: null, mo: false };
+      // Chưa từng có máy, hoặc máy cũ đã bị thu hồi: lần chấm tới tự nhận máy này, không chờ duyệt.
+      return { cau: "Lần chấm tới sẽ lấy máy này làm máy chấm công của bạn.", nut: null, mo: false };
     case "can_duyet": {
       // Máy này từng bị từ chối thì nói lý do trước, rồi mới tới việc chấm ở đây sẽ làm gì.
       const tuChoi = m.may_nay?.trang_thai === "tu_choi";
       const lyDo = boChamCuoi(m.may_nay?.decision_note ?? "");
       const dau = tuChoi ? (lyDo ? `Máy này từng bị từ chối: ${lyDo}. ` : "Máy này từng bị từ chối. ") : "";
-      const sau = m.may_dang_dung
-        ? `Máy chấm công của bạn là ${m.may_dang_dung.ten_may}. Chấm ở đây sẽ gửi yêu cầu đổi sang máy này.`
-        : "Máy chấm công cũ của bạn đã bị thu hồi. Chấm ở đây sẽ gửi yêu cầu dùng máy này.";
+      // `can_duyet` chỉ còn khi người này đang có máy dùng ở chỗ khác; thu hồi rồi thì là `chua_co_may`.
+      const sau = `Máy chấm công của bạn là ${m.may_dang_dung?.ten_may ?? "máy khác"}. Chấm ở đây sẽ gửi yêu cầu đổi sang máy này.`;
       return { cau: dau + sau, nut: null, mo: false };
     }
     case "cho_duyet": {

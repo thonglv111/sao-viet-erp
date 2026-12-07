@@ -288,8 +288,10 @@ export function GpsRadarMap2D({
         </div>
         <div className="cc-radar-metric-chip">
           <span className="cc-radar-metric-label">Trạng thái vị trí</span>
-          <span className={`cc-radar-metric-val ${withinRange ? "is-safe" : "is-warn"}`}>
-            {withinRange ? (
+          <span className={`cc-radar-metric-val ${distanceM == null ? "is-chua-ro" : withinRange ? "is-safe" : "is-warn"}`}>
+            {distanceM == null ? (
+              "Chưa rõ vị trí"
+            ) : withinRange ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                 <CheckCircle2 size={13} /> Trong phạm vi
               </span>
@@ -321,7 +323,9 @@ export function GpsRadarMap2D({
             className={`cc-radar-dot ${withinRange ? "cc-radar-dot--in" : "cc-radar-dot--out"}`}
           />
           <span>
-            {withinRange
+            {distanceM == null
+              ? "Vị trí bạn"
+              : withinRange
               ? "Vị trí bạn (Hợp lệ)"
               : `Vị trí bạn (Cách ${metersOut != null ? (metersOut > 1000 ? `${(metersOut / 1000).toFixed(1)}km` : `${Math.round(metersOut)}m`) : "ngoài vùng"})`}
           </span>

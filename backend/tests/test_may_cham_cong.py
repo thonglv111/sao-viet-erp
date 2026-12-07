@@ -243,20 +243,39 @@ def test_cham_ra_tu_trinh_duyet_khac_cung_bi_giu_cham_ra_bang_may_minh_thanh_con
     assert ra.json()["log"]["device_id"] == dev_id and _dem_log(emp_id) == 2
 
 
-def test_may_bi_thu_hoi_thi_lan_sau_gui_yeu_cau_khong_tu_nhan(client):
+def test_may_bi_thu_hoi_thi_lan_sau_tu_nhan_nhu_lan_dau(client):
+    # Chủ dự án chốt 06/12/2026: thu hồi xong thì lần chấm tiếp theo tự nhận máy, không tạo yêu cầu.
     admin = _setup_cham(client)
     emp_id, tok = _nv(client, admin, "nv-thu-hoi", "NV Thu Hoi")
     ck_cu = "ma-thu-hoi-cu"
     _db_may(emp_id, ck_cu, trang_thai="thu_hoi")
     r = _cham(client, tok, cookie=ck_cu)  # chính máy đã bị thu hồi
     b = r.json()
-    assert r.status_code == 200 and b["success"] is False and b["may_cho_duyet"] is True
-    assert "đã bị thu hồi" in b["message"] and "chờ duyệt" in b["message"]
-    assert _dem_may(emp_id, "dang_dung") == 0 and _dem_may(emp_id, "cho_duyet") == 1
-    assert _dem_log(emp_id) == 0
+    assert r.status_code == 200 and b["success"] is True and not b.get("may_cho_duyet")
+    assert _dem_may(emp_id, "dang_dung") == 1 and _dem_may(emp_id, "cho_duyet") == 0
+    assert _dem_log(emp_id) == 1
 
 
-def test_may_tu_nhan_bi_thu_hoi_van_tinh_la_tung_co_may(client, monkeypatch):
+def test_thu_hoi_roi_cham_may_khac_cung_tu_nhan(client):
+    admin = _setup_cham(client)
+    emp_id, tok = _nv(client, admin, "nv-th-khac", "NV Thu Hoi Khac")
+    _db_may(emp_id, "ma-th-khac-cu", trang_thai="thu_hoi")
+    r = _cham(client, tok)  # trình duyệt khác, không cookie
+    assert r.json()["success"] is True and _dem_may(emp_id, "dang_dung") == 1
+    assert _dem_may(emp_id, "cho_duyet") == 0
+
+
+def test_thu_hoi_roi_van_tay_trung_nguoi_khac_van_phai_duyet(client):
+    # Luật D vẫn giữ: không có máy đang dùng nhưng vân tay trùng máy người khác thì chờ duyệt.
+    admin = _setup_cham(client)
+    _chu_hop_le(client, admin, "nv-th-chu", "NV Chu May", van_tay=VT_A)
+    emp_b, tok_b = _nv(client, admin, "nv-th-b", "NV B Thu Hoi")
+    _db_may(emp_b, "ma-th-b-cu", trang_thai="thu_hoi")
+    r = _cham(client, tok_b, van_tay=VT_A, ua=UA_IPHONE)
+    assert r.json()["may_cho_duyet"] is True and _dem_may(emp_b, "dang_dung") == 0
+
+
+def test_may_tu_nhan_bi_thu_hoi_thi_lan_sau_tu_nhan_lai(client, monkeypatch):
     # Lượt chấm thứ hai trong 90 giây bị coi là bấm lại (trả lượt vừa ghi) nên tắt chống bấm lại ở ca này.
     from app.services.attendance_service import AttendanceService
     monkeypatch.setattr(AttendanceService, "CHONG_BAM_LAI_GIAY", 0)
@@ -266,7 +285,7 @@ def test_may_tu_nhan_bi_thu_hoi_van_tinh_la_tung_co_may(client, monkeypatch):
     dev_id = client.get("/api/attendance/devices?trang_thai=dang_dung", headers=_h(admin)).json()["items"][0]["id"]
     assert client.post(f"/api/attendance/devices/{dev_id}/revoke", json={}, headers=_h(admin)).status_code == 200
     r = _cham(client, tok, cookie=ck)
-    assert r.json()["may_cho_duyet"] is True and _dem_may(emp_id, "dang_dung") == 0
+    assert r.json()["success"] is True and _dem_may(emp_id, "dang_dung") == 1
 
 
 # --- chặn sớm (luật E) ---------------------------------------------------------------------------
@@ -363,14 +382,14 @@ def test_me_status_nam_trang_thai(client):
     s1 = st(tok1, ck1)
     assert s1["may_cham"]["trang_thai_may_nay"] == "dang_dung" and s1["can_check"] is True
     assert s1["may_cham"]["may_dang_dung"]["id"] == id1 and s1["may_cham"]["may_nay"]["tu_nhan"] is False
-    # can_duyet: có máy đang dùng, đứng ở trình duyệt khác; hoặc máy đã thu hồi.
+    # can_duyet: có máy đang dùng, đứng ở trình duyệt khác. Máy đã thu hồi thì như chưa có máy.
     s2 = st(tok1)
     assert s2["may_cham"]["trang_thai_may_nay"] == "can_duyet" and s2["can_check"] is True
     assert s2["check_block_reason"] is None and s2["may_cham"]["may_dang_dung"]["id"] == id1
     emp3, tok3 = _nv(client, admin, "nv-s3", "NV S3")
     _db_may(emp3, "ma-s3-th", trang_thai="thu_hoi")
     s3 = st(tok3, "ma-s3-th")
-    assert s3["may_cham"]["trang_thai_may_nay"] == "can_duyet" and s3["may_cham"]["may_dang_dung"] is None
+    assert s3["may_cham"]["trang_thai_may_nay"] == "chua_co_may" and s3["may_cham"]["may_dang_dung"] is None
     # cho_duyet: khoá, có lý do.
     _, tok4, ck4, _ = _cho_duyet(client, admin, "nv-s4", "NV S4")
     s4 = st(tok4, ck4)

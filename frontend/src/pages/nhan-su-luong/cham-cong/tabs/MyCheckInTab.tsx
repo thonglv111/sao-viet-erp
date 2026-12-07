@@ -421,8 +421,10 @@ export function MyCheckIn({
           <div className="cc-punch-card">
             <div className="cc-punch-card-header">
               <span className="cc-punch-card-title">Trung tâm Chấm công</span>
-              <span className={`cc-type-badge ${preview?.within_range ? "cc-type-badge--paid" : "cc-type-badge--unpaid"}`}>
-                {preview?.within_range ? (
+              <span className={`cc-type-badge ${!preview ? "cc-type-badge--chua-ro" : preview.within_range ? "cc-type-badge--paid" : "cc-type-badge--unpaid"}`}>
+                {!preview ? (
+                  "Chưa rõ vị trí"
+                ) : preview.within_range ? (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <CheckCircle2 size={13} /> Trong vùng
                   </span>
@@ -441,6 +443,24 @@ export function MyCheckIn({
             )}
 
             {status.may_cham && <DongMayCham token={token} may={status.may_cham} onDoi={load} />}
+
+            {/* Lỗi định vị và kết quả lượt chấm đứng NGAY TRÊN nút chấm: người dùng đang nhìn nút, không phải
+                cuộn xuống đáy thẻ mới thấy (chủ dự án góp ý 06/12/2026 trên điện thoại). */}
+            {geoErr && (
+              <div className="banner banner--error cc-tb-cham" role="alert">
+                <span className="cc-tb-cham__chu">{geoErr}</span>
+                <span className="cc-tb-cham__nut">
+                  <button type="button" className="btn btn--ghost" onClick={refreshPreview} disabled={locating}>
+                    <RefreshCw size={12} className={locating ? "cc-animate-spin" : ""} /> Thử lại
+                  </button>
+                </span>
+              </div>
+            )}
+            {result && (
+              <div className={`banner ${result.success ? "banner--success" : "banner--warn"} cc-tb-cham`} role="status">
+                <span className="cc-tb-cham__chu">{result.message}</span>
+              </div>
+            )}
 
             {/* Glow Pulsing Radar Button */}
             <div className="cc-radar-container" style={{ margin: "24px 0" }}>
@@ -568,31 +588,6 @@ export function MyCheckIn({
                 </button>
               )}
             </div>
-
-            {geoErr && (
-              <div
-                className="banner banner--error"
-                style={{ marginTop: 12, width: "100%" }}
-              >
-                {geoErr}{" "}
-                <button
-                  className="btn btn--ghost"
-                  style={{ marginLeft: 8, display: "inline-flex", alignItems: "center", gap: 4 }}
-                  onClick={refreshPreview}
-                  disabled={locating}
-                >
-                  <RefreshCw size={12} className={locating ? "cc-animate-spin" : ""} /> Thử lại
-                </button>
-              </div>
-            )}
-            {result && (
-              <div
-                className={`banner ${result.success ? "banner--ok" : "banner--warn"}`}
-                style={{ marginTop: 12, width: "100%" }}
-              >
-                {result.message}
-              </div>
-            )}
 
             {canDatDiem &&
               (!status.locations_configured ||

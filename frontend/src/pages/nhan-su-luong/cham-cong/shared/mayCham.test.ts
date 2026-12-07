@@ -23,19 +23,14 @@ describe("dongMayCham", () => {
     const d = dongMayCham(st({ trang_thai_may_nay: "dang_dung", may_nay: may(), may_dang_dung: may() }));
     expect(d).toEqual({ cau: "Máy chấm công: Chrome trên Android", nut: null, mo: true });
   });
-  it("chưa có máy: lần chấm đầu tự nhận, không nút", () => {
+  it("chưa có máy (hoặc máy cũ đã thu hồi): lần chấm tới tự nhận, không nút", () => {
     const d = dongMayCham(st({}));
-    expect(d.cau).toBe("Lần chấm đầu tiên sẽ lấy máy này làm máy chấm công của bạn.");
+    expect(d.cau).toBe("Lần chấm tới sẽ lấy máy này làm máy chấm công của bạn.");
     expect(d.nut).toBeNull();
   });
   it("can_duyet, có máy đang dùng: chấm sẽ xin đổi máy", () => {
     const d = dongMayCham(st({ trang_thai_may_nay: "can_duyet", may_dang_dung: may({ ten_may: "Safari trên iPhone" }) }));
     expect(d.cau).toBe("Máy chấm công của bạn là Safari trên iPhone. Chấm ở đây sẽ gửi yêu cầu đổi sang máy này.");
-    expect(d.nut).toBeNull();
-  });
-  it("can_duyet, máy cũ đã thu hồi", () => {
-    const d = dongMayCham(st({ trang_thai_may_nay: "can_duyet" }));
-    expect(d.cau).toBe("Máy chấm công cũ của bạn đã bị thu hồi. Chấm ở đây sẽ gửi yêu cầu dùng máy này.");
     expect(d.nut).toBeNull();
   });
   it("can_duyet, máy này từng bị từ chối: thêm lý do phía trước, không dính hai dấu chấm", () => {
@@ -51,8 +46,10 @@ describe("dongMayCham", () => {
     );
   });
   it("từ chối không lý do", () => {
-    const d = dongMayCham(st({ trang_thai_may_nay: "can_duyet", may_nay: may({ trang_thai: "tu_choi" }) }));
-    expect(d.cau.startsWith("Máy này từng bị từ chối. Máy chấm công cũ")).toBe(true);
+    const d = dongMayCham(
+      st({ trang_thai_may_nay: "can_duyet", may_nay: may({ trang_thai: "tu_choi" }), may_dang_dung: may({ ten_may: "Safari trên iPhone" }) }),
+    );
+    expect(d.cau.startsWith("Máy này từng bị từ chối. Máy chấm công của bạn là Safari trên iPhone.")).toBe(true);
   });
   it("chờ duyệt: giờ gửi theo giờ Việt Nam + nút huỷ", () => {
     const d = dongMayCham(st({ trang_thai_may_nay: "cho_duyet", may_nay: may({ trang_thai: "cho_duyet" }) }));

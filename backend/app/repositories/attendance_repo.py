@@ -19,7 +19,6 @@ from ..models.attendance import (
     AttendancePeriodLine,
     DEV_CHO_DUYET,
     DEV_DANG_DUNG,
-    DEV_THU_HOI,
     REQ_APPROVED,
     REQ_PENDING,
     WorkLocation,
@@ -515,14 +514,6 @@ class AttendanceRepository:
                                            AttendanceDevice.trang_thai == trang_thai)
             .order_by(AttendanceDevice.id)
         ).scalars())
-
-    def da_tung_co_may(self, employee_id: int) -> bool:
-        """Có bản ghi `dang_dung` hoặc `thu_hoi` nào của nhân viên này chưa (= từng có máy được dùng)."""
-        M = AttendanceDevice
-        return self.db.execute(
-            select(M.id).where(M.employee_id == employee_id,
-                               M.trang_thai.in_((DEV_DANG_DUNG, DEV_THU_HOI))).limit(1)
-        ).first() is not None
 
     def may_trung_van_tay(self, van_tay: str, *, tru_employee_id: int) -> list[tuple]:
         """Dòng `(máy, nhân viên)` của NGƯỜI KHÁC đang `dang_dung`/`cho_duyet` cùng vân tay."""

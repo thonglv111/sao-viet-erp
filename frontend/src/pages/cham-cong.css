@@ -1131,6 +1131,10 @@
   color: var(--signal);
 }
 
+.cc-radar-metric-val.is-chua-ro {
+  color: var(--ash);
+}
+
 /* Radar Legend Footer */
 .cc-radar-map-legend {
   display: flex;
@@ -1217,6 +1221,13 @@
   background: var(--moss-soft);
   color: var(--moss-deep);
   border: 1px solid rgba(47, 93, 58, 0.2);
+}
+
+/* Chưa đọc được vị trí (vị trí giả, từ chối quyền, đang dò): không nói trong hay ngoài vùng. */
+.cc-type-badge--chua-ro {
+  background: var(--steel-soft);
+  color: var(--steel);
+  border: 1px solid var(--rule-soft);
 }
 
 .cc-type-badge--unpaid {
@@ -8471,6 +8482,9 @@
 /* Dòng thấp cùng ngôn ngữ với .cc-employee-sub-chip: biểu tượng nhỏ, một câu ngắn căn trái, tối đa một nút.
    Desktop gọn một dòng (câu dài tối đa hai dòng, đủ chữ ở title); điện thoại mới xuống hàng. */
 .cc-may-cham {
+  /* Nổi trên vòng sóng của nút chấm (sóng phóng 1,6 lần, loang lên tới dòng này). */
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 8px 10px;
@@ -8628,3 +8642,10 @@
   .cc-may-table .cc-may-cat,
   .cc-may-table .cc-may-ghichu { max-width: none; }
 }
+
+/* Thông báo lượt chấm đứng ngay trên nút chấm (06/12/2026): chữ bên trái, nút "Thử lại" không xuống dòng. */
+/* Vòng sóng quanh nút phóng tới 1,6 lần, loang lên trên: thông báo nổi trên sóng (z-index) để chữ không bị vạch đè. */
+.cc-tb-cham { position: relative; z-index: 2; width: 100%; margin: 10px 0 0; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; line-height: 1.45; }
+.cc-tb-cham__chu { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.cc-tb-cham__nut { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
+.cc-tb-cham__nut .btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
