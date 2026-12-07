@@ -1088,6 +1088,7 @@ class OrderService:
                     .chan_huy_don_khi_con_yeu_cau_mo(order.id)
             except DeliveryError as e:
                 raise OrderConflict(str(e)) from None
+            self._chan_huy_khi_hang_da_ra(order)
             order.cancel_fault = fault
         order.status = STATUS_CANCELLED
         order.cancel_reason = reason
@@ -1097,6 +1098,28 @@ class OrderService:
         self.audit.create(actor_user_id=actor.id, action="cancel_order", target=f"order:{order.id}",
             detail=f"Hủy đơn {order.order_no}" + (f" (lỗi tại {_LOI_TAI.get(fault, fault)})" if fault else "") + f" — {reason}")
         return self._detail(self.repo.get_with_lines(order_id))
+
+    def _chan_huy_khi_hang_da_ra(self, order: Order) -> None:
+        """Khách đã nhận hàng (dù một phần) thì khoản đó phải thành công nợ: huỷ đơn là nó rụng khỏi
+        hàng chờ Hóa đơn bán (chỉ đọc đơn đã chốt). Đơn thương mại còn lượt chờ kho thì huỷ ở kho trước,
+        không thì kho vẫn xuất cho một đơn đã huỷ."""
+        from ..models.thuong_mai import LXTM_CHO_XUAT
+        from ..repositories.delivery_repo import DeliveryRepository
+        from ..repositories.thuong_mai_repo import ThuongMaiRepository
+
+        tm = ThuongMaiRepository(self.db)
+        la_tm = order.source_type == SOURCE_THUONG_MAI
+        da_giao = (tm.da_xuat_theo_dong([order.id]) if la_tm
+                   else DeliveryRepository(self.db).da_giao_theo_dong(order.id))
+        if any(sl > 0 for sl in da_giao.values()):
+            raise OrderConflict(
+                "Đơn đã giao hàng cho khách nên không huỷ được. "
+                "Khách trả hàng thì ghi hóa đơn rồi lập hóa đơn điều chỉnh.")
+        if la_tm:
+            cho = [l.ma for l in tm.luot_cua_don(order.id) if l.trang_thai == LXTM_CHO_XUAT]
+            if cho:
+                raise OrderConflict(
+                    f"Đơn còn lượt xuất đang chờ kho: {', '.join(cho)}. Huỷ yêu cầu xuất ở kho trước.")
 
     # --- Tệp đính kèm của đơn (chỉ thêm/xoá khi nháp) ----
     def _load_editable_draft(self, order_id: int, actor, scope: str) -> Order:

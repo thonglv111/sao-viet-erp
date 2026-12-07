@@ -726,6 +726,12 @@ class StockVoucherService:
             ke_hoach.append((grp, rl, tong_cu, moi))
         if not co_giam:
             raise StockVoucherError("Chưa có dòng nào giảm — không có gì để điều chỉnh.")
+        # Phiếu xuất cho khách (chuyến giao / lượt xuất thương mại): số khách nhận phải hạ theo.
+        moi_theo_dong = {
+            rl.id: max(0.0, float(rl.sl_da_ung) - (tong_cu - moi))
+            for _grp, rl, tong_cu, moi in ke_hoach if tong_cu - moi > 1e-9
+        }
+        ap_khach_nhan = self._kiem_so_khach_nhan(req, moi_theo_dong)
 
         # --- Pha 2: ghi + gom tóm tắt thay đổi (nhật ký đọc được: "tên: tổng cũ → tổng mới") ---
         changes: list[str] = []
@@ -770,8 +776,12 @@ class StockVoucherService:
                 # phân biệt được (spec §2.3).
                 rl.sl_chot_thuc_xuat = float(rl.sl_da_ung)
 
+        # Cùng giao dịch với phiếu kho, không nuốt lỗi: lệch hai bên là công nợ sai.
+        don_doi = [ap() for ap in ap_khach_nhan]
         self.vouchers.db.commit()
         self.vouchers.db.refresh(v)
+        if don_doi:
+            self._bao_so_khach_nhan_doi()
         # Trả hàng về tồn tự do → lệnh khác đang chờ (giữ chỗ) nhặt thêm — SAU commit, không giữ
         # khoá phiếu + dòng lô suốt lúc dựng bảng cân đối.
         if self.giu_cho is not None:
@@ -779,6 +789,32 @@ class StockVoucherService:
             self._nhat_them_sau_commit()
         self.request_service.refresh_fulfillment(req)
         return v, changes
+
+    def _kiem_so_khach_nhan(self, req, moi_theo_dong: dict[int, float]) -> list:
+        """Kiểm trước khi ghi; trả các hàm áp số khách nhận mới (rỗng nếu phiếu không phải của khách)."""
+        if not (getattr(req, "delivery_trip_id", None) or getattr(req, "luot_xuat_tm_id", None)):
+            return []
+        from ..repositories.delivery_repo import DeliveryRepository
+        from ..repositories.order_repo import OrderRepository
+        from .delivery_service import DeliveryError, DeliveryService
+        from .hoa_don_ban.sua_xuat import LoiSuaSoXuat
+        from .thuong_mai.luot_xuat import giam_so_da_xuat
+
+        db = self.vouchers.db
+        giao = DeliveryService(DeliveryRepository(db), OrderRepository(db), None, None, None)
+        try:
+            ap = [giao.giam_so_khach_nhan(req, moi_theo_dong), giam_so_da_xuat(db, req, moi_theo_dong)]
+        except (DeliveryError, LoiSuaSoXuat) as e:
+            raise StockVoucherError(str(e)) from None
+        return [f for f in ap if f is not None]
+
+    @staticmethod
+    def _bao_so_khach_nhan_doi() -> None:
+        """Đơn hàng bán và Hóa đơn bán đang mở tự nạp lại (chỉ gửi tín hiệu, không số)."""
+        from ..doi_tuong_nhan import MAN_BAN_HANG
+        from ..realtime import hub
+
+        hub.gui({"type": "order_pending_changed"}, quyen=MAN_BAN_HANG)
 
     def _nhat_them_sau_commit(self) -> None:
         if self.hen_nhat_them is not None:

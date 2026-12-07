@@ -36,6 +36,8 @@ import string
 from datetime import date, datetime, time, timedelta, timezone
 
 from .stock_request_service import StockRequestService
+from .hoa_don_ban.gia_tri_luot import KIND_TRIP
+from .hoa_don_ban.sua_xuat import so_khach_nhan_moi
 from .thanh_pham_khai_bao import cum_ban, khai_mot_dong
 from ..realtime import hub
 from ..repositories.loc_danh_sach import ngay_vn
@@ -1517,6 +1519,61 @@ class DeliveryService:
         self._doi_trang_thai(trip, LG_DA_LAY_HANG, actor=actor,
                              ghi_chu=f"Kho đã xuất hàng — {stock_request.ma}")
         return trip
+
+    def giam_so_khach_nhan(self, stock_request, moi_theo_dong: dict[int, float]):
+        """Kho sửa giảm phiếu xuất đã ghi sổ của một chuyến ẩn (bản tắt Giao hàng): số khách nhận hạ
+        theo. `moi_theo_dong` = {dòng yêu cầu kho: tổng đã xuất mới}. Kiểm hết ở đây, chưa ghi gì; trả
+        hàm áp (cùng giao dịch với phiếu kho), hoặc None khi không có gì phải sửa. Bản bật Giao hàng
+        giữ nguyên: số khách nhận do tài xế báo."""
+        trip_id = getattr(stock_request, "delivery_trip_id", None)
+        if not trip_id or not tat(GIAO_HANG):
+            return None
+        trip = self.deliveries.get_trip(int(trip_id))
+        if trip is None or trip.trang_thai != LG_THANH_CONG:
+            return None
+        req = self.deliveries.get_request(trip.request_id)
+        order = self.orders.get_by_id(req.order_id)
+        dong_chuyen = {d.order_line_id: d for d in trip.lines}
+        # Dòng yêu cầu kho sinh từ `hang_can_xuat`: theo thứ tự dòng yêu cầu giao, bỏ dòng theo sau của
+        # cụm và dòng các chuyến trước đã giao đủ. Nối lại đúng phép đó, lệch một chỗ là chặn.
+        theo_sau = self._dong_theo_sau_cum(req)
+        da_giao = self.deliveries.da_giao_cua_yeu_cau(req.id)
+        dau = [
+            ln for ln in req.lines
+            if ln.order_line_id not in theo_sau
+            and int(ln.qty) - int(da_giao.get(ln.order_line_id, 0))
+            + int(getattr(dong_chuyen.get(ln.order_line_id), "qty_giao", 0)) > 0
+        ]
+        dong_kho = sorted(stock_request.lines, key=lambda r: r.id)
+        khong_noi_duoc = (
+            "Không đối chiếu được dòng phiếu xuất với hàng của đơn nên chưa sửa được số khách nhận.")
+        if len(dau) != len(dong_kho) or any(
+            (a.hang_loai, a.hang_id, a.dvt) != (b.hang_loai, b.hang_id, b.dvt)
+            for a, b in zip(dau, dong_kho)
+        ):
+            raise DeliveryError(khong_noi_duoc)
+        cum_theo_dau = {c.dong_dau.id: c for c in cum_ban(order)}
+        sua: list[tuple] = []
+        for ln, rl in zip(dau, dong_kho):
+            if rl.id not in moi_theo_dong:
+                continue
+            cum = cum_theo_dau.get(ln.order_line_id)
+            theo = [od.id for od in cum.dong[1:] if od.id in theo_sau] if cum else []
+            ids = [i for i in [ln.order_line_id, *theo] if i in dong_chuyen]
+            if ln.order_line_id not in ids:
+                raise DeliveryError(khong_noi_duoc)
+            so = so_khach_nhan_moi(self.deliveries.db, order_id=req.order_id, kind=KIND_TRIP,
+                                   luot_id=trip.id, order_line_ids=ids, so_moi=moi_theo_dong[rl.id])
+            sua += [(dong_chuyen[i], so) for i in ids]
+        if not sua:
+            return None
+
+        def ap() -> int:
+            for dong, so in sua:
+                dong.qty_giao = so
+            return req.order_id
+
+        return ap
 
     def sau_kho_huy_xuat(self, stock_request, *, actor):
         """Kho huỷ đề nghị xuất của chuyến (huỷ yêu cầu, hoặc huỷ phiếu nháp cuối cùng) ⇒ kho không

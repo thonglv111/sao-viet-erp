@@ -378,11 +378,13 @@ class HoaDonBanService:
         for oid in sorted({r["order_id"] for r in rows}):
             don = don_theo_id[oid]
             tong = self.repo.tong_ghi_cua_don(oid, bo_qua_hoa_don_id=bo_qua_hoa_don_id)
+            # Điều chỉnh hạ (hay nâng) CẢ trần lẫn phần đã ghi (spec §4.2) — chỉ cộng một vế là trừ hai lần.
             hieu_luc = _order_total_with_vat(don) + tong["dieu_chinh"]
-            if tong["hang"] + moi_hang.get(oid, 0) > hieu_luc + DUNG_SAI:
+            hang = tong["hang"] + tong["dieu_chinh"] + moi_hang.get(oid, 0)
+            if hang > hieu_luc + DUNG_SAI:
                 raise HoaDonBanValidationError(
                     f"Tiền hàng đã ghi của đơn {don.order_no} vượt tổng đơn ({so_vn(hieu_luc)} đ).")
-            if tong["hang"] + tong["khac"] + moi_hang.get(oid, 0) + moi_khac.get(oid, 0) > hieu_luc + DUNG_SAI:
+            if hang + tong["khac"] + moi_khac.get(oid, 0) > hieu_luc + DUNG_SAI:
                 canh_bao.append(f"Tổng hóa đơn của đơn {don.order_no} vượt tổng đơn ({so_vn(hieu_luc)} đ). Đã ghi, kiểm lại dòng khác.")
         return rows, don_theo_id, canh_bao
 

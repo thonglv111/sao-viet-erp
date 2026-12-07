@@ -20,6 +20,8 @@ from ...models.thuong_mai import (
     LXTM_CHO_XUAT, LXTM_DA_XUAT, LXTM_HUY, LuotXuatThuongMai, LuotXuatThuongMaiDong,
 )
 from ...repositories.thuong_mai_repo import ThuongMaiRepository
+from ..hoa_don_ban.gia_tri_luot import KIND_TM
+from ..hoa_don_ban.sua_xuat import so_khach_nhan_moi
 from .don_thuong_mai import DonThuongMaiError, DonThuongMaiNotFound, la_don_thuong_mai, ma_dvt_cua_dong
 
 
@@ -136,25 +138,55 @@ def _luot_cua_yeu_cau(db: Session, request_id: int | None):
     return req, db.get(LuotXuatThuongMai, int(req.luot_xuat_tm_id))
 
 
-def _chot_da_xuat(db: Session, req: StockRequest, luot: LuotXuatThuongMai) -> None:
+def _tinh_so_thuc_va_gia_von(db: Session, req: StockRequest, luot: LuotXuatThuongMai) -> None:
+    """SL thực xuất + giá vốn của lượt và giá vốn dòng đơn, tính từ yêu cầu và phiếu kho HIỆN TẠI.
+    Dùng lúc chốt lượt và lúc kho sửa giảm số xuất."""
+    db.flush()  # lượt phải đã "đã xuất" và phiếu kho đã đúng trước khi cộng giá vốn
     sl_ung = {rl.id: float(rl.sl_da_ung or 0) for rl in req.lines}
     repo = ThuongMaiRepository(db)
     gia = repo.gia_von_theo_dong_yeu_cau(req.id)
     for d in luot.dong:
         d.qty_thuc = int(round(sl_ung.get(d.stock_request_line_id, 0)))
         d.gia_von = gia.get(d.stock_request_line_id)
-    luot.trang_thai = LXTM_DA_XUAT
-    luot.xuat_luc = datetime.now(timezone.utc)
     db.flush()
-    # Lượt thành "khách đã nhận" ⇒ chấm mục Hóa đơn bán (SSE bắn khi giao dịch commit).
-    from ..hoa_don_ban.hang_cho import bao_luot_khach_nhan
-
-    bao_luot_khach_nhan(db, actor_id=None, order_id=luot.order_id, ma=getattr(luot, "ma", None))
     # Giá vốn dòng đơn = Σ giá vốn các lượt đã xuất của dòng đó (cộng dồn qua các lượt).
     for ol_id in {d.order_line_id for d in luot.dong}:
         ol = db.get(OrderLine, ol_id)
         if ol is not None:
             ol.cost_snapshot = repo.tong_gia_von_dong_don(ol_id)
+
+
+def giam_so_da_xuat(db: Session, req: StockRequest, moi_theo_dong: dict[int, float]):
+    """Kho sửa giảm phiếu xuất đã ghi sổ của một lượt ĐÃ XUẤT: `moi_theo_dong` = {dòng yêu cầu: tổng đã
+    xuất mới}. Kiểm hết ở đây (ném `LoiSuaSoXuat`), chưa ghi gì; trả hàm áp gọi SAU khi phiếu kho đã
+    sửa, cùng giao dịch — hoặc None nếu yêu cầu không phải của lượt đã chốt (lượt còn chờ thì lúc chốt
+    tự đọc số mới)."""
+    if not getattr(req, "luot_xuat_tm_id", None):
+        return None
+    luot = db.get(LuotXuatThuongMai, int(req.luot_xuat_tm_id))
+    if luot is None or luot.trang_thai != LXTM_DA_XUAT:
+        return None
+    for d in luot.dong:
+        if d.stock_request_line_id in moi_theo_dong:
+            so_khach_nhan_moi(db, order_id=luot.order_id, kind=KIND_TM, luot_id=luot.id,
+                              order_line_ids=[d.order_line_id],
+                              so_moi=moi_theo_dong[d.stock_request_line_id])
+
+    def ap() -> int:
+        _tinh_so_thuc_va_gia_von(db, req, luot)
+        return luot.order_id
+
+    return ap
+
+
+def _chot_da_xuat(db: Session, req: StockRequest, luot: LuotXuatThuongMai) -> None:
+    luot.trang_thai = LXTM_DA_XUAT
+    luot.xuat_luc = datetime.now(timezone.utc)
+    _tinh_so_thuc_va_gia_von(db, req, luot)
+    # Lượt thành "khách đã nhận" ⇒ chấm mục Hóa đơn bán (SSE bắn khi giao dịch commit).
+    from ..hoa_don_ban.hang_cho import bao_luot_khach_nhan
+
+    bao_luot_khach_nhan(db, actor_id=None, order_id=luot.order_id, ma=getattr(luot, "ma", None))
 
 
 def _bao_ban_hang(luot: LuotXuatThuongMai) -> None:
