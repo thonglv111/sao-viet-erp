@@ -18,15 +18,24 @@ export function Loi({ chu }: { chu: string }) {
   return <span className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{chu}</span>;
 }
 
-export function TheTong({ truoc, thue, tong, children }: {
+type BaDong = { truoc?: ReactNode; thue?: ReactNode; tong?: ReactNode };
+
+export function TheTong({ truoc, thue, tong, oGo, sau, children }: {
   truoc: number; thue: number; tong: number; children?: ReactNode;
+  /** Ô gõ đứng thay con số (hóa đơn mua, khi hóa đơn giấy ghi khác). */
+  oGo?: BaDong;
+  /** Ghi thêm ngay dưới từng dòng tiền. */
+  sau?: BaDong;
 }) {
   return (
     <section className="hdb-the" aria-label="Tổng tiền">
-      <dl className="hdb-tong">
-        <dt>{NHAN_TIEN.truocThue}</dt><dd>{soVN(truoc)}</dd>
-        <dt>{NHAN_TIEN.thue}</dt><dd>{soVN(thue)}</dd>
-        <div className="hdb-tong__chot"><dt>{NHAN_TIEN.tong}</dt><dd>{soVN(tong)}</dd></div>
+      <dl className={oGo ? "hdb-tong hdb-tong--go" : "hdb-tong"}>
+        <dt>{NHAN_TIEN.truocThue}</dt><dd>{oGo?.truoc ?? soVN(truoc)}</dd>
+        {sau?.truoc}
+        <dt>{NHAN_TIEN.thue}</dt><dd>{oGo?.thue ?? soVN(thue)}</dd>
+        {sau?.thue}
+        <div className="hdb-tong__chot"><dt>{NHAN_TIEN.tong}</dt><dd>{oGo?.tong ?? soVN(tong)}</dd></div>
+        {sau?.tong}
       </dl>
       {tong > 0 && <p className="hdb-bangchu">{amountInWords(tong)}</p>}
       {children}

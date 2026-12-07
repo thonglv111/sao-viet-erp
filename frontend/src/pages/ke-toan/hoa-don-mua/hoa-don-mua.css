@@ -13,14 +13,16 @@
 .hdm-dv-chan { flex-wrap: wrap; gap: 4px 10px; }
 .hdm-muc { width: auto; max-width: 100%; }
 
-/* Thẻ "Số trên hóa đơn giấy". */
-.hdm-giay__ten { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
-.hdm-giay__goi { margin: 2px 0 0; color: var(--ash); font-size: var(--fs-xs); }
-.hdm-tien { text-align: right; font-variant-numeric: tabular-nums; }
+/* Cuối thẻ tổng: mở ô gõ số trên hóa đơn giấy, hoặc trả về số máy. */
+.hdm-giay { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.hdm-giay .lds-lk { padding: 0; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; }
+.hdb-in.hdm-o { width: 108px; font-variant-numeric: tabular-nums; }
 .hdm-chenh { color: var(--tt-cam-fg); }
 
 @media (max-width: 639px) {
   .hdm-sl { width: 170px; }
+  /* Chữ ô gõ trên điện thoại to hơn nên ô rộng hơn. */
+  .hdb-in.hdm-o { width: 140px; }
   .hdm-phu { width: 100%; text-align: right; }
 }
 
@@ -37,4 +39,6 @@
 /* Đối chiếu khi lệch: số máy cộng và phần chênh ngay dưới dòng tiền bị lệch. */
 .hdm-doi { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px;
   color: var(--ash); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.hdb-the .hdm-doi { column-gap: 6px; }
+.hdm-doi > span + span { margin-left: auto; }
 .hdm-file__ds a > svg, .hdm-file__ds a > img { flex: none; }

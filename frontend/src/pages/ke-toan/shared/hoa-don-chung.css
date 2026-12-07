@@ -81,6 +81,10 @@
 /* Tổng thanh toán: đứng cạnh nhãn, số quá dài thì xuống dòng chứ không đè lên nhãn. */
 .hdb-tong__chot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; }
 .hdb-tong .hdb-tong__chot dd { margin-left: auto; font-size: 20px; font-weight: 500; line-height: 1.3; }
+/* Đang gõ: dòng Tổng thẳng cột với hai dòng trên, chữ trong ô cùng cỡ và không đậm. */
+.hdb-tong.hdb-tong--go { gap: 6px 8px; align-items: center; }
+.hdb-tong--go .hdb-tong__chot { display: contents; }
+.hdb-tong.hdb-tong--go .hdb-tong__chot dd { font-size: var(--fs-sm); font-weight: 400; }
 .hdb-bangchu { margin: 0; color: var(--ash); font-size: var(--fs-xs); line-height: 1.4; }
 .hdb-chan-tong { display: none; color: var(--ash); }
 .hdb-chan-tong span { margin-left: 6px; font-size: var(--fs-lg); color: var(--ink); font-variant-numeric: tabular-nums; }

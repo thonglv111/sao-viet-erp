@@ -6,6 +6,18 @@ import { CuonLuoi, rongLuoi, type CauHinhLuoi, type CotLuoi } from "../../../com
 import { amountInWords } from "../../../utils/format";
 import { NHAN_TIEN, vietSo } from "./dinhDang";
 
+/** Hóa đơn mua: số máy cộng và phần chênh, chỉ hiện dưới đúng dòng tiền bị lệch (dung sai 1đ như máy chủ). */
+export function ChenhMay({ go, may }: { go: number; may: number }) {
+  const chenh = go - may;
+  if (Math.abs(chenh) <= 1) return null;
+  return (
+    <div className="hdm-doi">
+      <span>Máy cộng {vietSo(may)}</span>
+      <span className="hdm-chenh">{chenh > 0 ? "Cao hơn" : "Thấp hơn"} {vietSo(Math.abs(chenh))}</span>
+    </div>
+  );
+}
+
 export function SoChinh({ muc }: { muc: { nhan: string; so: number; no?: boolean }[] }) {
   return (
     <dl className="hdb-so">

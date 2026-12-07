@@ -25,7 +25,7 @@ import {
   BangDaHuy, Dong, DuongDanPhieu, KhungHuyPhieu, MenuThaoTac, useHuyPhieu, useTabNho,
 } from "../shared/NganPhieu";
 import { TabLichSu, xepMoiNhat, type ViecLs } from "../shared/TabLichSu";
-import { BangXem, SoChinh, TongThue } from "../shared/xemHoaDon";
+import { ChenhMay, BangXem, SoChinh, TongThue } from "../shared/xemHoaDon";
 import { MAU_TT } from "./BangHoaDonMua";
 import { COT_MUA } from "./dongGhi";
 import { NHAN_TRANG_THAI } from "./loc";
@@ -200,18 +200,6 @@ export function NganChiTiet({
         ? (viec.length > 0 ? <TabLichSu viec={viec} /> : <p className="lds-mu">Chưa có việc nào được ghi.</p>)
         : <p className="lds-mu">Đang tải…</p>)}
     </NganPhai>
-  );
-}
-
-/** Số máy cộng và phần chênh, chỉ hiện dưới đúng dòng tiền bị lệch (dung sai 1đ như máy chủ). */
-function ChenhMay({ go, may }: { go: number; may: number }) {
-  const chenh = go - may;
-  if (Math.abs(chenh) <= 1) return null;
-  return (
-    <div className="hdm-doi">
-      <span>Máy cộng {vietSo(may)}</span>
-      <span className="hdm-chenh">{chenh > 0 ? "Cao hơn" : "Thấp hơn"} {vietSo(Math.abs(chenh))}</span>
-    </div>
   );
 }
 

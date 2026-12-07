@@ -2,8 +2,9 @@
  *
  *  Chọn nhà cung cấp là có ngay bảng hàng của mọi đợt giao còn phần chưa ghi, mọi dòng tích sẵn, mỗi đợt một
  *  dòng đầu nhóm. Bỏ tích cả đợt thì hàng của đợt thu lại; bỏ tích một mặt hàng thì dòng mờ đi (số đã sửa vẫn
- *  giữ để tích lại). Đơn giá khoá theo phiếu mua. Cột phải: tổng tiền, thông tin hóa đơn, "Số trên hóa đơn
- *  giấy" (để trống = đúng số máy cộng; gõ khác thì đánh dấu Lệch, vẫn ghi được).
+ *  giữ để tích lại). Đơn giá khoá theo phiếu mua. Cột phải: tổng tiền rồi thông tin hóa đơn. Hóa đơn giấy ghi
+ *  khác thì bấm mở ngay trong thẻ tổng, ba số thành ô gõ; ô chưa sửa theo số máy cộng; khác quá 1đ thì đánh dấu
+ *  Lệch, vẫn ghi được.
  *
  *  Truyền `sua` thì sửa hóa đơn đó: dòng của hóa đơn tích sẵn, dòng còn lại của nhà cung cấp hiện nhưng không
  *  tích. Tiền ở màn này là số tạm; máy chủ chốt khi lưu. Lỗi 409 và 422 hiện nguyên câu ở chân ngăn. */
@@ -23,6 +24,7 @@ import { homNayVN } from "../../../utils/ky";
 import { tenDonVi, useNapTenDonVi } from "../../tenDonVi";
 import { NHAN_TIEN, ngay, vietSo } from "../shared/dinhDang";
 import { ChanTong, Loi, NutDong, TheTong } from "../shared/ghiHoaDon";
+import { ChenhMay } from "../shared/xemHoaDon";
 import { OF, idO, nhayToiLoi, type LoiForm } from "../shared/KhungFormPhieu";
 import { NganPhai } from "../shared/NganPhai";
 import { useMucThuChi } from "../shared/OChonMuc";
@@ -70,14 +72,18 @@ function dichVuDaGhi(l: HoaDonMuaDong): DongMua {
   };
 }
 
-/** Ba ô "Số trên hóa đơn giấy" khi mở sửa: số đã lưu bằng số máy cộng thì để trống. */
-function giayBanDau(sua: HoaDonMua | null) {
-  if (!sua) return { truoc: "", thue: "", tong: "" };
+/** Ba số của hóa đơn giấy. `null` = chưa ai sửa, theo số máy cộng; chuỗi rỗng = đang xoá để gõ lại. */
+type SoGiay = { truoc: string | null; thue: string | null; tong: string | null };
+const THEO_MAY: SoGiay = { truoc: null, thue: null, tong: null };
+
+/** Khi mở sửa: số đã lưu bằng số máy cộng thì coi như chưa ai sửa. */
+function giayBanDau(sua: HoaDonMua | null): SoGiay {
+  if (!sua) return THEO_MAY;
   const d = sua.doi_chieu;
   return {
-    truoc: sua.tien_truoc_thue_go === d.tien_truoc_thue_dong ? "" : String(sua.tien_truoc_thue_go),
-    thue: sua.tien_thue_go === d.tien_thue_dong ? "" : String(sua.tien_thue_go),
-    tong: sua.tong_go === sua.tien_truoc_thue_go + sua.tien_thue_go ? "" : String(sua.tong_go),
+    truoc: sua.tien_truoc_thue_go === d.tien_truoc_thue_dong ? null : String(sua.tien_truoc_thue_go),
+    thue: sua.tien_thue_go === d.tien_thue_dong ? null : String(sua.tien_thue_go),
+    tong: sua.tong_go === sua.tien_truoc_thue_go + sua.tien_thue_go ? null : String(sua.tong_go),
   };
 }
 
@@ -108,7 +114,10 @@ export function NganGhi({
   const [soHd, setSoHd] = useState(sua?.invoice_number ?? "");
   const [ngayHd, setNgayHd] = useState(sua?.invoice_date ?? "");
   const [ghiChu, setGhiChu] = useState(sua?.note ?? "");
-  const [giay, setGiay] = useState(() => giayBanDau(sua));
+  const [giay, setGiay] = useState<SoGiay>(() => giayBanDau(sua));
+  const [moGiay, setMoGiay] = useState(sua?.lech ?? false);
+  /** Vừa bấm mở ô gõ: đưa con trỏ vào ô đầu. */
+  const nhayVaoGiay = useRef(false);
   const [thu, setThu] = useState(false);
   const [loiMayChu, setLoiMayChu] = useState<string | null>(null);
   const [dangGhi, setDangGhi] = useState(false);
@@ -192,7 +201,8 @@ export function NganGhi({
     setTich(new Set());
     setThuLai(new Set());
     setDong([]);
-    setGiay({ truoc: "", thue: "", tong: "" });
+    setGiay(THEO_MAY);
+    setMoGiay(false);
     setLoiMayChu(null);
     setThu(false);
     setDaSua(false);
@@ -237,22 +247,25 @@ export function NganGhi({
     setDaSua(true);
     dat(v);
   };
-  const datGiay = (o: keyof typeof giay) => (v: string) => {
+  const datGiay = (o: keyof SoGiay, v: string) => {
     setDaSua(true);
+    setMoGiay(true);
     setGiay((cu) => ({ ...cu, [o]: v }));
   };
 
   const loiSo = !soHd.trim() ? "Nhập số hóa đơn." : undefined;
   const loiNgay = !ngayHd ? "Chọn ngày hóa đơn." : ngayHd > homNayVN() ? "Ngày hóa đơn không được sau hôm nay." : undefined;
 
-  // Số máy cộng từ dòng, và số có hiệu lực của "hóa đơn giấy" (ô trống = lấy số máy; ô Tổng trống = trước
-  // thuế cộng thuế đang có hiệu lực). Gõ 0 khác để trống.
+  // Số máy cộng từ dòng, và số đang có hiệu lực (ô chưa sửa hoặc đang trống = lấy số máy; ô Tổng = trước thuế
+  // cộng thuế đang có hiệu lực). Gõ 0 vẫn là 0.
   const may = tongDong(dongGhiVao);
-  const truocGiay = giay.truoc === "" ? may.truoc : soNguyen(giay.truoc);
-  const thueGiay = giay.thue === "" ? may.thue : soNguyen(giay.thue);
-  const tongGiay = giay.tong === "" ? truocGiay + thueGiay : soNguyen(giay.tong);
+  const truocGiay = giay.truoc ? soNguyen(giay.truoc) : may.truoc;
+  const thueGiay = giay.thue ? soNguyen(giay.thue) : may.thue;
+  const tongGiay = giay.tong ? soNguyen(giay.tong) : truocGiay + thueGiay;
   // Máy chủ bỏ qua chênh 1đ do làm tròn từng dòng.
   const coLech = [truocGiay - may.truoc, thueGiay - may.thue, tongGiay - may.tong].some((x) => Math.abs(x) > 1);
+  // Đang lệch thì không bao giờ giấu ô gõ.
+  const dangGoGiay = moGiay || coLech;
 
   async function ghi(e?: FormEvent) {
     e?.preventDefault();
@@ -378,23 +391,49 @@ export function NganGhi({
     );
   };
 
-  const oGiay = (khoa: keyof typeof giay, nhan: string, mo: number, soMay: number, hieuLuc: number) => {
-    const chenh = hieuLuc - soMay;
-    return (
-      <OF khoa={`hdm-giay-${khoa}`} nhan={nhan}
-        goi={giay[khoa] !== "" && chenh !== 0
-          ? <span className="hdm-chenh">{`${chenh > 0 ? "Cao hơn" : "Thấp hơn"} ${soVN(Math.abs(chenh))}`}</span>
-          : undefined}>
-        <OGoDinhDang id={idO(`hdm-giay-${khoa}`)} className="hdm-tien" inputMode="numeric" form={idForm}
-          aria-label={`${nhan} trên hóa đơn giấy`} placeholder={soVN(mo)}
-          value={hienSo(giay[khoa])} onChange={(e) => datGiay(khoa)(chiSo(e.target.value))} />
-      </OF>
-    );
+  const oGiay = (khoa: keyof SoGiay, nhan: string, hieuLuc: number) => (
+    <OGoDinhDang className="hdb-in n hdm-o" inputMode="numeric" form={idForm}
+      aria-label={`${nhan} trên hóa đơn giấy`}
+      ref={khoa === "truoc"
+        ? (el: HTMLInputElement | null) => { if (el && nhayVaoGiay.current) { nhayVaoGiay.current = false; el.focus(); } }
+        : undefined}
+      value={giay[khoa] === null ? hienSo(String(hieuLuc)) : hienSo(giay[khoa])}
+      onFocus={(e) => e.target.select()}
+      // Không cho cú nhấp chuột bỏ mất phần vừa bôi.
+      onMouseUp={(e) => e.preventDefault()}
+      onBlur={() => setGiay((cu) => (cu[khoa] === "" ? { ...cu, [khoa]: null } : cu))}
+      onChange={(e) => datGiay(khoa, chiSo(e.target.value))} />
+  );
+  const moOGiay = () => {
+    nhayVaoGiay.current = true;
+    setMoGiay(true);
+  };
+  const layTheoMay = () => {
+    setDaSua(true);
+    setGiay(THEO_MAY);
+    setMoGiay(false);
   };
 
   const cotPhai = daNap ? (
     <div className="hdb-phai">
-      <TheTong truoc={may.truoc} thue={may.thue} tong={may.tong} />
+      <TheTong truoc={truocGiay} thue={thueGiay} tong={tongGiay}
+        oGo={dangGoGiay ? {
+          truoc: oGiay("truoc", NHAN_TIEN.truocThue, truocGiay),
+          thue: oGiay("thue", NHAN_TIEN.thue, thueGiay),
+          tong: oGiay("tong", NHAN_TIEN.tong, tongGiay),
+        } : undefined}
+        sau={dangGoGiay ? {
+          truoc: <ChenhMay go={truocGiay} may={may.truoc} />,
+          thue: <ChenhMay go={thueGiay} may={may.thue} />,
+          tong: <ChenhMay go={tongGiay} may={may.tong} />,
+        } : undefined}>
+        <div className="hdm-giay">
+          <button type="button" className="lds-lk" onClick={dangGoGiay ? layTheoMay : moOGiay}>
+            {dangGoGiay ? "Lấy theo số máy cộng" : "Hóa đơn giấy ghi khác"}
+          </button>
+          {coLech && <ChipTT mau="cam">Lệch</ChipTT>}
+        </div>
+      </TheTong>
       <section className="hdb-the hdb-the--o" aria-label="Hóa đơn">
         <OF khoa="hdm-so" nhan="Số hóa đơn" batBuoc loi={thu ? loiSo : undefined}>
           <input id="pcf-hdm-so" type="text" form={idForm} maxLength={64} value={soHd}
@@ -412,18 +451,6 @@ export function NganGhi({
             onChange={(e) => datO(setGhiChu)(e.target.value)} />
         </OF>
       </section>
-      <section className="hdb-the hdb-the--o" aria-label="Số trên hóa đơn giấy">
-        <div>
-          <h4 className="hdb-the__ten hdm-giay__ten">
-            Số trên hóa đơn giấy
-            {coLech && <ChipTT mau="cam">Lệch</ChipTT>}
-          </h4>
-          <p className="hdm-giay__goi">Chỉ gõ khi hóa đơn giấy ghi khác.</p>
-        </div>
-        {oGiay("truoc", NHAN_TIEN.truocThue, may.truoc, may.truoc, truocGiay)}
-        {oGiay("thue", NHAN_TIEN.thue, may.thue, may.thue, thueGiay)}
-        {oGiay("tong", NHAN_TIEN.tong, truocGiay + thueGiay, may.tong, tongGiay)}
-      </section>
     </div>
   ) : undefined;
 
@@ -439,7 +466,7 @@ export function NganGhi({
       chan={(
         <>
           <span className="hdb-chan-trai">
-            {daNap && <ChanTong tong={may.tong} />}
+            {daNap && <ChanTong tong={tongGiay} />}
             {loiMayChu && <Loi chu={loiMayChu} />}
           </span>
           <span className="hdb-chan-phai">
