@@ -10,6 +10,17 @@
 .hdb-buoc > span.on { border-color: var(--rule); background: var(--canvas); color: var(--ink); font-weight: 500; }
 
 .hdb-dan { margin: 14px 0 8px; color: var(--ash); font-size: var(--fs-sm); }
+
+/* Hộp hàng chờ: câu dẫn và nút Cột chung một hàng; dòng không bấm được nên không đổi con trỏ. */
+.hdb-dan--cot { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.hdb-dan--cot > p { flex: 1 1 240px; margin: 0; }
+.hdb-bang .lds-g tbody tr.lds-dong { cursor: default; }
+
+/* Điện thoại: bảng thành thẻ đã có viền riêng từng thẻ, bỏ khung bảng bao ngoài cho khỏi hai viền lồng nhau. */
+@media (max-width: 639px) {
+  .lds-bang.hdb-bang { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .hdb-dan--cot > .lds-cot { display: none; }
+}
 .hdb-b1 { display: grid; gap: 4px; align-content: start; }
 .hdb-nhom { display: grid; gap: 6px; margin-top: 8px; }
 .hdb-nhom__dau { display: flex; align-items: center; gap: 8px; }

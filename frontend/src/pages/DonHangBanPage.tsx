@@ -1,7 +1,7 @@
 // Đơn hàng bán — redesign-don-hang-ban.md (P1: list + chi tiết + sửa thông tin đặt-hàng).
 // Cọc/chốt/hủy = P2–P5. Icon dùng bộ Icon nhà (không emoji).
 // Màn này KHÔNG tạo đơn: đơn sinh từ màn Báo giá khi khách chốt. Luồng duyệt đơn đặc thù đã gỡ.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Plus } from "lucide-react";
 import { OGoDinhDang } from "../components/OGoDinhDang";
 
@@ -49,7 +49,7 @@ import { TaoDonThuongMai } from "./thuong-mai/TaoDonThuongMai";
 import { napTruocThuongMai } from "./thuong-mai/DonThuongMai";
 import { giaoHangHpApi, NHAN_CACH_GIAO, type CachGiaoRow } from "../api/giaoHangHp";
 import { duKienCua } from "../api/thuongMai";
-import { BangCachGiao, nhanCachGiao } from "./giao-hang-hp/BangCachGiao";
+import { nhanCachGiao } from "./giao-hang-hp/BangCachGiao";
 import { fmtDateTime } from "../utils/format";
 import { ngayCuaMoc } from "../utils/ky";
 
@@ -747,7 +747,9 @@ function OrderDrawer({
   const soMonGiaoDu = (td?.cum ?? []).filter((c) => c.khach_nhan_du ?? c.da_giao >= c.dat).length;
   const ngayNgan = (v: string | null | undefined) => fmtDate(v ?? null).replace(/\/\d{4}$/, "");
   const giaoSub = !isChotDone ? "—"
-    : laTM ? (giaoDone ? "đã xuất đủ" : xh.conTong != null ? `còn ${soVN(xh.conTong)} chưa xuất` : "…")
+    : laTM ? (giaoDone ? "đã xuất đủ" : xh.conTong == null ? "…"
+      // Đã gửi hết sang kho nhưng kho chưa xuất thì không còn số "chưa xuất" để nói.
+      : xh.conTong > 0 ? `còn ${soVN(xh.conTong)} chưa xuất` : "chờ kho xuất")
     : giaoDone ? "đã giao đủ"
     : td && tt.giaoPct > 0 ? `đủ ${soMonGiaoDu}/${tt.soMon} món`
     : tt.soYeuCauMo > 0 ? `${tt.soYeuCauMo} ${tatGiao ? "lần xuất" : "yêu cầu"} mở`
@@ -873,12 +875,14 @@ function OrderDrawer({
               <div className="dhb__tq-trai">
                 <section className="dhb__the">
                   <div className="dhb__the-than dhb__the-than--tien-do">
-                    {/* Thanh chặng (khuôn Atlassian progress tracker): năm chấm trên một trục, đoạn đã đi
-                        tô xanh tới chặng đang chạy. Bấm chặng để xem thẻ chặng bên dưới. */}
-                    <div className="dhb__path" role="tablist" aria-label="Các chặng của đơn">
+                    {/* Thanh chặng (khuôn Atlassian progress tracker): mỗi chặng một chấm, đoạn nối hai chấm
+                        xanh khi chặng bên trái đã xong. Số cột theo số chặng thật. Bấm chặng để xem thẻ. */}
+                    <div className="dhb__path" role="tablist" aria-label="Các chặng của đơn"
+                      style={{ "--so-chang": CHANG.length } as CSSProperties}>
                       <span className="dhb__path-truc" aria-hidden="true">
-                        <i style={{ width: `${(buocDang == null ? (order.status === "cancelled" ? 0 : 1)
-                          : CHANG.findIndex((c) => c.k === buocDang) / (CHANG.length - 1)) * 100}%` }} />
+                        {CHANG.slice(0, -1).map((c) => (
+                          <i key={c.k} className={c.xong && order.status !== "cancelled" ? "is-xong" : undefined} />
+                        ))}
                       </span>
                       {CHANG.map((c) => {
                         const dang = c.k === buocDang;
@@ -1094,12 +1098,9 @@ function OrderDrawer({
                 <div className={khungO("giao")}>
                   <TheChang tieuDe={tatGiao || laTM ? "Xuất hàng" : "Giao hàng"}>
                     {laTM
-                      ? <TheXuatHang order={order} canUpdate={canUpdate} xh={xh} />
-                      : <BuocGiaoHang order={order} td={td} taiLai={taiTienDo} onIn={setInYc} navigate={navigate} />}
-                    {coCachGiao && (
-                      <BangCachGiao orderId={order.id}
-                        tick={laTM ? `${xh.st?.luot.length ?? 0}-${eventTick ?? 0}` : `${td?.yeu_cau.length ?? 0}-${eventTick ?? 0}`} />
-                    )}
+                      ? <TheXuatHang order={order} canUpdate={canUpdate} xh={xh} tick={eventTick} />
+                      : <BuocGiaoHang order={order} td={td} taiLai={taiTienDo} onIn={setInYc} navigate={navigate}
+                          tick={eventTick} />}
                   </TheChang>
                 </div>
 

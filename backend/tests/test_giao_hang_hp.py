@@ -109,6 +109,21 @@ def test_xuat_hang_bat_chon_cach_giao(client, hp):
         db.close()
 
 
+def test_cach_giao_tra_yeu_cau_giao_cua_tung_lan_xuat(client, hp):
+    """Bảng Lần xuất ghép cột Cách giao theo id yêu cầu giao, không dò theo mã."""
+    _gan_ho_so_admin()
+    h = _admin(client)
+    oid, lid = _don_da_chot(suffix="HPYC", qty=1000)
+    vc = _dvvc(client, h, "Ahamove")
+    for qty, pt in ((10, {"loai": "khong_giao"}), (20, {"loai": "dich_vu", "don_vi_vc_id": vc, "tien_cuoc": 0})):
+        r = _xuat(client, h, oid, lid, qty, pt)
+        assert r.status_code == 201, r.text
+    yc = client.get(f"/api/orders/{oid}/tien-do", headers=h).json()["yeu_cau"]
+    theo_so = {y["dong"][0]["qty"]: y["id"] for y in yc}
+    ds = client.get(f"/api/giao-hang-hp/don/{oid}", headers=h).json()["items"]
+    assert {d["loai"]: d["delivery_request_id"] for d in ds} == {"khong_giao": theo_so[10], "dich_vu": theo_so[20]}
+
+
 def test_cuoc_vao_hang_cho_chi_va_lap_phieu_chi(client, hp):
     _gan_ho_so_admin()
     h = _admin(client)

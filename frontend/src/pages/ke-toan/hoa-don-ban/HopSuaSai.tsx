@@ -6,14 +6,13 @@
  *
  *  Tiền ở các hộp là số tạm, máy chủ chốt khi lưu. Lỗi 409 và 422 của máy chủ hiện nguyên câu ngay trong hộp. */
 import { CircleAlert, Trash2 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { ApiError, api, type HoaDonBan } from "../../../api/client";
 import { ChonNgay } from "../../../components/ChonNgay";
 import { soVN } from "../../../components/LuoiDs";
 import { OGoDinhDang } from "../../../components/OGoDinhDang";
 import { homNayVN } from "../../../utils/ky";
-import { TheNho } from "../shared/Cum";
 import { NHAN_TIEN, ngay, tien } from "../shared/dinhDang";
 import { OF, idO, nhayToiLoi, type LoiForm } from "../shared/KhungFormPhieu";
 import {
@@ -27,6 +26,10 @@ const hienSoDau = (v: string) => {
   const am = v.startsWith("-");
   const so = v.replace(/\D/g, "");
   return (am ? "-" : "") + (so === "" ? "" : Number(so).toLocaleString("vi-VN"));
+};
+/** Diễn giải là một đoạn tự xuống dòng khi dài, không phải nhiều dòng gõ tay. */
+const khongXuongDong = (e: KeyboardEvent) => {
+  if (e.key === "Enter") e.preventDefault();
 };
 /** Báo ngăn chi tiết "đang có phần dở" mỗi khi trạng thái dở đổi; rời hộp thì báo hết dở. */
 function useBaoDo(dirty: boolean, onDo?: (v: boolean) => void) {
@@ -61,7 +64,11 @@ function BangDongSua({ dong, setDong, thu, donCoThe }: {
   return (
     <>
       <div className="lds-bang hdb-bang">
-        <table className="lds-g" aria-label="Dòng hàng đang sửa" style={{ minWidth: 900 }}>
+        {/* Cột Nội dung không đặt bề rộng: ăn phần còn lại, tên dài thì xuống dòng. */}
+        <table className="lds-g hdb-g hdb-g--sua" aria-label="Dòng hàng đang sửa" style={{ minWidth: 1056 }}>
+          <colgroup>
+            {[100, 148, 0, 100, 112, 68, 124, 136, 44].map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
+          </colgroup>
           <thead>
             <tr>
               <th>Đơn</th>
@@ -85,7 +92,7 @@ function BangDongSua({ dong, setDong, thu, donCoThe }: {
                   {d.kind === "hang" ? (
                     <>
                       <td>{d.luot_ma && <span className="lds-tag">{d.luot_ma}</span>}</td>
-                      <td title={d.mo_ta ?? undefined}>{d.mo_ta}</td>
+                      <td className="hdb-ten">{d.mo_ta}</td>
                       <td className="n">
                         <OGoDinhDang id={idO(`dong-${d.khoa}`)} className="hdb-in n" inputMode="numeric" aria-label={`Số lượng ${d.mo_ta ?? ""} ${d.luot_ma ?? ""}`.trim()}
                           aria-invalid={loi ? true : undefined} value={hienSo(d.qty)}
@@ -102,9 +109,9 @@ function BangDongSua({ dong, setDong, thu, donCoThe }: {
                     <>
                       <td><span className="lds-tag">Dòng khác</span></td>
                       <td>
-                        <input id={idO(`dong-${d.khoa}`)} className="hdb-in" aria-label="Diễn giải dòng khác" placeholder="Cước giao hàng, làm tròn…" maxLength={500}
-                          aria-invalid={loi ? true : undefined} value={d.dien_giai}
-                          onChange={(e) => sua(d.khoa, { dien_giai: e.target.value })} />
+                        <textarea id={idO(`dong-${d.khoa}`)} className="hdb-in hdb-khac__ten" rows={1} aria-label="Diễn giải dòng khác"
+                          placeholder="Cước giao hàng, làm tròn…" maxLength={500} aria-invalid={loi ? true : undefined} value={d.dien_giai}
+                          onKeyDown={khongXuongDong} onChange={(e) => sua(d.khoa, { dien_giai: e.target.value })} />
                         {loi && <span className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{loi}</span>}
                       </td>
                       <td className="n" />
@@ -360,30 +367,31 @@ export function HopThayThe({ hd, token, onXong, onDong, onDo }: {
       </p>
       <div className="hdb-khoi">
         <h4>Chứng từ được thay</h4>
-        <div className="hdb-gocs">
-          <span className="lds-tag">{tenCt(hd)}</span>
-          <TheNho>{ngay(hd.ngay_chung_tu)}</TheNho>
-          <TheNho>{tien(hd.amount_vnd)}</TheNho>
+        <div className="lds-bang hdb-bang">
+          <table className="lds-g hdb-g hdb-g--cu" aria-label="Chứng từ được thay">
+            <thead>
+              <tr><th>Chứng từ</th><th>Ngày chứng từ</th><th>Đơn</th><th className="n">{NHAN_TIEN.tong}</th></tr>
+            </thead>
+            <tbody>
+              {[hd, ...ungVien].map((h) => (
+                <tr key={h.id}>
+                  <td>
+                    <label className="hdb-lan__tich">
+                      <input type="checkbox" checked={h.id === hd.id || tich.has(h.id)} disabled={h.id === hd.id || dangNap === h.id}
+                        onChange={() => void bamGoc(h)}
+                        aria-label={h.id === hd.id ? `Chứng từ đang thay ${tenCt(h)}` : `Thay thêm chứng từ ${tenCt(h)}`} />
+                      <span>{tenCt(h)}</span>
+                    </label>
+                  </td>
+                  <td>{ngay(h.ngay_chung_tu)}</td>
+                  <td className="hdb-cu__don">{h.don_hang.map((m) => <span key={m}>{m}</span>)}</td>
+                  <td className="n">{soVN(h.amount_vnd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        {ungVien.length > 0 && (
-          <>
-            <p className="lds-mu">Hóa đơn thật mới gộp nhiều chứng từ cũ thì tích thêm chứng từ cùng khách.</p>
-            {ungVien.map((h) => (
-              <label key={h.id} className={`hdb-luot${tich.has(h.id) ? " on" : ""}`}>
-                <input type="checkbox" checked={tich.has(h.id)} disabled={dangNap === h.id} onChange={() => void bamGoc(h)}
-                  aria-label={`Thay thêm chứng từ ${tenCt(h)}`} />
-                <span className="hdb-luot__m">
-                  <span><span className="lds-tag">{tenCt(h)}</span></span>
-                  <small>
-                    <TheNho>{ngay(h.ngay_chung_tu)}</TheNho>
-                    {h.don_hang.map((m) => <span key={m} className="lds-tag">{m}</span>)}
-                  </small>
-                </span>
-                <span className="hdb-luot__v">{soVN(h.amount_vnd)}</span>
-              </label>
-            ))}
-          </>
-        )}
+        {ungVien.length > 0 && <p className="lds-mu">Hóa đơn thật mới gộp nhiều chứng từ cũ thì tích thêm.</p>}
       </div>
       <h4 className="hdb-tieu-muc">Dòng của chứng từ mới</h4>
       <BangDongSua dong={dong} setDong={setDong} thu={thu} donCoThe={donCuaDong(dong)} />
@@ -487,7 +495,10 @@ export function HopDieuChinh({ hd, token, onXong, onDong, onDo }: {
         Dùng khi hóa đơn thật sai số lượng hay đơn giá, hoặc khách trả hàng hay được giảm giá. Chứng từ gốc vẫn giữ nguyên. Mỗi dòng nhập số lượng hoặc tiền trước thuế, trừ thì gõ dấu trừ phía trước.
       </p>
       <div className="lds-bang hdb-bang">
-        <table className="lds-g" aria-label="Dòng điều chỉnh" style={{ minWidth: 860 }}>
+        <table className="lds-g hdb-g hdb-g--sua" aria-label="Dòng điều chỉnh" style={{ minWidth: 988 }}>
+          <colgroup>
+            {[104, 0, 104, 140, 110, 150, 180].map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
+          </colgroup>
           <thead>
             <tr>
               <th>Đơn</th>
@@ -507,10 +518,10 @@ export function HopDieuChinh({ hd, token, onXong, onDong, onDo }: {
               return (
                 <tr key={g.id} className={loiD ? "hdb-dong-loi" : undefined}>
                   <td><span className="lds-tag">{g.order_code ?? `#${g.order_id}`}</span></td>
-                  <td title={ten}>
+                  <td className="hdb-ten">
                     {g.kind === "khac" && <><span className="lds-tag">Dòng khác</span>{" "}</>}
                     {ten}
-                    {g.luot_ma && <>{" "}<span className="lds-tag">{g.luot_ma}</span></>}
+                    {g.luot_ma && <span className="hdb-the-dong"><span className="lds-tag">{g.luot_ma}</span></span>}
                   </td>
                   <td className="n">{g.qty != null ? soVN(g.qty) : ""}</td>
                   <td className="n">{soVN(g.tien_truoc_thue)}</td>
@@ -528,8 +539,9 @@ export function HopDieuChinh({ hd, token, onXong, onDong, onDo }: {
                     {loiD && <span className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{loiD}</span>}
                   </td>
                   <td>
-                    <input className="hdb-in" aria-label={`Diễn giải điều chỉnh ${ten}`} maxLength={500} placeholder="Không bắt buộc"
-                      value={d.dien_giai} onChange={(e) => sua(g.id, { dien_giai: e.target.value })} />
+                    <textarea className="hdb-in hdb-khac__ten" rows={1} aria-label={`Diễn giải điều chỉnh ${ten}`} maxLength={500}
+                      placeholder="Không bắt buộc" value={d.dien_giai} onKeyDown={khongXuongDong}
+                      onChange={(e) => sua(g.id, { dien_giai: e.target.value })} />
                   </td>
                 </tr>
               );

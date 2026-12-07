@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hóa đơn bán: ba phương án ghi và xem</title>
+<link rel="stylesheet" href="../../frontend/src/styles/fonts.css">
+<link rel="stylesheet" href="../../frontend/src/styles/tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--ff-sans);font-size:14px;color:var(--ink);background:var(--paper)}
+button,input,select{font:inherit;color:inherit}
+.thanh{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:8px 12px;background:var(--charcoal);color:var(--on-charcoal);font-size:12px}
+.nhom{display:flex;flex-wrap:wrap;gap:4px}
+.nhom button{border:1px solid var(--charcoal-2);background:transparent;color:var(--on-charcoal);padding:5px 10px;border-radius:6px;cursor:pointer}
+.nhom button.on{background:var(--canvas);color:var(--ink);border-color:var(--canvas)}
+.san{position:relative;height:calc(100vh - 46px);min-height:560px;background:#334155;overflow:hidden}
+
+/* Ngăn phải */
+.ngan{position:absolute;top:0;right:0;bottom:0;width:min(1180px,100%);display:flex;flex-direction:column;background:var(--canvas);container-type:inline-size}
+.ngan.dt{width:375px;right:calc(50% - 187px)}
+.keo{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:col-resize;z-index:5;display:grid;place-items:center;touch-action:none}
+.keo::after{content:"";width:4px;height:44px;border-radius:4px;background:var(--rule)}
+.dau{padding:12px 24px 0;border-bottom:1px solid var(--rule-soft)}
+.dong1{display:flex;align-items:center;gap:8px;color:var(--ash-2);font-size:13px}
+.dong1 .day{margin-left:auto;display:flex;gap:2px}
+.tieude{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 10px}
+.tieude h1{margin:0;font-size:20px;font-weight:600}
+.tieude .nut{margin-left:auto;display:flex;gap:8px;position:relative}
+.khach{color:var(--ink)}
+.tabs{display:flex;gap:22px;margin-bottom:-1px}
+.tabs button{height:34px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--ash-2);cursor:pointer;font-size:13px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.than{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 24px 28px}
+.chan{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 24px;border-top:1px solid var(--rule-soft)}
+.chan .phai{margin-left:auto;display:flex;gap:8px}
+.chan-tong{display:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--rule);background:var(--canvas);cursor:pointer;white-space:nowrap;font-weight:500}
+.btn:hover{background:var(--rule-hair)}
+.btn.chinh{background:var(--rust);border-color:var(--rust);color:var(--canvas)}
+.btn.chinh:hover{background:var(--rust-deep)}
+.btn.tron{border-color:transparent;color:var(--ash);font-weight:400}
+.btn.nho{height:30px;padding:0 10px;font-size:13px}
+.ic{width:30px;height:30px;border:0;background:none;border-radius:6px;cursor:pointer;color:var(--ash)}
+.ic:hover{background:var(--rule-hair)}
+.menu{position:absolute;right:0;top:40px;z-index:20;width:300px;max-width:calc(100cqw - 32px);background:var(--canvas);border:1px solid var(--rule-soft);border-radius:10px;box-shadow:var(--shadow-lg);padding:6px}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:var(--rule-hair)}
+.menu small{display:block;color:var(--ash-2);font-size:12px}
+.menu .nguy{color:var(--signal)}
+
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:12px;white-space:nowrap}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.chip.slate{background:var(--tt-slate-bg);color:var(--tt-slate-fg)}
+.chip.la{background:var(--tt-la-bg);color:var(--tt-la-fg)}
+.chip.vang{background:var(--tt-vang-bg);color:var(--tt-vang-fg)}
+.chip.tim{background:var(--tt-tim-bg);color:var(--tt-tim-fg)}
+.the{display:inline-block;padding:1px 7px;border-radius:4px;background:var(--rule-hair);color:var(--ash);font-size:12px;white-space:nowrap}
+.lk{border:0;background:none;padding:0;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px;cursor:pointer}
+.mo{color:var(--ash-2);font-size:13px}
+
+/* Ô nhập */
+.o{display:block;min-width:0}
+.o>span{display:block;font-size:12px;color:var(--ash);margin-bottom:3px}
+.o em{color:var(--signal);font-style:normal}
+input[type=text],select{width:100%;height:34px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--canvas)}
+input.so{text-align:right}
+input.sai{border-color:var(--signal)}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--charcoal);flex:none}
+.loi{display:block;color:var(--signal);font-size:12px;margin-top:3px;text-align:left}
+
+.chonk{display:flex;width:100%;min-height:34px;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--canvas);text-align:left;cursor:pointer;line-height:1.4}
+.dk{display:flex;gap:8px;align-items:flex-start}
+td select.dk-don{width:104px;flex:none}
+.dk textarea{flex:1;min-width:0;min-height:30px;field-sizing:content;resize:none;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;font:inherit;color:inherit;line-height:1.4}
+
+/* Bảng kéo được cột; chữ dài xuống dòng */
+.khung{border:1px solid var(--rule-soft);border-radius:10px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:relative;padding:7px 10px;background:var(--paper);border-bottom:1px solid var(--rule-soft);font-size:12px;font-weight:500;color:var(--ash-2);text-align:left}
+td{padding:7px 10px;border-bottom:1px solid var(--rule-hair);vertical-align:top;font-size:13px;overflow-wrap:break-word}
+tbody tr:last-child td{border-bottom:0}
+th.n,td.n{text-align:right}
+td.n{white-space:nowrap}
+td.n .loi{white-space:normal}
+th+th,td+td{border-left:1px solid var(--rule-hair)}
+td input[type=text],td select{height:30px;padding:0 8px;font-size:13px}
+td .so-doc{display:block;line-height:30px}
+td.n .so-doc,td.n{font-variant-numeric:tabular-nums}
+.tay{position:absolute;top:0;right:-4px;bottom:0;width:8px;cursor:col-resize;z-index:2;touch-action:none}
+.tay:hover{background:var(--rule)}
+tr.nhom-luot td{background:var(--paper)}
+.nl{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;cursor:pointer}
+.ten small{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+
+/* Số tiền chính */
+.so3{display:flex;flex-wrap:wrap;gap:8px 40px;margin-bottom:14px}
+.so3 div span{display:block;font-size:12px;color:var(--ash-2)}
+.so3 div b{font-weight:500;font-size:22px;font-variant-numeric:tabular-nums}
+.so3 div.no b{color:var(--rust)}
+.tong{margin:0;display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px 16px;font-size:13px}
+.tong dt{color:var(--ash)}
+.tong dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.tong .lon{font-size:20px;font-weight:500;color:var(--ink);align-self:end}
+.chu{color:var(--ash-2);font-size:12px;margin-top:4px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 16px;margin:0;font-size:13px}
+.kv dt{color:var(--ash-2)}
+.kv dd{margin:0}
+.hop{border:1px solid var(--rule-soft);border-radius:10px;padding:14px;background:var(--canvas)}
+.hop h3,.tieumuc{margin:0 0 10px;font-size:13px;font-weight:500}
+.ghi-chu-nen{padding:8px 10px;border-radius:6px;background:var(--rule-hair);color:var(--ash);font-size:12px}
+.canh{padding:8px 12px;border-radius:6px;background:var(--tt-vang-bg);color:var(--tt-vang-fg);font-size:13px;margin-bottom:12px}
+.khung-huy{border:1px solid var(--signal);border-radius:10px;padding:14px;margin-bottom:14px;display:grid;gap:10px}
+.khung-huy .phai{display:flex;justify-content:flex-end;gap:8px}
+.xep{display:grid;gap:14px;align-content:start;min-width:0}
+.hang{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* A: một màn, cột phải cố định */
+.a{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px;align-items:start}
+.a>.ben{position:sticky;top:0}
+.o2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* B: trái chọn hoặc công nợ, phải là tờ đang dựng */
+.b{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;align-items:start}
+.luot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 11px;border:1px solid var(--rule-soft);border-radius:8px;cursor:pointer}
+.luot:hover{background:var(--rule-hair)}
+.luot.on{background:var(--rule-hair)}
+.luot .phu{grid-column:2/4;display:flex;flex-wrap:wrap;gap:4px;color:var(--ash-2);font-size:12px}
+.o4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.duoi{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+/* C: tờ hóa đơn */
+.giay{max-width:900px;margin:0 auto;border:1px solid var(--rule);border-radius:4px;padding:26px 30px;background:var(--canvas);box-shadow:var(--shadow-4);display:grid;gap:16px}
+.giay .dau-to{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.giay h2{margin:0 0 8px;font-size:18px;font-weight:500}
+.so-to{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;font-size:13px}
+.so-to label{color:var(--ash-2)}
+.so-to em{color:var(--signal);font-style:normal}
+.giay .khung{border-radius:4px}
+.chan-to{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.che{position:absolute;inset:0;z-index:30;background:rgba(15,23,42,.4);display:grid;place-items:center;padding:12px}
+.hopthoai{width:min(720px,100%);max-height:100%;overflow:auto;background:var(--canvas);border-radius:12px;padding:18px;display:grid;gap:12px;box-shadow:var(--shadow-lg)}
+.hopthoai h2{margin:0;font-size:16px;font-weight:500}
+.congno{max-width:900px;margin:0 auto 14px}
+.toast{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:40;background:var(--charcoal);color:var(--on-charcoal);padding:9px 14px;border-radius:8px;font-size:13px;max-width:92%}
+
+@container (max-width:920px){
+  .a,.b,.duoi,.chan-to,.giay .dau-to{grid-template-columns:minmax(0,1fr)}
+  .a>.ben{position:static}
+  .o4{grid-template-columns:1fr 1fr}
+}
+@container (max-width:620px){
+  .keo{display:none}
+  .dau,.than,.chan{padding-left:14px;padding-right:14px}
+  .o2,.o4{grid-template-columns:minmax(0,1fr)}
+  .giay{padding:14px 12px}
+  .so3{gap:8px 20px}
+  .so3 div b{font-size:17px}
+  .chan-tong{display:block;width:100%}
+  .chan-tong span{color:var(--ash-2);font-size:12px;margin-right:8px}
+  .chan-tong b{font-weight:500;font-size:18px}
+  .tong .lon,.tong .lon-nhan{display:none}
+  .chan .phai{width:100%}
+  .chan .phai .btn{flex:1}
+  .khung{border:0;overflow:visible}
+  table,tbody,tr,td{display:block;width:auto!important;min-width:0!important}
+  colgroup,thead{display:none}
+  tbody tr{border:1px solid var(--rule-soft);border-radius:8px;padding:6px 0;margin-bottom:8px}
+  td{display:flex;justify-content:space-between;gap:12px;border:0!important;padding:3px 10px;text-align:right}
+  td::before{content:attr(data-nhan);color:var(--ash-2);font-size:12px;text-align:left;line-height:inherit;flex:none}
+  td.ten,td.rong-het{display:block;text-align:left}
+  td.ten::before,td.rong-het::before{content:none}
+  td:empty{display:none}
+  td input[type=text],td select{width:140px}
+  td .so-doc{line-height:1.6}
+  .dk{flex-direction:column;align-items:stretch}
+  td select.dk-don{width:100%}
+  .dk textarea{width:100%;flex:none}
+  td .loi{text-align:right}
+  tr.nhom-luot{border:0;margin:0;padding:0}
+  tr.nhom-luot td{border-radius:8px}
+}
+
+@media (max-width:620px){.san{height:100vh}}
+
+.ghichu{max-width:980px;margin:0 auto;padding:24px 16px 48px;line-height:1.6}
+.ghichu h2{font-size:16px;font-weight:600;margin:24px 0 8px}
+.ghichu table{table-layout:auto;background:var(--canvas)}
+.ghichu a{color:var(--ink);overflow-wrap:anywhere}
+@media (max-width:620px){
+  .ghichu table,.ghichu tbody,.ghichu tr,.ghichu td{display:revert;width:auto!important}
+  .ghichu thead{display:table-header-group}
+  .ghichu td,.ghichu th{display:table-cell!important;text-align:left;padding:4px 6px;font-size:12px}
+  .ghichu td::before{content:none}
+  .ghichu tr{display:table-row!important}
+}
+</style>
+</head>
+<body>
+<div class="thanh">
+  <div class="nhom" id="n-pa"></div>
+  <div class="nhom" id="n-man"></div>
+  <div class="nhom" id="n-phu"></div>
+</div>
+<div class="san" id="san"></div>
+
+<div class="ghichu">
+  <h2>Đề xuất</h2>
+  <p>Chọn <b style="font-weight:500">A</b>: ca thường gặp (một đơn một lần giao) chỉ còn gõ số hóa đơn rồi bấm Ghi trên đúng một màn, ca gộp cuối tháng tích hay bỏ tích ngay trên bảng hàng đang kiểm, không phải quay lại bước trước.</p>
+
+  <h2>Ba phương án khác nhau ở đâu</h2>
+  <p><b style="font-weight:500">A, một màn.</b> Mỗi lần giao là một dòng tiêu đề có ô tích ngay trong bảng hàng; bỏ tích thì hàng của lần đó gập lại. Ô hóa đơn và tổng tiền đứng yên ở cột phải.<br>
+  <b style="font-weight:500">B, hai cột.</b> Cột trái là kho lần giao để tích; bên phải là hóa đơn lớn dần theo những gì đã tích. Khi xem lại, cột trái thành cột công nợ.<br>
+  <b style="font-weight:500">C, tờ hóa đơn.</b> Gõ thẳng lên một tờ giống hóa đơn giấy; chọn hàng trong hộp "Thêm hàng đã giao". Màn xem là chính tờ đó, công nợ nằm phía trên.</p>
+
+  <h2>Đối chiếu khả năng đang có</h2>
+  <table>
+    <thead><tr><th>Khả năng</th><th>A</th><th>B</th><th>C</th></tr></thead>
+    <tbody>
+      <tr><td>Chọn khách; từ hàng chờ vào thì khách và mọi lần giao đã chọn sẵn</td><td>đầu thân</td><td>đầu cột trái</td><td>mục Người mua</td></tr>
+      <tr><td>Tích từng lần giao, tích cả đơn (khi nhiều đơn)</td><td>trên bảng hàng</td><td>cột trái</td><td>hộp Thêm hàng</td></tr>
+      <tr><td>Sửa số lượng, đơn giá; VAT của dòng hàng chỉ xem</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Dòng khác: đơn, diễn giải, tiền trước thuế, VAT, bỏ dòng</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Cảnh báo vượt số còn ghi (chặn ở ô); ký hiệu và số đi cùng nhau; lỗi máy chủ hiện nguyên câu ở chân</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Ngày chứng từ, ký hiệu, số, ngày hóa đơn, ghi chú; chứng từ không số vẫn tính nợ</td><td>cột phải</td><td>dưới bảng</td><td>trên tờ</td></tr>
+      <tr><td>Tách theo đơn (chỉ khi từ hai đơn)</td><td>cột phải</td><td>dưới bảng</td><td>chân tờ</td></tr>
+      <tr><td>Đóng khi đang gõ dở thì hỏi lại</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Xem: loại, trạng thái, bằng chữ, hạn trả, người lập, ghi chú</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Đã thu, còn nợ, thu thẳng, cọc cấn vào, phần theo đơn</td><td>đầu thân; theo đơn ở dưới bảng hàng</td><td>cột trái; theo đơn ở dưới bảng hàng</td><td>trên tờ</td></tr>
+      <tr><td>Chứng từ liên quan, cảnh báo của máy chủ, lịch sử</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Sửa, Thay thế, Điều chỉnh, Hủy (khung lý do); nút ẩn theo quyền, trạng thái</td><td>có</td><td>có</td><td>có</td></tr>
+      <tr><td>Chuyển chứng từ trước, sau; kéo mép trái; kéo cột</td><td>có</td><td>có</td><td>có</td></tr>
+    </tbody>
+  </table>
+  <p class="mo">Bảng hàng chỉ còn một cột Thành tiền đã gồm thuế; tiền trước thuế và tiền thuế gộp ở phần tổng thay vì hai cột theo từng dòng. Ba hộp Sửa, Thay thế, Điều chỉnh giữ nguyên ô nhập và luật hiện có, chưa vẽ lại trong bản này; chọn xong phương án thì vẽ theo cùng kiểu bảng. Bản này không thêm việc gì máy chủ chưa làm được. Số liệu là số mẫu.</p>
+
+  <h2>Đã tham khảo</h2>
+  <p><a href="https://learn.microsoft.com/en-us/dynamics365/business-central/sales-how-to-combine-shipments-on-a-single-invoice">Business Central: gộp nhiều lần giao vào một hóa đơn</a>: hóa đơn chọn khách trước rồi bấm lấy dòng đã giao trong một hộp, xóa đi lấy lại được (nền của phương án C).<br>
+  <a href="https://docs.frappe.io/erpnext/sales-invoice">ERPNext: Sales Invoice</a>: lập hóa đơn từ phiếu giao thì dòng hàng đổ sẵn, người lập chỉ kiểm số lượng, đơn giá và hạn trả (nền của A, mọi lần giao tích sẵn).<br>
+  <a href="https://docs.stripe.com/invoicing/dashboard">Stripe: lập hóa đơn trên Dashboard</a>: một trình soạn duy nhất gồm khách, các dòng và phần ghi thêm, không chia bước (nền của A và B).<br>
+  <a href="https://docs.stripe.com/invoicing/overview">Stripe: vòng đời hóa đơn</a>: hóa đơn đã chốt thì khóa phần lớn nội dung và hành động đổi theo trạng thái (nút ở màn xem ẩn theo trạng thái).</p>
+</div>
+
+<script>
+const so = n => Math.round(n).toLocaleString("vi-VN");
+const KHACH5 = "Công ty TNHH Thực phẩm và Dịch vụ Minh Phát Hà Nội";
+const D = (ten, sl, gia, vat, con) => ({ten, sl, gia, vat, con: con ?? sl});
+const L = (ma, don, ngay, dong) => ({ma, don, ngay, tick: true, dong});
+const taoGhi = () => ({
+  ghi1: {khach: "A nam nam", luot: [L("TM024-X1","TM024","01/12/2026",[D("Giấy A4 Double A 70gsm",20,78000,8)])], khac: [], kyhieu: "", sohd: "", ngayhd: "", ghichu: "", thu: false},
+  ghi5: {khach: KHACH5, luot: [
+      L("TM023-X1","TM023","01/12/2026",[D("Giấy A3 IK Plus 70gsm khổ 297 × 420 mm, thùng 5 ram",12,155000,8)]),
+      L("TM023-X2","TM023","03/12/2026",[D("Giấy A4 Double A 70gsm",40,78000,8)]),
+      L("TM025-X1","TM025","03/12/2026",[D("Bút bi Thiên Long TL-027 mực xanh, hộp 20 cây",30,64000,8), D("Bìa còng Kokuyo A4 gáy 7 cm",25,42000,8)]),
+      L("PXK00012","DH-0412","04/12/2026",[D("Hộp carton 3 lớp in offset 4 màu, cán màng mờ, kích thước 320 × 220 × 90 mm",600,9500,8,500)]),
+      L("PXK00015","DH-0412","05/12/2026",[D("Tờ hướng dẫn sử dụng A5 in hai mặt",2000,450,8)]),
+    ], khac: [{don:"DH-0412", dg:"Cước giao hàng chuyến ngày 05/12", tien:350000, vat:8}], kyhieu: "C26TAA", sohd: "0000187", ngayhd: "07/12/2026", ghichu: "", thu: false},
+});
+let GHI = taoGhi();
+
+const CT = {
+  ct1: {sohd:"0000123", kyhieu:"C26TAA", khach: KHACH5, loai:["slate","Gốc"], ngay:"02/12/2026", ngayhd:"02/12/2026", han:"01/01/2027", nguoi:"Trần Thị Thu Hà", ghichu:"Gộp hàng giao đầu tháng", coThu: true,
+    dong:[{don:"TM023",luot:"TM023-X1",ten:"Giấy A3 IK Plus 70gsm khổ 297 × 420 mm, thùng 5 ram",sl:12,gia:155000,vat:8},
+          {don:"TM025",luot:"TM025-X1",ten:"Bút bi Thiên Long TL-027 mực xanh, hộp 20 cây",sl:30,gia:64000,vat:8},
+          {don:"DH-0412",luot:"PXK00012",ten:"Hộp carton 3 lớp in offset 4 màu, cán màng mờ, kích thước 320 × 220 × 90 mm",sl:500,gia:9500,vat:8},
+          {don:"DH-0412",khac:true,ten:"Cước giao hàng chuyến ngày 02/12",tien:350000,vat:8}],
+    thu:{TM023:2008800, TM025:0, "DH-0412":2000000}, thuthang:2008800, coc:2000000,
+    canh:["Tổng hóa đơn của đơn DH-0412 vượt tổng đơn (5.130.000 đ). Đã ghi, kiểm lại dòng khác."], lienket:[],
+    ls:[["05/12/2026 09:14","Thu tiền","Phiếu thu PT00087","Lê Văn Nam"],["02/12/2026 16:02","Ghi chứng từ","Số 0000123","Trần Thị Thu Hà"]]},
+  ct2: {sohd:null, khach:"A nam nam", loai:["slate","Gốc"], ngay:"01/12/2026", han:"16/12/2026", nguoi:"Trần Thị Thu Hà", ghichu:"", coThu:false,
+    dong:[{don:"TM024",luot:"TM024-X1",ten:"Giấy A4 Double A 70gsm",sl:20,gia:78000,vat:8}],
+    thu:{TM024:0}, thuthang:0, coc:0, canh:[],
+    lienket:[["Điều chỉnh","Không số","07/12/2026"]], dc:-168480,
+    ls:[["07/12/2026 10:30","Điều chỉnh","Giảm 168.480","Trần Thị Thu Hà"],["01/12/2026 08:45","Ghi chứng từ","Không số","Trần Thị Thu Hà"]]},
+};
+
+const S = {pa:"A", man:"ghi1", tab:"ct", quyen:true, dt:false, menu:false, huy:false, hopC:false, w:null};
+const san = document.getElementById("san");
+const laGhi = () => S.man.startsWith("ghi");
+
+/* ---------- tiền ---------- */
+const tienDong = d => { const t = d.sl*d.gia; const th = Math.round(t*d.vat/100); return [t, th, t+th]; };
+const tienKhac = k => { const th = Math.round(k.tien*k.vat/100); return [k.tien, th, k.tien+th]; };
+function tongGhi(g){
+  const theo = {}; let truoc=0, thue=0;
+  const cong = (don,[t,th,tg]) => { truoc+=t; thue+=th; theo[don]=(theo[don]||0)+tg; };
+  g.luot.filter(l=>l.tick).forEach(l=>l.dong.forEach(d=>cong(l.don,tienDong(d))));
+  const don = new Set(g.luot.filter(l=>l.tick).map(l=>l.don));
+  g.khac.filter(k=>don.has(k.don)).forEach(k=>cong(k.don,tienKhac(k)));
+  return {truoc,thue,tong:truoc+thue,theo,don:[...don]};
+}
+function tongCT(c){
+  const theo={}; let truoc=0, thue=0;
+  c.dong.forEach(d=>{ const [t,th,tg] = d.khac?tienKhac(d):tienDong(d); truoc+=t; thue+=th; theo[d.don]=(theo[d.don]||0)+tg; });
+  const tong=truoc+thue, daThu=Object.values(c.thu).reduce((a,b)=>a+b,0);
+  return {truoc,thue,tong,daThu,dc:c.dc||0,no:tong+(c.dc||0)-daThu,theo,don:Object.keys(theo)};
+}
+function bangChu(n){
+  const c=["không","một","hai","ba","bốn","năm","sáu","bảy","tám","chín"];
+  const ba=(x,du)=>{const t=Math.floor(x/100),ch=Math.floor(x%100/10),dv=x%10,r=[];
+    if(t||du) r.push(c[t],"trăm");
+    if(ch>1){r.push(c[ch],"mươi"); if(dv===1) r.push("mốt"); else if(dv===5) r.push("lăm"); else if(dv) r.push(c[dv]);}
+    else if(ch===1){r.push("mười"); if(dv===5) r.push("lăm"); else if(dv) r.push(c[dv]);}
+    else if(dv){ if(t||du) r.push("linh"); r.push(c[dv]); }
+    return r.join(" ");};
+  const nhom=[Math.floor(n/1e9),Math.floor(n%1e9/1e6),Math.floor(n%1e6/1e3),n%1e3], ten=["tỷ","triệu","nghìn",""];
+  const r=[]; nhom.forEach((x,i)=>{ if(x) r.push(ba(x,r.length>0), ten[i]); });
+  const s=r.join(" ").trim()+" đồng"; return s[0].toUpperCase()+s.slice(1);
+}
+
+/* ---------- mảnh chung ---------- */
+/* Mã lần giao đã chứa mã đơn (TM023-X1) thì không in mã đơn lần nữa. */
+const theDon = (don, luot, mot) => luot && luot.startsWith(don) ? "" : `<span class="the">${mot?"Đơn ":""}${don}</span>`;
+const o = (nhan, html, bb) => `<label class="o"><span>${nhan}${bb?' <em>*</em>':''}</span>${html}</label>`;
+const inp = (k, v, ph="") => `<input type="text" data-f="${k}" value="${v}" placeholder="${ph}">`;
+const chonKhach = g => `<button type="button" class="chonk" data-act="chon-khach" aria-label="Khách hàng"><span>${g.khach}</span><span aria-hidden="true">▾</span></button>`;
+const bang = (cot, than, khoa) => `<div class="khung"><table data-keo="${S.pa}-${khoa}" style="min-width:${cot.reduce((t,c)=>t+(c[1]||200),0)}px">
+  <colgroup>${cot.map(c=>`<col${c[1]?` style="width:${c[1]}px"`:""}>`).join("")}</colgroup>
+  <thead><tr>${cot.map((c,i)=>`<th class="${c[2]?"n":""}">${c[0]}${i<cot.length-1?'<span class="tay" aria-hidden="true"></span>':''}</th>`).join("")}</tr></thead>
+  <tbody>${than}</tbody></table></div>`;
+const COT_GHI = [["Hàng",0],["Số lượng",116,1],["Đơn giá",108,1],["VAT %",62,1],["Thành tiền",112,1]];
+const COT_XEM = [["Hàng",0],["Số lượng",90,1],["Đơn giá",104,1],["VAT %",64,1],["Thành tiền",118,1]];
+
+function dongHang(g, i, j, nhieuDon, kemLuot){
+  const l=g.luot[i], d=l.dong[j], loi = d.sl>d.con ? `<span class="loi" role="alert">Chỉ còn ${so(d.con)} chưa ghi.</span>` : "";
+  const phu = kemLuot ? `<small><span class="the">${l.ma}</span>${theDon(l.don,l.ma,!nhieuDon)}</small>` : "";
+  return `<tr><td class="ten">${d.ten}${phu}</td>
+   <td class="n" data-nhan="Số lượng"><div><input type="text" class="so ${loi?"sai":""}" data-d="${i}.${j}.sl" value="${so(d.sl)}" aria-label="Số lượng">${loi}</div></td>
+   <td class="n" data-nhan="Đơn giá"><input type="text" class="so" data-d="${i}.${j}.gia" value="${so(d.gia)}" aria-label="Đơn giá"></td>
+   <td class="n" data-nhan="VAT %"><span class="so-doc">${d.vat}</span></td>
+   <td class="n" data-nhan="Thành tiền"><span class="so-doc">${so(tienDong(d)[2])}</span></td></tr>`;
+}
+function dongKhac(g, n, dsDon){
+  const k=g.khac[n];
+  const chon = dsDon.length>1 ? `<select data-k="${n}.don" aria-label="Đơn của dòng khác" class="dk-don">${dsDon.map(m=>`<option ${m===k.don?"selected":""}>${m}</option>`).join("")}</select>` : "";
+  return `<tr><td class="ten"><div class="dk">${chon}<textarea rows="1" data-k="${n}.dg" placeholder="Cước giao hàng, làm tròn…" aria-label="Diễn giải dòng khác">${k.dg}</textarea></div>
+     <small><span class="the">Dòng khác</span><button class="lk mo" data-bo="${n}">Bỏ dòng</button></small></td>
+   <td class="n" data-nhan="Số lượng"></td>
+   <td class="n" data-nhan="Tiền trước thuế"><input type="text" class="so" data-k="${n}.tien" value="${so(k.tien)}" aria-label="Tiền trước thuế của dòng khác"></td>
+   <td class="n" data-nhan="VAT %"><input type="text" class="so" data-k="${n}.vat" value="${k.vat}" aria-label="VAT % của dòng khác"></td>
+   <td class="n" data-nhan="Thành tiền"><span class="so-doc">${so(tienKhac(k)[2])}</span></td></tr>`;
+}
+const nutThemKhac = '<div><button class="btn nho" data-act="them-khac">Thêm dòng khác</button></div>';
+const khoiTong = (t, kemChu=true) => `<div><dl class="tong">
+  <dt>Tiền trước thuế</dt><dd>${so(t.truoc)}</dd><dt>Tiền thuế GTGT</dt><dd>${so(t.thue)}</dd>
+  <dt class="lon-nhan">Tổng thanh toán</dt><dd class="lon">${so(t.tong)}</dd></dl>${kemChu&&t.tong?`<div class="chu">${bangChu(t.tong)}</div>`:""}</div>`;
+const theoDon = t => t.don.length<2 ? "" : `<div><h3 class="tieumuc">Tách theo đơn</h3><dl class="tong">${t.don.map(m=>`<dt>${m}</dt><dd>${so(t.theo[m])}</dd>`).join("")}</dl></div>`;
+const khongSo = g => (!g.kyhieu.trim() && !g.sohd.trim()) ? '<div class="ghi-chu-nen">Không điền ký hiệu và số: bán không hóa đơn, vẫn tính nợ phải thu.</div>' : "";
+const loiCap = g => g.thu && (!!g.kyhieu.trim() !== !!g.sohd.trim()) ? '<span class="loi" role="alert">Ký hiệu và số đi cùng nhau.</span>' : "";
+const oHoaDon = g => [
+  o("Ký hiệu hóa đơn", inp("kyhieu",g.kyhieu) + loiCap(g)),
+  o("Số hóa đơn", inp("sohd",g.sohd)),
+  o("Ngày hóa đơn", inp("ngayhd",g.ngayhd,"dd/mm/yyyy")),
+];
+const oNgayCT = o("Ngày chứng từ", '<input type="text" value="07/12/2026">', true);
+const oGhiChu = g => o("Ghi chú", inp("ghichu",g.ghichu,"Không bắt buộc"));
+
+/* ---------- GHI ---------- */
+function ghiA(g){
+  const t=tongGhi(g), nhieu = new Set(g.luot.map(l=>l.don)).size>1;
+  let than="", donTruoc=null;
+  g.luot.forEach((l,i)=>{
+    const dau = nhieu && l.don!==donTruoc; donTruoc=l.don;
+    const caDon = g.luot.filter(x=>x.don===l.don);
+    than += `<tr class="nhom-luot"><td colspan="5" class="rong-het"><div class="hang">
+      <label class="nl"><input type="checkbox" data-tick="${i}" ${l.tick?"checked":""} aria-label="Lần giao ${l.ma}"><span>${l.ma}</span><span class="mo">nhận ${l.ngay}</span></label>
+      ${theDon(l.don,l.ma,!nhieu)}
+      ${dau && caDon.length>1?`<button class="lk mo" data-don="${l.don}">${caDon.every(x=>x.tick)?"Bỏ cả đơn":"Tích cả đơn"}</button>`:""}
+      ${l.tick?"":`<span class="mo">chưa đưa vào, ${so(l.dong.reduce((a,d)=>a+tienDong(d)[2],0))}</span>`}</div></td></tr>`;
+    if(l.tick) l.dong.forEach((d,j)=> than+=dongHang(g,i,j,nhieu,false));
+  });
+  g.khac.forEach((k,n)=>{ if(t.don.includes(k.don)) than+=dongKhac(g,n,t.don); });
+  return `<div class="a"><div class="xep">
+      <div style="max-width:520px">${o("Khách hàng", chonKhach(g), true)}</div>
+      ${bang(COT_GHI, than, "ghi")}${nutThemKhac}</div>
+    <aside class="ben xep"><div class="hop xep">${khoiTong(t)}${theoDon(t)}</div>
+      <div class="hop xep">${oNgayCT}<h3 class="tieumuc" style="margin:0">Hóa đơn <span class="mo">để trống được</span></h3>
+        ${oHoaDon(g).join("")}${khongSo(g)}${oGhiChu(g)}</div></aside></div>`;
+}
+function hangDaTich(g, t, nhieu){
+  let than="";
+  g.luot.forEach((l,i)=>{ if(l.tick) l.dong.forEach((d,j)=> than+=dongHang(g,i,j,nhieu,true)); });
+  g.khac.forEach((k,n)=>{ if(t.don.includes(k.don)) than+=dongKhac(g,n,t.don); });
+  return than || '<tr><td colspan="5" class="rong-het mo">Chưa có hàng nào.</td></tr>';
+}
+function theLuot(g){
+  const nhieu = new Set(g.luot.map(l=>l.don)).size>1; let r="", truoc=null;
+  g.luot.forEach((l,i)=>{
+    if(nhieu && l.don!==truoc){ const ds=g.luot.filter(x=>x.don===l.don);
+      r+=`<label class="nl" style="margin-top:4px"><input type="checkbox" data-don="${l.don}" ${ds.every(x=>x.tick)?"checked":""} aria-label="Cả đơn ${l.don}"><span>${l.don}</span></label>`; truoc=l.don; }
+    r+=`<label class="luot ${l.tick?"on":""}"><input type="checkbox" data-tick="${i}" ${l.tick?"checked":""}><span>${l.ma}</span>
+      <span>${so(l.dong.reduce((a,d)=>a+tienDong(d)[2],0))}</span><span class="phu"><span>nhận ${l.ngay}</span><span class="the">${l.dong.length} mặt hàng</span>${nhieu?"":theDon(l.don,l.ma,true)}</span></label>`;
+  });
+  return r;
+}
+function ghiB(g){
+  const t=tongGhi(g), nhieu = new Set(g.luot.map(l=>l.don)).size>1;
+  return `<div class="b"><aside class="xep" style="gap:8px">${o("Khách hàng", chonKhach(g), true)}
+      <h3 class="tieumuc" style="margin:8px 0 0">Lần giao chưa ghi</h3>${theLuot(g)}</aside>
+    <div class="xep"><div class="o4">${oNgayCT}${oHoaDon(g).join("")}</div>${khongSo(g)}
+      ${bang(COT_GHI, hangDaTich(g,t,nhieu), "ghi")}${nutThemKhac}
+      <div class="duoi"><div class="xep">${oGhiChu(g)}${theoDon(t)}</div>${khoiTong(t)}</div></div></div>`;
+}
+const soTo = (g) => `<div class="so-to">
+  <label>Ngày chứng từ <em>*</em></label><input type="text" value="07/12/2026" aria-label="Ngày chứng từ">
+  <label>Ký hiệu hóa đơn</label><div>${inp("kyhieu",g.kyhieu,"để trống được")}${loiCap(g)}</div>
+  <label>Số hóa đơn</label>${inp("sohd",g.sohd,"để trống được")}
+  <label>Ngày hóa đơn</label>${inp("ngayhd",g.ngayhd,"để trống được")}</div>`;
+function ghiC(g){
+  const t=tongGhi(g), nhieu = new Set(g.luot.map(l=>l.don)).size>1;
+  return `<div class="giay"><div class="dau-to"><div class="xep"><h2>Hóa đơn bán hàng</h2>${o("Người mua", chonKhach(g), true)}
+      ${khongSo(g)}</div>${soTo(g)}</div>
+    ${bang(COT_GHI, hangDaTich(g,t,nhieu), "ghi")}
+    <div class="hang"><button class="btn nho" data-act="mo-hop">Thêm hàng đã giao</button><button class="btn nho" data-act="them-khac">Thêm dòng khác</button></div>
+    <div class="chan-to"><div class="xep">${oGhiChu(g)}${theoDon(t)}</div>${khoiTong(t)}</div></div>`;
+}
+function hopThem(g){
+  const nhieu = new Set(g.luot.map(l=>l.don)).size>1;
+  const than = g.luot.map((l,i)=>`<tr><td class="ten"><label class="nl"><input type="checkbox" data-tick="${i}" ${l.tick?"checked":""}><span>${l.ma}</span>${nhieu?theDon(l.don,l.ma):""}</label></td>
+    <td data-nhan="Ngày nhận">${l.ngay}</td><td data-nhan="Hàng">${l.dong.map(d=>d.ten).join("<br>")}</td>
+    <td class="n" data-nhan="Chưa ghi">${so(l.dong.reduce((a,d)=>a+tienDong(d)[2],0))}</td></tr>`).join("");
+  const cacDon=[...new Set(g.luot.map(l=>l.don))];
+  return `<div class="che"><div class="hopthoai" role="dialog" aria-label="Thêm hàng đã giao"><h2>Thêm hàng đã giao</h2>
+    ${nhieu?`<div class="hang"><span class="mo">Tích cả đơn</span>${cacDon.map(m=>`<button class="btn nho" data-don="${m}">${m}</button>`).join("")}</div>`:""}
+    ${bang([["Lần giao",150],["Ngày nhận",108],["Hàng",0],["Chưa ghi",110,1]], than, "hop")}
+    <div class="hang" style="justify-content:flex-end"><button class="btn chinh" data-act="dong-hop">Xong</button></div></div></div>`;
+}
+
+/* ---------- XEM ---------- */
+const am = n => (n<0?"−":"")+so(Math.abs(n));
+const soChinh = t => `<div class="so3"><div><span>Tổng thanh toán</span><b>${so(t.tong)}</b></div>${t.dc?`<div><span>Điều chỉnh</span><b>${am(t.dc)}</b></div>`:""}<div><span>Đã thu</span><b>${so(t.daThu)}</b></div><div class="no"><span>Còn nợ</span><b>${so(t.no)}</b></div></div>`;
+const canh = c => c.canh.map(x=>`<div class="canh" role="status">${x}</div>`).join("");
+const lienKet = c => !c.lienket.length ? "" : `<div class="hop"><h3>Chứng từ liên quan</h3>${c.lienket.map(([loai,ma,ngay])=>`<div class="hang"><span class="chip tim">${loai}</span><button class="lk" data-act="lien-ket">${ma}</button><span class="mo">${ngay}</span></div>`).join("")}</div>`;
+const thongTin = c => { const d=[["Ngày chứng từ",c.ngay],["Ký hiệu",c.kyhieu],["Số hóa đơn",c.sohd?c.sohd:'<span class="mo">Không số</span>'],["Ngày hóa đơn",c.ngayhd],["Hạn trả",c.han],["Người lập",c.nguoi],["Ghi chú",c.ghichu]];
+  return `<dl class="kv">${d.filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`; };
+function phanDon(c,t){
+  const rieng = (c.thuthang||c.coc) ? `<dl class="kv" style="margin-top:8px">${c.thuthang?`<dt>Thu thẳng vào chứng từ</dt><dd>${so(c.thuthang)}</dd>`:""}${c.coc?`<dt>Cọc của đơn cấn vào</dt><dd>${so(c.coc)}</dd>`:""}</dl>` : "";
+  if(t.don.length<2) return rieng ? `<div>${rieng}</div>` : "";
+  const than=t.don.map(m=>`<tr><td class="ten">${m}</td><td class="n" data-nhan="Phần của đơn">${so(t.theo[m])}</td><td class="n" data-nhan="Đã thu">${so(c.thu[m]||0)}</td><td class="n" data-nhan="Còn nợ">${so(t.theo[m]-(c.thu[m]||0))}</td></tr>`).join("");
+  return `<div><h3 class="tieumuc">Công nợ theo đơn</h3>${bang([["Đơn",0],["Phần của đơn",120,1],["Đã thu",110,1],["Còn nợ",110,1]], than, "don").replace(/min-width:\d+px/,"min-width:450px")}${rieng}</div>`;
+}
+function dongXem(c,t){
+  const than=c.dong.map(d=>{ const tg=(d.khac?tienKhac(d):tienDong(d))[2];
+    return `<tr><td class="ten">${d.ten}<small>${d.khac?'<span class="the">Dòng khác</span>':`<span class="the">${d.luot}</span>`}${theDon(d.don,d.luot,t.don.length<2)}</small></td>
+      <td class="n" data-nhan="Số lượng">${d.khac?"":so(d.sl)}</td><td class="n" data-nhan="Đơn giá">${d.khac?"":so(d.gia)}</td><td class="n" data-nhan="VAT %">${d.vat}</td><td class="n" data-nhan="Thành tiền">${so(tg)}</td></tr>`;}).join("");
+  return bang(COT_XEM, than, "xem");
+}
+const chanTong = (t) => `<div class="duoi"><div></div><div><dl class="tong"><dt>Tiền trước thuế</dt><dd>${so(t.truoc)}</dd><dt>Tiền thuế GTGT</dt><dd>${so(t.thue)}</dd></dl><div class="chu">${bangChu(t.tong)}</div></div></div>`;
+const lichSu = c => `<dl class="kv">${c.ls.map(([a,b,x,y])=>`<dt>${a}</dt><dd>${b}<div class="hang mo"><span>${x}</span><span class="the">${y}</span></div></dd>`).join("")}</dl>`;
+const khungHuy = c => !S.huy ? "" : `<div class="khung-huy">${o("Lý do hủy", '<input type="text" id="lydo" placeholder="Ghi nhầm chỗ nào">', true)}
+  <div class="mo">Các lần giao trở lại hàng chờ, tiền đã thu về quỹ của đơn. Hóa đơn thật sai thì dùng Thay thế hoặc Điều chỉnh.</div>
+  <div class="phai"><button class="btn tron" data-act="bo-huy">Đóng</button><button class="btn" style="color:var(--signal);border-color:var(--signal)" data-act="lam-huy">Hủy chứng từ</button></div></div>`;
+
+function xemA(c,t){ return `<div class="a"><div class="xep">${soChinh(t)}${dongXem(c,t)}${chanTong(t)}${phanDon(c,t)}</div>
+  <aside class="ben xep"><div class="hop">${thongTin(c)}</div>${lienKet(c)}</aside></div>`; }
+function xemB(c,t){ return `<div class="b"><aside class="xep"><div class="hop"><dl class="tong" style="gap:8px 16px"><dt>Tổng thanh toán</dt><dd style="font-size:20px">${so(t.tong)}</dd>${t.dc?`<dt>Điều chỉnh</dt><dd style="font-size:20px">${am(t.dc)}</dd>`:""}<dt>Đã thu</dt><dd style="font-size:20px">${so(t.daThu)}</dd><dt>Còn nợ</dt><dd style="font-size:20px;color:var(--rust)">${so(t.no)}</dd></dl></div>
+  ${lienKet(c)}</aside><div class="xep"><div class="hop">${thongTin(c)}</div>${dongXem(c,t)}${chanTong(t)}${phanDon(c,t)}</div></div>`; }
+function xemC(c,t){ return `<div class="congno xep">${soChinh(t)}${phanDon(c,t)}${lienKet(c)}</div>
+  <div class="giay"><div class="dau-to"><div class="xep"><h2>Hóa đơn bán hàng</h2><dl class="kv"><dt>Người mua</dt><dd>${c.khach}</dd>${c.han?`<dt>Hạn trả</dt><dd>${c.han}</dd>`:""}<dt>Người lập</dt><dd>${c.nguoi}</dd>${c.ghichu?`<dt>Ghi chú</dt><dd>${c.ghichu}</dd>`:""}</dl></div>
+    <dl class="kv"><dt>Ngày chứng từ</dt><dd>${c.ngay}</dd>${c.kyhieu?`<dt>Ký hiệu</dt><dd>${c.kyhieu}</dd>`:""}<dt>Số hóa đơn</dt><dd>${c.sohd||'<span class="mo">Không số</span>'}</dd>${c.ngayhd?`<dt>Ngày hóa đơn</dt><dd>${c.ngayhd}</dd>`:""}</dl></div>
+    ${dongXem(c,t)}${chanTong(t)}</div>`; }
+
+/* ---------- khung ngăn ---------- */
+function ve(){
+  const cu = san.querySelector(".than"), cuon = cu ? cu.scrollTop : 0;
+  let dau, than, chan="";
+  const dongDau = (duong, mui) => `<div class="dong1"><span>${duong}</span><span class="day">${mui?'<button class="ic" aria-label="Chứng từ trước" data-act="truoc">↑</button><button class="ic" aria-label="Chứng từ sau" data-act="truoc">↓</button>':""}<button class="ic" aria-label="Mở rộng" data-act="rong">⤢</button><button class="ic" aria-label="Đóng" data-act="dong">✕</button></span></div>`;
+  if(laGhi()){
+    const g=GHI[S.man], t=tongGhi(g);
+    dau = `${dongDau("Hóa đơn bán")}<div class="tieude"><h1>Ghi hóa đơn bán</h1></div>`;
+    than = {A:ghiA,B:ghiB,C:ghiC}[S.pa](g);
+    const soLuot=g.luot.filter(l=>l.tick).length;
+    const sai = g.thu && (g.luot.some(l=>l.tick&&l.dong.some(d=>d.sl>d.con)) || (!!g.kyhieu.trim()!==!!g.sohd.trim()));
+    chan = `<div class="chan-tong"><span>Tổng thanh toán</span><b>${so(t.tong)}</b></div>
+      <span class="mo">${soLuot} lần giao</span>${sai?'<span class="loi" role="alert">Còn ô chưa đúng, xem chỗ tô đỏ.</span>':""}
+      <span class="phai"><button class="btn tron" data-act="dong">Đóng</button><button class="btn chinh" data-act="ghi" ${soLuot?"":"disabled"}>Ghi chứng từ</button></span>`;
+  } else {
+    const c=CT[S.man], t=tongCT(c);
+    const huyRoi = c.daHuy;
+    const nut = [];
+    if(S.quyen && !huyRoi){
+      nut.push(`<button class="btn" data-act="sua">${c.coThu?"Sửa số hóa đơn":(c.sohd?"Sửa":"Điền số hóa đơn")}</button>`);
+      nut.push(`<button class="btn" data-act="menu" aria-label="Thao tác khác">⋯</button>`);
+    }
+    const menu = S.menu ? `<div class="menu"><button data-act="thay">Thay thế<small>Hóa đơn thật sai thông tin và đã phát hành lại</small></button><button data-act="dc">Điều chỉnh<small>Sai số lượng hay đơn giá, khách trả hàng hoặc được giảm giá</small></button><button class="nguy" data-act="huy">Hủy chứng từ<small>Chỉ khi ghi nhầm trong phần mềm, cần nhập lý do</small></button></div>` : "";
+    dau = `${dongDau("Hóa đơn bán › " + (c.sohd||"Không số"), true)}
+      <div class="tieude"><h1>${c.khach}</h1><span class="chip ${c.loai[0]}">${c.loai[1]}</span><span class="chip ${huyRoi?"slate":"la"}">${huyRoi?"Đã hủy":"Còn hiệu lực"}</span><span class="nut">${nut.join("")}${menu}</span></div>
+      <div class="tabs"><button class="${S.tab==="ct"?"on":""}" data-tab="ct">Chứng từ</button><button class="${S.tab==="ls"?"on":""}" data-tab="ls">Lịch sử ${c.ls.length}</button></div>`;
+    than = (huyRoi?`<div class="canh">Đã hủy ngày 07/12/2026. Lý do: ${huyRoi}</div>`:"") + khungHuy(c) + canh(c)
+      + (S.tab==="ls" ? lichSu(c) : {A:xemA,B:xemB,C:xemC}[S.pa](c,t));
+  }
+  san.innerHTML = `<div class="ngan ${S.dt?"dt":""}" ${S.w&&!S.dt?`style="width:${S.w}px"`:""}><div class="keo" title="Kéo để đổi độ rộng"></div>
+    <header class="dau">${dau}</header><div class="than">${than}</div>${chan?`<footer class="chan">${chan}</footer>`:""}
+    ${S.hopC && S.pa==="C" && laGhi()?hopThem(GHI[S.man]):""}</div>`;
+  san.querySelector(".than").scrollTop = cuon;
+  apRong();
+  veThanh();
+}
+function veThanh(){
+  const nhom=(id,ds,chon,k)=>document.getElementById(id).innerHTML=ds.map(([v,n])=>`<button class="${chon(v)?"on":""}" data-${k}="${v}">${n}</button>`).join("");
+  nhom("n-pa",[["A","A: một màn"],["B","B: hai cột"],["C","C: tờ hóa đơn"]],v=>S.pa===v,"pa");
+  nhom("n-man",[["ghi1","Ghi 1 đơn 1 lần giao"],["ghi5","Ghi 3 đơn 5 lần giao"],["ct1","Xem: đã thu một phần"],["ct2","Xem: không số, có điều chỉnh"]],v=>S.man===v,"man");
+  nhom("n-phu",[["dt","Khổ 375px"],["quyen","Vai chỉ được xem"]],v=>v==="dt"?S.dt:!S.quyen,"phu");
+}
+function toast(chu){ const n=san.querySelector(".ngan"); const d=document.createElement("div"); d.className="toast"; d.textContent=chu; n.appendChild(d); setTimeout(()=>d.remove(),2600); }
+
+/* ---------- kéo cột, kéo ngăn ---------- */
+const RONG = {};
+function apRong(){ san.querySelectorAll("table[data-keo]").forEach(t=>{ const r=RONG[t.dataset.keo]; if(!r) return;
+  t.querySelectorAll("col").forEach((c,i)=>{ if(r.cot[i]) c.style.width=r.cot[i]+"px"; }); t.style.minWidth=r.min+"px"; }); }
+san.addEventListener("pointerdown", e=>{
+  const tay=e.target.closest(".tay"), keo=e.target.closest(".keo");
+  if(!tay && !keo) return;
+  e.preventDefault();
+  let di;
+  if(keo){ const n=san.querySelector(".ngan"); di=ev=>{ S.w=Math.max(560,Math.min(innerWidth, innerWidth-ev.clientX)); n.style.width=S.w+"px"; }; }
+  else {
+    const th=tay.parentElement, t=th.closest("table"), i=th.cellIndex, cols=t.querySelectorAll("col");
+    const rong=[...t.querySelectorAll("th")].map(h=>h.getBoundingClientRect().width), x0=e.clientX, min0=rong.reduce((a,b)=>a+b,0);
+    /* Chốt bề rộng mọi cột lúc bắt đầu kéo để chỉ cột đang kéo đổi. */
+    cols.forEach((c,j)=>c.style.width=rong[j]+"px");
+    di=ev=>{ const w=Math.max(56, rong[i]+ev.clientX-x0); cols[i].style.width=w+"px"; const min=min0+w-rong[i]; t.style.minWidth=min+"px"; t.style.width=min+"px";
+      RONG[t.dataset.keo]={cot:rong.map((r,j)=>j===i?w:r), min}; };
+  }
+  const tha=()=>{ removeEventListener("pointermove",di); removeEventListener("pointerup",tha); };
+  addEventListener("pointermove",di); addEventListener("pointerup",tha);
+});
+
+/* ---------- thao tác ---------- */
+const chiSo = v => Number(v.replace(/\D/g,""))||0;
+document.addEventListener("change", e=>{
+  const x=e.target, g=GHI[S.man]; if(!g) return;
+  if(x.dataset.tick!==undefined) g.luot[+x.dataset.tick].tick=x.checked;
+  else if(x.dataset.don && x.type==="checkbox") g.luot.filter(l=>l.don===x.dataset.don).forEach(l=>l.tick=x.checked);
+  else if(x.dataset.d){ const [i,j,k]=x.dataset.d.split("."); g.luot[i].dong[j][k]=chiSo(x.value); }
+  else if(x.dataset.k){ const [n,k]=x.dataset.k.split("."); g.khac[n][k]=(k==="tien"||k==="vat")?chiSo(x.value):x.value; }
+  else if(x.dataset.f) g[x.dataset.f]=x.value;
+  else return;
+  /* Vẽ lại sau khi chuột nhả xong, để nút vừa bấm không bị thay mất giữa chừng. */
+  setTimeout(ve, 120);
+});
+document.addEventListener("click", e=>{
+  const x=e.target.closest("button"); if(!x) return;
+  const d=x.dataset, g=GHI[S.man], c=CT[S.man];
+  if(d.pa) Object.assign(S,{pa:d.pa,menu:false,huy:false,hopC:false});
+  else if(d.man) Object.assign(S,{man:d.man,tab:"ct",menu:false,huy:false,hopC:false});
+  else if(d.phu==="dt") S.dt=!S.dt;
+  else if(d.phu==="quyen") Object.assign(S,{quyen:!S.quyen,menu:false,huy:false});
+  else if(d.tab) S.tab=d.tab;
+  else if(d.don){ const ds=g.luot.filter(l=>l.don===d.don), het=ds.every(l=>l.tick); ds.forEach(l=>l.tick=S.pa==="C"?true:!het); }
+  else if(d.bo!==undefined) g.khac.splice(+d.bo,1);
+  else if(d.act==="them-khac"){ const don=tongGhi(g).don[0]; if(!don) return; g.khac.push({don,dg:"",tien:0,vat:0}); }
+  else if(d.act==="mo-hop") S.hopC=true;
+  else if(d.act==="dong-hop") S.hopC=false;
+  else if(d.act==="ghi"){ g.thu=true; ve(); if(!san.querySelector(".chan .loi")) toast("Đã ghi chứng từ."); return; }
+  else if(d.act==="chon-khach"){ toast("Mở danh sách khách hàng để tìm."); return; }
+  else if(d.act==="menu") S.menu=!S.menu;
+  else if(d.act==="huy") Object.assign(S,{menu:false,huy:true});
+  else if(d.act==="bo-huy") S.huy=false;
+  else if(d.act==="lam-huy"){ const ly=document.getElementById("lydo").value.trim(); if(!ly){ toast("Nhập lý do hủy."); return; } c.daHuy=ly; S.huy=false; }
+  else if(d.act==="rong") S.w = S.w===innerWidth ? null : innerWidth;
+  else if(d.act==="dong"){ toast(laGhi()?"Đang gõ dở thì hỏi: Bỏ chứng từ đang ghi?":"Đóng ngăn."); return; }
+  else if(["sua","thay","dc"].includes(d.act)){ S.menu=false; ve(); toast({sua:"Mở hộp Sửa chứng từ.",thay:"Mở hộp Thay thế chứng từ.",dc:"Mở hộp Điều chỉnh chứng từ."}[d.act]); return; }
+  else if(d.act){ toast("Mở chứng từ đó ngay trong ngăn."); return; }
+  else return;
+  ve();
+});
+/* #A/ghi5/dt mở thẳng một màn */
+const h=location.hash.slice(1).split("/");
+if(h[0]) S.pa=h[0]; if(h[1]) S.man=h[1]; if(h[2]==="dt") S.dt=true;
+ve();
+</script>
+</body>
+</html>

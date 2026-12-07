@@ -655,7 +655,7 @@ qua bốn chặng hiện trên đầu ngăn đơn: \oo{Chốt}, \oo{Cọc}, \oo{
 
 \rong[0.85\linewidth]{kd-30-dh-nhap.png}
 
-\so{1} \oo{Sửa}: mở form thông tin đơn. \so{2} Thanh năm chặng, đơn nháp đứng ở \oo{Chốt}. \so{3} Những thứ còn
+\so{1} \oo{Sửa}: mở form thông tin đơn. \so{2} Thanh bốn chặng, đơn nháp đứng ở \oo{Chốt}. \so{3} Những thứ còn
 thiếu để chốt, mỗi dòng một chữ đỏ. \so{4} \oo{Chốt đơn} chỉ bấm được khi không còn dòng đỏ.
 
 \canh{0.45}{kd-31-dh-sua.png}{%
@@ -674,7 +674,8 @@ thiếu để chốt, mỗi dòng một chữ đỏ. \so{4} \oo{Chốt đơn} ch
 Địa chỉ giao và người nhận lấy từ báo giá. Muốn đổi thì sửa ở báo giá hoặc hồ sơ khách trước khi lên đơn.}
 
 Lưu xong, ô \oo{Chốt đơn} báo \oo{Đủ điều kiện chốt}. Bấm \oo{Chốt đơn}. Đơn sang \oo{Đã chốt}. Đơn đã chốt không
-sửa được nữa, chỉ huỷ được bằng nút \oo{Hủy đơn} kèm lý do.
+sửa được nữa, chỉ huỷ được bằng nút \oo{Hủy đơn} kèm lý do. Đơn đã giao hàng cho khách, dù mới một phần, thì không
+huỷ được: khách trả hàng thì Kế toán ghi hóa đơn rồi lập hóa đơn điều chỉnh.
 
 \Needspace*{14\baselineskip}
 \subsection{Chờ cọc}\label{don-coc}
@@ -764,7 +765,12 @@ hay cho đơn khác của khách.
 \q{Chờ kho xuất}. Thủ kho thấy đề nghị ở \duong{Kho hàng > Yêu cầu nhập xuất}, lập phiếu xuất rồi ghi sổ. Cột
 \oo{Lần xuất} ghi số phiếu xuất của kho (PXK…), chưa có phiếu thì ghi \q{chờ kho lập phiếu}. Ghi sổ xong, cột
 \oo{Kho} đổi thành \q{Đã xuất} kèm giờ xuất, nút \oo{In phiếu xuất} mở ra, và số kho xuất được tính là đã giao
-cho khách. Kế toán ghi hóa đơn bán gọi lần xuất này bằng đúng số phiếu đó.
+cho khách. Kế toán ghi hóa đơn bán gọi lần xuất này bằng đúng số phiếu đó. Lần đã xuất thì cột \oo{Số lượng} ghi
+số kho thực xuất, không phải số đã xin.
+
+Kho xuất nhầm số rồi sửa giảm trên phiếu đã ghi sổ thì số đã giao giảm theo, phần vừa giảm xuất lại được bằng một
+lần xuất mới. Lần xuất đã ghi hóa đơn nhiều hơn số định sửa thì kho không sửa được, Kế toán phải sửa, thay thế hoặc
+huỷ hóa đơn trước.
 
 % ============================================================
 \Needspace*{16\baselineskip}
@@ -784,9 +790,14 @@ từ còn hiệu lực theo bộ lọc đang chọn. Một chứng từ gộp đ
 \oo{Đã giao chưa ghi chứng từ}: hàng chờ các lượt khách đã nhận mà Kế toán chưa ghi chứng từ, xếp theo khách, kèm số
 đơn, số lượt giao và ngày nhận sớm nhất. Lượt ghi đủ thì rụng khỏi hàng chờ.
 
-Bấm \oo{Ghi} ở một khách thì ngăn ghi mở ở Bước 1: bảng các lượt chưa ghi gom theo đơn, mỗi lượt một dòng. Ô
-\oo{Cả đơn} tích hết lượt của đơn đó; chưa tích lượt nào thì chân ngăn nhắc tích ít nhất một lượt. Bước 2 hiện số
-lượng, đơn giá từng dòng và ô số hóa đơn, chân ngăn luôn có \oo{Tổng thanh toán} để đối chiếu với tờ hóa đơn thật.
+Bấm \oo{Ghi} ở một khách thì ngăn ghi mở trên một màn: hàng của mọi lượt chưa ghi đã tích sẵn, mỗi lượt một dòng đầu
+nhóm. Bỏ tích lượt nào thì hàng của lượt đó thu lại và không vào chứng từ; ô tích ở đầu cột \oo{Hàng} tích hoặc bỏ
+tích tất cả các lượt, đơn có nhiều lượt có thêm \oo{Bỏ cả đơn}.
+Kế toán sửa được số lượng, đơn giá và thêm dòng khác như cước hay làm tròn. Cột bên phải có \oo{Tổng thanh toán} để đối
+chiếu với tờ hóa đơn thật, ngày chứng từ, ký hiệu, số và ngày hóa đơn.
+
+Bấm một dòng của bảng để xem chứng từ: tổng thanh toán, đã thu, còn nợ, các dòng hàng, và công nợ theo từng đơn khi
+chứng từ gộp nhiều đơn.
 
 Ở \oo{Tiến độ đơn} (Giao hàng), đơn giao đủ có nút \oo{Xem hóa đơn}: bấm vào thì mở \oo{Hóa đơn bán} đã lọc sẵn
 theo đơn đó.
@@ -797,11 +808,14 @@ từ ngày chứng từ, cộng số ngày nợ của khách.
 
 Hóa đơn thật đã xuất mà sai thì Kế toán dùng \oo{Thay thế} hoặc \oo{Điều chỉnh}. \oo{Thay thế} ghi một chứng từ mới
 đứng thay chứng từ cũ: chứng từ cũ chuyển sang \oo{Bị thay thế}, mờ đi và không còn tính công nợ, còn chứng từ mới ghi
-rõ \oo{Thay cho} số nào. Tiền hàng đã ghi của một đơn không được vượt tổng đơn, nên không nâng giá lên quá tổng đơn
+rõ \oo{Thay cho} số nào. Hóa đơn mới gộp nhiều chứng từ cũ thì tích thêm các chứng từ đó trong bảng
+\oo{Chứng từ được thay}. Dòng khác làm tổng hóa đơn của một đơn vượt tổng đơn thì vẫn ghi được, đầu ngăn chi tiết
+hiện câu nhắc kiểm lại. Tiền hàng đã ghi của một đơn không được vượt tổng đơn, nên không nâng giá lên quá tổng đơn
 bằng cách thay thế. \oo{Điều chỉnh} ghi thêm một chứng từ cộng hoặc trừ số lượng hay tiền trước thuế (chỉ chọn một
 trong hai), chứng từ gốc vẫn còn hiệu lực và công nợ của khách đổi theo số điều chỉnh. \oo{Hủy chứng từ} chỉ để gỡ chứng từ nhập
-nhầm trong phần mềm. Ngăn chi tiết chỉ để nút \oo{Sửa} bên ngoài; \oo{Thay thế}, \oo{Điều chỉnh} và \oo{Hủy chứng
-từ} nằm trong menu \oo{Thao tác khác}, mỗi mục ghi một câu hệ quả.
+nhầm trong phần mềm. Ngăn chi tiết chỉ để một nút bên ngoài, tên nút nói rõ còn sửa được gì (\oo{Sửa}, \oo{Điền số hóa
+đơn} hoặc \oo{Sửa số hóa đơn}); \oo{Thay thế}, \oo{Điều chỉnh} và \oo{Hủy chứng từ} nằm trong menu \oo{Thao tác khác},
+mỗi mục ghi một câu hệ quả.
 
 Cột \oo{Cọc} và \oo{Giao khách} ở danh sách \duong{Kinh doanh > Đơn hàng bán} cho thấy nhanh đơn nào đủ cọc, giao
 tới đâu. Khách nợ quá hạn hay vượt hạn mức thì Kế toán thấy ở màn Công nợ phải thu.

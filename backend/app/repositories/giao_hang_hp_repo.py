@@ -159,6 +159,19 @@ class GiaoHangHpRepository:
             .where(PhuongThucGiaoHp.loai == PT_DICH_VU, PhuongThucGiaoHp.tien_cuoc > 0)
             .order_by(PhuongThucGiaoHp.id)).all())
 
+    def yeu_cau_giao_theo_yc_kho(self, ids: Iterable[int | None]) -> dict[int, int]:
+        """`{yêu cầu kho: yêu cầu giao}` của đơn sản xuất, đi qua chuyến mà yêu cầu kho trỏ tới."""
+        from ..models.delivery import DeliveryTrip
+        from ..models.stock_request import StockRequest
+
+        ids = sorted({int(i) for i in ids if i})
+        if not ids:
+            return {}
+        return dict(self.db.execute(
+            select(StockRequest.id, DeliveryTrip.request_id)
+            .join(DeliveryTrip, DeliveryTrip.id == StockRequest.delivery_trip_id)
+            .where(StockRequest.id.in_(ids))).tuples().all())
+
     def lan_xuat_da_huy(self, rows: Iterable[PhuongThucGiaoHp]) -> set[int]:
         """Id cách giao mà lần xuất của nó đã HUỶ hẳn (yêu cầu kho huỷ/từ chối, lượt thương mại huỷ)."""
         from ..models.stock_request import REQ_CANCELLED, REQ_REJECTED, StockRequest

@@ -76,7 +76,7 @@ export function HoaDonBanPage({
   const [loading, setLoading] = useState(true);
   const [loi, setLoi] = useState<string | null>(null);
   const [mo, setMo] = useState<HoaDonBan | null>(null);
-  const [moGhi, setMoGhi] = useState<{ khach: KhachDaChon | null; tichHet: boolean } | null>(null);
+  const [moGhi, setMoGhi] = useState<{ khach: KhachDaChon | null } | null>(null);
   const [moHangCho, setMoHangCho] = useState(false);
   const [hangCho, setHangCho] = useState<HoaDonBanHangCho[] | null>(null);
   const [loiHangCho, setLoiHangCho] = useState<string | null>(null);
@@ -163,7 +163,7 @@ export function HoaDonBanPage({
     const k = hangCho.find((x) => x.customer_id === ghiKhach);
     if (!k) return;
     daMoKhach.current = ghiKhach;
-    setMoGhi({ khach: { id: k.customer_id, name: k.customer_name }, tichHet: true });
+    setMoGhi({ khach: { id: k.customer_id, name: k.customer_name } });
   }, [ghiKhach, coGhi, hangCho]);
 
   const luoi = useCauHinhLuoi(MAN);
@@ -204,7 +204,7 @@ export function HoaDonBanPage({
             Đã giao chưa ghi chứng từ
           </Button>
           {coGhi && (
-            <Button variant="accent" onClick={() => setMoGhi({ khach: null, tichHet: false })}>
+            <Button variant="accent" onClick={() => setMoGhi({ khach: null })}>
               <Plus size={15} aria-hidden="true" /> Ghi chứng từ bán
             </Button>
           )}
@@ -248,7 +248,7 @@ export function HoaDonBanPage({
         onMo={(id) => setMo(rows.find((r) => r.id === id) ?? null)}
         coLoc={coLoc}
         onBoLoc={boLoc}
-        onGhi={coGhi ? () => setMoGhi({ khach: null, tichHet: false }) : undefined}
+        onGhi={coGhi ? () => setMoGhi({ khach: null }) : undefined}
         trang={trang}
         size={size}
         tong={tong}
@@ -282,14 +282,13 @@ export function HoaDonBanPage({
           onDong={() => setMoHangCho(false)}
           onGhi={(k) => {
             setMoHangCho(false);
-            setMoGhi({ khach: { id: k.customer_id, name: k.customer_name }, tichHet: true });
+            setMoGhi({ khach: { id: k.customer_id, name: k.customer_name } });
           }}
         />
       )}
       {moGhi && (
         <NganGhi
           khachSan={moGhi.khach}
-          tichHet={moGhi.tichHet}
           onDong={() => setMoGhi(null)}
           onDaGhi={(hd) => {
             setMoGhi(null);

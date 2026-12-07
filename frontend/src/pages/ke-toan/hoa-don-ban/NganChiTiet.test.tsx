@@ -92,7 +92,7 @@ describe("NganChiTiet liên kết", () => {
     goi.chiTiet.mockResolvedValue(hoaDonMau({ id: 1 }));
     render(<NganChiTiet dau={hoaDonMau({ id: 1 })} eventTick={0} quyen={QUYEN} onDong={onDong} onDoi={vi.fn()} />);
     await waitFor(() => expect(goi.chiTiet).toHaveBeenCalled());
-    await u.click(screen.getByRole("button", { name: "Sửa" }));
+    await u.click(await screen.findByRole("button", { name: "Sửa số hóa đơn" }));
     await u.type(screen.getByLabelText("Ghi chú"), "đã gõ dở");
     await u.keyboard("{Escape}");
     expect(await screen.findByText("Bỏ phần đang sửa?")).toBeInTheDocument();
@@ -105,5 +105,12 @@ describe("NganChiTiet liên kết", () => {
     await waitFor(() => expect(goi.chiTiet).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("Chứng từ liên quan")).not.toBeInTheDocument();
     expect(goi.danhSach).not.toHaveBeenCalled();
+  });
+
+  it("cảnh báo của lần ghi còn nguyên sau khi ngăn nạp lại chi tiết (lượt nạp lại trả rỗng)", async () => {
+    goi.chiTiet.mockResolvedValue(hoaDonMau({ id: 1, canh_bao: [] }));
+    moNgan(hoaDonMau({ id: 1, canh_bao: ["Tổng hóa đơn của đơn TM028 vượt tổng đơn."] }));
+    await waitFor(() => expect(goi.chiTiet).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Tổng hóa đơn của đơn TM028 vượt tổng đơn.")).toBeInTheDocument();
   });
 });

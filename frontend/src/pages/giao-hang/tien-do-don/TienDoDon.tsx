@@ -21,7 +21,8 @@ import { fmtDate, fmtDateTimePhut } from "../../../utils/format";
 import { NHAN_TRANG_THAI_YC } from "../giao-hang/shared/constants";
 import { CHUYEN_THAT_BAI, nhanChuyen, TONE_YC } from "../giao-hang/shared/helpers";
 import { ChipTT, type MauTT } from "../../../components/LuoiDs";
-import { giaoHangHpApi } from "../../../api/giaoHangHp";
+import { giaoHangHpApi, type CachGiaoRow } from "../../../api/giaoHangHp";
+import { OCachGiao, useCachGiaoCuaDon } from "../../giao-hang-hp/BangCachGiao";
 import {
   boCachGiao, CACH_GIAO_TRONG, ChonCachGiao, loiCachGiao, type CachGiao,
 } from "../../giao-hang-hp/ChonCachGiao";
@@ -418,19 +419,22 @@ function homNay(): string {
  *  dòng tóm tắt số giao của đơn, bảng yêu cầu giao + chuyến, dải chân có nút lập yêu cầu (trần theo
  *  `giao_duoc`). Chỉ nói chuyện giao — hàng đang làm ở xưởng thuộc khung Sản xuất. */
 export function BuocGiaoHang({
-  order, td, taiLai, onIn, navigate,
+  order, td, taiLai, onIn, navigate, tick,
 }: {
   order: OrderDetail;
   td: DonTienDo | null;
   taiLai: () => void;
   onIn: (yc: DonTienDoYeuCau) => void;
   navigate?: (id: string, params?: Record<string, unknown>) => void;
+  /** Đổi giá trị này là nạp lại cách giao (sự kiện máy chủ). */
+  tick?: unknown;
 }) {
   const { token } = useAuth();
   const can = useCan();
   // Bản cài TẮT giao hàng (In Hà Phương): không màn Giao hàng, đơn tự "Xuất hàng" gửi thẳng kho —
   // quyền là quyền của đơn bán, không còn yêu cầu nào để sửa / huỷ (kho huỷ phiếu là huỷ theo).
-  const xuat = useTat()("giao_hang");
+  const tat = useTat();
+  const xuat = tat("giao_hang");
   const canRead = xuat ? can("don_hang_ban", "read") : can("giao_hang", "read");
   const canWrite = xuat ? can("don_hang_ban", "update") : can("giao_hang", "create");
   const [mo, setMo] = useState(false);
@@ -438,6 +442,9 @@ export function BuocGiaoHang({
   const [huy, setHuy] = useState<DonTienDoYeuCau | null>(null);
   const [lyDoHuy, setLyDoHuy] = useState("");
   const [loi, setLoi] = useState<string | null>(null);
+  // Cột "Cách giao" của bảng Lần xuất, chỉ bản cài bật `giao_hang_hp` (In Hà Phương).
+  const coCachGiao = xuat && canRead && !tat("giao_hang_hp");
+  const cg = useCachGiaoCuaDon(order.id, `${td?.yeu_cau.length ?? 0}-${tick ?? 0}`, coCachGiao);
 
   if (!canRead) return <ChanKhung chu="Vai của bạn chưa được xem màn Giao hàng." />;
   if (!td) return <div className="dhb__the-than"><EmptyState trangThai="dang-tai" gon /></div>;
@@ -531,9 +538,10 @@ export function BuocGiaoHang({
         </div>
       )}
 
-      {loi && <div className="banner banner--error" role="alert" style={{ margin: "0 20px 8px" }}>{loi}</div>}
+      {(loi || cg.loi) && <div className="banner banner--error" role="alert" style={{ margin: "0 20px 8px" }}>{loi || cg.loi}</div>}
 
-      {td.yeu_cau.length > 0 && xuat && <BangLanXuat td={td} order={order} onIn={onIn} />}
+      {td.yeu_cau.length > 0 && xuat && <BangLanXuat td={td} order={order} onIn={onIn}
+        cachGiao={coCachGiao ? cg.ds ?? [] : null} />}
       {td.yeu_cau.length > 0 && !xuat && (
         <div className="dhb__the-bang">
           <table className="dhb__g">
@@ -641,21 +649,25 @@ export function BuocGiaoHang({
 /** Bảng lần xuất của bản TẮT giao hàng (04/11/2026): gọi lần xuất bằng số phiếu xuất kho, mỗi mặt
  *  hàng một dòng (tên trái, số phải), cột Kho nói đã xuất hay chưa. Không chip trạng thái yêu cầu
  *  giao: chuyến ẩn nên "Đã giao đủ" chỉ nhắc lại "Đã xuất". */
-function BangLanXuat({ td, order, onIn }: {
+function BangLanXuat({ td, order, onIn, cachGiao }: {
   td: DonTienDo;
   order: OrderDetail;
   onIn: (yc: DonTienDoYeuCau) => void;
+  /** null = bản cài không có cách giao, bảng không có cột đó. */
+  cachGiao: CachGiaoRow[] | null;
 }) {
   const nhieuHang = td.cum.length > 1;
   const dvCua = (lineId: number) => td.cum.find((c) => c.order_line_ids.includes(lineId))?.don_vi ?? "";
   return (
     <div className="dhb__the-bang">
-      <table className="dhb__g">
+      <table className="dhb__g dhb__g--lx">
         <thead>
           <tr>
             <th>Lần xuất</th><th>Ngày cần giao</th>
             {nhieuHang && <th>Mặt hàng</th>}
-            <th className="dhb__text-right">Số lượng</th><th>Kho</th><th />
+            <th className="dhb__text-right">Số lượng</th>
+            {cachGiao && <th>Cách giao</th>}
+            <th>Kho</th><th />
           </tr>
         </thead>
         <tbody>
@@ -685,19 +697,24 @@ function BangLanXuat({ td, order, onIn }: {
                     )}
                     {nhieuHang && <td>{d ? d.ten || "Hàng" : ""}</td>}
                     <td className="dhb__text-right dhb__mono">
-                      {d ? `${so(d.qty)}${dvCua(d.order_line_id) ? ` ${dvCua(d.order_line_id)}` : ""}` : ""}
+                      {/* Kho đã xuất thì nói số khách thực nhận: kho sửa giảm phiếu thì số này giảm theo. */}
+                      {d ? `${so(xong ? d.da_giao : d.qty)}${dvCua(d.order_line_id) ? ` ${dvCua(d.order_line_id)}` : ""}` : ""}
                     </td>
                     {i === 0 && (
                       <>
-                        <td rowSpan={n} className="dhb__g-hai">
+                        {cachGiao && (
+                          <td rowSpan={n}>
+                            <OCachGiao r={cachGiao.find((r) => r.delivery_request_id === y.id)} />
+                          </td>
+                        )}
+                        <td rowSpan={n} className="dhb__g-hai dhb__lx-kho">
                           <span>{huy ? "Đã huỷ" : xong ? "Đã xuất" : "Chờ kho xuất"}</span>
                           {xong && ch?.thoi_gian_ket_thuc && <small>{fmtDateTimePhut(ch.thoi_gian_ket_thuc)}</small>}
                         </td>
                         <td rowSpan={n} className="dhb__text-right dhb__g-nut">
                           {/* In theo số phiếu xuất ⇒ kho ghi sổ xong mới mở (13/10/2026). */}
                           {ch?.kho_da_xuat && !huy
-                            ? <button type="button" className="dhb__td-link" onClick={() => onIn(y)}>In phiếu xuất</button>
-                            : !huy && <span className="dhb__muted">chờ kho xuất mới in</span>}
+                            && <button type="button" className="dhb__td-link" onClick={() => onIn(y)}>In phiếu xuất</button>}
                         </td>
                       </>
                     )}

@@ -105,12 +105,14 @@ def ra_dict(db: Session, rows: list[PhuongThucGiaoHp], *, xem_tien: bool) -> lis
     ten = repo.ten_nguoi([r.nguoi_giao_id for r in rows] + [r.nguoi_chon_id for r in rows])
     xe = repo.xe_theo_ids(r.xe_id for r in rows)
     dvvc = repo.dvvc_theo_ids(r.don_vi_vc_id for r in rows)
+    yc_giao = repo.yeu_cau_giao_theo_yc_kho(r.stock_request_id for r in rows)
     ra = []
     for r in rows:
         x = xe.get(r.xe_id) if r.xe_id else None
         n = dvvc.get(r.don_vi_vc_id) if r.don_vi_vc_id else None
         ra.append({
             "id": r.id, "order_id": r.order_id, "stock_request_id": r.stock_request_id,
+            "delivery_request_id": yc_giao.get(r.stock_request_id),
             "luot_xuat_tm_id": r.luot_xuat_tm_id, "ma_lan_xuat": r.ma_lan_xuat, "loai": r.loai,
             "nguoi_giao_id": r.nguoi_giao_id, "nguoi_giao_ten": ten.get(r.nguoi_giao_id),
             "xe_id": r.xe_id, "xe_ten": x.ten if x else None, "xe_bien_so": x.ma if x else None,

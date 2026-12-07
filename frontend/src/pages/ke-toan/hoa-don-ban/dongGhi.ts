@@ -4,6 +4,17 @@
  *  Tiền dòng hàng do MÁY CHỦ chốt khi ghi (người ghi chỉ gửi số lượng và đơn giá nếu sửa). Số hiện ở
  *  màn ghi là số tạm: dòng chưa sửa lấy nguyên số máy chủ gợi ý, dòng đã sửa nhân lại theo số đang gõ. */
 import type { HoaDonBanDongGoiY, HoaDonBanDongIn, HoaDonBanLuot } from "../../../api/client";
+import type { CotLuoi } from "../../../components/LuoiDs";
+
+/** Cột của bảng hàng ở ngăn ghi và ngăn xem. Cột Hàng không đặt bề rộng: ăn phần còn lại, tên dài thì xuống dòng. */
+export interface CotHang extends CotLuoi { w?: number; n?: boolean }
+export const COT_HANG: CotHang[] = [
+  { key: "hang", label: "Hàng", coDinh: true },
+  { key: "sl", label: "Số lượng", w: 116, n: true },
+  { key: "gia", label: "Đơn giá", w: 124, n: true },
+  { key: "vat", label: "VAT %", w: 68, n: true },
+  { key: "tien", label: "Thành tiền", w: 116, n: true },
+];
 
 export type DongGhi = {
   /** Khoá React, không gửi lên máy chủ. */

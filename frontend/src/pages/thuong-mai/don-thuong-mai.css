@@ -41,6 +41,7 @@ ul.dtm__goi-y small { display: flex; gap: 12px; color: var(--text-muted, #667085
 .dtm__c-hang { min-width: 240px; }
 .dtm__them { justify-self: start; }
 .dtm__check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.dtm__phu--gio { white-space: nowrap; }
 .dtm__phu { display: block; color: var(--text-muted, #667085); font-size: 12px; }
 @media (max-width: 640px) { .dtm__hai { grid-template-columns: 1fr; } }
 

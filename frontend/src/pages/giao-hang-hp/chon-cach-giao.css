@@ -25,6 +25,6 @@
   .ccg__loai, .ccg__luoi { grid-template-columns: 1fr; }
 }
 
-/* Bảng cách giao từng lần xuất trong ngăn Đơn hàng bán. */
-.bcg { display: grid; gap: 6px; margin-top: 12px; }
-.bcg__ten { margin: 0; font-size: 13px; font-weight: 400; color: var(--ash); }
+/* Ô cách giao từng lần xuất trong ngăn Đơn hàng bán: dòng chính, các mẩu phụ mỗi mẩu một dòng. */
+.bcg__o > span, .bcg__o > small { display: block; white-space: nowrap; }
+.bcg__o > small { margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--ash-2); }

@@ -84,6 +84,8 @@ class PhuongThucGiaoOut(BaseModel):
     id: int
     order_id: int
     stock_request_id: int | None = None
+    #: Yêu cầu giao của lần xuất (đơn sản xuất), để ghép vào đúng dòng bảng Lần xuất.
+    delivery_request_id: int | None = None
     luot_xuat_tm_id: int | None = None
     ma_lan_xuat: str | None = None
     loai: str

@@ -45,6 +45,7 @@ export interface CachGiaoRow {
   id: number;
   order_id: number;
   stock_request_id: number | null;
+  delivery_request_id: number | null;
   luot_xuat_tm_id: number | null;
   ma_lan_xuat: string | null;
   loai: LoaiCachGiao;

@@ -779,32 +779,31 @@
   color: var(--ash);
 }
 
-/* Thanh chặng (phương án 2, 10/10/2026 — khuôn Atlassian progress tracker): năm chấm trên một trục
-   ngang, đoạn đã đi tô xanh tới chặng đang chạy, chặng đang chạy có vòng sáng cam. Chọn = viền ĐỦ
+/* Thanh chặng (phương án 2, 10/10/2026 — khuôn Atlassian progress tracker): mỗi chặng một chấm trên
+   trục ngang (`--so-chang` = số chặng thật), đoạn nối xanh khi chặng bên trái đã xong, chặng đang chạy có vòng sáng cam. Chọn = viền ĐỦ
    quanh nhãn (không viền một cạnh). Mockup: docs/mockups/vong-doi-don-phuong-an-2-du-5-chang.html. */
 .dhb__path {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--so-chang), minmax(0, 1fr));
   min-width: 0;
   margin: 2px 0 4px;
 }
+/* Trục chạy từ giữa chấm đầu tới giữa chấm cuối, mỗi đoạn một <i>. */
 .dhb__path-truc {
   position: absolute;
-  left: 10%;
-  right: 10%;
+  left: calc(50% / var(--so-chang));
+  right: calc(50% / var(--so-chang));
   top: 8px;
   height: 2px;
-  border-radius: 1px;
-  background: var(--rule-soft);
+  display: flex;
 }
 .dhb__path-truc i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 2px;
-  background: var(--moss);
-  transition: width var(--duration-fast) var(--easing-standard);
+  flex: 1;
+  background: var(--rule-soft);
+  transition: background var(--duration-fast) var(--easing-standard);
 }
+.dhb__path-truc i.is-xong { background: var(--moss); }
 .dhb__path-buoc {
   position: relative;
   min-width: 0;
@@ -1884,9 +1883,12 @@
 .dhb__g-hai small { font-size: 12px; color: var(--ash-2); margin-top: 1px; }
 .dhb__g-cach span + span { margin-left: 8px; }
 .dhb__g-nut { white-space: nowrap; }
+/* Bảng Lần xuất: giờ xuất và trạng thái kho không bẻ dòng; cột mã lần xuất chỉ rộng vừa đủ. */
+.dhb__g--lx th:first-child { width: 22%; }
+.dhb__g--lx .dhb__lx-kho > * { white-space: nowrap; }
 /* Mã chứng từ, ngày, số + đơn vị không bẻ giữa chừng ("YCGH-261012-" / "JYUP", "1.000" / "tờ"). */
 .dhb__g .dhb__mono, .dhb__g td.dhb__text-right { white-space: nowrap; }
-/* Mọi mẩu trong ô thao tác (nút, chữ "chờ kho xuất mới in") cách nhau — trước đó chữ dính vào "Sửa". */
+/* Mọi mẩu trong ô thao tác (nút, chữ ghi chú) cách nhau — trước đó chữ dính vào "Sửa". */
 .dhb__g-nut > * + * { margin-left: 12px; }
 /* Bảng hóa đơn theo lượt (phương án A 13/10/2026): ô lượt trải dọc nhóm, hóa đơn đã hủy gập ở chân. */
 /* Canh trên: số đứng ngang dòng đầu của ô hai dòng (mã lượt, số hóa đơn). */

@@ -1,4 +1,4 @@
-/** Ngăn ghi hai bước: tích lượt ở Bước 1 thì Bước 2 có dòng hàng; để trống số thì hiện câu bán không hóa đơn. */
+/** Ngăn ghi một màn: chọn khách là có hàng; bỏ tích lượt thì hàng thu lại; ghi gửi đúng dòng đang thấy. */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,27 +18,48 @@ import { NganGhi } from "./NganGhi";
 const KHACH = { id: 12, name: "Thực phẩm An Phát" };
 
 beforeEach(() => {
+  goi.tao.mockReset();
   goi.luotChuaGhi.mockReset();
   goi.luotChuaGhi.mockResolvedValue([luotMau()]);
 });
 
 describe("NganGhi", () => {
-  it("tích lượt rồi Tiếp: Bước 2 có dòng hàng của lượt, ô số hóa đơn trống thì có câu bán không hóa đơn", async () => {
-    const u = userEvent.setup();
+  it("chọn khách là có hàng của mọi lượt đã tích sẵn; để trống số hóa đơn thì có câu bán không hóa đơn", async () => {
     render(<NganGhi khachSan={KHACH} onDong={() => {}} onDaGhi={() => {}} />);
     const o = await screen.findByRole("checkbox", { name: "Lượt GH-0005" });
     expect(goi.luotChuaGhi).toHaveBeenCalledWith("token-test", 12);
-    const tiep = screen.getByRole("button", { name: /Tiếp: kiểm dòng hàng/ });
-    expect(tiep).toBeDisabled();
-    await u.click(o);
-    await u.click(tiep);
-    const bang = await screen.findByRole("table", { name: "Dòng hàng của chứng từ" });
-    expect(bang).toHaveTextContent("Hộp carton 3 lớp");
+    expect(o).toBeChecked();
+    expect(screen.getByRole("table", { name: "Dòng hàng của chứng từ" })).toHaveTextContent("Hộp carton 3 lớp");
     expect(screen.getByRole("note")).toHaveTextContent("bán không hóa đơn");
   });
 
-  it("mở từ hàng chờ (tichHet): mọi lượt của khách đã tích sẵn", async () => {
-    render(<NganGhi khachSan={KHACH} tichHet onDong={() => {}} onDaGhi={() => {}} />);
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Lượt GH-0005" })).toBeChecked());
+  it("bỏ tích lượt thì hàng thu lại, không ghi được; tích lại giữ số đã sửa", async () => {
+    const u = userEvent.setup();
+    render(<NganGhi khachSan={KHACH} onDong={() => {}} onDaGhi={() => {}} />);
+    const o = await screen.findByRole("checkbox", { name: "Lượt GH-0005" });
+    const sl = screen.getByRole("textbox", { name: /Số lượng Hộp carton/ });
+    await u.clear(sl);
+    await u.type(sl, "7");
+    await u.click(o);
+    expect(screen.getByRole("table", { name: "Dòng hàng của chứng từ" })).toHaveTextContent("chưa đưa vào");
+    expect(screen.queryByRole("textbox", { name: /Số lượng Hộp carton/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ghi chứng từ" })).toBeDisabled();
+    await u.click(o);
+    expect(screen.getByRole("textbox", { name: /Số lượng Hộp carton/ })).toHaveValue("7");
+  });
+
+  it("ghi: gửi dòng hàng của lượt đã tích kèm dòng khác", async () => {
+    goi.tao.mockResolvedValue({ id: 1 });
+    const daGhi = vi.fn();
+    const u = userEvent.setup();
+    render(<NganGhi khachSan={KHACH} onDong={() => {}} onDaGhi={daGhi} />);
+    await u.click(await screen.findByRole("button", { name: "Thêm dòng khác" }));
+    await u.type(screen.getByRole("textbox", { name: "Diễn giải dòng khác" }), "Cước giao hàng");
+    await u.type(screen.getByRole("textbox", { name: "Số tiền trước thuế của dòng khác" }), "350000");
+    await u.click(screen.getByRole("button", { name: "Ghi chứng từ" }));
+    await waitFor(() => expect(daGhi).toHaveBeenCalled());
+    const than = goi.tao.mock.calls[0][1];
+    expect(than.lines.map((d: { kind: string }) => d.kind)).toEqual(["hang", "khac"]);
+    expect(than.lines[1]).toMatchObject({ dien_giai: "Cước giao hàng", tien_truoc_thue: 350000 });
   });
 });

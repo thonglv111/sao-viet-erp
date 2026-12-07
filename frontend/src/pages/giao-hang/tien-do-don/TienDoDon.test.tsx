@@ -305,7 +305,17 @@ describe("Bản cài tắt giao hàng: bảng lần xuất (04/11/2026)", () => 
     const screen = bangLanXuat();
     expect(screen.getByText("chờ kho lập phiếu")).toBeInTheDocument();
     expect(screen.getByText("Chờ kho xuất")).toBeInTheDocument();
-    expect(screen.getByText("chờ kho xuất mới in")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "In phiếu xuất" })).toBeNull();
+  });
+
+  it("kho xuất ít hơn số đã xin ⇒ cột Số lượng ghi số thực giao", () => {
+    stubApi();
+    const td = lanXuat({ trang_thai: "thanh_cong", phieu: ["PXK01044"], daXuat: true });
+    td.yeu_cau[0].dong[0].da_giao = 1400;
+    ve(td, true);
+    const screen = bangLanXuat();
+    expect(screen.getByRole("cell", { name: "1.400 hộp" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "2.000 hộp" })).toBeNull();
   });
 
   it("bảng tổng nói Xuất được ngay, không còn Giao được ngay", () => {

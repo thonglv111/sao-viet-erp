@@ -15,8 +15,9 @@ import {
 import { OGoDinhDang } from "../../components/OGoDinhDang";
 import { ChipTT, soVN, type MauTT } from "../../components/LuoiDs";
 import { ChanKhung, TomTat } from "../giao-hang/tien-do-don";
-import { fmtDateTime } from "../../utils/format";
+import { fmtDateTimePhut } from "../../utils/format";
 import "./don-thuong-mai.css";
+import { OCachGiao, useCachGiaoCuaDon } from "../giao-hang-hp/BangCachGiao";
 
 /** Ô Kho xuất của đơn thương mại chỉ liệt kê kho có cờ kho hàng thương mại (13/11/2026). */
 export const CHUA_CO_KHO_TM = "Chưa có kho hàng thương mại. Đánh dấu ở danh mục Khai báo kho.";
@@ -477,14 +478,18 @@ export function useXuatHangTM(order: OrderDetail, tick?: number) {
 }
 
 /** Thẻ Xuất hàng của đơn thương mại: các lượt đã gửi kho + nút Xuất hàng. */
-export function TheXuatHang({ order, canUpdate, xh }: {
+export function TheXuatHang({ order, canUpdate, xh, tick }: {
   order: OrderDetail;
   canUpdate: boolean;
   xh: ReturnType<typeof useXuatHangTM>;
+  tick?: number;
 }) {
   const [mo, setMo] = useState(false);
   const daChot = order.status === "ordered";
   const { st, err } = xh;
+  // In Hà Phương (`giao_hang_hp`): cách giao của từng lần xuất là một cột của chính bảng này.
+  const coCachGiao = !useTat()("giao_hang_hp") && order.status !== "draft";
+  const cg = useCachGiaoCuaDon(order.id, `${st?.luot.length ?? 0}-${tick ?? 0}`, coCachGiao);
 
   if (order.status === "draft") return <ChanKhung chu="Chốt đơn xong mới xuất hàng được." />;
   if (err) return <div className="banner banner--error" role="alert">{err}</div>;
@@ -504,6 +509,7 @@ export function TheXuatHang({ order, canUpdate, xh }: {
                 <th>Mặt hàng</th>
                 <th className="dhb__text-right">Số lượng</th>
                 <th>Trạng thái</th>
+                {coCachGiao && <th>Cách giao</th>}
               </tr>
             </thead>
             <tbody>
@@ -512,7 +518,7 @@ export function TheXuatHang({ order, canUpdate, xh }: {
                   {i === 0 && (
                     <td rowSpan={l.dong.length}>
                       {l.ma}
-                      <small className="dtm__phu">{fmtDateTime(l.xuat_luc ?? l.created_at)}</small>
+                      <small className="dtm__phu dtm__phu--gio">{fmtDateTimePhut(l.xuat_luc ?? l.created_at)}</small>
                     </td>
                   )}
                   {i === 0 && <td rowSpan={l.dong.length}>{l.kho_ten ?? "—"}</td>}
@@ -526,13 +532,20 @@ export function TheXuatHang({ order, canUpdate, xh }: {
                       {l.stock_request_ma && <small className="dtm__phu">{l.stock_request_ma}</small>}
                     </td>
                   )}
+                  {i === 0 && coCachGiao && (
+                    <td rowSpan={l.dong.length}>
+                      <OCachGiao r={cg.ds?.find((r) => r.luot_xuat_tm_id === l.id)} />
+                    </td>
+                  )}
                 </tr>
               )))}
             </tbody>
           </table>
         </div>
       )}
-      <ChanKhung chu={!daChot ? "Đơn đã huỷ." : conTong > 0 ? `Còn ${soVN(conTong)} chưa xuất.` : "Đã xuất hết hàng của đơn."}>
+      {cg.loi && <div className="banner banner--error" role="alert">{cg.loi}</div>}
+      <ChanKhung chu={!daChot ? "Đơn đã huỷ." : conTong > 0 ? `Còn ${soVN(conTong)} chưa xuất.`
+        : xh.xong ? "Đã xuất hết hàng của đơn." : "Đã gửi kho hết, chờ kho xuất."}>
         {daChot && canUpdate && conTong > 0 && (
           <button type="button" className="btn btn--primary" onClick={() => setMo(true)}>Xuất hàng</button>
         )}
