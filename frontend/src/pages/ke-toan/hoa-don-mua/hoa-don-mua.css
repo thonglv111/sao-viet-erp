@@ -1,29 +1,40 @@
-/* Màn Hóa đơn mua (04/12/2026). Dùng chung lớp `hdb-*` và `hdm-dot` ở `shared/hoa-don-chung.css`; đây chỉ là
-   phần riêng. Màu theo token, hover nền --rule-hair, phần tử chọn viền đủ bốn cạnh. */
+/* Màn Hóa đơn mua (04/12/2026). Dùng chung lớp `hdb-*` ở `shared/hoa-don-chung.css`; đây chỉ là phần riêng. Màu theo token, hover nền --rule-hair, phần tử chọn viền đủ bốn cạnh. */
 
-/* Ô chọn nhà cung cấp. */
-.hdm-ncc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.hdm-ncc__the { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border: 1px solid var(--rule);
-  border-radius: var(--r-3); background: var(--canvas); font-size: var(--fs-sm); color: var(--ink); }
-.hdm-ncc--tim { display: grid; gap: 6px; align-items: start; }
-.hdm-ncc__ds { display: grid; border: 1px solid var(--rule-soft); border-radius: var(--r-3); overflow: hidden; }
-.hdm-ncc__dong { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px;
-  border: 0; border-bottom: 1px solid var(--rule-hair); background: var(--canvas); font: inherit; font-size: var(--fs-sm);
-  color: var(--ink); text-align: left; cursor: pointer; }
-.hdm-ncc__dong:last-child { border-bottom: 0; }
-.hdm-ncc__dong:hover, .hdm-ncc__dong.is-tro { background: var(--rule-hair); }
+/* Dòng hàng của ngăn ghi: ô tích đứng ngay trước tên, số lượng kèm tên đơn vị. */
+.hdm-hang { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.hdm-hang input { flex: 0 0 auto; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--charcoal); }
+.hdm-sl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.hdm-sl > .hdb-in { flex: 1 1 60px; }
+.hdm-dv { flex: 0 0 auto; min-width: 28px; color: var(--ash); text-align: left; }
+.hdm-phu { display: block; margin-top: 2px; color: var(--ash); font-size: var(--fs-xs); line-height: 1.35; }
+:is(.lds, .lds-bang) .lds-g.hdb-g tbody tr.hdm-bo td, tr.hdm-bo .hdm-dv { color: var(--ash-2); }
 
-/* Ô mục chi nằm dưới ô diễn giải của dòng dịch vụ. */
-.hdm-muc { display: block; margin-top: 6px; }
+/* Dòng dịch vụ: mục chi đứng cùng hàng với thẻ và nút bỏ. */
+.hdm-dv-chan { flex-wrap: wrap; gap: 4px 10px; }
+.hdm-muc { width: auto; max-width: 100%; }
 
-/* Cảnh báo lệch: chỉ nhắc, không chặn. */
-.hdm-lech { margin: 0; padding: 8px 10px; border-radius: var(--r-3); background: var(--tt-vang-bg); color: var(--tt-vang-fg);
-  font-size: var(--fs-sm); }
+/* Thẻ "Số trên hóa đơn giấy". */
+.hdm-giay__ten { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+.hdm-giay__goi { margin: 2px 0 0; color: var(--ash); font-size: var(--fs-xs); }
+.hdm-tien { text-align: right; font-variant-numeric: tabular-nums; }
+.hdm-chenh { color: var(--tt-cam-fg); }
+
+@media (max-width: 639px) {
+  .hdm-sl { width: 170px; }
+  .hdm-phu { width: 100%; text-align: right; }
+}
 
 /* File của hóa đơn. */
 .hdm-file__ds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .hdm-file__ds li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hdm-file__ds a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font-size: var(--fs-sm); text-decoration: none; }
 .hdm-file__ds a:hover { background: var(--rule-hair); }
-.hdm-file__ds a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hdm-file__ds a span { min-width: 0; overflow-wrap: anywhere; }
 .hdm-file__ds img { width: 40px; height: 40px; object-fit: cover; border-radius: var(--r-3); border: 1px solid var(--rule-soft); }
+/* Thẻ File hóa đơn ở cột phải của ngăn xem. */
+.hdm-file { display: grid; gap: 8px; }
+.hdm-file p { margin: 0; }
+/* Đối chiếu khi lệch: số máy cộng và phần chênh ngay dưới dòng tiền bị lệch. */
+.hdm-doi { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px;
+  color: var(--ash); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.hdm-file__ds a > svg, .hdm-file__ds a > img { flex: none; }

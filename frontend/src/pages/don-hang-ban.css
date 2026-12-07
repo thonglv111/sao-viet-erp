@@ -1883,9 +1883,16 @@
 .dhb__g-hai small { font-size: 12px; color: var(--ash-2); margin-top: 1px; }
 .dhb__g-cach span + span { margin-left: 8px; }
 .dhb__g-nut { white-space: nowrap; }
-/* Bảng Lần xuất: giờ xuất và trạng thái kho không bẻ dòng; cột mã lần xuất chỉ rộng vừa đủ. */
-.dhb__g--lx th:first-child { width: 22%; }
+/* Bảng Lần xuất: giờ xuất và trạng thái kho không bẻ dòng. Đơn một mặt hàng không có cột Mặt hàng nên cột mã
+   giữ một phần bề rộng; đơn nhiều mặt hàng thì mọi cột chỉ vừa nội dung, phần còn lại dồn cho Mặt hàng. */
+.dhb__g--lx:not(.dhb__g--lx-nhieu) th:first-child { width: 22%; }
+.dhb__g--lx-nhieu th { width: 1%; white-space: nowrap; }
+.dhb__g--lx-nhieu th.dhb__lx-hang { width: auto; }
+/* Khe giữa các cột hẹp lại để tên hàng còn chỗ (ngăn đơn chỉ rộng khoảng 800px). */
+.dhb__g--lx-nhieu th, .dhb__g--lx-nhieu td { padding-left: 7px; padding-right: 7px; }
 .dhb__g--lx .dhb__lx-kho > * { white-space: nowrap; }
+/* Thẻ điện thoại in đậm tên hàng; dòng phụ trong ô đó giữ chữ thường. */
+.dhb__g--lx td > small { font-weight: 400; }
 /* Mã chứng từ, ngày, số + đơn vị không bẻ giữa chừng ("YCGH-261012-" / "JYUP", "1.000" / "tờ"). */
 .dhb__g .dhb__mono, .dhb__g td.dhb__text-right { white-space: nowrap; }
 /* Mọi mẩu trong ô thao tác (nút, chữ ghi chú) cách nhau — trước đó chữ dính vào "Sửa". */

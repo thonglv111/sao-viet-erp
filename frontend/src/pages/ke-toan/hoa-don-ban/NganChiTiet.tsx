@@ -14,8 +14,7 @@ import {
   ApiError, api, type HoaDonBan, type HoaDonBanLichSu, type HoaDonBanLienKet, type HoaDonBanTrangThai,
 } from "../../../api/client";
 import { useAuth } from "../../../auth/useAuth";
-import { ChipTT, CuonLuoi, rongLuoi, useCauHinhLuoi } from "../../../components/LuoiDs";
-import { amountInWords } from "../../../utils/format";
+import { ChipTT, useCauHinhLuoi } from "../../../components/LuoiDs";
 import { Cum, TheNho } from "../shared/Cum";
 import { NHAN_TIEN, ngay, tien, vietSo } from "../shared/dinhDang";
 import { NganPhai } from "../shared/NganPhai";
@@ -24,6 +23,7 @@ import {
   type MucMenu,
 } from "../shared/NganPhieu";
 import { TabLichSu, xepMoiNhat, type ViecLs } from "../shared/TabLichSu";
+import { BangXem, SoChinh, TongThue } from "../shared/xemHoaDon";
 import { MAU_LOAI, MAU_TT } from "./BangHoaDonBan";
 import { COT_HANG, type CotHang } from "./dongGhi";
 import { HopDieuChinh, HopThayThe, KhungSuaChungTu } from "./HopSuaSai";
@@ -326,77 +326,53 @@ function TabChungTu({ hd, daNap }: { hd: HoaDonBan; daNap: boolean }) {
   const coNo = hd.status === "issued" && hd.loai !== "dieu_chinh";
   return (
     <div className="hdb-xem">
-      <dl className="hdb-so">
-        <div><dt>{NHAN_TIEN.tong}</dt><dd>{vietSo(hd.amount_vnd)}</dd></div>
-        {dieuChinh !== 0 && <div><dt>Điều chỉnh</dt><dd>{vietSo(dieuChinh)}</dd></div>}
-        {coNo && <div><dt>Đã thu</dt><dd>{vietSo(hd.received_amount)}</dd></div>}
-        {coNo && <div><dt>Còn nợ</dt><dd className={hd.remaining_amount > 0 ? "hdb-so__no" : undefined}>{vietSo(hd.remaining_amount)}</dd></div>}
-      </dl>
+      <SoChinh muc={[
+        { nhan: NHAN_TIEN.tong, so: hd.amount_vnd },
+        ...(dieuChinh !== 0 ? [{ nhan: "Điều chỉnh", so: dieuChinh }] : []),
+        ...(coNo ? [
+          { nhan: "Đã thu", so: hd.received_amount },
+          { nhan: "Còn nợ", so: hd.remaining_amount, no: hd.remaining_amount > 0 },
+        ] : []),
+      ]} />
 
-      <div className="lds-bang hdb-bang">
-        <CuonLuoi>
-          <table className="lds-g hdb-g" aria-label="Dòng hàng của chứng từ" style={{ minWidth: rongLuoi(cot, 220) }}>
-            <colgroup>{cot.map((c) => <col key={c.key} style={c.w ? { width: c.w } : undefined} />)}</colgroup>
-            <thead>
-              <tr>{cot.map((c) => <th key={c.key} className={c.n ? "n" : undefined}>{c.label}{luoiHang.keo(c.key)}</th>)}</tr>
-            </thead>
-            <tbody>
-              {hd.lines.map((l) => {
-                const don = l.order_code ?? `#${l.order_id}`;
-                const luot = l.kind === "khac" ? null : l.luot_ma;
-                return (
-                  <tr key={l.id}>
-                    <td>
-                      {l.kind === "khac" ? l.dien_giai : l.mo_ta_hang}
-                      <span className="hdb-the-dong">
-                        {l.kind === "khac" && <span className="lds-tag">Dòng khác</span>}
-                        {luot && <span className="lds-tag">{luot}</span>}
-                        {!luot?.startsWith(don) && <span className="lds-tag">{don}</span>}
-                      </span>
-                    </td>
-                    <td className="n">{l.qty != null ? vietSo(l.qty) : ""}</td>
-                    <td className="n">{l.don_gia != null ? vietSo(l.don_gia) : ""}</td>
-                    <td className="n">{l.vat_pct}</td>
-                    <td className="n">{vietSo(l.tien_truoc_thue + l.tien_thue)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </CuonLuoi>
-      </div>
+      <BangXem nhan="Dòng hàng của chứng từ" cot={cot} keo={luoiHang.keo} rong={220}>
+        {hd.lines.map((l) => {
+          const don = l.order_code ?? `#${l.order_id}`;
+          const luot = l.kind === "khac" ? null : l.luot_ma;
+          return (
+            <tr key={l.id}>
+              <td>
+                {l.kind === "khac" ? l.dien_giai : l.mo_ta_hang}
+                <span className="hdb-the-dong">
+                  {l.kind === "khac" && <span className="lds-tag">Dòng khác</span>}
+                  {luot && <span className="lds-tag">{luot}</span>}
+                  {!luot?.startsWith(don) && <span className="lds-tag">{don}</span>}
+                </span>
+              </td>
+              <td className="n">{l.qty != null ? vietSo(l.qty) : ""}</td>
+              <td className="n">{l.don_gia != null ? vietSo(l.don_gia) : ""}</td>
+              <td className="n">{l.vat_pct}</td>
+              <td className="n">{vietSo(l.tien_truoc_thue + l.tien_thue)}</td>
+            </tr>
+          );
+        })}
+      </BangXem>
 
-      <div className="hdb-duoi">
-        <dl className="hdb-tong">
-          <dt>{NHAN_TIEN.truocThue}</dt><dd>{vietSo(hd.tien_truoc_thue)}</dd>
-          <dt>{NHAN_TIEN.thue}</dt><dd>{vietSo(hd.tien_thue)}</dd>
-        </dl>
-        {hd.amount_vnd > 0 && <p className="hdb-bangchu">{amountInWords(hd.amount_vnd)}</p>}
-      </div>
+      <TongThue truoc={hd.tien_truoc_thue} thue={hd.tien_thue} tong={hd.amount_vnd} />
 
       {hd.parts.length > 1 && (
         <>
           <h4 className="hdb-the__ten">Công nợ theo đơn</h4>
-          <div className="lds-bang hdb-bang">
-            <CuonLuoi>
-              <table className="lds-g hdb-g" aria-label="Công nợ theo đơn" style={{ minWidth: rongLuoi(cotNo, 140) }}>
-                <colgroup>{cotNo.map((c) => <col key={c.key} style={c.w ? { width: c.w } : undefined} />)}</colgroup>
-                <thead>
-                  <tr>{cotNo.map((c) => <th key={c.key} className={c.n ? "n" : undefined}>{c.label}{luoiPhan.keo(c.key)}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {hd.parts.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.order_code ?? `#${p.order_id}`}</td>
-                      <td className="n">{vietSo(p.amount_vnd)}</td>
-                      <td className="n">{coNo && p.da_thu != null ? vietSo(p.da_thu) : ""}</td>
-                      <td className="n">{coNo && p.con_no != null ? vietSo(p.con_no) : ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CuonLuoi>
-          </div>
+          <BangXem nhan="Công nợ theo đơn" cot={cotNo} keo={luoiPhan.keo} rong={140}>
+            {hd.parts.map((p) => (
+              <tr key={p.id}>
+                <td>{p.order_code ?? `#${p.order_id}`}</td>
+                <td className="n">{vietSo(p.amount_vnd)}</td>
+                <td className="n">{coNo && p.da_thu != null ? vietSo(p.da_thu) : ""}</td>
+                <td className="n">{coNo && p.con_no != null ? vietSo(p.con_no) : ""}</td>
+              </tr>
+            ))}
+          </BangXem>
         </>
       )}
 

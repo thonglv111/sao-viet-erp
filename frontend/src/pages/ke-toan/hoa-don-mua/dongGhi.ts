@@ -2,9 +2,22 @@
  *  tạm theo số đang gõ, dựng thân lời gọi ghi. Hàm thuần, không React.
  *
  *  Tiền dòng hàng do MÁY CHỦ chốt khi ghi (người ghi chỉ gửi số lượng; đơn giá khoá theo phiếu mua).
- *  Số ở màn ghi là số tạm: dòng lấy đủ phần còn lại dùng nguyên số máy chủ gợi ý, lấy một phần thì nhân
- *  theo số lượng đang gõ. Dòng dịch vụ tự khai nên tính thẳng từ số đang gõ. */
+ *  Số ở màn ghi phải trùng số máy chủ tính, vì ô "số trên hóa đơn giấy" để trống thì gửi đúng số này:
+ *  dòng lấy đủ phần còn lại dùng nguyên số gợi ý; lấy một phần thì chia số gợi ý (đã gồm giảm giá và phần
+ *  nhận dư 0đ) theo số lượng rồi tách thuế như máy chủ. Dòng dịch vụ tính thẳng từ số đang gõ. */
 import type { HoaDonMuaDongChuaGhi, HoaDonMuaDongIn } from "../../../api/client";
+import type { CotLuoi } from "../../../components/LuoiDs";
+import { vietSo } from "../shared/dinhDang";
+
+export interface CotMua extends CotLuoi { w?: number; n?: boolean }
+// Cột Nội dung không đặt bề rộng: ăn hết phần còn lại.
+export const COT_MUA: CotMua[] = [
+  { key: "hang", label: "Nội dung", coDinh: true },
+  { key: "sl", label: "Số lượng", w: 160, n: true },
+  { key: "gia", label: "Đơn giá", w: 112, n: true },
+  { key: "vat", label: "VAT %", w: 68, n: true },
+  { key: "tien", label: "Thành tiền", w: 116, n: true },
+];
 
 export type DongMua = {
   /** Khoá React, không gửi lên máy chủ. */
@@ -60,9 +73,9 @@ export function tienDong(d: DongMua): { truoc: number; thue: number; tong: numbe
     if (Math.abs(q - g.con_lai) < 1e-9) {
       return { truoc: g.tien_truoc_thue_goi_y, thue: g.tien_thue_goi_y, tong: g.thanh_tien_goi_y };
     }
-    const truoc = Math.round(q * g.don_gia);
-    const thue = Math.round((truoc * g.vat_pct) / 100);
-    return { truoc, thue, tong: truoc + thue };
+    const tong = g.con_lai > 0 ? Math.round((g.thanh_tien_goi_y * q) / g.con_lai) : 0;
+    const thue = Math.round((tong * g.vat_pct) / (100 + g.vat_pct));
+    return { truoc: tong - thue, thue, tong };
   }
   const truoc = Math.round(q * soNguyen(d.don_gia));
   const thue = Math.round((truoc * soThuc(d.vat_pct)) / 100);
@@ -79,12 +92,12 @@ export function tongDong(ds: DongMua[]): { truoc: number; thue: number; tong: nu
   );
 }
 
-/** Lỗi của một dòng (chỉ hiện sau lần bấm Lưu đầu tiên). */
+/** Lỗi của một dòng. Dòng hàng báo ngay khi gõ, dòng dịch vụ báo sau lần bấm ghi đầu tiên. */
 export function loiDong(d: DongMua): string | undefined {
   const q = soThuc(d.qty);
   if (q <= 0) return "Nhập số lượng lớn hơn 0.";
   if (d.kind === "hang") {
-    if (d.goc && q > d.goc.con_lai + 1e-9) return `Chỉ còn ghi được ${d.goc.con_lai}.`;
+    if (d.goc && q > d.goc.con_lai + 1e-9) return `Chỉ còn ghi được ${vietSo(d.goc.con_lai)}.`;
     return undefined;
   }
   if (!d.dien_giai.trim()) return "Nhập diễn giải của dòng dịch vụ.";

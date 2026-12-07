@@ -2,7 +2,7 @@
  *
  *  Khuôn trang như Phiếu thu: đầu trang (tiêu đề, nút "Đã giao chưa ghi" có chấm, nút "Ghi chứng từ bán")
  *  → ô tìm + thanh lọc chung `ThanhLoc` (kỳ theo Ngày chứng từ / Ngày hóa đơn / Ngày ghi + điều kiện) + nút
- *  Cột → lưới đặc + chân phân trang đầy đủ. Bấm dòng mở ngăn chi tiết, nút ghi mở ngăn ghi hai bước.
+ *  Cột → lưới đặc + chân phân trang đầy đủ. Bấm dòng mở ngăn chi tiết, nút ghi mở ngăn ghi.
  *  Lọc, đếm, phân trang ở MÁY CHỦ; kỳ và bộ lọc ghi lên URL.
  *
  *  Hàng lọc nhanh trạng thái có chấm màu nằm trên ô tìm (như Phiếu thu); cuối bảng có dòng Cộng và gợi ý phím.

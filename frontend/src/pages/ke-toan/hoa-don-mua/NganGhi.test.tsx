@@ -1,10 +1,11 @@
-/** Ngăn ghi hai bước: tích dòng đợt ở Bước 1 thì Bước 2 có dòng hàng với tiền máy tính; ô gõ lệch hiện cảnh
- *  báo nhưng nút Lưu vẫn bấm được; thiếu số hóa đơn thì báo lỗi tại ô và chưa gọi máy chủ. */
-import { render, screen, waitFor } from "@testing-library/react";
+/** Ngăn ghi hóa đơn mua một màn: chọn nhà cung cấp là có bảng hàng tích sẵn; ba ô "Số trên hóa đơn giấy"
+ *  để trống thì gửi số máy cộng, gõ 0 khác để trống, gõ khác thì báo chênh và Lệch nhưng vẫn ghi được; mở sửa
+ *  thì chỉ điền ô nào đã lưu khác số máy. */
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dongChuaGhiMau } from "./mauHoaDonMua";
+import { dongChuaGhiMau, hoaDonMuaMau } from "./mauHoaDonMua";
 
 const goi = vi.hoisted(() => ({ dongChuaGhi: vi.fn(), tao: vi.fn(), sua: vi.fn() }));
 
@@ -12,71 +13,145 @@ vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ token: "token-test" 
 vi.mock("../../../api/client", async (goc) => ({
   ...(await goc<typeof import("../../../api/client")>()),
   api: { hoaDonMua: goi, mucThuChi: { list: vi.fn().mockResolvedValue({ items: [] }) }, suppliers: { list: vi.fn() } },
+  authed: vi.fn((url: string) => Promise.resolve(url.endsWith("/tram")
+    ? { items: [{ ma: "to", nhan: "Tờ", nhan_ngan: "tờ" }] }
+    : { items: [{ ma: "cai", ten: "cái" }, { ma: "kg", ten: "kg" }] })),
 }));
 
 import { NganGhi } from "./NganGhi";
 
 const NCC = { id: 5, name: "Công ty Giấy Hồng Hà" };
-const ten = "Giấy Couche 150gsm đợt 1 của PMH-0009";
+const giayIn = "Giấy Couche 150gsm đợt 1 của PMH-0009";
+const nep = "Nẹp lịch đợt 2 của PMH-0009";
+const hang2 = () => dongChuaGhiMau({
+  purchase_delivery_line_id: 72, delivery_id: 32, dot_seq: 2, item_name: "Nẹp lịch", unit: "cai", so_nhan: 500, con_lai: 500,
+  don_gia: 1_000, tien_truoc_thue_goi_y: 500_000, tien_thue_goi_y: 50_000, thanh_tien_goi_y: 550_000,
+});
 
 beforeEach(() => {
   goi.dongChuaGhi.mockReset();
   goi.tao.mockReset();
-  goi.dongChuaGhi.mockResolvedValue([dongChuaGhiMau()]);
+  goi.sua.mockReset();
+  goi.dongChuaGhi.mockResolvedValue([dongChuaGhiMau(), hang2()]);
+  goi.tao.mockResolvedValue(hoaDonMuaMau());
+  goi.sua.mockResolvedValue(hoaDonMuaMau());
 });
 
-async function sangBuoc2(u: ReturnType<typeof userEvent.setup>) {
+async function mo(u: ReturnType<typeof userEvent.setup>) {
   render(<NganGhi nccSan={NCC} onDong={() => {}} onDaGhi={() => {}} />);
-  const o = await screen.findByRole("checkbox", { name: ten });
+  await screen.findByRole("checkbox", { name: giayIn });
   expect(goi.dongChuaGhi).toHaveBeenCalledWith("token-test", { supplier_id: 5, bo_qua_hoa_don_id: null });
-  await u.click(o);
-  await u.click(screen.getByRole("button", { name: /Tiếp: kiểm dòng hàng/ }));
-  return screen.findByRole("table", { name: "Dòng của hóa đơn" });
+  return u;
+}
+const o = (ten: string) => screen.getByRole("textbox", { name: `${ten} trên hóa đơn giấy` });
+const lech = () => within(screen.getByRole("region", { name: "Số trên hóa đơn giấy" })).queryByText("Lệch");
+async function dienVaGhi(u: ReturnType<typeof userEvent.setup>) {
+  await u.type(screen.getByLabelText(/Số hóa đơn/, { selector: "input" }), "0000123");
+  await u.type(screen.getByRole("textbox", { name: "Ngày hóa đơn" }), "01/12/2026{Enter}");
+  await u.click(screen.getByRole("button", { name: /^(Ghi hóa đơn mua|Lưu)$/ }));
 }
 
 describe("NganGhi hóa đơn mua", () => {
-  it("tích dòng đợt rồi Tiếp: Bước 2 có dòng hàng, số lượng điền đủ phần còn lại và tiền máy gợi ý", async () => {
-    const u = userEvent.setup();
-    const bang = await sangBuoc2(u);
-    expect(bang).toHaveTextContent("Giấy Couche 150gsm");
-    expect(bang).toHaveTextContent("10.000.000");
-    expect(bang).toHaveTextContent("1.000.000");
-    expect(screen.getByRole("textbox", { name: /Số lượng Giấy Couche/ })).toHaveValue("1.000");
+  it("một màn: mọi dòng tích sẵn, đơn vị hiện tên, không dải bước, chưa gõ gì thì không Lệch", async () => {
+    await mo(userEvent.setup());
+    expect(screen.getByRole("checkbox", { name: giayIn })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: nep })).toBeChecked();
+    expect(await screen.findByText("cái")).toBeInTheDocument();
+    expect(screen.queryByText("cai")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tiếp|Quay lại/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Còn /)).not.toBeInTheDocument();
+    expect(lech()).not.toBeInTheDocument();
+    expect(o("Tiền trước thuế")).toHaveAttribute("placeholder", "10.500.000");
+    expect(o("Tổng thanh toán")).toHaveAttribute("placeholder", "11.550.000");
   });
 
-  it("ô gõ lệch hiện cảnh báo nhưng nút Lưu vẫn bấm được", async () => {
-    const u = userEvent.setup();
-    await sangBuoc2(u);
-    const luu = screen.getByRole("button", { name: "Ghi hóa đơn mua" });
-    expect(luu).toBeEnabled();
-    await u.type(screen.getByRole("textbox", { name: "Tiền trước thuế theo hóa đơn" }), "9000000");
-    expect(await screen.findByText(/Số gõ khác số máy cộng từ dòng/)).toBeInTheDocument();
-    expect(luu).toBeEnabled();
+  it("để trống ba ô: gửi đúng số máy cộng; bỏ một đợt thì hàng thu lại và không gửi", async () => {
+    const u = await mo(userEvent.setup());
+    await u.click(screen.getByRole("checkbox", { name: "Cả đợt 2 của PMH-0009" }));
+    expect(screen.queryByRole("checkbox", { name: nep })).not.toBeInTheDocument();
+    expect(screen.getByText("chưa đưa vào")).toBeInTheDocument();
+    await dienVaGhi(u);
+    await waitFor(() => expect(goi.tao).toHaveBeenCalled());
+    expect(goi.tao.mock.calls[0][1]).toMatchObject({
+      tien_truoc_thue_go: 10_000_000, tien_thue_go: 1_000_000, tong_go: 11_000_000,
+      lines: [{ kind: "hang", purchase_delivery_line_id: 71, qty: 1000 }],
+    });
   });
 
-  it("Lưu khi chưa có số hóa đơn: báo lỗi tại ô, chưa gọi máy chủ", async () => {
-    const u = userEvent.setup();
-    await sangBuoc2(u);
+  it("bỏ một mặt hàng: dòng còn đó, không ô gõ; tích lại giữ số đã sửa", async () => {
+    const u = await mo(userEvent.setup());
+    const ten = `Số lượng ${giayIn}`;
+    await u.clear(screen.getByRole("textbox", { name: ten }));
+    await u.type(screen.getByRole("textbox", { name: ten }), "400");
+    expect(screen.getByText("Còn 1.000")).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: giayIn }));
+    expect(screen.queryByRole("textbox", { name: ten })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: giayIn })).not.toBeChecked();
+    await u.click(screen.getByRole("checkbox", { name: giayIn }));
+    expect(screen.getByRole("textbox", { name: ten })).toHaveValue("400");
+  });
+
+  it("gõ quá số còn lại thì báo ngay tại dòng", async () => {
+    const u = await mo(userEvent.setup());
+    await u.type(screen.getByRole("textbox", { name: `Số lượng ${giayIn}` }), "1");
+    expect(screen.getByText("Chỉ còn ghi được 1.000.")).toBeInTheDocument();
+  });
+
+  it("gõ 0 khác để trống: báo thấp hơn, Lệch, gửi 0", async () => {
+    const u = await mo(userEvent.setup());
+    await u.type(o("Tiền thuế GTGT"), "0");
+    expect(screen.getByText("Thấp hơn 1.050.000")).toBeInTheDocument();
+    expect(lech()).toBeInTheDocument();
+    expect(o("Tổng thanh toán")).toHaveAttribute("placeholder", "10.500.000");
+    await dienVaGhi(u);
+    await waitFor(() => expect(goi.tao).toHaveBeenCalled());
+    expect(goi.tao.mock.calls[0][1]).toMatchObject({ tien_thue_go: 0, tong_go: 10_500_000 });
+  });
+
+  it("gõ tổng khác máy: báo chênh dưới ô, hiện Lệch, vẫn ghi được", async () => {
+    const u = await mo(userEvent.setup());
+    await u.type(o("Tổng thanh toán"), "11551600");
+    expect(screen.getByText("Cao hơn 1.600")).toBeInTheDocument();
+    expect(lech()).toBeInTheDocument();
+    await dienVaGhi(u);
+    await waitFor(() => expect(goi.tao).toHaveBeenCalled());
+    expect(goi.tao.mock.calls[0][1]).toMatchObject({ tien_truoc_thue_go: 10_500_000, tong_go: 11_551_600 });
+  });
+
+  it("chưa có số hóa đơn: báo lỗi tại ô, con trỏ nhảy tới đó, chưa gọi máy chủ", async () => {
+    const u = await mo(userEvent.setup());
     await u.click(screen.getByRole("button", { name: "Ghi hóa đơn mua" }));
     expect(await screen.findByText("Nhập số hóa đơn.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/Số hóa đơn/, { selector: "input" })).toHaveFocus());
     expect(goi.tao).not.toHaveBeenCalled();
   });
 
-  it("C1: Ghi lỗi thì con trỏ nhảy tới ô sai đầu tiên (số hóa đơn), không phải ô đầu form", async () => {
-    const u = userEvent.setup();
-    await sangBuoc2(u);
-    await u.click(screen.getByRole("button", { name: "Ghi hóa đơn mua" }));
-    await waitFor(() => expect(screen.getByLabelText(/Số hóa đơn/, { selector: "input" })).toHaveFocus());
+  const daGhi = {
+    id: 1, kind: "hang" as const, purchase_delivery_line_id: 71, purchase_request_id: 9, phieu_ma: "PMH-0009",
+    delivery_id: 31, dot_seq: 1, delivery_date: "2026-12-01", item_name: "Giấy Couche 150gsm", unit: "kg", so_nhan: 1000,
+    qty: 1000, don_gia: 10_000, vat_pct: 10, tien_truoc_thue: 10_000_000, tien_thue: 1_000_000, thanh_tien: 11_000_000,
+    dien_giai: null, muc_thu_chi_id: null,
+  };
+
+  it("sửa hóa đơn không lệch: ba ô để trống, dòng ngoài hóa đơn hiện nhưng không tích", async () => {
+    render(<NganGhi sua={hoaDonMuaMau({ lines: [daGhi] as never })} onDong={() => {}} onDaGhi={() => {}} />);
+    expect(await screen.findByRole("checkbox", { name: giayIn })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: nep })).not.toBeChecked();
+    for (const n of ["Tiền trước thuế", "Tiền thuế GTGT", "Tổng thanh toán"]) expect(o(n)).toHaveValue("");
+    expect(lech()).not.toBeInTheDocument();
   });
 
-  it("Quay lại giữ số lượng đã sửa của dòng vẫn tích", async () => {
+  it("sửa hóa đơn lệch: điền ô đã lưu khác số máy, lưu giữ nguyên số đó", async () => {
     const u = userEvent.setup();
-    await sangBuoc2(u);
-    const so = screen.getByRole("textbox", { name: /Số lượng Giấy Couche/ });
-    await u.clear(so);
-    await u.type(so, "400");
-    await u.click(screen.getByRole("button", { name: "Quay lại chọn dòng" }));
-    await u.click(await screen.findByRole("button", { name: /Tiếp: kiểm dòng hàng/ }));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: /Số lượng Giấy Couche/ })).toHaveValue("400"));
+    const hd = hoaDonMuaMau({ lines: [daGhi] as never, tong_go: 11_001_600, lech: true });
+    render(<NganGhi sua={hd} onDong={() => {}} onDaGhi={() => {}} />);
+    await screen.findByRole("checkbox", { name: giayIn });
+    expect(o("Tiền trước thuế")).toHaveValue("");
+    expect(o("Tổng thanh toán")).toHaveValue("11.001.600");
+    expect(screen.getByText("Cao hơn 1.600")).toBeInTheDocument();
+    expect(lech()).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(goi.sua).toHaveBeenCalled());
+    expect(goi.sua.mock.calls[0][2]).toMatchObject({ tien_truoc_thue_go: 10_000_000, tong_go: 11_001_600 });
   });
 });

@@ -1,5 +1,5 @@
 /** Hộp "Đã nhận chưa có hóa đơn" (04/12/2026): đợt giao đã nhận mà chưa ghi hóa đơn mua, mỗi nhà cung cấp
- *  một dòng. Nút Ghi mở ngăn ghi vào thẳng Bước 1 với nhà cung cấp và mọi dòng đợt đã tích sẵn. Ghi đủ thì
+ *  một dòng. Nút Ghi mở ngăn ghi với nhà cung cấp đã chọn, mọi dòng đợt tích sẵn. Ghi đủ thì
  *  nhà cung cấp tự rụng khỏi đây. */
 import type { HoaDonMuaHangCho } from "../../../api/client";
 import { ChonCot, CuonLuoi, rongLuoi, soVN, useCauHinhLuoi, type CotLuoi } from "../../../components/LuoiDs";
@@ -11,8 +11,8 @@ interface Cot extends CotLuoi { w?: number; n?: boolean }
 const COT: Cot[] = [
   { key: "ncc", label: "Nhà cung cấp", coDinh: true },
   { key: "so_dot", label: "Số đợt", w: 84, n: true },
-  { key: "gia_tri", label: "Giá trị chưa ghi", w: 136, n: true },
   { key: "ngay", label: "Nhận sớm nhất", w: 124 },
+  { key: "gia_tri", label: "Giá trị chưa ghi", w: 136, n: true },
   { key: "nut", label: "", coDinh: true, w: 72 },
 ];
 
@@ -30,8 +30,8 @@ export function HangCho({ ds, loi, coGhi, onGhi, onDong }: {
     switch (key) {
       case "ncc": return <td key={key}>{k.supplier_name}</td>;
       case "so_dot": return <td key={key} className="n">{soVN(k.so_dot)}</td>;
-      case "gia_tri": return <td key={key} className="n">{soVN(k.gia_tri_chua_ghi)}</td>;
       case "ngay": return <td key={key}>{ngay(k.ngay_nhan_som_nhat)}</td>;
+      case "gia_tri": return <td key={key} className="n">{soVN(k.gia_tri_chua_ghi)}</td>;
       default:
         return (
           <td key={key} className="lds-nut">

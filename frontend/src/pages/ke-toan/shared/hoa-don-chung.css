@@ -1,13 +1,6 @@
-/* Phần CSS dùng chung của hai màn Hóa đơn bán và Hóa đơn mua (04/12/2026): hai bước của ngăn ghi, bảng
+/* Phần CSS dùng chung của hai màn Hóa đơn bán và Hóa đơn mua (04/12/2026): ngăn ghi một màn, bảng
    dòng sửa được, khối thuộc tính của ngăn chi tiết. Hai màn cùng import file này, không import chéo nhau.
    Màu theo token, hover nền --rule-hair, phần tử đang chọn viền đủ bốn cạnh (không vạch một cạnh). */
-
-/* Hai bước của ngăn ghi. Bước đã qua bấm quay lại được. */
-.hdb-buoc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--ash); }
-.hdb-buoc > span, .hdb-buoc > button { padding: 3px 10px; border: 1px solid transparent; border-radius: 99px; }
-.hdb-buoc > button { background: transparent; font: inherit; color: var(--ash); cursor: pointer; }
-.hdb-buoc > button:hover { background: var(--rule-hair); }
-.hdb-buoc > span.on { border-color: var(--rule); background: var(--canvas); color: var(--ink); font-weight: 500; }
 
 .hdb-dan { margin: 14px 0 8px; color: var(--ash); font-size: var(--fs-sm); }
 
@@ -21,22 +14,11 @@
   .lds-bang.hdb-bang { border: 0; border-radius: 0; background: transparent; overflow: visible; }
   .hdb-dan--cot > .lds-cot { display: none; }
 }
-.hdb-b1 { display: grid; gap: 4px; align-content: start; }
-.hdb-nhom { display: grid; gap: 6px; margin-top: 8px; }
-.hdb-nhom__dau { display: flex; align-items: center; gap: 8px; }
-
-/* Bước 1: bảng đặc các lượt hoặc dòng đợt chưa ghi, gom theo đơn (bán) hoặc phiếu mua (mua). */
-.hdm-dot td { background: var(--rule-hair); }
-.hdm-dot td > * + * { margin-left: 8px; }
-.hdm-b1 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--charcoal); }
-
 /* Chân ngăn ghi. */
 .hdb-chan-trai { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ash); font-size: var(--fs-sm); }
-.hdb-chan-trai .hdb-goi { color: var(--ash-2); font-size: var(--fs-xs); }
 .hdb-chan-phai { margin-left: auto; display: inline-flex; gap: 8px; }
 
-/* Bước 2. */
-.hdb-b2 { display: grid; gap: 10px; align-content: start; }
+/* Ô nhập trong bảng và các khối của hộp sửa sai. */
 .hdb-in { width: 100%; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--rule); border-radius: var(--r-3);
   background: var(--canvas); font: inherit; font-size: var(--fs-sm); color: var(--ink); }
 .hdb-in.n { text-align: right; }
@@ -48,7 +30,6 @@
 .hdb-khoi h4 { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ash); }
 .hdb-luoi-o { display: flex; gap: 12px; flex-wrap: wrap; }
 .hdb-luoi-o > .kt-o { flex: 1 1 160px; min-width: 0; }
-.hdb-loi-may { margin: 0; }
 
 /* Ngăn chi tiết. */
 .hdb-canh { display: grid; gap: 4px; padding: 8px 10px; margin-bottom: 8px; border-radius: var(--r-3); background: var(--tt-vang-bg);
@@ -58,3 +39,98 @@
 .hdb-kv dt { color: var(--ash); }
 .hdb-kv dd { margin: 0; text-align: right; }
 .hdb-kv--dau { margin: 0 0 12px; }
+
+/* Ngăn ghi một màn, dùng chung cho Hóa đơn bán và Hóa đơn mua (07/12/2026). */
+.hdb-ghi { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.hdb-ghi > .lds-mu { margin: 0; }
+.hdb-ghi__khach { max-width: 520px; }
+/* Tên hàng dài thì xuống dòng, không cắt. */
+:is(.lds, .lds-bang) .lds-g.hdb-g tbody td { white-space: normal; overflow: visible; vertical-align: top; height: auto;
+  overflow-wrap: anywhere; line-height: 1.45; }
+.hdb-bang .lds-g.hdb-g tbody tr:hover td { background: transparent; }
+:is(.lds, .lds-bang) .lds-g.hdb-g--ghi tbody td,
+:is(.lds, .lds-bang) .lds-g.hdb-g--sua tbody td { line-height: 30px; }
+:is(.lds, .lds-bang) .lds-g.hdb-g--sua tbody td.hdb-ten { line-height: 1.45; padding-top: 11px; }
+.lds-g.hdb-g .lds-tag { white-space: nowrap; }
+.lds-g.hdb-g .hdb-khac__ten { display: block; width: 100%; }
+:is(.lds, .lds-bang) .lds-g.hdb-g--ghi tbody td:first-child { line-height: 1.45; padding-top: 12px; padding-bottom: 8px; }
+.lds-g.hdb-g .kt-o__loi { display: flex; margin-top: 4px; line-height: 1.35; text-align: left; white-space: normal; }
+:is(.lds, .lds-bang) .lds-g.hdb-g--ghi tbody tr.hdb-lan td { background: var(--paper); padding-top: 4px; padding-bottom: 4px; line-height: 22px; }
+.hdb-lan__dong { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.hdb-lan__tich { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.hdb-lan__tich input { width: 16px; height: 16px; margin: 0; accent-color: var(--charcoal); }
+.hdb-lan__dong .lds-lk, .hdb-khac__chan .lds-lk { text-decoration: underline; text-underline-offset: 3px; }
+.hdb-khac { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.hdb-khac__don { flex: 0 0 auto; width: auto; }
+.hdb-khac__ten { flex: 1 1 180px; width: auto; height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px;
+  line-height: 18px; resize: none; field-sizing: content; }
+.hdb-khac__chan { display: flex; align-items: center; gap: 10px; margin-top: 6px; line-height: 20px; }
+
+/* Cột phải: tổng tiền rồi các ô của hóa đơn. */
+.hdb-phai { display: grid; gap: 12px; align-content: start; }
+.hdb-the { display: grid; gap: 8px; min-width: 0; padding: 14px 12px; border: 1px solid var(--rule-soft); border-radius: var(--r-5);
+  background: var(--canvas); font-size: var(--fs-sm); }
+.hdb-the--o { gap: 12px; }
+.hdb-the--o .kt-o { min-width: 0; }
+.hdb-the--o .kt-o--ngay :is(.cn-khung, input) { width: 100%; max-width: none; }
+.hdb-the__ten { margin: 4px 0 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+.hdb-the__ten span { font-weight: 400; }
+.hdb-tong { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; margin: 0; }
+.hdb-tong dt { color: var(--ash); white-space: nowrap; }
+.hdb-tong dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Tổng thanh toán: đứng cạnh nhãn, số quá dài thì xuống dòng chứ không đè lên nhãn. */
+.hdb-tong__chot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; }
+.hdb-tong .hdb-tong__chot dd { margin-left: auto; font-size: 20px; font-weight: 500; line-height: 1.3; }
+.hdb-bangchu { margin: 0; color: var(--ash); font-size: var(--fs-xs); line-height: 1.4; }
+.hdb-chan-tong { display: none; color: var(--ash); }
+.hdb-chan-tong span { margin-left: 6px; font-size: var(--fs-lg); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 639px) {
+  .hdb-chan-tong { display: block; flex-basis: 100%; }
+  .hdb-chan-trai { flex-basis: 100%; }
+  :is(.lds, .lds-bang) .lds-g.hdb-g tbody td { line-height: 1.4; padding: 0; }
+  /* Đầu nhóm lượt là một dải, không đóng thành thẻ. */
+  :root:root:root table.hdb-g[data-the][data-the] > tbody > tr.hdb-lan { padding: 8px 12px; background: var(--paper);
+    border: 0; box-shadow: none; border-radius: var(--r-3); }
+  :root:root:root table.hdb-g[data-the][data-the] > tbody > tr.hdb-lan > td { justify-content: flex-start; text-align: left; }
+  :root:root:root table.hdb-g[data-the][data-the] > tbody > tr > td { font-size: 14px; font-weight: 400; }
+  .lds-g.hdb-g .hdb-in.n { width: 140px; }
+  .lds-g.hdb-g td > .kt-o__loi { flex-basis: 100%; justify-content: flex-end; }
+  .lds-g.hdb-g td > div:has(.hdb-khac__ten), .hdb-khac, .hdb-khac__chan { width: 100%; }
+}
+
+/* Điện thoại: hai cột xếp chồng thì chỉ một lớp lề (khung thân ngăn không đệm thêm). */
+@media (max-width: 639px) {
+  .kt-ngan.kt-ngan .kt-ngan__than.kt-ngan__than--hai:has(.hdb-phai) { padding: 0; gap: 0; }
+  .kt-ngan__than--hai:has(.hdb-phai) > .kt-ngan__chinh { padding: 16px 16px 12px; }
+  .kt-ngan__than--hai:has(.hdb-phai) > .kt-ngan__cot { padding: 12px 16px 20px; }
+}
+
+/* Thẻ mã đứng đầu dòng thì thẳng mép chữ phía trên (`.lds-tag` có sẵn lề trái 6px cho chỗ đứng sau chữ). */
+.lds-g.hdb-g td > .lds-tag:first-child, .hdb-the-dong > .lds-tag, .hdb-khac__chan > .lds-tag { margin-left: 0; }
+/* Số chưa đưa vào đứng riêng ở cuối dòng đầu nhóm, thẳng cột Thành tiền. */
+.hdb-lan__so { margin-left: auto; font-variant-numeric: tabular-nums; }
+.lds-g.hdb-g th .hdb-lan__tich { font-weight: inherit; }
+/* Cột phải cách vạch ngăn và mép ngăn bằng nhau (khung thân ngăn không chừa khe giữa hai cột). */
+.kt-ngan__than.kt-ngan__than--hai:has(.hdb-phai) { gap: 0; }
+
+/* Ngăn xem (phương án A): dùng cho cả Hóa đơn bán và Hóa đơn mua: số tiền chính, bảng hàng, tổng thuế; cột phải là thẻ thông tin. */
+.hdb-xem { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.hdb-so { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 0; }
+.hdb-so dt { color: var(--ash); font-size: var(--fs-xs); }
+.hdb-so dd { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.hdb-so dd.hdb-so__no { color: var(--rust); }
+.hdb-the-dong { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.hdb-duoi { display: grid; gap: 4px; justify-self: end; width: min(300px, 100%); font-size: var(--fs-sm); }
+.hdb-tt { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--fs-sm); }
+.hdb-tt dt { color: var(--ash); }
+.hdb-tt dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 639px) {
+  .hdb-so { gap: 8px 24px; }
+  .hdb-duoi { width: 100%; }
+  .hdb-the-dong { width: 100%; }
+}
+
+/* Băng "Đã hủy" đứng cách khối số tiền. */
+.kt-bang-xam + .hdb-xem { margin-top: 14px; }

@@ -1,12 +1,14 @@
-/** Ngăn CHI TIẾT một hóa đơn mua — vỏ chung `NganPhai` (kéo mép trái để nới rộng), đầu ngăn cố định, ba tab:
- *  Dòng / Đối chiếu và file / Lịch sử (04/12/2026).
+/** Ngăn CHI TIẾT một hóa đơn mua — cùng khuôn với ngăn xem Hóa đơn bán (phương án A, 07/12/2026), vỏ `NganPhai`.
  *
- *  Tiêu đề ngăn là TỔNG THANH TOÁN theo hóa đơn (số lớn, kèm số bằng chữ); phụ đề chỉ còn tên nhà cung cấp;
- *  ngày hóa đơn, hạn trả, ghi chú, người ghi nằm ở khối thông tin đầu thân.
- *  Nút ở đầu ngăn: Sửa (mở ngăn ghi ở chế độ sửa) và menu Thao tác khác có Hủy hóa đơn (bắt lý do). Hóa đơn
- *  ghi sai thì HỦY chứ không xoá. Tab Đối chiếu và file có thêm và xoá file ảnh hoặc PDF của hóa đơn (xoá
- *  file hỏi lại trước). Lỗi 409 và 422 của máy chủ hiện nguyên câu ngay trong khung vừa bấm. */
-import { CircleAlert, Paperclip, Pencil, Trash2 } from "lucide-react";
+ *  Đầu ngăn: đường dẫn mang số hóa đơn, tiêu đề là tên nhà cung cấp, chip trạng thái (thêm chip Lệch khi lệch
+ *  thật), nút Sửa (mở ngăn ghi ở chế độ sửa) và menu Thao tác khác có Hủy hóa đơn (bắt lý do; ghi sai thì HỦY
+ *  chứ không xoá). Hai tab Hóa đơn / Lịch sử. Tab Hóa đơn: tổng thanh toán trên hóa đơn, bảng hàng cùng bộ cột
+ *  với màn ghi, tiền trước thuế và tiền thuế; chỉ khi lệch mới ghi số máy cộng và phần chênh dưới đúng dòng tiền
+ *  bị lệch. Cột phải: thẻ thông tin hóa đơn và thẻ File hóa đơn (đính, xem, xoá có hỏi lại).
+ *  Lỗi 409 và 422 của máy chủ hiện nguyên câu ngay trong khung vừa bấm.
+ *
+ *  Không có "đã trả, còn nợ": máy chủ không trả sẵn cho cả hóa đơn, nợ tiền hàng sinh từ đợt giao. */
+import { CircleAlert, Paperclip, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -14,15 +16,18 @@ import {
 } from "../../../api/client";
 import { useAuth } from "../../../auth/useAuth";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { ChipTT } from "../../../components/LuoiDs";
+import { ChipTT, useCauHinhLuoi } from "../../../components/LuoiDs";
+import { tenDonVi, useNapTenDonVi } from "../../tenDonVi";
 import { Cum } from "../shared/Cum";
-import { NHAN_TIEN, ngay, ngayGio, tien, vietSo } from "../shared/dinhDang";
+import { NHAN_TIEN, ngay, vietSo } from "../shared/dinhDang";
 import { NganPhai } from "../shared/NganPhai";
 import {
-  BangDaHuy, ChuSoTien, Dong, DuongDanPhieu, KhungHuyPhieu, MenuThaoTac, useHuyPhieu, useTabNho,
+  BangDaHuy, Dong, DuongDanPhieu, KhungHuyPhieu, MenuThaoTac, useHuyPhieu, useTabNho,
 } from "../shared/NganPhieu";
 import { TabLichSu, xepMoiNhat, type ViecLs } from "../shared/TabLichSu";
+import { BangXem, SoChinh, TongThue } from "../shared/xemHoaDon";
 import { MAU_TT } from "./BangHoaDonMua";
+import { COT_MUA } from "./dongGhi";
 import { NHAN_TRANG_THAI } from "./loc";
 
 export type QuyenNganHDM = { sua: boolean; huy: boolean };
@@ -60,10 +65,11 @@ export function NganChiTiet({
   onSua: (hd: HoaDonMua) => void;
 }) {
   const { token } = useAuth();
+  useNapTenDonVi();
   const [hd, setHd] = useState<HoaDonMua>(dau);
   const [daNap, setDaNap] = useState(false);
   const [loiNap, setLoiNap] = useState<string | null>(null);
-  const [tab, setTab] = useTabNho("hoa-don-mua", "dong");
+  const [tab, setTab] = useTabNho("hoa-don-mua", "hd");
   const [lamMoi, setLamMoi] = useState(0);
   const id = dau.id;
 
@@ -116,19 +122,39 @@ export function NganChiTiet({
   const conHieuLuc = hd.status === "issued";
   const viec = viecLichSu(hd.lich_su ?? []);
   const ma = hd.invoice_symbol ? `${hd.invoice_symbol} ${hd.invoice_number}` : hd.invoice_number;
-  const files = hd.files ?? [];
+  // Tab nhớ từ bản cũ ("dong", "doi_chieu") cũng về tab Hóa đơn.
+  const tabHien = tab === "ls" ? "ls" : "hd";
+
+  const cotPhai = tabHien === "hd" ? (
+    <div className="hdb-phai">
+      <section className="hdb-the">
+        <dl className="hdb-tt" aria-label="Thông tin hóa đơn">
+          <Dong nhan="Ký hiệu">{hd.invoice_symbol}</Dong>
+          <Dong nhan="Số hóa đơn">{hd.invoice_number}</Dong>
+          <Dong nhan="Ngày hóa đơn">{ngay(hd.invoice_date)}</Dong>
+          <Dong nhan="Hạn trả">{hd.due_date ? ngay(hd.due_date) : null}</Dong>
+          <Dong nhan="Người ghi">{hd.created_by_name}</Dong>
+          <Dong nhan="Ghi chú">{hd.note}</Dong>
+        </dl>
+      </section>
+      <TheFile hd={hd} duocSua={quyen.sua && conHieuLuc} token={token}
+        onDoi={(r) => {
+          setHd(r);
+          thayDoi();
+        }} />
+    </div>
+  ) : undefined;
 
   return (
     <NganPhai
-      duongDan={<DuongDanPhieu loai="Hóa đơn mua" ma={ma} />}
-      tieuDe={<span className="kt-ngan__soLon">{tien(hd.tong_go)}</span>}
+      duongDan={<DuongDanPhieu loai="Hóa đơn mua" ma={hd.invoice_number} />}
+      tieuDe={hd.supplier_name}
       the={
         <>
           <ChipTT mau={MAU_TT[hd.status] ?? "xam"}>{NHAN_TRANG_THAI[hd.status] ?? hd.status}</ChipTT>
-          {hd.tong_go >= 0 && <ChuSoTien soVnd={hd.tong_go} so={hd.tong_go} tienTe="VND" tyGia={1} />}
+          {hd.lech && <ChipTT mau="cam">Lệch</ChipTT>}
         </>
       }
-      phuDe={<span>{hd.supplier_name}</span>}
       hanhDong={
         <>
           {quyen.sua && conHieuLuc && daNap && (
@@ -136,7 +162,7 @@ export function NganChiTiet({
               huy.dong();
               onSua(hd);
             }}>
-              <Pencil size={16} aria-hidden="true" /> Sửa
+              Sửa
             </button>
           )}
           {quyen.huy && conHieuLuc && (
@@ -150,106 +176,93 @@ export function NganChiTiet({
         </>
       }
       tabs={[
-        { id: "dong", nhan: "Dòng" },
-        { id: "doi_chieu", nhan: "Đối chiếu và file", dem: files.length || undefined },
+        { id: "hd", nhan: "Hóa đơn" },
         { id: "ls", nhan: "Lịch sử", dem: viec.length || undefined },
       ]}
-      tab={tab}
+      tab={tabHien}
       onTab={setTab}
       len={len}
       xuong={xuong}
       onDong={onDong}
       chanDong={() => huy.goDo()}
       cauHoiBo="Bỏ lý do hủy đang nhập?"
+      cot={cotPhai}
     >
       {hd.status === "cancelled" && <BangDaHuy moc={hd.cancelled_at} lyDo={hd.cancel_reason} />}
       {loiNap && !daNap && <p className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{loiNap}</p>}
-      <dl className="hdb-kv hdb-kv--dau" aria-label="Thông tin hóa đơn">
-        <Dong nhan="Ngày hóa đơn">{ngay(hd.invoice_date)}</Dong>
-        <Dong nhan="Hạn trả">{hd.due_date ? ngay(hd.due_date) : null}</Dong>
-        <Dong nhan="Ghi chú">{hd.note}</Dong>
-        <Dong nhan="Người ghi">
-          {hd.created_by_name ? `${hd.created_by_name} lúc ${ngayGio(hd.created_at)}` : hd.created_at ? ngayGio(hd.created_at) : null}
-        </Dong>
-      </dl>
-      {(hd.canh_bao ?? []).length > 0 && (
-        <div className="hdb-canh" role="status">
-          {(hd.canh_bao ?? []).map((c) => <p key={c}>{c}</p>)}
-        </div>
-      )}
       {huy.mo && (
         <KhungHuyPhieu ma={ma} huy={huy} ten="hóa đơn"
           ghi="Các dòng đợt giao trở lại chưa ghi hóa đơn, hạn trả của các đợt tính lại, dòng dịch vụ thôi sinh nợ. Đã có phiếu chi thì hủy phiếu chi trước." />
       )}
 
-      {tab === "dong" && <TabDong hd={hd} daNap={daNap} />}
-      {tab === "doi_chieu" && (
-        <TabDoiChieu hd={hd} duocSua={quyen.sua && conHieuLuc} token={token}
-          onDoi={(r) => {
-            setHd(r);
-            thayDoi();
-          }} />
-      )}
-      {tab === "ls" && (daNap || viec.length > 0
+      {tabHien === "hd" && <TabHoaDon hd={hd} daNap={daNap} />}
+      {tabHien === "ls" && (daNap || viec.length > 0
         ? (viec.length > 0 ? <TabLichSu viec={viec} /> : <p className="lds-mu">Chưa có việc nào được ghi.</p>)
         : <p className="lds-mu">Đang tải…</p>)}
     </NganPhai>
   );
 }
 
-function TabDong({ hd, daNap }: { hd: HoaDonMua; daNap: boolean }) {
+/** Số máy cộng và phần chênh, chỉ hiện dưới đúng dòng tiền bị lệch (dung sai 1đ như máy chủ). */
+function ChenhMay({ go, may }: { go: number; may: number }) {
+  const chenh = go - may;
+  if (Math.abs(chenh) <= 1) return null;
+  return (
+    <div className="hdm-doi">
+      <span>Máy cộng {vietSo(may)}</span>
+      <span className="hdm-chenh">{chenh > 0 ? "Cao hơn" : "Thấp hơn"} {vietSo(Math.abs(chenh))}</span>
+    </div>
+  );
+}
+
+function TabHoaDon({ hd, daNap }: { hd: HoaDonMua; daNap: boolean }) {
+  const luoi = useCauHinhLuoi("ke-toan-hdm-xem");
   const lines = hd.lines ?? [];
   if (!daNap && lines.length === 0) return <p className="lds-mu">Đang tải…</p>;
+  const dc = hd.doi_chieu;
   return (
-    <div className="lds-bang">
-      <table className="lds-g" aria-label="Dòng của hóa đơn" style={{ minWidth: 900 }}>
-        <thead>
-          <tr>
-            <th>Phiếu mua</th>
-            <th>Nội dung</th>
-            <th className="n">Số lượng</th>
-            <th className="n">Đơn giá</th>
-            <th className="n">VAT %</th>
-            <th className="n">{NHAN_TIEN.truocThue}</th>
-            <th className="n">{NHAN_TIEN.thue}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => (
-            <tr key={l.id}>
-              <td>
+    <div className="hdb-xem">
+      <SoChinh muc={[{ nhan: NHAN_TIEN.tong, so: hd.tong_go }]} />
+
+      <BangXem nhan="Dòng của hóa đơn" cot={luoi.rongHien(COT_MUA)} keo={luoi.keo} rong={220}>
+        {lines.map((l) => (
+          <tr key={l.id}>
+            <td>
+              {l.kind === "hang" ? l.item_name : l.dien_giai}
+              <span className="hdb-the-dong">
                 {l.kind === "hang" ? (
                   <>
                     <span className="lds-tag">{l.phieu_ma}</span>
                     {l.dot_seq != null && <span className="lds-tag">{`Đợt ${l.dot_seq}`}</span>}
                   </>
                 ) : <span className="lds-tag">Dịch vụ</span>}
-              </td>
-              <td title={(l.kind === "hang" ? l.item_name : l.dien_giai) ?? undefined}>
-                {l.kind === "hang" ? l.item_name : l.dien_giai}
-              </td>
-              <td className="n">{`${vietSo(l.qty)}${l.unit ? ` ${l.unit}` : ""}`}</td>
-              <td className="n">{vietSo(l.don_gia)}</td>
-              <td className="n">{l.vat_pct}</td>
-              <td className="n">{vietSo(l.tien_truoc_thue)}</td>
-              <td className="n">{vietSo(l.tien_thue)}</td>
-            </tr>
-          ))}
-          <tr className="lds-cong">
-            <td colSpan={5}>Máy cộng từ dòng</td>
-            <td className="n">{vietSo(hd.doi_chieu.tien_truoc_thue_dong)}</td>
-            <td className="n">{vietSo(hd.doi_chieu.tien_thue_dong)}</td>
+              </span>
+            </td>
+            <td className="n">{`${vietSo(l.qty)}${l.unit ? ` ${tenDonVi(l.unit) ?? l.unit}` : ""}`}</td>
+            <td className="n">{vietSo(l.don_gia)}</td>
+            <td className="n">{l.vat_pct}</td>
+            <td className="n">{vietSo(l.tien_truoc_thue + l.tien_thue)}</td>
           </tr>
-        </tbody>
-      </table>
+        ))}
+      </BangXem>
+
+      <TongThue truoc={hd.tien_truoc_thue_go} thue={hd.tien_thue_go} tong={hd.tong_go}
+        sauTruoc={<ChenhMay go={dc.tien_truoc_thue_go} may={dc.tien_truoc_thue_dong} />}
+        sauThue={<ChenhMay go={dc.tien_thue_go} may={dc.tien_thue_dong} />}>
+        {Math.abs(dc.tong_go - dc.tong_dong) > 1 && (
+          <>
+            <dt>{NHAN_TIEN.tong}</dt><dd>{vietSo(dc.tong_go)}</dd>
+            <ChenhMay go={dc.tong_go} may={dc.tong_dong} />
+          </>
+        )}
+      </TongThue>
     </div>
   );
 }
 
-function TabDoiChieu({ hd, duocSua, token, onDoi }: {
+function TheFile({ hd, duocSua, token, onDoi }: {
   hd: HoaDonMua; duocSua: boolean; token: string | null; onDoi: (r: HoaDonMua) => void;
 }) {
-  const dc = hd.doi_chieu;
   const files = hd.files ?? [];
   const o = useRef<HTMLInputElement | null>(null);
   const [dang, setDang] = useState(false);
@@ -295,38 +308,11 @@ function TabDoiChieu({ hd, duocSua, token, onDoi }: {
     }
   }
 
-  const hang = (nhan: string, may: number, go: number, lech: number) => (
-    <tr>
-      <td>{nhan}</td>
-      <td className="n">{vietSo(may)}</td>
-      <td className="n">{vietSo(go)}</td>
-      <td className={`n${lech !== 0 ? " lds-do" : " lds-mu"}`}>{lech === 0 ? "khớp" : vietSo(lech)}</td>
-    </tr>
-  );
-
   return (
     <>
-      <div className="lds-bang">
-        <table className="lds-g" aria-label="Đối chiếu tiền" style={{ minWidth: 560 }}>
-          <thead>
-            <tr>
-              <th />
-              <th className="n">Máy cộng từ dòng</th>
-              <th className="n">Gõ theo hóa đơn</th>
-              <th className="n">Lệch</th>
-            </tr>
-          </thead>
-          <tbody>
-            {hang(NHAN_TIEN.truocThue, dc.tien_truoc_thue_dong, dc.tien_truoc_thue_go, dc.lech_truoc_thue)}
-            {hang(NHAN_TIEN.thue, dc.tien_thue_dong, dc.tien_thue_go, dc.lech_thue)}
-            {hang(NHAN_TIEN.tong, dc.tong_dong, dc.tong_go, dc.lech_tong)}
-          </tbody>
-        </table>
-      </div>
-
-      <section className="hdb-khoi hdm-file" aria-label="File hóa đơn">
-        <h4>File hóa đơn</h4>
-        {files.length === 0 && <p className="lds-mu">Chưa đính file nào. Đính ảnh chụp hoặc PDF hóa đơn của nhà cung cấp.</p>}
+      <section className="hdb-the hdm-file" aria-label="File hóa đơn">
+        <h4 className="hdb-the__ten">File hóa đơn</h4>
+        {files.length === 0 && <p className="lds-mu">Chưa đính file nào.</p>}
         {files.length > 0 && (
           <ul className="hdm-file__ds">
             {files.map((f) => (

@@ -120,12 +120,10 @@
 @container (max-width: 1200px) {
   .tdtm__than { grid-template-columns: minmax(0, 1fr); }
 }
-/* Vùng nội dung hẹp: bảng cuộn ngang trong thẻ, gợi ý mặt hàng nằm trong dòng thay vì nổi để khỏi bị khung
-   cuộn cắt. */
+/* Vùng nội dung hẹp: bảng cuộn ngang trong thẻ (danh sách gợi ý mặt hàng nổi ở ngoài, không bị cắt). */
 @container (max-width: 860px) {
   .tdtm__cuon { overflow-x: auto; }
   .tdtm__cuon .dtm__bang { min-width: 780px; }
-  .tdtm__cuon .dtm__goi-y { position: static; margin-top: 2px; }
 }
 @media (max-width: 960px) {
   .tdtm { padding: 12px 16px 24px; }
@@ -151,20 +149,50 @@
    `bg-dong` của báo giá in ấn; ở đây chỉ chỉnh ô nhập trong bảng và vài khoảng cách riêng. */
 .bgtm__nhac { margin-bottom: 14px; }
 .bgtm .bgtm__bang.is-nhap tbody td { padding-top: 8px; padding-bottom: 8px; vertical-align: middle; }
-.bgtm .bgtm__bang .dhb__input { width: 100%; min-width: 0; }
-.bgtm .bgtm__bang th:nth-child(2), .bgtm .bgtm__bang td:nth-child(2) { width: 110px; }
-.bgtm .bgtm__bang.is-nhap td.num:nth-child(3) { width: 96px; }
-.bgtm .bgtm__bang.is-nhap td.num:nth-child(4) { width: 130px; }
-.bgtm .bgtm__bang.is-nhap td.num:nth-child(5) { width: 150px; }
-.bgtm .bgtm__bang.is-nhap td.num:nth-child(6) { width: 76px; }
-.bgtm .bgtm__bang.is-nhap td:last-child { width: 36px; text-align: center; }
+/* Trang này không nạp don-hang-ban.css (nơi khai `.dhb__input`), thiếu khai ở đây thì ô hiện trần như trình duyệt.
+   Kiểu ô khớp ô Chiết khấu (`.ck2__o`) đứng cùng hàng. */
+.bgtm .dhb__input {
+  width: 100%; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px;
+  border: 1px solid var(--rule-soft); border-radius: var(--r-3); background: var(--canvas);
+  font-family: var(--ff-sans); font-size: 13px; color: var(--ink);
+}
+.bgtm textarea.dhb__input { height: auto; padding: 8px 10px; resize: vertical; }
+.bgtm .dhb__input::placeholder { color: var(--ash-2); }
+.bgtm .dhb__input:focus {
+  outline: none; border-color: var(--rust); background: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rust) 12%, transparent);
+}
+.bgtm .dhb__input:disabled { background: var(--paper); color: var(--ash-2); }
+.bgtm .dhb__text-right { text-align: right; font-variant-numeric: tabular-nums; }
+.bgtm .bgtm__bang .dtm__tim, .tdtm__luoi .dtm__tim { flex: 1 1 auto; width: 100%; min-width: 0; }
+@media screen and (max-width: 768px) {
+  .bgtm .dhb__input:not(textarea) { height: 44px; }
+}
+/* Bề rộng cột chỉ áp khi còn là bảng: dưới 640px mỗi dòng thành thẻ, ô phải rộng hết thẻ. */
+@media screen and (min-width: 640px) {
+  .bgtm .bgtm__bang th:nth-child(2), .bgtm .bgtm__bang td:nth-child(2) { width: 110px; }
+  .bgtm .bgtm__bang.is-nhap td.num:nth-child(3) { width: 96px; }
+  .bgtm .bgtm__bang.is-nhap td.num:nth-child(4) { width: 130px; }
+  .bgtm .bgtm__bang.is-nhap td.num:nth-child(5) { width: 150px; }
+  .bgtm .bgtm__bang.is-nhap td.num:nth-child(6) { width: 76px; }
+  .bgtm .bgtm__bang.is-nhap td:last-child { width: 36px; text-align: center; }
+}
 .bgtm .bgtm__ghi-khach { margin-top: 14px; }
 .bgtm .bgtm__ls-khung { padding: 12px 16px; }
-/* Ô thêm hàng thả danh sách gợi ý tuyệt đối dưới ô: khung bảng và thẻ của báo giá in ấn cắt mất
-   (`overflow: hidden` / cuộn ngang). Màn rộng mở khung; màn hẹp giữ cuộn ngang, danh sách nằm trong dòng. */
-.bgtm .bg-dong-panel, .bgtm .bg-dong-cuon { overflow: visible; }
+/* Màn hẹp: bảng giữ bề rộng tối thiểu và cuộn ngang trong thẻ. */
 @media (max-width: 900px) {
-  .bgtm .bg-dong-cuon { overflow-x: auto; }
   .bgtm .bg-dong-cuon .bg-dong { min-width: 760px; }
-  .bgtm .bg-dong-cuon .dtm__goi-y { position: static; margin-top: 2px; }
+}
+/* Thẻ trên điện thoại: ô tên hàng rộng hết thẻ, ô chiết khấu cao bằng nút bấm của nó. */
+@media screen and (max-width: 639px) {
+  .tdtm__luoi .dtm__c-hang { width: 100%; min-width: 0; }
+  .tdtm__luoi .ck2__o { height: 44px; }
+  .tdtm__luoi .ck2__in { height: 42px; }
+  /* Ô chiết khấu có nút %/Số nên khuôn thẻ coi là chân nút (mất nhãn, kẻ vạch trên): trả về ô thường. */
+  :root:root table:is(.bgtm__bang, .tdtm__luoi)[data-the] > tbody > tr > td[data-nhan]:has(> .ck2) {
+    border-top: 0 !important; padding-top: 0 !important; margin-top: 0;
+  }
+  :root:root table:is(.bgtm__bang, .tdtm__luoi)[data-the] > tbody > tr > td[data-nhan]:has(> .ck2)::before {
+    content: "Chiết khấu"; margin-right: auto; color: var(--ash-2); font-size: 13px;
+  }
 }

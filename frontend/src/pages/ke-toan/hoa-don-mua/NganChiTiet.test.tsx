@@ -1,4 +1,4 @@
-/** Ngăn chi tiết Hóa đơn mua: xoá file đính kèm phải hỏi lại trước khi gọi máy chủ; Hủy hóa đơn nằm trong menu
+/** Ngăn chi tiết Hóa đơn mua: khuôn hai tab, đối chiếu chỉ hiện khi lệch; xoá file đính kèm phải hỏi lại trước khi gọi máy chủ; Hủy hóa đơn nằm trong menu
  *  Thao tác khác. */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,6 +12,8 @@ vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ token: "token-test" 
 vi.mock("../../../api/client", async (goc) => ({
   ...(await goc<typeof import("../../../api/client")>()),
   api: { hoaDonMua: goi },
+  authed: vi.fn((url: string) => Promise.resolve(url.endsWith("/tram")
+    ? { items: [] } : { items: [{ ma: "kg", ten: "kg" }] })),
 }));
 
 import { NganChiTiet } from "./NganChiTiet";
@@ -34,7 +36,6 @@ describe("NganChiTiet hóa đơn mua", () => {
     render(
       <NganChiTiet dau={hd} eventTick={0} quyen={{ sua: true, huy: true }} onDong={vi.fn()} onDoi={vi.fn()} onSua={vi.fn()} />,
     );
-    await u.click(await screen.findByRole("tab", { name: /Đối chiếu và file/ }));
     await u.click(await screen.findByRole("button", { name: `Xoá ${FILE.file_name}` }));
     expect(await screen.findByText(`Xoá file ${FILE.file_name}?`)).toBeInTheDocument();
     expect(goi.xoaDinhKem).not.toHaveBeenCalled();
@@ -49,10 +50,37 @@ describe("NganChiTiet hóa đơn mua", () => {
     render(
       <NganChiTiet dau={hd} eventTick={0} quyen={{ sua: true, huy: true }} onDong={vi.fn()} onDoi={vi.fn()} onSua={vi.fn()} />,
     );
-    await u.click(await screen.findByRole("tab", { name: /Đối chiếu và file/ }));
     await u.click(await screen.findByRole("button", { name: `Xoá ${FILE.file_name}` }));
     await u.click(await screen.findByRole("button", { name: "Hủy" }));
     expect(goi.xoaDinhKem).not.toHaveBeenCalled();
+  });
+
+  it("khớp: tiêu đề là nhà cung cấp, hai tab, không chip Lệch và không dòng đối chiếu", async () => {
+    const hd = hoaDonMuaMau({ id: 4, lines: [] });
+    goi.chiTiet.mockResolvedValue(hd);
+    render(
+      <NganChiTiet dau={hd} eventTick={0} quyen={{ sua: true, huy: true }} onDong={vi.fn()} onDoi={vi.fn()} onSua={vi.fn()} />,
+    );
+    expect(await screen.findByRole("heading", { name: "Công ty Giấy Hồng Hà" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Hóa đơn", "Lịch sử"]);
+    expect(screen.queryByText("Lệch")).toBeNull();
+    expect(screen.queryByText(/Máy cộng/)).toBeNull();
+  });
+
+  it("lệch tổng: chip Lệch, chỉ dòng tổng bị lệch ghi số máy cộng và phần chênh", async () => {
+    const goc = hoaDonMuaMau();
+    const hd = hoaDonMuaMau({
+      id: 4, lines: [], lech: true, tong_go: 11_001_600,
+      doi_chieu: { ...goc.doi_chieu, tong_go: 11_001_600, lech_tong: -1_600, lech: true },
+    });
+    goi.chiTiet.mockResolvedValue(hd);
+    render(
+      <NganChiTiet dau={hd} eventTick={0} quyen={{ sua: true, huy: true }} onDong={vi.fn()} onDoi={vi.fn()} onSua={vi.fn()} />,
+    );
+    expect(await screen.findByText("Lệch")).toBeInTheDocument();
+    expect(screen.getAllByText(/Máy cộng/)).toHaveLength(1);
+    expect(screen.getByText("Máy cộng 11.000.000")).toBeInTheDocument();
+    expect(screen.getByText("Cao hơn 1.600")).toBeInTheDocument();
   });
 
   it("Hủy hóa đơn nằm trong menu Thao tác khác", async () => {

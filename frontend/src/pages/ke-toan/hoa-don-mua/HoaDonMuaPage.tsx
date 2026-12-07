@@ -2,7 +2,7 @@
  *
  *  Đầu trang (tiêu đề, nút "Ghi hóa đơn mua") → ô tìm + thanh lọc chung `ThanhLoc` (kỳ theo Ngày hóa đơn /
  *  Ngày ghi + nhà cung cấp, trạng thái, lệch so với dòng) + nút Cột → lưới đặc + chân phân trang đầy đủ.
- *  Bấm dòng mở ngăn chi tiết, nút ghi mở ngăn ghi hai bước. Lọc, đếm, phân trang ở MÁY CHỦ; kỳ và bộ lọc
+ *  Bấm dòng mở ngăn chi tiết, nút ghi mở ngăn ghi một màn. Lọc, đếm, phân trang ở MÁY CHỦ; kỳ và bộ lọc
  *  ghi lên URL. Sự kiện `purchase_invoice_changed` (qua `eventTick`) làm bảng và ngăn tự nạp lại. */
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +56,7 @@ export function HoaDonMuaPage({ eventTick = 0 }: { navigate?: NavigateFn; eventT
   const [loi, setLoi] = useState<string | null>(null);
   const [mo, setMo] = useState<HoaDonMua | null>(null);
   /** Ngăn ghi: `sua` có = đang sửa hóa đơn đó (đã nạp đủ dòng), không có = ghi mới. */
-  const [moGhi, setMoGhi] = useState<{ sua: HoaDonMua | null; ncc?: NccDaChon | null; tichHet?: boolean } | null>(null);
+  const [moGhi, setMoGhi] = useState<{ sua: HoaDonMua | null; ncc?: NccDaChon | null } | null>(null);
   const [moHangCho, setMoHangCho] = useState(false);
   const [hangCho, setHangCho] = useState<HoaDonMuaHangCho[] | null>(null);
   const [loiHangCho, setLoiHangCho] = useState<string | null>(null);
@@ -209,7 +209,7 @@ export function HoaDonMuaPage({ eventTick = 0 }: { navigate?: NavigateFn; eventT
           onDong={() => setMoHangCho(false)}
           onGhi={(k) => {
             setMoHangCho(false);
-            setMoGhi({ sua: null, ncc: { id: k.supplier_id, name: k.supplier_name }, tichHet: true });
+            setMoGhi({ sua: null, ncc: { id: k.supplier_id, name: k.supplier_name } });
           }}
         />
       )}
@@ -217,7 +217,6 @@ export function HoaDonMuaPage({ eventTick = 0 }: { navigate?: NavigateFn; eventT
         <NganGhi
           sua={moGhi.sua}
           nccSan={moGhi.ncc ?? null}
-          tichHet={moGhi.tichHet}
           onDong={() => setMoGhi(null)}
           onDaGhi={(hd) => {
             setMoGhi(null);

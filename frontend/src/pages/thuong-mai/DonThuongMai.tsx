@@ -1,7 +1,7 @@
 // Đơn thương mại — chỉ In Hà Phương (phân hệ `thuong_mai`, docs/design-hang-thuong-mai-ha-phuong.md §6).
 // Hai mảnh gắn vào màn Đơn hàng bán: hộp Tạo / Sửa đơn thương mại, và thẻ Xuất hàng trong ngăn đơn.
 // Đơn thương mại không báo giá, không PO, không ngày giao, không sản xuất.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError, type CustomerRow, type OrderDetail } from "../../api/client";
 import {
@@ -198,6 +198,38 @@ export function ChonKhach({ value, onChange }: { value: KhachChon | null; onChan
   );
 }
 
+/** Chỗ đặt danh sách nổi theo ô gõ: nằm ở `body` nên không khung nào cắt được; dưới thiếu chỗ thì lật lên
+ *  trên; cuộn trang hay đổi cỡ màn thì bám theo ô. */
+function useViTriNoi(mo: boolean, neo: RefObject<HTMLInputElement>) {
+  const [vt, setVt] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!mo) { setVt(null); return; }
+    const dat = () => {
+      const r = neo.current?.getBoundingClientRect();
+      if (!r) return;
+      const rongMan = document.documentElement.clientWidth;
+      const caoMan = window.innerHeight;
+      const rong = Math.min(Math.max(r.width, 620), rongMan - 16);
+      const duoi = caoMan - r.bottom - 10;
+      const tren = r.top - 10;
+      const lat = duoi < 240 && tren > duoi;
+      setVt({
+        left: Math.max(8, Math.min(r.left, rongMan - rong - 8)),
+        width: rong,
+        maxHeight: Math.max(120, Math.min(320, lat ? tren : duoi)),
+        // Khai đủ cả hai cạnh: luật chung của danh sách có sẵn `top`, bỏ trống là nó đè lên lúc lật.
+        top: lat ? "auto" : r.bottom + 2,
+        bottom: lat ? caoMan - r.top + 2 : "auto",
+      });
+    };
+    dat();
+    window.addEventListener("scroll", dat, true);
+    window.addEventListener("resize", dat);
+    return () => { window.removeEventListener("scroll", dat, true); window.removeEventListener("resize", dat); };
+  }, [mo, neo]);
+  return vt;
+}
+
 /** Ô tìm chọn mặt hàng thương mại (mã / tên). Truyền `tonKho` thì danh sách gợi ý kèm tồn ở kho đó
  *  (`khoId` null = cộng mọi kho). Mỗi ĐVT của mặt hàng một dòng riêng, mã và tên hai cột riêng. */
 export function ChonHang({ value, onChange, tonKho, goiY = "Gõ mã hoặc tên hàng" }: {
@@ -241,11 +273,18 @@ export function ChonHang({ value, onChange, tonKho, goiY = "Gõ mã hoặc tên 
   // Mỗi (mặt hàng, ĐVT) một dòng: bấm dòng "thùng" là dòng đơn lấy luôn ĐVT thùng.
   const muc = useMemo(() => ds.flatMap((h) => dvtCua(h).map((m) => ({ h, m }))), [ds]);
   const chon = (h: HangThuongMai, m: string) => { onChange(h, m); setMo(false); };
+  const neo = useRef<HTMLInputElement>(null);
+  const vt = useViTriNoi(mo, neo);
+  const dsRef = useRef<HTMLDivElement>(null);
+  // Dòng tô bằng phím luôn nằm trong tầm nhìn khi danh sách dài hơn khung.
+  useEffect(() => {
+    dsRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView?.({ block: "nearest" });
+  }, [chiSo]);
   return (
-    // `data-khong-goi-y`: ô bảng chứa danh sách nổi bị bong bóng chung của bảng coi là "cắt chữ" và
-    // bung cả danh sách thành chữ; tên đã chọn bị cắt thì xem bằng `title` của ô gõ.
+    // `data-khong-goi-y`: bong bóng chung của bảng không bung chữ ở ô này; tên đã chọn bị cắt thì xem bằng
+    // `title` của ô gõ.
     <div className="dtm__tim" data-khong-goi-y="">
-      <input className="dhb__input" aria-label="Mặt hàng" placeholder={goiY}
+      <input ref={neo} className="dhb__input" aria-label="Mặt hàng" placeholder={goiY}
         value={mo ? q : value ? value.ten : q}
         title={value && !mo ? `${value.ten} (${value.ma})` : undefined}
         onFocus={() => { setMo(true); setQ(""); }}
@@ -255,12 +294,14 @@ export function ChonHang({ value, onChange, tonKho, goiY = "Gõ mã hoặc tên 
           if (e.key === "ArrowDown") { e.preventDefault(); setChiSo((i) => Math.min(muc.length - 1, i + 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setChiSo((i) => Math.max(0, i - 1)); }
           else if (e.key === "Enter") { e.preventDefault(); chon(muc[chiSo].h, muc[chiSo].m); }
-          else if (e.key === "Escape") setMo(false);
+          // Esc chỉ gập danh sách, không đóng hộp thoại chứa ô.
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMo(false); }
         }}
         onClick={() => setMo(true)}
         onChange={(e) => { setQ(e.target.value); setMo(true); }} />
-      {mo && (
-        <div className="dtm__goi-y" role="listbox" aria-label="Mặt hàng tìm được">
+      {mo && vt && createPortal(
+        <div ref={dsRef} className="dtm__goi-y dtm__goi-y--noi" role="listbox" aria-label="Mặt hàng tìm được"
+          data-khong-goi-y="" style={vt} onMouseDown={(e) => e.preventDefault()}>
           {ds.length === 0 ? (
             <p className="dtm__goi-y-trong">{q.trim() ? "Không có mặt hàng khớp." : "Chưa có mặt hàng thương mại nào."}</p>
           ) : (
@@ -280,20 +321,21 @@ export function ChonHang({ value, onChange, tonKho, goiY = "Gõ mã hoặc tên 
                     className={`dtm__goi-y-dong${i === chiSo ? " is-chon" : ""}${coTon ? " co-ton" : ""}`}
                     onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setChiSo(i)} onClick={() => chon(h, m)}>
                     <span className="dtm__goi-y-ma">{h.ma}</span>
-                    <span className="dtm__goi-y-ten" title={h.ten}>{h.ten}</span>
+                    <span className="dtm__goi-y-ten">{h.ten}</span>
                     <span>{tenDvt(m)}</span>
                     {coTon && (
-                      <span className={`dtm__goi-y-so${t != null && t <= 0 ? " is-het" : ""}`}>
+                      <span className={`dtm__goi-y-so${t != null && t <= 0 ? " is-het" : ""}`} data-nhan="Tồn">
                         {t == null ? "—" : t <= 0 ? "Hết" : Number(t.toFixed(3)).toLocaleString("vi-VN")}
                       </span>
                     )}
-                    <span className="dtm__goi-y-so">{gia == null ? "—" : soVN(gia)}</span>
+                    <span className="dtm__goi-y-so" data-nhan="Giá">{gia == null ? "—" : soVN(gia)}</span>
                   </button>
                 );
               })}
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

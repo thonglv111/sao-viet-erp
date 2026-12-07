@@ -660,11 +660,11 @@ function BangLanXuat({ td, order, onIn, cachGiao }: {
   const dvCua = (lineId: number) => td.cum.find((c) => c.order_line_ids.includes(lineId))?.don_vi ?? "";
   return (
     <div className="dhb__the-bang">
-      <table className="dhb__g dhb__g--lx">
+      <table className={`dhb__g dhb__g--lx${nhieuHang ? " dhb__g--lx-nhieu" : ""}`}>
         <thead>
           <tr>
             <th>Lần xuất</th><th>Ngày cần giao</th>
-            {nhieuHang && <th>Mặt hàng</th>}
+            {nhieuHang && <th className="dhb__lx-hang">Mặt hàng</th>}
             <th className="dhb__text-right">Số lượng</th>
             {cachGiao && <th>Cách giao</th>}
             <th>Kho</th><th />
@@ -679,24 +679,34 @@ function BangLanXuat({ td, order, onIn, cachGiao }: {
             const khacDiaChi = y.dia_chi && y.dia_chi !== order.delivery_address;
             const hang = y.dong.length > 0 ? y.dong : [null];
             const n = hang.length;
+            // Đơn nhiều mặt hàng: hai dòng phụ đứng ở cột Mặt hàng (cột rộng nhất) để cột mã phiếu không phải nới.
+            const diaChiKhac = khacDiaChi && <small>{nhieuHang ? "Giao tới " : ""}{y.dia_chi}</small>;
+            const lyDoHuyYc = y.trang_thai === "da_huy" && y.ly_do_huy && <small>Lý do huỷ: {y.ly_do_huy}</small>;
             return (
               <Fragment key={y.id}>
                 {hang.map((d, i) => (
                   <tr key={d?.order_line_id ?? "rong"} className={i > 0 ? "dhb__g-tiep" : undefined}>
                     {i === 0 && (
                       <>
-                        <td rowSpan={n} className="dhb__g-hai">
+                        <td rowSpan={n} className="dhb__g-hai dhb__lx-lan">
                           {phieu.length > 0
                             ? phieu.map((m) => <span key={m} className="dhb__mono">{m}</span>)
                             : <span className="dhb__muted">{huy ? "—" : "chờ kho lập phiếu"}</span>}
-                          {khacDiaChi && <small>{y.dia_chi}</small>}
-                          {y.trang_thai === "da_huy" && y.ly_do_huy && <small>Lý do huỷ: {y.ly_do_huy}</small>}
+                          {!nhieuHang && diaChiKhac}
+                          {!nhieuHang && lyDoHuyYc}
                         </td>
                         <td rowSpan={n} className="dhb__mono">{fmtDate(y.ngay_can_giao)}</td>
                       </>
                     )}
-                    {nhieuHang && <td>{d ? d.ten || "Hàng" : ""}</td>}
-                    <td className="dhb__text-right dhb__mono">
+                    {/* Dòng mặt hàng thứ hai trở đi thiếu các ô gộp, thẻ điện thoại đoán nhãn theo vị trí sẽ sai. */}
+                    {nhieuHang && (
+                      <td className="dhb__g-hai" data-vai-the="ten">
+                        {d ? d.ten || "Hàng" : ""}
+                        {i === 0 && diaChiKhac}
+                        {i === 0 && lyDoHuyYc}
+                      </td>
+                    )}
+                    <td className="dhb__text-right dhb__mono" data-nhan-the="Số lượng" data-vai-the="">
                       {/* Kho đã xuất thì nói số khách thực nhận: kho sửa giảm phiếu thì số này giảm theo. */}
                       {d ? `${so(xong ? d.da_giao : d.qty)}${dvCua(d.order_line_id) ? ` ${dvCua(d.order_line_id)}` : ""}` : ""}
                     </td>

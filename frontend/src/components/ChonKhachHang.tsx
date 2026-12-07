@@ -119,15 +119,21 @@ export type KhachDaChon = { id: number; name: string; code?: string | null; phon
 
 const phuSdt = (k: CustomerRow) => (k.phone ? <span>{k.phone}</span> : null);
 
-/** Một ô Khách hàng đứng riêng (cùng khuôn ô đầu của dải ở Phiếu tính giá): bấm mở danh sách tìm. */
-export function OChonKhach({
+/** Khung một ô chọn đứng riêng (cùng khuôn ô đầu của dải ở Phiếu tính giá): bấm mở danh sách tìm, bấm ra
+ *  ngoài hoặc Esc thì gập. `children` dựng danh sách; chọn xong gọi `dong()`. */
+export function OChonMot({
+  nhan,
   value,
-  onChange,
+  trong,
   khoa,
+  children,
 }: {
-  value: KhachDaChon | null;
-  onChange: (k: KhachDaChon) => void;
+  nhan: string;
+  value: { name: string; code?: string | null; phone?: string | null } | null;
+  /** Chữ mời khi chưa chọn. */
+  trong: string;
   khoa?: boolean;
+  children: (dong: () => void) => ReactNode;
 }) {
   const [mo, setMo] = useState(false);
   const goc = useRef<HTMLDivElement>(null);
@@ -138,7 +144,7 @@ export function OChonKhach({
     const dong = (e: MouseEvent) => {
       if (goc.current && !goc.current.contains(e.target as Node)) setMo(false);
     };
-    // Esc chỉ gập danh sách khách (không đóng cả ngăn chứa nó) và trả con trỏ về ô.
+    // Esc chỉ gập danh sách (không đóng cả ngăn chứa nó) và trả con trỏ về ô.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -166,7 +172,7 @@ export function OChonKhach({
       >
         <div className="dkh__k">
           <Building2 size={13} aria-hidden="true" />
-          Khách hàng
+          {nhan}
           <ChevronDown size={13} className="dkh__chev" aria-hidden="true" />
         </div>
         {value ? (
@@ -182,25 +188,46 @@ export function OChonKhach({
         ) : (
           <span className="dkh__empty">
             <Plus size={13} aria-hidden="true" />
-            Chọn khách hàng
+            {trong}
           </span>
         )}
       </button>
       {mo && (
         <div className="dkh__pop dkh__pop--kh">
-          <DsTimKhach
-            chonId={value?.id ?? null}
-            goiY="Gõ tên, số điện thoại hoặc mã số thuế"
-            phu={phuSdt}
-            onChon={(k) => {
-              setMo(false);
-              nut.current?.focus();
-              if (k.id !== value?.id) onChange({ id: k.id, name: k.name, code: k.code, phone: k.phone });
-            }}
-          />
+          {children(() => {
+            setMo(false);
+            nut.current?.focus();
+          })}
         </div>
       )}
     </div>
+  );
+}
+
+/** Một ô Khách hàng đứng riêng. */
+export function OChonKhach({
+  value,
+  onChange,
+  khoa,
+}: {
+  value: KhachDaChon | null;
+  onChange: (k: KhachDaChon) => void;
+  khoa?: boolean;
+}) {
+  return (
+    <OChonMot nhan="Khách hàng" trong="Chọn khách hàng" value={value} khoa={khoa}>
+      {(dong) => (
+        <DsTimKhach
+          chonId={value?.id ?? null}
+          goiY="Gõ tên, số điện thoại hoặc mã số thuế"
+          phu={phuSdt}
+          onChon={(k) => {
+            dong();
+            if (k.id !== value?.id) onChange({ id: k.id, name: k.name, code: k.code, phone: k.phone });
+          }}
+        />
+      )}
+    </OChonMot>
   );
 }
 

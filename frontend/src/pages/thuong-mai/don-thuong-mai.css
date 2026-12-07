@@ -23,9 +23,18 @@
 .dtm__goi-y-dong { width: 100%; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
 .dtm__goi-y-dong.is-chon { background: var(--surface-hover, #f2f4f7); }
 .dtm__goi-y-ma { color: var(--text-muted, #667085); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dtm__goi-y-ten { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtm__goi-y-ten { min-width: 0; overflow-wrap: anywhere; }
 .dtm__goi-y-so { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dtm__goi-y-so.is-het { color: var(--danger, #d92d20); }
+/* Danh sách mặt hàng nổi ở `body` (chỗ đặt do `ChonHang` tính), đứng trên cả hộp thoại. */
+.dtm__goi-y.dtm__goi-y--noi { position: fixed; z-index: 1000; right: auto; margin: 0; max-width: none; box-sizing: border-box; }
+@media (max-width: 640px) {
+  .dtm__goi-y--noi .dtm__goi-y-dau { display: none; }
+  .dtm__goi-y--noi .dtm__goi-y-dong { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .dtm__goi-y--noi .dtm__goi-y-ten { order: -1; flex-basis: 100%; }
+  .dtm__goi-y--noi .dtm__goi-y-so[data-nhan]::before { content: attr(data-nhan) " "; color: var(--text-muted, #667085); }
+  .dtm__goi-y--noi .dtm__goi-y-so:last-child { margin-left: auto; }
+}
 /* Ô chọn khách: danh sách một cột, rộng bằng ô gõ (khối khách hẹp, nằm cột phải). */
 ul.dtm__goi-y { width: 100%; margin: 0; list-style: none; }
 ul.dtm__goi-y button {

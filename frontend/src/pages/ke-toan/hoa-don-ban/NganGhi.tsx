@@ -15,11 +15,11 @@ import { OChonKhach, type KhachDaChon } from "../../../components/ChonKhachHang"
 import { OGoDinhDang } from "../../../components/OGoDinhDang";
 import { CuonLuoi, rongLuoi, soVN, useCauHinhLuoi } from "../../../components/LuoiDs";
 import { useLaDienThoai } from "../../../utils/dienThoai";
-import { amountInWords } from "../../../utils/format";
 import { homNayVN } from "../../../utils/ky";
 import { NHAN_TIEN, ngay } from "../shared/dinhDang";
 import { OF, idO, nhayToiLoi, type LoiForm } from "../shared/KhungFormPhieu";
-import { NganPhai, useDongNgan } from "../shared/NganPhai";
+import { NganPhai } from "../shared/NganPhai";
+import { ChanTong, Loi, NutDong, TheTong } from "../shared/ghiHoaDon";
 import {
   COT_HANG, dongGuiDi, dongKhacMoi, dongTuGoiY, khoaLuot, loiDong, soTuChu, tienDong, tongTheoDon, type DongGhi,
 } from "./dongGhi";
@@ -28,16 +28,6 @@ import {
 const hienSo = (v: string) => (v === "" ? "" : soTuChu(v).toLocaleString("vi-VN"));
 const chiSo = (v: string) => v.replace(/\D/g, "");
 const khoaCua = (l: HoaDonBanLuot) => khoaLuot(l.kind_luot, l.luot_id);
-
-/** Nút Đóng ở chân ngăn: đi qua `useDongNgan` để gõ dở thì hỏi "Bỏ chứng từ đang ghi?" như Esc và nút ✕. */
-function NutDong() {
-  const dong = useDongNgan();
-  return <button type="button" className="kt-btn kt-btn--tron" onClick={dong}>Đóng</button>;
-}
-
-function Loi({ chu }: { chu: string }) {
-  return <span className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{chu}</span>;
-}
 
 export function NganGhi({
   khachSan, onDong, onDaGhi,
@@ -274,13 +264,7 @@ export function NganGhi({
 
   const cotPhai = coBang ? (
     <div className="hdb-phai">
-      <section className="hdb-the" aria-label="Tổng tiền">
-        <dl className="hdb-tong">
-          <dt>{NHAN_TIEN.truocThue}</dt><dd>{soVN(tongTruoc)}</dd>
-          <dt>{NHAN_TIEN.thue}</dt><dd>{soVN(tongThue)}</dd>
-          <div className="hdb-tong__chot"><dt>{NHAN_TIEN.tong}</dt><dd>{soVN(tong)}</dd></div>
-        </dl>
-        {tong > 0 && <p className="hdb-bangchu">{amountInWords(tong)}</p>}
+      <TheTong truoc={tongTruoc} thue={tongThue} tong={tong}>
         {tongDon.length > 1 && (
           <>
             <h4 className="hdb-the__ten">Tách theo đơn</h4>
@@ -293,7 +277,7 @@ export function NganGhi({
             </dl>
           </>
         )}
-      </section>
+      </TheTong>
       <section className="hdb-the hdb-the--o" aria-label="Hóa đơn">
         <OF khoa="hdb-ngayct" nhan="Ngày chứng từ" batBuoc ngay loi={loiNgay}>
           <ChonNgay id="pcf-hdb-ngayct" aria-label="Ngày chứng từ" max={homNayVN()} value={ngayCt} onChange={datO(setNgayCt)} required />
@@ -334,7 +318,7 @@ export function NganGhi({
           <span className="hdb-chan-trai">
             {coBang && (
               <>
-                <span className="hdb-chan-tong">{NHAN_TIEN.tong} <span>{soVN(tong)}</span></span>
+                <ChanTong tong={tong} />
                 <span>{`${luotDaTich.length} lượt`}</span>
               </>
             )}
