@@ -21340,3 +21340,16 @@ def _migrate_ngay_cong_luot_cham(db: Session) -> None:
 
 
 MIGRATIONS.append(("0507_ngay_cong_luot_cham", _migrate_ngay_cong_luot_cham))
+
+def _migrate_diem_mat_that(db: Session) -> None:
+    """0509 (09/12/2026) — cột `attendance_logs.mat_that_diem`: điểm mặt thật 0–1 của lượt có ảnh (chống
+    chấm hộ bằng ảnh in, màn hình). Lượt cũ để rỗng. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "attendance_logs" not in insp.get_table_names():
+        return
+    if "mat_that_diem" not in _existing_columns(insp, "attendance_logs"):
+        db.execute(text("ALTER TABLE attendance_logs ADD COLUMN mat_that_diem FLOAT"))
+    db.commit()
+
+
+MIGRATIONS.append(("0509_diem_mat_that", _migrate_diem_mat_that))

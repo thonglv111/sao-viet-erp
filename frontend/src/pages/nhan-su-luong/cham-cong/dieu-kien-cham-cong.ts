@@ -1,8 +1,10 @@
 /** Điều kiện lọc của ba danh sách HCNS trong màn Chấm công (06/10/2026): Nhật ký chấm công,
  *  Đi muộn / về sớm (hàng duyệt), Yêu cầu chỉnh công. Lọc, đếm tab, phân trang ở máy chủ. */
+import { useMemo } from "react";
 import { Clock, MapPin, ScanFace } from "lucide-react";
 
 import { api, type ThamSoLoc } from "../../../api/client";
+import { useTat } from "../../../auth/permissions";
 import type { GiaTriUrl } from "../../ke-toan/shared/urlMan";
 import { soLenUrl, soTuUrl } from "../../thanh-loc/ky-danh-sach";
 import { chuThanhId, idThanhChu, useLuaChonLoc } from "../../thanh-loc/lua-chon";
@@ -22,14 +24,21 @@ export const MAN_CHAM_CONG = "cham-cong";
 // --- Nhật ký chấm công --------------------------------------------------------
 
 /** Nhãn ảnh khuôn mặt — chỉ người có ô "Xem ảnh chấm công" mới thấy điều kiện này. */
-export type NhanLoc = "khong_dung" | "khong_ro" | "khong_anh" | "da_bo";
+export type NhanLoc = "khong_dung" | "nghi_gia" | "khong_ro" | "khong_anh" | "da_bo";
 export const NHAN_LOC: { value: NhanLoc; nhan: string }[] = [
   { value: "khong_dung", nhan: "Không đúng mặt" },
+  { value: "nghi_gia", nhan: "Nghi mặt giả" },
   { value: "khong_ro", nhan: "Không rõ mặt" },
   { value: "khong_anh", nhan: "Không có ảnh" },
   { value: "da_bo", nhan: "Đã thu hồi" },
 ];
 const laNhan = (v: string): v is NhanLoc => NHAN_LOC.some((n) => n.value === v);
+
+/** Nhãn bày ra để chọn: "Nghi mặt giả" chỉ có khi phân hệ `nhan_mat_gia` bật. */
+export function useNhanLoc(): typeof NHAN_LOC {
+  const coNghiGia = !useTat()("nhan_mat_gia");
+  return useMemo(() => NHAN_LOC.filter((n) => coNghiGia || n.value !== "nghi_gia"), [coNghiGia]);
+}
 
 export type LocNhatKy = LocNguoi & { diem?: number; nhan?: NhanLoc[] };
 export const LOC_NK_TRONG: LocNhatKy = {};
@@ -52,6 +61,7 @@ export const locNhatKyLenUrl = (l: LocNhatKy): GiaTriUrl => ({
 
 /** `xemAnh` = có quyền xem ảnh và cờ khuôn mặt bật. */
 export function useDieuKienNhatKy(xemAnh = false): DieuKien<LocNhatKy>[] {
+  const nhanLoc = useNhanLoc();
   const nv = useLuaChonLoc((t) => api.attendance.locLogs(t, "nhan_vien"));
   const phong = useLuaChonLoc((t) => api.attendance.locLogs(t, "phong"));
   const diem = useLuaChonLoc((t) => api.attendance.locLogs(t, "diem"));
@@ -65,7 +75,7 @@ export function useDieuKienNhatKy(xemAnh = false): DieuKien<LocNhatKy>[] {
     },
     ...(xemAnh
       ? [{
-          khoa: "nhan", nhan: "Nhãn", icon: ScanFace, kieu: "nhieu" as const, giaTri: NHAN_LOC,
+          khoa: "nhan", nhan: "Nhãn", icon: ScanFace, kieu: "nhieu" as const, giaTri: nhanLoc,
           doc: (l: LocNhatKy) => l.nhan ?? [],
           ghi: (l: LocNhatKy, v: string[]) => ({ ...l, nhan: v.filter(laNhan) }),
         }]

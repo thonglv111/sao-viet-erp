@@ -1,19 +1,30 @@
-"""Đọc khuôn mặt trong một ảnh JPEG: YuNet tìm mặt, SFace đổi mặt thành 128 số.
+"""Đọc khuôn mặt trong một ảnh JPEG: YuNet tìm mặt, SFace đổi mặt thành 128 số. Riêng điểm mặt thật
+(ảnh in, màn hình thì điểm thấp) do ResNet-50 chấm, gọi tách bằng `diem_mat_that_jpeg`.
 
-Chỉ chỗ này dùng OpenCV và numpy, và import BÊN TRONG hàm (web và CI không cài). Mô hình lấy từ
-OpenCV Zoo, xem `mo_hinh_onnx/NGUON.md`.
+Chỉ chỗ này dùng OpenCV và numpy, và import BÊN TRONG hàm (web và CI không cài). Nguồn mô hình xem
+`mo_hinh_onnx/NGUON.md`.
 """
 from __future__ import annotations
 
 import io
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+log = logging.getLogger(__name__)
+
 THU_MUC = Path(__file__).resolve().parent / "mo_hinh_onnx"
 TEP_TIM_MAT = THU_MUC / "face_detection_yunet_2023mar_int8.onnx"
 TEP_NHAN_MAT = THU_MUC / "face_recognition_sface_2021dec_int8.onnx"
+TEP_CHONG_GIA = THU_MUC / "chong_gia_resnet50.onnx"
+CANH_VAO_CHONG_GIA = 224
+#: Lớp "mặt thật" trong hai lớp đầu ra; lớp 1 là giả.
+LOP_MAT_THAT = 0
+#: Chuẩn hoá ImageNet theo thứ tự R, G, B: đúng đầu vào lúc huấn luyện.
+TRUNG_BINH_RGB = (0.485, 0.456, 0.406)
+DO_LECH_RGB = (0.229, 0.224, 0.225)
 
 KHONG_THAY_MAT = "khong_thay_mat"
 MAT_NHO = "mat_nho"
@@ -47,6 +58,50 @@ def nap():
     tim = cv2.FaceDetectorYN.create(str(TEP_TIM_MAT), "", (320, 320), DIEM_TIM_MAT, 0.3, 50)
     nhan = cv2.FaceRecognizerSF.create(str(TEP_NHAN_MAT), "")
     return tim, nhan
+
+
+@lru_cache
+def nap_mat_that():
+    """`(mô hình chống giả,)`. Nạp hỏng (thiếu tệp…) thì trả rỗng: so mặt vẫn chạy."""
+    try:
+        import cv2
+
+        return (cv2.dnn.readNetFromONNX(str(TEP_CHONG_GIA)),)
+    except Exception:  # noqa: BLE001
+        log.exception("Không nạp được mô hình chống giả, bỏ qua chấm điểm mặt thật")
+        return ()
+
+
+def diem_mat_that_jpeg(jpeg: bytes) -> float | None:
+    """Xác suất mặt thật 0–1 của một ảnh JPEG; None khi không chấm được, không bao giờ ném lỗi.
+
+    Đưa vào CẢ KHUNG ảnh gốc (ảnh chụp 640×640), không thu về `CANH_ANH_TOI_DA` và không cắt mặt, thu
+    thẳng về 224×224: đúng cách đã đo (10/12/2026, không nghi oan ảnh nào trong 5 selfie của công ty;
+    cắt sát mặt thì điểm tụt). Mất chừng 0,25 giây một ảnh trên một CPU nên chỉ vòng hàng đợi gọi.
+    """
+    mang = nap_mat_that()
+    if not mang:
+        return None
+    try:
+        import cv2
+        import numpy as np
+        from PIL import Image
+
+        rong, cao = Image.open(io.BytesIO(jpeg)).size
+        if rong * cao > SO_DIEM_ANH_TOI_DA:
+            return None
+        anh = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if anh is None:
+            return None
+        anh = cv2.cvtColor(cv2.resize(anh, (CANH_VAO_CHONG_GIA, CANH_VAO_CHONG_GIA)), cv2.COLOR_BGR2RGB)
+        vao = (anh.astype(np.float32) / 255 - np.float32(TRUNG_BINH_RGB)) / np.float32(DO_LECH_RGB)
+        mang[0].setInput(np.transpose(vao, (2, 0, 1))[np.newaxis].copy())
+        dau_ra = mang[0].forward()[0].astype(np.float64)
+        mu = np.exp(dau_ra - dau_ra.max())
+        return float(mu[LOP_MAT_THAT] / mu.sum())
+    except Exception:  # noqa: BLE001
+        log.exception("Chấm điểm mặt thật lỗi")
+        return None
 
 
 def doc_mat(jpeg: bytes) -> KetQuaDoc:

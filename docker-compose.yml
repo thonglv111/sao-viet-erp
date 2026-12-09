@@ -177,6 +177,8 @@ services:
       APP_DIEN_THOAI: ${APP_DIEN_THOAI:-false}
       # Chấm công ảnh khuôn mặt (08/12/2026): deploy.yml bật ở cả staging lẫn production; không đặt = tắt.
       KHUON_MAT: ${KHUON_MAT:-false}
+      # Nhãn "Nghi mặt giả" (10/12/2026): chỉ STAGING bật (deploy.yml); không đặt = tắt, vẫn lưu điểm.
+      KHUON_MAT_NHAN_GIA: ${KHUON_MAT_NHAN_GIA:-false}
       # So ngay lúc chụp: gọi tiến trình so mặt. Nó tắt hay bận thì màn chụp chỉ không báo gì.
       KHUON_MAT_URL: http://khuon-mat:8001
       IOS_TESTFLIGHT_LINK: ${IOS_TESTFLIGHT_LINK:-}
@@ -237,7 +239,8 @@ services:
     logging: *logging
     # Một CPU: đủ cho so ngay lúc chụp lẫn hàng đợi, vẫn không tranh hết CPU của web lúc đầu ca.
     cpus: 1.0
-    mem_limit: 512m
+    # 1 GB: mô hình chống giả ResNet-50 (10/12/2026) đưa bộ nhớ của riêng ba mô hình lên chừng 350 MB.
+    mem_limit: 1g
     expose:
       - "8001"                           # so ngay lúc chụp, chỉ `backend` gọi
     depends_on:
@@ -253,6 +256,7 @@ services:
       DB_MAX_OVERFLOW: 1
       PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
       KHUON_MAT: ${KHUON_MAT:-false}
+      KHUON_MAT_NHAN_GIA: ${KHUON_MAT_NHAN_GIA:-false}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}

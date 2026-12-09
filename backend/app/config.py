@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     # Chấm công có ảnh khuôn mặt (08/12/2026): bật ở STAGING trước, production mặc định tắt. Env riêng
     # `KHUON_MAT=true`, bật phân hệ `khuon_mat` (app/phan_he.py).
     khuon_mat: bool = False
+    # Nhãn "Nghi mặt giả" (10/12/2026): chỉ bật ở STAGING. Env riêng `KHUON_MAT_NHAN_GIA=true`, bật phân hệ
+    # `nhan_mat_gia` (app/phan_he.py).
+    khuon_mat_nhan_gia: bool = False
     # Địa chỉ NỘI BỘ của tiến trình so mặt, để so ngay lúc chụp (compose: http://khuon-mat:8001).
     # Rỗng = không so ngay, màn chụp im lặng.
     khuon_mat_url: str = ""

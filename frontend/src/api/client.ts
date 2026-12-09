@@ -5725,8 +5725,8 @@ export interface AttendanceLog {
   note?: string | null;
   /** Ảnh khuôn mặt. Máy chủ để rỗng khi cờ tắt hoặc người gọi không được xem. */
   anh_url?: string | null;
-  /** cho | dung | khong_dung | khong_ro | khong_anh | khong_chac | loi. Chỉ `khong_dung`, `khong_ro`,
-   *  `khong_anh` ra nhãn. */
+  /** cho | dung | khong_dung | nghi_gia | khong_ro | khong_anh | khong_chac | loi. Chỉ `khong_dung`,
+   *  `nghi_gia`, `khong_ro`, `khong_anh` ra nhãn. */
   mat_ket_qua?: string | null;
   mat_giong_ten?: string | null;
   /** Lượt đã bị thu hồi (không xoá): lúc thu hồi và lý do. */
@@ -14248,7 +14248,7 @@ export const api = {
       });
     },
     /** Nhật ký chấm công — lọc + phân trang ở MÁY CHỦ (06/10/2026, bỏ trần 100 lượt): `q` tìm
-     *  tên / mã NV, kỳ `tu_ngay/den_ngay/moc` (cham|tao), `employee_id`, `phong`, `diem`, `page`, `size`; `nhan` (mảng: khong_dung | khong_ro | khong_anh |
+     *  tên / mã NV, kỳ `tu_ngay/den_ngay/moc` (cham|tao), `employee_id`, `phong`, `diem`, `page`, `size`; `nhan` (mảng: khong_dung | nghi_gia | khong_ro | khong_anh |
      *  da_bo — máy chủ bỏ qua nếu không có `view_face`). */
     logs(token: string, loc: ThamSoLoc): Promise<Paged<AttendanceLog> & { facets?: Record<string, number> | null }> {
       return authed<Paged<AttendanceLog> & { facets?: Record<string, number> | null }>(

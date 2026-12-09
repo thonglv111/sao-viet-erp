@@ -58,11 +58,15 @@ APP_DIEN_THOAI = "app_dien_thoai"
 # Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `KHUON_MAT=true` (deploy.yml). Tắt thì chấm công
 # bỏ qua ảnh gửi lên, API ảnh trả 404, không camera, không cột ảnh.
 KHUON_MAT = "khuon_mat"
-CHI_BAT_KHI_KHAI = frozenset({KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
+# Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026). Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC
+# env `KHUON_MAT_NHAN_GIA=true` (deploy.yml, chỉ staging). Tắt thì máy vẫn chấm và lưu `mat_that_diem`.
+NHAN_MAT_GIA = "nhan_mat_gia"
+CHI_BAT_KHI_KHAI = frozenset({NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})
 CAC_PHAN_HE = (LUONG, KHOAN, HOA_HONG, GIAO_HANG, TAI_SAN, CHAM_CONG, SUA_CHUA, KE_GIA, THUONG_MAI,
                GIAO_HANG_HP, DUYET_DON_MUA, THUE_GIA_CONG, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
-               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT)
+               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT,
+               NHAN_MAT_GIA)
 
 # Module quyền mất hẳn khi tắt phân hệ. `khoan` / `hoa_hong` không có module riêng — chúng nằm
 # trong màn khác nên tắt bằng cờ ở service và giao diện.
@@ -95,6 +99,8 @@ def phan_he_tat() -> frozenset[str]:
         bat = bat | {APP_DIEN_THOAI}
     if getattr(s, "khuon_mat", False):
         bat = bat | {KHUON_MAT}
+    if getattr(s, "khuon_mat_nhan_gia", False):
+        bat = bat | {NHAN_MAT_GIA}
     return _tach(s.phan_he_tat) | (CHI_BAT_KHI_KHAI - bat)
 
 

@@ -1848,9 +1848,10 @@ mét quanh BẤT KỲ điểm `is_active` nào (kiểm khoảng cách Haversine 
 | `created_at`         | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | —                                | no   | now (UTC)      | Khi ghi máy.                                                                                                            |
 | `device_id`          | `Integer` → `INTEGER`                                  | **FK→attendance_devices.id**     | yes  | —              | Máy chấm công đã dùng cho lượt này (ON DELETE SET NULL). NULL = lượt cũ (trước khi luôn bắt buộc máy) / chấm tay. Migration 0498. |
 | `anh_url` | `String(300)` → `VARCHAR(300)` | — | yes | — | Ảnh mặt gửi kèm lượt chấm, dạng `/api/files/cham-cong-anh/<employee_id>/<tên>.jpg`. NULL = không có ảnh / đã xoá theo hạn. Migration 0505. |
-| `mat_ket_qua` | `String(20)` → `VARCHAR(20)` | **IX** (cùng `checked_at`) | yes | — | Kết quả so mặt: `cho`, `dung`, `khong_dung`, `khong_ro`, `khong_anh`, `khong_chac`, `loi`; NULL = không áp dụng (cờ tắt, lượt cũ, chấm tay). Chỉ `khong_dung`, `khong_ro`, `khong_anh` ra nhãn. Migration 0505. |
+| `mat_ket_qua` | `String(20)` → `VARCHAR(20)` | **IX** (cùng `checked_at`) | yes | — | Kết quả so mặt: `cho`, `dung`, `khong_dung`, `nghi_gia` (mg 0509), `khong_ro`, `khong_anh`, `khong_chac`, `loi`; NULL = không áp dụng (cờ tắt, lượt cũ, chấm tay). Chỉ `khong_dung`, `nghi_gia`, `khong_ro`, `khong_anh` ra nhãn. Migration 0505. |
 | `mat_diem` | `Float` → `FLOAT` | — | yes | — | Độ giống với ảnh mẫu. Migration 0505. |
 | `mat_giong_employee_id` | `Integer` → `INTEGER` | — | yes | — | Nhân viên mà mặt trong ảnh giống (khoá mềm, không FK). Migration 0505. |
+| `mat_that_diem` | `Float` → `FLOAT` | — | yes | — | Xác suất mặt thật 0–1 (ResNet-50), tiến trình so mặt chấm ở hàng đợi; dưới ngưỡng và phân hệ `nhan_mat_gia` bật thì `mat_ket_qua` = `nghi_gia`. Migration 0509. |
 | `bo_luc` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc lượt bị thu hồi; NULL = lượt còn tính (Khôi phục đưa về NULL). Migration 0505. |
 | `bo_boi_user_id` | `Integer` → `INTEGER` | — | yes | — | User thu hồi lượt (khoá mềm, không FK). Migration 0505. |
 | `bo_ly_do` | `String(300)` → `VARCHAR(300)` | — | yes | — | Lý do thu hồi. Migration 0505. |

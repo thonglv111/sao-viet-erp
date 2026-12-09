@@ -126,7 +126,7 @@ def test_dem_theo_dong_va_thu_hoi_hien_tren_dong(client):
     _them(d.eid, 13, "17:00", "out", mat_ket_qua="khong_anh")
     _them(d.eid, 14, "08:00", "in")
     _thu_duoc(client, d, 14, "Ảnh không phải nhân viên")
-    du = {"tat_ca": 3, "khong_dung": 1, "khong_ro": 1, "khong_anh": 1, "da_bo": 1}
+    du = {"tat_ca": 3, "khong_dung": 1, "nghi_gia": 0, "khong_ro": 1, "khong_anh": 1, "da_bo": 1}
     kq = _lay(client, d.bo)
     assert kq["facets"] == du
     assert _lay(client, d.bo, nhan="khong_ro")["facets"] == du

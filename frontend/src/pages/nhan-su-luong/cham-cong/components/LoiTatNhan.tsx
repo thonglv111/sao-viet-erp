@@ -1,9 +1,9 @@
 // Hàng lối tắt trên bảng Nhật ký: một bấm lọc theo nhãn, bấm lại là bỏ. Dùng chung trạng thái lọc với
 // thanh lọc (nên URL đi theo); số do máy chủ đếm theo kỳ và bộ lọc đang chọn.
-import { NHAN_LOC, type NhanLoc } from "../dieu-kien-cham-cong";
+import { useNhanLoc, type NhanLoc } from "../dieu-kien-cham-cong";
 import "../anh-cham-cong.css";
 
-const SAC: Record<NhanLoc, string> = { khong_dung: "cam", khong_ro: "vang", khong_anh: "tim", da_bo: "xam" };
+const SAC: Record<NhanLoc, string> = { khong_dung: "cam", nghi_gia: "do", khong_ro: "vang", khong_anh: "tim", da_bo: "xam" };
 
 export function LoiTatNhan({
   dem,
@@ -19,6 +19,7 @@ export function LoiTatNhan({
   homNay: boolean;
   onHomNay: () => void;
 }) {
+  const nhanLoc = useNhanLoc();
   const o = (khoa: string, ten: string, sac: string, bat: boolean, bam: () => void) => {
     const so = dem?.[khoa];
     return (
@@ -42,7 +43,7 @@ export function LoiTatNhan({
         Hôm nay
       </button>
       {o("tat_ca", "Tất cả", "tat", chon.length === 0, () => onChon(undefined))}
-      {NHAN_LOC.map((n) =>
+      {nhanLoc.map((n) =>
         o(n.value, n.nhan, SAC[n.value], chon.includes(n.value), () => {
           const conLai = chon.filter((v) => v !== n.value);
           if (!chon.includes(n.value)) onChon([n.value]);

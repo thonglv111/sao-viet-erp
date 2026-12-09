@@ -11,6 +11,7 @@ const gia = vi.hoisted(() => ({
   anhMau: vi.fn(),
   coQuyen: true,
   batCo: true,
+  batNhanGia: false,
 }));
 
 vi.mock("../../../../api/client", async (goc) => ({
@@ -30,7 +31,8 @@ vi.mock("../../../../api/client", async (goc) => ({
 vi.mock("../../../../auth/useAuth", () => ({ useAuth: () => ({ token: "t" }) }));
 vi.mock("../../../../auth/permissions", () => ({
   useCan: () => (_m: string, a: string) => (a === "view_face" ? gia.coQuyen : true),
-  useTat: () => (ten: string) => (ten === "khuon_mat" ? !gia.batCo : true),
+  useTat: () => (ten: string) =>
+    ten === "khuon_mat" ? !gia.batCo : ten === "nhan_mat_gia" ? !gia.batNhanGia : true,
 }));
 
 import type { AttendanceLog, NgayChamCong, ThamSoLoc } from "../../../../api/client";
@@ -100,6 +102,7 @@ beforeEach(() => {
   soLuot = 0;
   gia.coQuyen = true;
   gia.batCo = true;
+  gia.batNhanGia = false;
   gia.kpi.mockResolvedValue(null);
   gia.locLogs.mockResolvedValue([{ id: 7, ten: "Người 1", so: 3 }]);
   gia.anhMau.mockResolvedValue({ anh_url: null, updated_at: null });
@@ -505,7 +508,7 @@ describe("xem cả tháng", () => {
   });
 });
 
-const DEM = { tat_ca: 12, khong_dung: 2, khong_ro: 1, khong_anh: 3, da_bo: 0 };
+const DEM = { tat_ca: 12, khong_dung: 2, nghi_gia: 4, khong_ro: 1, khong_anh: 3, da_bo: 0 };
 const loiTat = () => screen.getByRole("group", { name: "Lối tắt theo nhãn" });
 const oTat = (ten: RegExp) => within(loiTat()).getByRole("button", { name: ten });
 
@@ -523,6 +526,15 @@ describe("lọc nhãn và lối tắt", () => {
     expect(decodeURIComponent(window.location.search)).toContain("nk_nhan=khong_dung");
     fireEvent.click(oTat(/Không đúng mặt/));
     await waitFor(() => expect(thamSoCuoi().nhan).toBeUndefined());
+  });
+
+  it("phân hệ nhãn mặt giả bật thì thêm ô Nghi mặt giả, bấm là lọc", async () => {
+    gia.batNhanGia = true;
+    mayChu([dongNgay(1)], DEM);
+    render(<LogsTab token="t" />);
+    await screen.findByText("Người 1");
+    fireEvent.click(oTat(/Nghi mặt giả/));
+    await waitFor(() => expect(thamSoCuoi().nhan).toEqual(["nghi_gia"]));
   });
 
   it("thanh lọc: nhãn đọc từ URL, thêm Đã thu hồi thì gửi da_bo", async () => {

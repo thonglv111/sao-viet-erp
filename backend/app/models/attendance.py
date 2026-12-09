@@ -38,7 +38,7 @@ DEV_HUY = "huy"
 LOAI_WEB = "web"
 LOAI_APP = "app"
 
-# Kết quả so khuôn mặt của một lượt (`attendance_logs.mat_ket_qua`). Chỉ ba giá trị trong `MAT_CO_NHAN`
+# Kết quả so khuôn mặt của một lượt (`attendance_logs.mat_ket_qua`). Chỉ các giá trị trong `MAT_CO_NHAN`
 # ra nhãn cho nhân sự; máy không chắc hay lỗi thì không gắn nhãn.
 MAT_CHO = "cho"
 MAT_DUNG = "dung"
@@ -47,7 +47,9 @@ MAT_KHONG_RO = "khong_ro"
 MAT_KHONG_ANH = "khong_anh"
 MAT_KHONG_CHAC = "khong_chac"
 MAT_LOI = "loi"
-MAT_CO_NHAN = (MAT_KHONG_DUNG, MAT_KHONG_RO, MAT_KHONG_ANH)
+# Mặt giống mẫu nhưng điểm mặt thật thấp: nghi ảnh in, màn hình (spec 2026-12-09).
+MAT_NGHI_GIA = "nghi_gia"
+MAT_CO_NHAN = (MAT_KHONG_DUNG, MAT_NGHI_GIA, MAT_KHONG_RO, MAT_KHONG_ANH)
 
 # Nguồn ảnh mẫu (`employee_khuon_mat.nguon`).
 MAU_TU_DONG = "tu_dong"
@@ -220,6 +222,8 @@ class AttendanceLog(Base):
     # Một trong `MAT_*`; NULL = không áp dụng (cờ tắt, lượt cũ, chấm tay).
     mat_ket_qua: Mapped[str | None] = mapped_column(String(20), nullable=True)
     mat_diem: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Xác suất mặt thật 0–1 (MiniFASNet, mg 0509); ghi cả khi không gắn nhãn để đo lại ngưỡng.
+    mat_that_diem: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Người mà khuôn mặt trong ảnh giống. Khoá mềm: hồ sơ bị xoá thì chỉ mất tên trên nhãn.
     mat_giong_employee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Lượt bị THU HỒI (không xoá): ai, lúc nào, vì sao. `bo_boi_user_id` khoá mềm như `created_by_user_id`

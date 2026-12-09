@@ -18,7 +18,7 @@ from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..models.attendance import (
-    MAT_KHONG_DUNG, MAT_KHONG_RO, AttendanceLog, EmployeeKhuonMat,
+    MAT_KHONG_DUNG, MAT_KHONG_RO, MAT_NGHI_GIA, AttendanceLog, EmployeeKhuonMat,
 )
 from ..models.employee import STATUS_RESIGNED, Employee
 from ..repositories.loc_danh_sach import VN_TZ
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 GIU_NGAN = timedelta(days=45)
 GIU_DAI = timedelta(days=365)
-KET_QUA_GIU_DAI = (MAT_KHONG_DUNG, MAT_KHONG_RO)
+KET_QUA_GIU_DAI = (MAT_KHONG_DUNG, MAT_NGHI_GIA, MAT_KHONG_RO)
 #: Số ảnh XOÁ ĐƯỢC tối đa một lượt. Ảnh lỗi không tính vào đây, nên không chiếm mất suất của ảnh sau.
 TRAN_MOI_LUOT = 500
 #: Đọc, xoá tệp, ghi DB theo từng lô nhỏ — không giữ giao dịch trong lúc chờ kho tệp.

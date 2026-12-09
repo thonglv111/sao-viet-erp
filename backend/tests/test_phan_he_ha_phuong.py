@@ -20,8 +20,8 @@ def test_ha_phuong_khai_thi_bat(monkeypatch):
     monkeypatch.setattr(settings, "phan_he_bat",
                         "thuong_mai, giao_hang_hp, sap_xep_giay, chuyen_kho_tp, san_luong_tung_nguoi,"
                         " chep_hang_khach_khac, loc_theo_lien_he, dieu_chuyen_hai_buoc, app_dien_thoai")
-    # In Hà Phương không bật ảnh khuôn mặt (spec 08/12/2026) nên nó vẫn nằm trong tập tắt.
-    assert phan_he_tat() == frozenset({"luong", "giao_hang", "khuon_mat"})
+    # In Hà Phương không bật ảnh khuôn mặt (spec 08/12/2026) và nhãn mặt giả nên hai cái vẫn nằm trong tập tắt.
+    assert phan_he_tat() == frozenset({"luong", "giao_hang", "khuon_mat", "nhan_mat_gia"})
     assert not module_bi_tat("hang_thuong_mai") and not module_bi_tat("xe_giao_hang")
 
 

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from .. import phan_he
 from ..models.attendance import (
     MAT_CHO, MAT_KHONG_RO, MAT_LOI, MAU_TU_DONG, AttendanceLog, EmployeeKhuonMat,
 )
@@ -32,15 +33,15 @@ class LoiKho(Exception):
     """Kho tệp không trả lời. Khác hẳn "ảnh không có mặt"."""
 
 
-def xu_ly_mot_viec(db: Session, doc_mat) -> bool:
+def xu_ly_mot_viec(db: Session, doc_mat, cham_mat_that=None) -> bool:
     """Có việc thì làm và trả True. Trả False khi hàng trống hoặc kho tệp đang chết, để người gọi
-    nghỉ một nhịp."""
+    nghỉ một nhịp. `cham_mat_that(jpeg)` trả điểm mặt thật hay None; không đưa thì không chấm."""
     viec = hang_doi.lay(db, HANG)
     if viec is None:
         return False
     log_id = viec.noi_dung.get("log_id")
     try:
-        _so_mot_luot(db, log_id, doc_mat)
+        _so_mot_luot(db, log_id, doc_mat, cham_mat_that)
         db.commit()  # kết quả vào lượt TRƯỚC, rồi mới xoá việc
     except LoiKho:
         db.rollback()
@@ -72,7 +73,7 @@ def gui_lai_luot_ket(db: Session) -> int:
     return so_gui
 
 
-def _so_mot_luot(db: Session, log_id: int, doc_mat) -> None:
+def _so_mot_luot(db: Session, log_id: int, doc_mat, cham_mat_that=None) -> None:
     luot = db.get(AttendanceLog, log_id)
     if luot is None or not luot.anh_url:
         return
@@ -85,11 +86,18 @@ def _so_mot_luot(db: Session, log_id: int, doc_mat) -> None:
         _ghi(db, *con_nguyen, mat_ket_qua=MAT_LOI)
         return
     so = so_anh(db, emp, jpeg, doc_mat)
-    kl = so.ket_luan
-    if kl is None:
-        _ghi(db, *con_nguyen, mat_ket_qua=MAT_KHONG_RO, mat_diem=None, mat_giong_employee_id=None)
+    if so.ket_luan is None:
+        _ghi(db, *con_nguyen, mat_ket_qua=MAT_KHONG_RO, mat_diem=None, mat_giong_employee_id=None,
+             mat_that_diem=None)
         return
-    so_dong = _ghi(db, *con_nguyen, mat_ket_qua=kl.ket_qua, mat_diem=kl.diem, mat_giong_employee_id=kl.giong)
+    # Điểm mặt thật chỉ chấm ở đây (lời so lúc chụp không đợi nó) và luôn ghi lại; nó chỉ thành nhãn cho
+    # nhân sự khi phân hệ `nhan_mat_gia` bật.
+    mat_that = None if cham_mat_that is None else cham_mat_that(jpeg)
+    kl = so.ket_luan
+    if not phan_he.tat(phan_he.NHAN_MAT_GIA):
+        kl = so_khop.xet_mat_that(kl, mat_that)
+    so_dong = _ghi(db, *con_nguyen, mat_ket_qua=kl.ket_qua, mat_diem=kl.diem, mat_giong_employee_id=kl.giong,
+                   mat_that_diem=mat_that)
     # Đã có dòng mẫu (kể cả mẫu nhân sự chọn mà không thấy mặt) thì không bao giờ ghi đè.
     if so_dong and kl.lam_mau and not so.co_dong_mau and not da_bo:
         _tao_mau(db, emp, log_id, jpeg, so.vector)
@@ -106,7 +114,8 @@ class KetQuaSo:
 def so_anh(db: Session, employee_id: int, jpeg: bytes, doc_mat) -> KetQuaSo:
     """So một ảnh của `employee_id` với mẫu của họ và của người khác. Luật chung cho vòng hàng đợi và
     lời so ngay lúc chụp. Chỉ ghi một thứ: vector còn thiếu của ảnh mẫu (người gọi commit)."""
-    vector = doc_mat(jpeg).vector
+    doc = doc_mat(jpeg)
+    vector = doc.vector
     if vector is None:
         return KetQuaSo()
     vector = [float(x) for x in vector]

@@ -5,8 +5,10 @@ export type SacNhan = "do" | "cam" | "vang" | "tim" | "xam";
 export type NhanMat = { chu: string; sac: SacNhan };
 
 export const CHU_KHONG_ANH = "Không có ảnh";
+/** Mặt giống ảnh mẫu nhưng máy nghi là ảnh in hoặc màn hình giơ trước camera. */
+export const CHU_NGHI_GIA = "Nghi mặt giả";
 
-/** Chỉ `khong_dung`, `khong_ro`, `khong_anh` ra nhãn; `cho`, `dung`, `khong_chac`, `loi` thì im. */
+/** Chỉ `khong_dung`, `nghi_gia`, `khong_ro`, `khong_anh` ra nhãn; `cho`, `dung`, `khong_chac`, `loi` thì im. */
 export function cacNhan(l: AttendanceLog): NhanMat[] {
   const ds: NhanMat[] = [];
   if (l.mat_ket_qua === "khong_dung") {
@@ -15,6 +17,8 @@ export function cacNhan(l: AttendanceLog): NhanMat[] {
         ? { chu: `Không đúng mặt, giống ${l.mat_giong_ten}`, sac: "do" }
         : { chu: "Không đúng mặt", sac: "cam" },
     );
+  } else if (l.mat_ket_qua === "nghi_gia") {
+    ds.push({ chu: CHU_NGHI_GIA, sac: "do" });
   } else if (l.mat_ket_qua === "khong_ro") {
     ds.push({ chu: "Không rõ mặt", sac: "vang" });
   } else if (l.mat_ket_qua === "khong_anh") {

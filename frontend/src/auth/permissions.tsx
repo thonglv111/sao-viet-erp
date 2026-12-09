@@ -91,13 +91,16 @@ export type PhanHe = "luong" | "khoan" | "hoa_hong" | "giao_hang" | "tai_san" | 
   // App điện thoại (06/12/2026): mặc định TẮT, chỉ staging bật bằng APP_DIEN_THOAI.
   | "app_dien_thoai"
   // Chấm công có ảnh khuôn mặt (08/12/2026): mặc định TẮT, chỉ staging bật bằng KHUON_MAT.
-  | "khuon_mat";
+  | "khuon_mat"
+  // Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026): mặc định TẮT, chỉ staging bật bằng KHUON_MAT_NHAN_GIA.
+  | "nhan_mat_gia";
 // Khi chưa có danh sách từ máy chủ (test dựng màn không bọc quyền), mấy phân hệ CHỈ In Hà Phương
 // mới thêm 18/11/2026 coi như tắt — đúng mặc định máy chủ (`phan_he.CHI_BAT_KHI_KHAI`), để màn Sao
 // Việt Nhật không tự đổi dáng. Thực tế danh sách luôn tới từ máy chủ nên dòng này không đổi gì.
 export const PHAN_HE_TAT_MAC_DINH: ReadonlySet<PhanHe> = new Set<PhanHe>([
   "sap_xep_giay", "chuyen_kho_tp", "san_luong_tung_nguoi", "chep_hang_khach_khac", "loc_theo_lien_he",
   "dieu_chuyen_hai_buoc", "app_dien_thoai", "khuon_mat",
+  "nhan_mat_gia",
 ]);
 
 const PermissionsContext = createContext<PermissionsCtx>({

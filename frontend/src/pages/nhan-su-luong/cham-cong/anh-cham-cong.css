@@ -186,6 +186,7 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.cc-loitat__o--do .cc-loitat__so { background: var(--tt-do-bg); color: var(--tt-do-fg); }
 .cc-loitat__o--cam .cc-loitat__so { background: var(--tt-cam-bg); color: var(--tt-cam-fg); }
 .cc-loitat__o--vang .cc-loitat__so { background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
 .cc-loitat__o--tim .cc-loitat__so { background: var(--tt-tim-bg); color: var(--tt-tim-fg); }

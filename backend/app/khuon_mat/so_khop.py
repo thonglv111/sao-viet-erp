@@ -8,7 +8,7 @@ import math
 import struct
 from dataclasses import dataclass
 
-from ..models.attendance import MAT_DUNG, MAT_KHONG_CHAC, MAT_KHONG_DUNG
+from ..models.attendance import MAT_DUNG, MAT_KHONG_CHAC, MAT_KHONG_DUNG, MAT_NGHI_GIA
 
 #: Từ mức này với mẫu của mình là đúng người.
 NGUONG_DUNG = 0.40
@@ -18,6 +18,11 @@ NGUONG_KHAC = 0.25
 NGUONG_NGUOI_KHAC = 0.45
 #: …và hơn điểm với mẫu của chính mình ít nhất chừng này.
 CACH_BIET = 0.10
+#: Điểm mặt thật (ResNet-50, 0–1) dưới mức này là nghi ảnh in, màn hình. Đo 10/12/2026: 5 selfie người
+#: thật của công ty đều từ 0,999; trên 221 ảnh công khai đã lọc nhãn, ngưỡng này bắt 91% ảnh giả và nghi
+#: oan 6% ảnh thật. CHƯA đo trên ảnh giả chụp tại công ty: xem phân bố `attendance_logs.mat_that_diem`
+#: rồi chỉnh ở đây.
+NGUONG_MAT_GIA = 0.05
 
 SO_CHIEU = 128
 _DINH_DANG = f"<{SO_CHIEU}f"
@@ -72,3 +77,11 @@ def ket_luan(vector: list[float], mau_cua_minh: list[float] | None,
     if _dat(diem, NGUONG_KHAC):
         return KetLuan(MAT_KHONG_CHAC, diem)
     return KetLuan(MAT_KHONG_DUNG, diem)
+
+
+def xet_mat_that(kl: KetLuan, mat_that: float | None) -> KetLuan:
+    """Nhãn cuối của lượt: "không đúng mặt" giữ nguyên; còn lại mà điểm mặt thật thấp thì là nghi mặt giả,
+    và không bao giờ được lấy làm ảnh mẫu. Chỉ gọi khi phân hệ `nhan_mat_gia` bật."""
+    if mat_that is None or kl.ket_qua == MAT_KHONG_DUNG or mat_that >= NGUONG_MAT_GIA:
+        return kl
+    return KetLuan(MAT_NGHI_GIA, kl.diem)

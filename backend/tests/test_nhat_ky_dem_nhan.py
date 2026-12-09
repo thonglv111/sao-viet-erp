@@ -34,7 +34,7 @@ def _du_lieu(client):
 
 def test_dem_theo_nhan_theo_ky_va_bo_loc_khong_theo_nhan_dang_chon(client):
     d = _du_lieu(client)
-    du = {"tat_ca": 5, "khong_dung": 2, "khong_ro": 1, "khong_anh": 1, "da_bo": 2}
+    du = {"tat_ca": 5, "khong_dung": 2, "nghi_gia": 0, "khong_ro": 1, "khong_anh": 1, "da_bo": 2}
     assert _lay(client, d.bo)["facets"] == du
     # Đang chọn một nhãn (hoặc đang ở trang khác) thì số của các ô kia giữ nguyên.
     loc = _lay(client, d.bo, nhan="khong_ro", size=1)
@@ -42,7 +42,7 @@ def test_dem_theo_nhan_theo_ky_va_bo_loc_khong_theo_nhan_dang_chon(client):
     # Kỳ và bộ lọc khác thì số đổi theo.
     ngay = f"2026-{THANG:02d}-12"
     assert _lay(client, d.bo, tu_ngay=ngay, den_ngay=ngay)["facets"] == {
-        "tat_ca": 2, "khong_dung": 1, "khong_ro": 1, "khong_anh": 0, "da_bo": 0}
+        "tat_ca": 2, "khong_dung": 1, "nghi_gia": 0, "khong_ro": 1, "khong_anh": 0, "da_bo": 0}
     assert set(_lay(client, d.bo, q="không có ai")["facets"].values()) == {0}
 
 

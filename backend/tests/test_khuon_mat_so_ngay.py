@@ -295,13 +295,14 @@ class _DungSauHaiVong:
 def test_may_chu_http_khong_mo_duoc_thi_hang_doi_van_chay(monkeypatch):
     vong = []
     monkeypatch.setattr(chay.mo_hinh, "nap", lambda: None)
+    monkeypatch.setattr(chay.mo_hinh, "nap_mat_that", lambda: ())
 
     def khong_mo(*a, **k):
         raise OSError("cổng đã có người dùng")
 
     monkeypatch.setattr(chay.may_chu, "MayChu", khong_mo)
     monkeypatch.setattr(chay.xu_ly, "gui_lai_luot_ket", lambda db: 0)
-    monkeypatch.setattr(chay.xu_ly, "xu_ly_mot_viec", lambda db, doc: vong.append(doc) and False)
+    monkeypatch.setattr(chay.xu_ly, "xu_ly_mot_viec", lambda db, doc, cham: vong.append(doc) and False)
     chay.chay(_DungSauHaiVong())
     assert len(vong) == 2
 
@@ -309,6 +310,7 @@ def test_may_chu_http_khong_mo_duoc_thi_hang_doi_van_chay(monkeypatch):
 def test_dung_tien_trinh_thi_dong_may_chu_va_hang_doi_dung_chung_bo_nho(monkeypatch):
     su_kien, bo_doc = [], []
     monkeypatch.setattr(chay.mo_hinh, "nap", lambda: None)
+    monkeypatch.setattr(chay.mo_hinh, "nap_mat_that", lambda: ())
 
     class Gia:
         def __init__(self, so, dia_chi):
@@ -322,7 +324,7 @@ def test_dung_tien_trinh_thi_dong_may_chu_va_hang_doi_dung_chung_bo_nho(monkeypa
 
     monkeypatch.setattr(chay.may_chu, "MayChu", Gia)
     monkeypatch.setattr(chay.xu_ly, "gui_lai_luot_ket", lambda db: 0)
-    monkeypatch.setattr(chay.xu_ly, "xu_ly_mot_viec", lambda db, doc: bo_doc.append(doc) and False)
+    monkeypatch.setattr(chay.xu_ly, "xu_ly_mot_viec", lambda db, doc, cham: bo_doc.append(doc) and False)
     chay.chay(_DungSauHaiVong())
     assert su_kien == [("0.0.0.0", 8001), "bat", "tat"]
     assert isinstance(bo_doc[0], may_chu.BoDoc)

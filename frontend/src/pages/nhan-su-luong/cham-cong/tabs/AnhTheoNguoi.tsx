@@ -6,13 +6,12 @@ import { MonthPicker } from "../../../../components/MonthPicker";
 import { Select, type SelectOption } from "../../../../components/Select";
 import { AnhCham, ChipNhan } from "../components/AnhChamCong";
 import { XemNgayModal } from "../modals/XemNgayModal";
-import { NHAN_LOC } from "../dieu-kien-cham-cong";
+import { useNhanLoc } from "../dieu-kien-cham-cong";
 import { CHU_KHONG_ANH, cacNhan, chuaTungCoAnh, khoangThang } from "../shared/nhanMat";
 import { gioPhut, khoaNgay, ngaySo, thuNgay } from "../shared/ngayCong";
 
 /** Một tháng của một người tối đa 31 ngày công: một trang là đủ. */
 const CO_TRANG = 60;
-const MOI_NHAN = NHAN_LOC.map((n) => n.value);
 
 export function AnhTheoNguoi({
   token,
@@ -34,6 +33,7 @@ export function AnhTheoNguoi({
   const [loi, setLoi] = useState(false);
   const [xemKhoa, setXemKhoa] = useState<string | null>(null);
   const [chiNhan, setChiNhan] = useState(false);
+  const nhanLoc = useNhanLoc();
   const [mau, setMau] = useState<{ nv: number; anh: AnhMauKhuonMat } | null>(null);
   const [lanMau, setLanMau] = useState(0);
   const [nguoi, setNguoi] = useState<SelectOption<number>[]>([{ value: employeeId, label: tenNguoi }]);
@@ -72,13 +72,13 @@ export function AnhTheoNguoi({
         employee_id: nv,
         ...khoangThang(thang),
         moc: "cham",
-        nhan: chiNhan ? MOI_NHAN : undefined,
+        nhan: chiNhan ? nhanLoc.map((n) => n.value) : undefined,
         page: 1,
         size: CO_TRANG,
       })
       .then((r) => luot === luotTai.current && setDs(r.items))
       .catch(() => luot === luotTai.current && setLoi(true));
-  }, [token, nv, thang, chiNhan]);
+  }, [token, nv, thang, chiNhan, nhanLoc]);
   useEffect(nap, [nap]);
 
   const viTri = ds && xemKhoa != null ? ds.findIndex((n) => khoaNgay(n) === xemKhoa) : -1;
