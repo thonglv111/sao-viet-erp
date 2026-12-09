@@ -55,7 +55,7 @@ MISA = "misa"
 # hành vi y hệt trước khi có app.
 APP_DIEN_THOAI = "app_dien_thoai"
 # Chấm công có ảnh khuôn mặt (08/12/2026, docs/superpowers/specs/2026-12-08-cham-cong-khuon-mat-design.md).
-# Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `KHUON_MAT=true` (staging). Tắt thì chấm công
+# Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `KHUON_MAT=true` (deploy.yml). Tắt thì chấm công
 # bỏ qua ảnh gửi lên, API ảnh trả 404, không camera, không cột ảnh.
 KHUON_MAT = "khuon_mat"
 CHI_BAT_KHI_KHAI = frozenset({KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,

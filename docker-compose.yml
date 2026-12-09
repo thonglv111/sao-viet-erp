@@ -175,7 +175,7 @@ services:
       PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
       # App điện thoại (06/12/2026): chỉ STAGING bật (deploy.yml đặt true khi nhánh dev), production false = ẩn.
       APP_DIEN_THOAI: ${APP_DIEN_THOAI:-false}
-      # Chấm công ảnh khuôn mặt (08/12/2026): chỉ STAGING bật (deploy.yml), production false = tắt.
+      # Chấm công ảnh khuôn mặt (08/12/2026): deploy.yml bật ở cả staging lẫn production; không đặt = tắt.
       KHUON_MAT: ${KHUON_MAT:-false}
       # So ngay lúc chụp: gọi tiến trình so mặt. Nó tắt hay bận thì màn chụp chỉ không báo gì.
       KHUON_MAT_URL: http://khuon-mat:8001

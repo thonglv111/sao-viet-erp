@@ -173,12 +173,14 @@ jobs:
               exit 1
             fi
 
-            # App điện thoại và ảnh khuôn mặt chỉ bật ở staging (nhánh dev); production không đặt ⇒ false trong docker-compose.yml.
-            # Chỉ repo Sao Việt Nhật: In Hà Phương nhận file này qua merge nhưng ẩn app ở cả staging lẫn prod.
+            # Hai cờ dưới đây chỉ cho repo Sao Việt Nhật; In Hà Phương nhận file này qua merge nhưng tắt cả hai.
+            # Chấm công ảnh khuôn mặt: bật ở cả staging lẫn production (09/12/2026).
+            if [ "${{ github.repository }}" = "thonglv111/sao-viet-erp" ]; then
+              export KHUON_MAT=true
+            fi
+            # App điện thoại: chỉ staging (nhánh dev); production không đặt ⇒ false trong docker-compose.yml.
             if [ "${{ github.ref_name }}" = "dev" ] && [ "${{ github.repository }}" = "thonglv111/sao-viet-erp" ]; then
               export APP_DIEN_THOAI=true
-              # Chấm công ảnh khuôn mặt: cùng luật, chỉ staging của Sao Việt Nhật.
-              export KHUON_MAT=true
               export IOS_TESTFLIGHT_LINK="${{ vars.IOS_TESTFLIGHT_LINK }}"
             fi
 
