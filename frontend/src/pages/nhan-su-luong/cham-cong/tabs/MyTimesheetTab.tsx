@@ -562,6 +562,7 @@ export function MyTimesheetTab({ token }: { token: string }) {
         <RequestAdjustModal
           token={token}
           date={reqDate}
+          day={row?.days[String(Number(reqDate.slice(8)))]}
           quota={quota}
           onClose={() => setReqDate(null)}
           onSaved={() => {

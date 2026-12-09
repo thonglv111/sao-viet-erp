@@ -297,6 +297,7 @@ def _full(scope: str, *, can_approve_exception: bool = False) -> dict:
         can_view_timesheet=True,
         can_approve_late_early=True,
         can_approve_devices=True,
+        # `can_view_face` CỐ Ý không bật ở `_full`: ảnh mặt, chủ dự án tự tích cho ai được xem (08/12/2026).
         can_manage_locations=True,
         can_manage_shifts=True,
         can_manage_calendar=True,

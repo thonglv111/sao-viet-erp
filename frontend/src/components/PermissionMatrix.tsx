@@ -64,6 +64,7 @@ export type ActionKey =
   | "can_view_timesheet"
   | "can_approve_late_early"
   | "can_approve_devices"
+  | "can_view_face"
   | "can_manage_locations"
   | "can_manage_shifts"
   | "can_manage_calendar"
@@ -488,6 +489,12 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       key: "can_approve_devices",
       label: "Duyệt máy chấm công",
       hint: "Mở tab Máy chấm công: duyệt, từ chối, thu hồi máy chấm công của nhân viên.",
+    },
+    {
+      key: "can_view_face",
+      label: "Xem ảnh chấm công, thu hồi ngày công",
+      hint: "Cho phép xem ảnh khuôn mặt lúc chấm công của người khác trong phạm vi và thu hồi ngày công chấm sai. Không bật thì mỗi người chỉ xem được ảnh của mình.",
+      phanHe: "khuon_mat",
     },
     {
       key: "can_adjust",

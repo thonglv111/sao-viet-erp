@@ -328,9 +328,9 @@ def test_trung_van_tay_voi_may_cua_nguoi_khac_thi_khong_tu_nhan(client):
     ds = client.get("/api/attendance/devices?trang_thai=cho_duyet", headers=_h(admin)).json()
     dong = next(x for x in ds["items"] if x["employee_id"] == emp_b)
     assert dong["trung_voi"] == "Trần Thị Chủ" and dong["may_dang_dung_cu"] is None
-    # `trung_voi` chỉ có ở dòng chờ duyệt; dòng đang dùng thì null.
+    # Luật N (app chấm công 05/12/2026): dòng đang dùng cũng có `trung_voi`.
     dang = client.get("/api/attendance/devices?trang_thai=dang_dung", headers=_h(admin)).json()["items"][0]
-    assert dang["trung_voi"] is None
+    assert dang["trung_voi"] == "NV Muon May"
 
 
 def test_van_tay_khac_thi_tu_nhan_va_may_tu_choi_hay_thu_hoi_cua_nguoi_khac_khong_tinh(client):

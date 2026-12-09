@@ -80,6 +80,8 @@ const BANG_NHOM: Record<QuoteEvent["type"], readonly NhomSuKien[]> &
   adjust_decision: ["nhan_su"],
   device_pending_changed: ["nhan_su"],
   device_decision: ["nhan_su"],
+  attendance_day_revoked: ["nhan_su"],
+  attendance_day_restored: ["nhan_su"],
   phieu_luong_cong_bo: ["nhan_su"],
   phieu_luong_thu_hoi: ["nhan_su"],
   shift_changed: ["nhan_su"],

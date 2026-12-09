@@ -7,7 +7,7 @@ import {
   type EmployeeMeta,
 } from "../../../api/client";
 import { EmptyState } from "../../../components/EmptyState";
-import { useCan } from "../../../auth/permissions";
+import { useCan, useTat } from "../../../auth/permissions";
 import { fmtDate } from "../../../utils/format";
 import type { NavigateFn } from "../../../components/AppShell";
 import {
@@ -32,6 +32,7 @@ import { SalaryTab } from "./tabs/SalaryTab";
 import { AccountTab, useTaiKhoan } from "./tabs/AccountTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { FilesTab } from "./tabs/FilesTab";
+import { FaceTab } from "./tabs/FaceTab";
 import { ActivityTab } from "./tabs/ActivityTab";
 import { ActionDialog } from "./modals/ActionDialog";
 import type { BoNhoTab } from "./shared/useNapGiuQuaTab";
@@ -66,6 +67,8 @@ export function EmployeeDetailPanel({
   // gỡ 24/09/2026 (mg `0331`). Vào được hồ sơ là thấy được tài khoản của hồ sơ đó; bốn thao tác
   // quản trị bên trong vẫn gác riêng từng ô chi tiết.
   const canViewAccount = can("nhan_su", "read");
+  const tat = useTat();
+  const canViewFace = can("cham_cong", "view_face") && !tat("khuon_mat");
   // Nút "Đặt ca nền" ở tab Thông tin đi theo đúng ô của tab Khai ca bên Chấm công.
   const canKhaiCa = can("cham_cong", "manage_shifts");
   // % hoa hồng đọc từ hồ sơ lương bên Lương (`GET /api/luong/salaries/{id}`, cùng cổng quyền).
@@ -189,6 +192,7 @@ export function EmployeeDetailPanel({
       : []),
     ["events", "Quá trình công tác"],
     ["files", "Đính kèm"],
+    ...(canViewFace ? [["face", "Khuôn mặt"] as [Tab, string]] : []),
     ["activity", "Nhật ký"],
   ];
 
@@ -530,6 +534,16 @@ export function EmployeeDetailPanel({
             token={token}
             employeeId={employeeId}
             canUpdate={canUpdate}
+            boNho={boNho}
+          />
+        )}
+        {tab === "face" && canViewFace && (
+          <FaceTab
+            key={employeeId}
+            token={token}
+            employeeId={employeeId}
+            tenNguoi={emp.full_name}
+            canXemLuot={can("cham_cong", "view_log")}
             boNho={boNho}
           />
         )}

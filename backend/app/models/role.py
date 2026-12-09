@@ -242,6 +242,11 @@ class RolePermission(Base):
     can_approve_devices: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # Xem ảnh chấm công + bỏ lượt chấm (mg 0506, 08/12/2026). Ảnh mặt là dữ liệu sinh trắc: MỌI vai
+    # mặc định tắt, không rót từ ô nào.
+    can_view_face: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Ba ô tách ra từ "Cấu hình chấm công", gọi đúng tên tab:
     can_manage_locations: Mapped[bool] = mapped_column(     # tab Điểm chấm công
         Boolean, nullable=False, default=False, server_default="false"

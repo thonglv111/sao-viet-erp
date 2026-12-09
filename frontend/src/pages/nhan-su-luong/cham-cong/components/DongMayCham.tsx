@@ -5,6 +5,7 @@ import { Smartphone } from "lucide-react";
 import { ApiError, api, type MayChamStatus } from "../../../../api/client";
 import { ConfirmDialog } from "../../../../components/ConfirmDialog";
 import { phatToast } from "../../../../lib/toastNoi";
+import { useTat } from "../../../../auth/permissions";
 import { dongMayCham } from "../shared/mayCham";
 
 export function DongMayCham({
@@ -20,6 +21,7 @@ export function DongMayCham({
   const [dangGui, setDangGui] = useState(false);
   const [hoiHuy, setHoiHuy] = useState(false);
   const dong = dongMayCham(may);
+  const tat = useTat();
 
   async function chay(viec: () => Promise<unknown>, thanhCong: string) {
     setDangGui(true);
@@ -51,6 +53,14 @@ export function DongMayCham({
           </button>
         )}
       </div>
+      {may.trung_may_app && !tat("app_dien_thoai") && (
+        <p className="cc-may-cham__goi-y">
+          Đây là điện thoại của bạn? Cài app rồi chấm trong app.{" "}
+          <a className="cc-tai-app-link" href="#tai-app" target="_blank" rel="noopener">
+            Tải app
+          </a>
+        </p>
+      )}
       <ConfirmDialog
         open={hoiHuy}
         title="Huỷ yêu cầu duyệt máy?"

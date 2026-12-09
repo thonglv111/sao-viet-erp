@@ -9,10 +9,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from collections.abc import Iterator
 
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
+
+from .. import phan_he
 from ..config import settings
-from ..phan_he import CHAM_CONG, chan_khi_tat
+from ..phan_he import APP_DIEN_THOAI, CHAM_CONG, chan_khi_tat
 from ..deps import (
     get_current_user,
     CurrentUser,
@@ -32,7 +37,15 @@ from ..repositories.rbac_repo import DepartmentRepository
 from ..schemas.loc_danh_sach import LuaChonLoc
 from ._tra_json import tra_json
 from ..schemas.attendance import (
+    AppConfigOut,
+    AppInfoOut,
     AdjustIn,
+    AnhMauOut,
+    NgayChamCongOut,
+    NgayCongIn,
+    NhatKyNgayOut,
+    ThuHoiNgayIn,
+    LamAnhMauOut,
     AdjustQuotaOut,
     AdjustRequestOut,
     AdjustRequestsOut,
@@ -47,6 +60,8 @@ from ..schemas.attendance import (
     DevicesOut,
     RejectDeviceIn,
     RevokeDeviceIn,
+    SoMatIn,
+    SoMatOut,
     OtConfirmCandidatesOut,
     OtConfirmIn,
     OtConfirmResultOut,
@@ -81,7 +96,9 @@ from ..schemas.attendance import (
 )
 from ..services.bang_cong_excel import MEDIA_XLSX, loc_nhan_vien, xuat_bang_cong
 from ..services.rbac_service import AuthorizationService
+from ..services.app_cham_cong import MIME_APK, doc_thong_tin_app, doc_van_tay_header
 from ..services.may_cham_cong import COOKIE_MAX_AGE, COOKIE_MAY, COOKIE_PATH
+from ..storage import LuongTep
 from ..services.attendance_service import (
     AttendanceConflict,
     AttendanceError,
@@ -226,8 +243,25 @@ def _raise(exc: Exception) -> None:
     raise exc
 
 
-def _log_out(log, emp_names: dict[int, str], loc_names: dict[int, str]) -> AttendanceLogOut:
+def _an_mat(log, *, anh: bool = True, ket_qua: bool = False) -> AttendanceLogOut:
+    """Bản trả ra của một lượt. Mặc định là bản CỦA CHÍNH NGƯỜI CHẤM: thấy ảnh mình, KHÔNG thấy kết
+    quả so mặt. Cờ `khuon_mat` tắt thì không trả gì về ảnh. Gác ở đây vì ẩn trên màn mà số còn trong
+    JSON là lộ."""
     out = AttendanceLogOut.model_validate(log)
+    bat = not phan_he.tat(phan_he.KHUON_MAT)
+    if not (bat and anh):
+        out.anh_url = None
+    if not (bat and ket_qua):
+        out.mat_ket_qua = None
+        out.mat_giong_ten = None
+    return out
+
+
+def _log_out(log, emp_names: dict[int, str], loc_names: dict[int, str], *,
+             anh: bool = True, ket_qua: bool = False) -> AttendanceLogOut:
+    out = _an_mat(log, anh=anh, ket_qua=ket_qua)
+    if ket_qua and not phan_he.tat(phan_he.KHUON_MAT) and log.mat_giong_employee_id is not None:
+        out.mat_giong_ten = emp_names.get(log.mat_giong_employee_id)
     out.employee_name = emp_names.get(log.employee_id)
     if log.work_location_id is not None:
         out.location_name = loc_names.get(log.work_location_id)
@@ -492,7 +526,9 @@ def delete_location(
 
 @router.get("/me/status", response_model=MyStatusOut)
 def my_status(request: Request, svc: Service, user: SelfUser) -> MyStatusOut:
-    st = svc.my_status(user=user, may_token=request.cookies.get(COOKIE_MAY))
+    st = svc.my_status(user=user, may_token=request.cookies.get(COOKIE_MAY),
+                       app=doc_thong_tin_app(request.headers),
+                       van_tay=doc_van_tay_header(request.headers))
     last = st.get("last_check")
     shift = st.get("shift")
     today = st.get("today")
@@ -504,7 +540,7 @@ def my_status(request: Request, svc: Service, user: SelfUser) -> MyStatusOut:
         can_check=st.get("can_check", False),
         check_block_reason=st.get("check_block_reason"),
         may_cham=MayChamOut(**st["may_cham"]) if st.get("may_cham") is not None else None,
-        last_check=AttendanceLogOut.model_validate(last) if last is not None else None,
+        last_check=_an_mat(last) if last is not None else None,
         locations_configured=st["locations_configured"],
         shift=(MyShiftOut(id=shift.id, name=shift.name,
                           start_time=min_to_hhmm(shift.start_minute),
@@ -533,7 +569,8 @@ def check(body: CheckIn, request: Request, response: Response, svc: Service,
     try:
         res = svc.check(user=user, luot=body.luot, latitude=body.latitude, longitude=body.longitude,
                         accuracy=body.accuracy, may_token=token, van_tay=body.van_tay,
-                        user_agent=request.headers.get("user-agent"))
+                        user_agent=request.headers.get("user-agent"),
+                        app=doc_thong_tin_app(request.headers), gps_gia=body.gps_gia, anh=body.anh)
     except AttendanceError as exc:
         _raise(exc)
     # Mã mới (tự nhận / yêu cầu đổi máy) hoặc chấm thành công bằng máy cũ (gia hạn thêm 400 ngày).
@@ -554,7 +591,7 @@ def check(body: CheckIn, request: Request, response: Response, svc: Service,
                           if nearest is not None else None),
         vi_tri_gan_dung=res.get("vi_tri_gan_dung", False),
         message=res["message"],
-        log=AttendanceLogOut.model_validate(res["log"]) if res["log"] is not None else None,
+        log=_an_mat(res["log"]) if res["log"] is not None else None,
         may_cho_duyet=bool(res.get("may_cho_duyet", False)),
     )
 
@@ -618,16 +655,27 @@ def list_logs(
     # Phân trang ở máy chủ (06/10/2026) — thay trần 100 lượt gần nhất.
     page: int = Query(default=1, ge=1),
     size: int = Query(default=50, ge=1, le=200),
+    # Lọc nhãn khuôn mặt, chọn nhiều: khong_dung | khong_ro | khong_anh | da_bo. Chỉ người xem được
+    # ảnh mới lọc được (lọc mà không thấy nhãn thì kết quả tự nói ra nhãn).
+    nhan: list[str] | None = Query(default=None),
 ) -> AttendanceLogsOut:
     loc = LocDon(tu_ngay=tu_ngay, den_ngay=den_ngay, moc=moc, employee_id=employee_id,
                  phong=phong, diem=diem)
-    logs, total = svc.list_logs(scope=_scope_for(authz, user), actor=user, loc=loc, q=q,
-                                page=page, size=size)
+    xem_mat = authz.can(user, MODULE, "view_face")
+    co_nhan = xem_mat and not phan_he.tat(phan_he.KHUON_MAT)
+    pham_vi = _scope_for(authz, user)
+    logs, total = svc.list_logs(scope=pham_vi, actor=user, loc=loc, q=q,
+                                page=page, size=size, nhan=nhan if co_nhan else None)
+    facets = svc.dem_nhan_logs(scope=pham_vi, actor=user, loc=loc, q=q) if co_nhan else None
     loc_names = {l.id: l.name for l in svc.list_locations()}
     # Tên nhân viên cả trang MỘT truy vấn (trước 26/10/2026 mỗi người một câu).
-    emp_names = {eid: e.full_name for eid, e in employees.map_by_ids({l.employee_id for l in logs}).items()}
-    return AttendanceLogsOut(items=[_log_out(l, emp_names, loc_names) for l in logs],
-                             total=total, page=page, size=size)
+    can_ten = {l.employee_id for l in logs}
+    if xem_mat:
+        can_ten |= {l.mat_giong_employee_id for l in logs if l.mat_giong_employee_id is not None}
+    emp_names = {eid: e.full_name for eid, e in employees.map_by_ids(can_ten).items()}
+    return AttendanceLogsOut(items=[_log_out(l, emp_names, loc_names, anh=xem_mat, ket_qua=xem_mat)
+                                    for l in logs],
+                             total=total, page=page, size=size, facets=facets)
 
 
 @router.get("/logs/loc/{truong}", response_model=list[LuaChonLoc])
@@ -640,6 +688,127 @@ def loc_logs(
     """Giá trị của điều kiện lọc Nhân viên / Phòng ban / Điểm chấm công — chỉ cái có lượt bấm
     trong phạm vi xem, kèm số lượt."""
     return [LuaChonLoc(**x) for x in svc.lua_chon_logs(truong, scope=_scope_for(authz, user), actor=user)]
+
+
+# --- thu hồi ngày công + ảnh mẫu khuôn mặt (08/12/2026) ----------------------
+# Một ô quyền cho mọi đường (`cham_cong:view_face`, phạm vi theo dòng Chấm công). Cờ `khuon_mat`
+# tắt thì đều trả 404.
+
+_CO_KHUON_MAT = [Depends(chan_khi_tat(phan_he.KHUON_MAT))]
+XemMat = Annotated[User, Depends(require_permission(MODULE, "view_face"))]
+
+
+@router.post("/me/so-mat", response_model=SoMatOut, dependencies=_CO_KHUON_MAT)
+def so_mat(body: SoMatIn, svc: Service, user: SelfWriter) -> SoMatOut:
+    """So ngay lúc chụp, cùng quyền với `/check`. Luôn 200; `ket_qua` rỗng = không nói gì."""
+    return SoMatOut(ket_qua=svc.so_mat(user=user, anh=body.anh))
+
+
+def _dong_ra(dong: list[dict], svc: AttendanceService, employees: EmployeeRepository,
+             *, xem_mat: bool) -> list[NgayChamCongOut]:
+    """Dòng Nhật ký ra JSON; ảnh và kết quả so mặt gác y `_log_out`. Tên cả trang một truy vấn."""
+    can = {d["employee_id"] for d in dong}
+    if xem_mat:
+        can |= {x.mat_giong_employee_id for d in dong for x in d["luot"]
+                if x.mat_giong_employee_id is not None}
+    nguoi = employees.map_by_ids(can)
+    ten = {eid: e.full_name for eid, e in nguoi.items()}
+    diem = {l.id: l.name for l in svc.list_locations()}
+    ra = []
+    for d in dong:
+        e = nguoi.get(d["employee_id"])
+        ra.append(NgayChamCongOut(
+            employee_id=d["employee_id"], employee_code=e.code if e else None,
+            employee_name=e.full_name if e else None, ngay=d["ngay"], thu_hoi=d["thu_hoi"],
+            luot=[_log_out(x, ten, diem, anh=xem_mat, ket_qua=xem_mat) for x in d["luot"]]))
+    return ra
+
+
+@router.get("/nhat-ky-ngay", response_model=NhatKyNgayOut)
+def nhat_ky_ngay(
+    svc: Service,
+    employees: Employees,
+    authz: Authz,
+    user: Annotated[User, Depends(require_permission(MODULE, "view_log"))],
+    employee_id: int | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=100),
+    tu_ngay: date | None = Query(default=None),
+    den_ngay: date | None = Query(default=None),
+    # `cham` = so kỳ với NGÀY CÔNG; `tao` = lúc ghi bản ghi.
+    moc: str = Query(default="cham", pattern="^(cham|tao)$"),
+    phong: int | None = Query(default=None),
+    diem: int | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    size: int = Query(default=50, ge=1, le=200),
+    nhan: list[str] | None = Query(default=None),
+) -> NhatKyNgayOut:
+    """Nhật ký chấm công: một người một ngày công là một dòng. Quyền và tham số như `/logs`."""
+    loc = LocDon(tu_ngay=tu_ngay, den_ngay=den_ngay, moc=moc, employee_id=employee_id,
+                 phong=phong, diem=diem)
+    xem_mat = authz.can(user, MODULE, "view_face")
+    co_nhan = xem_mat and not phan_he.tat(phan_he.KHUON_MAT)
+    pham_vi = _scope_for(authz, user)
+    dong, total = svc.nhat_ky_ngay(scope=pham_vi, actor=user, loc=loc, q=q, page=page, size=size,
+                                   nhan=nhan if co_nhan else None)
+    facets = svc.dem_nhan_ngay_cong(scope=pham_vi, actor=user, loc=loc, q=q) if co_nhan else None
+    return NhatKyNgayOut(items=_dong_ra(dong, svc, employees, xem_mat=xem_mat),
+                         total=total, page=page, size=size, facets=facets)
+
+
+def _bao_ngay_cong(emp, loai: str, ngay: date, **them) -> None:
+    """Người có ngày công bị đổi biết ngay (còn gửi yêu cầu chỉnh công nếu không đúng)."""
+    if emp.user_id is not None:
+        hub.publish(emp.user_id, {"type": loai, "code": f"{ngay:%d/%m/%Y}", **them})
+
+
+@router.post("/ngay-cong/thu-hoi", response_model=NgayChamCongOut, dependencies=_CO_KHUON_MAT)
+def thu_hoi_ngay_cong(body: ThuHoiNgayIn, svc: Service, authz: Authz, employees: Employees,
+                      user: XemMat) -> NgayChamCongOut:
+    try:
+        emp = svc.thu_hoi_ngay(actor=user, scope=_scope_for(authz, user),
+                               employee_id=body.employee_id, ngay=body.ngay, ly_do=body.ly_do)
+    except AttendanceError as exc:
+        _raise(exc)
+    _bao_ngay_cong(emp, "attendance_day_revoked", body.ngay, note=body.ly_do)
+    return _dong_ra(svc.dong_ngay_cong([(emp.id, body.ngay)]), svc, employees, xem_mat=True)[0]
+
+
+@router.post("/ngay-cong/khoi-phuc", response_model=NgayChamCongOut, dependencies=_CO_KHUON_MAT)
+def khoi_phuc_ngay_cong(body: NgayCongIn, svc: Service, authz: Authz, employees: Employees,
+                        user: XemMat) -> NgayChamCongOut:
+    try:
+        emp = svc.khoi_phuc_ngay(actor=user, scope=_scope_for(authz, user),
+                                 employee_id=body.employee_id, ngay=body.ngay)
+    except AttendanceError as exc:
+        _raise(exc)
+    _bao_ngay_cong(emp, "attendance_day_restored", body.ngay)
+    return _dong_ra(svc.dong_ngay_cong([(emp.id, body.ngay)]), svc, employees, xem_mat=True)[0]
+
+
+@router.post("/logs/{log_id}/lam-mau", response_model=LamAnhMauOut, dependencies=_CO_KHUON_MAT)
+def lam_anh_mau(log_id: int, svc: Service, authz: Authz, user: XemMat) -> LamAnhMauOut:
+    try:
+        data = svc.lam_anh_mau(actor=user, scope=_scope_for(authz, user), log_id=log_id)
+    except AttendanceError as exc:
+        _raise(exc)
+    return LamAnhMauOut(**data)
+
+
+@router.get("/khuon-mat/{employee_id}", response_model=AnhMauOut, dependencies=_CO_KHUON_MAT)
+def anh_mau(employee_id: int, svc: Service, authz: Authz, user: XemMat) -> AnhMauOut:
+    try:
+        data = svc.anh_mau(actor=user, scope=_scope_for(authz, user), employee_id=employee_id)
+    except AttendanceError as exc:
+        _raise(exc)
+    return AnhMauOut(**data)
+
+
+@router.delete("/khuon-mat/{employee_id}", status_code=204, dependencies=_CO_KHUON_MAT)
+def go_anh_mau(employee_id: int, svc: Service, authz: Authz, user: XemMat):
+    try:
+        svc.go_anh_mau(actor=user, scope=_scope_for(authz, user), employee_id=employee_id)
+    except AttendanceError as exc:
+        _raise(exc)
 
 
 # --- bảng công tháng (HR) ---------------------------------------------------
@@ -1053,9 +1222,9 @@ def _notify_device_decision(emp, decision: str, note: str | None = None) -> None
 
 
 @router.post("/me/device/cancel", response_model=DeviceOut)
-def cancel_device(svc: Service, user: SelfWriter) -> DeviceOut:
+def cancel_device(request: Request, svc: Service, user: SelfWriter) -> DeviceOut:
     try:
-        dev, emp = svc.may.huy_yeu_cau(user=user)
+        dev, emp = svc.may.huy_yeu_cau(user=user, app=doc_thong_tin_app(request.headers))
     except AttendanceError as exc:
         _raise(exc)
     _notify_device_pending()
@@ -1118,3 +1287,41 @@ def revoke_device(
         _raise(exc)
     _notify_device_decision(emp, "revoked", dev.decision_note)
     return DeviceOut(**svc.may.ket_qua(dev, emp))
+
+
+# --- App chấm công Android + iPhone (spec 2026-12-05-app-cham-cong-design) -----------------------
+# `/app-info` và `/app/android.apk` CÔNG KHAI (trang `#tai-app` mở được khi chưa đăng nhập, điện thoại
+# chưa có app thì cũng chưa có phiên). Cài đặt và tải APK lên đòi ô `cham_cong:approve_devices`.
+
+
+def _phat_apk(stream: LuongTep) -> Iterator[bytes]:
+    try:
+        yield from stream
+    finally:
+        stream.close()
+
+
+@router.get("/app-info", response_model=AppInfoOut, dependencies=[Depends(chan_khi_tat(APP_DIEN_THOAI))])
+def app_info(svc: Service) -> AppInfoOut:
+    return AppInfoOut(**svc.app_cfg.thong_tin_cong_khai())
+
+
+@router.get("/app/android.apk", dependencies=[Depends(chan_khi_tat(APP_DIEN_THOAI))])
+def tai_apk_android(svc: Service) -> StreamingResponse:
+    try:
+        stream, size, ten = svc.app_cfg.mo_apk()
+    except AttendanceError as exc:
+        _raise(exc)
+    headers = {"Content-Disposition": f'attachment; filename="{ten}"'}
+    if size is not None:
+        headers["Content-Length"] = str(size)
+    return StreamingResponse(_phat_apk(stream), media_type=MIME_APK, headers=headers,
+                             background=BackgroundTask(stream.close))
+
+
+@router.get("/app-config", response_model=AppConfigOut, dependencies=[Depends(chan_khi_tat(APP_DIEN_THOAI))])
+def get_app_config(
+    svc: Service,
+    user: Annotated[User, Depends(require_permission(MODULE, "approve_devices"))],
+) -> AppConfigOut:
+    return AppConfigOut(**svc.app_cfg.doc())

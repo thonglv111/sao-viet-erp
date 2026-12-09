@@ -7,6 +7,7 @@
 import type { ImportExcelOut } from "./rebuildCatalog";
 import { laAnhCanNen, nenNeuLaAnh } from "../lib/anhNen";
 import { cauLoi422 } from "./loi422";
+import { headerApp, trongApp } from "../lib/appVo";
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(
   /\/$/,
@@ -173,6 +174,8 @@ async function request<T>(path: string, init: TuyChonGoi = {}): Promise<T> {
   // rớt phản hồi — tự gửi lại là ghi hai lần (chấm công, mẻ sản lượng…).
   const thuLaiDuoc = method === "GET" || method === "HEAD";
   const ngoai = rest.signal ?? null;
+  // Trong app: gắn mã máy, hệ điều hành, phiên bản app vào MỌI request (ngoài app thì rỗng).
+  const hApp = trongApp() ? await headerApp() : {};
 
   const motLuot = async (lan: number): Promise<KetQuaLuot<T>> => {
     const ctl = new AbortController();
@@ -199,6 +202,7 @@ async function request<T>(path: string, init: TuyChonGoi = {}): Promise<T> {
           // Let the browser set the multipart boundary itself for FormData; force JSON otherwise.
           headers: {
             ...(isForm ? {} : { "Content-Type": "application/json" }),
+            ...hApp,
             ...(rest.headers ?? {}),
           },
         });
@@ -537,6 +541,10 @@ export type QuoteEvent =
   | { type: "adjust_decision"; code?: string; decision: "approved" | "rejected" }
   // Máy chấm công (04/12/2026): gửi/huỷ yêu cầu → người duyệt tải lại; duyệt/từ chối/thu hồi → đẩy đúng NV.
   | { type: "device_pending_changed" }
+  // Ngày công của CHÍNH người nhận bị thu hồi / được khôi phục (08/12/2026).
+  /** `code` = ngày công dd/mm/yyyy; `note` = lý do thu hồi. */
+  | { type: "attendance_day_revoked"; code: string; note?: string | null }
+  | { type: "attendance_day_restored"; code: string }
   | { type: "device_decision"; decision: "approved" | "rejected" | "revoked"; note?: string | null }
   | { type: "el_decision"; code?: string; decision: "approved" | "rejected" }
   // Quản lý đổi ca của một người → đẩy RIÊNG cho chính người đó (5 đường: lưới phân ca, panel
@@ -4003,6 +4011,8 @@ export interface ModuleCapability {
   can_view_timesheet?: boolean;
   can_approve_late_early?: boolean;
   can_approve_devices?: boolean;
+  /** Xem ảnh chấm công, bỏ lượt chấm (mg 0506). */
+  can_view_face?: boolean;
   can_manage_locations?: boolean;
   can_manage_shifts?: boolean;
   can_manage_calendar?: boolean;
@@ -4085,6 +4095,8 @@ export interface PermissionRow {
   can_view_timesheet?: boolean;
   can_approve_late_early?: boolean;
   can_approve_devices?: boolean;
+  /** Xem ảnh chấm công, bỏ lượt chấm (mg 0506). */
+  can_view_face?: boolean;
   can_manage_locations?: boolean;
   can_manage_shifts?: boolean;
   can_manage_calendar?: boolean;
@@ -5711,7 +5723,47 @@ export interface AttendanceLog {
   accuracy_m?: number | null;  // sai số trình duyệt báo lúc chấm; rỗng ở lượt cũ / chấm tay
   within_range: boolean;
   note?: string | null;
+  /** Ảnh khuôn mặt. Máy chủ để rỗng khi cờ tắt hoặc người gọi không được xem. */
+  anh_url?: string | null;
+  /** cho | dung | khong_dung | khong_ro | khong_anh | khong_chac | loi. Chỉ `khong_dung`, `khong_ro`,
+   *  `khong_anh` ra nhãn. */
+  mat_ket_qua?: string | null;
+  mat_giong_ten?: string | null;
+  /** Lượt đã bị thu hồi (không xoá): lúc thu hồi và lý do. */
+  bo_luc?: string | null;
+  bo_ly_do?: string | null;
+  /** "YYYY-MM-DD": lượt này thuộc ngày công nào (RA rạng sáng của ca đêm thuộc ngày vào ca). */
+  ngay_cong?: string | null;
+  /** Lượt nhân sự chấm bù, không có ảnh. */
+  is_manual?: boolean;
 }
+
+/** Nhật ký chấm công: một người trong một ngày công. */
+export interface NgayChamCong {
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  /** "YYYY-MM-DD". */
+  ngay: string;
+  /** MỌI lượt của ngày, cũ trước mới sau, kể cả lượt đã thu hồi (`bo_luc`). */
+  luot: AttendanceLog[];
+  /** Lần thu hồi gần nhất còn hiệu lực; rỗng = không có lượt nào đang bị thu hồi. */
+  thu_hoi: { luc: string; ly_do: string; nguoi: string | null } | null;
+}
+
+/** Ảnh mẫu khuôn mặt của một nhân viên; `anh_url` rỗng = chưa có. */
+export interface AnhMauKhuonMat {
+  anh_url: string | null;
+  updated_at: string | null;
+  /** `tu_dong` = lấy từ lượt chấm đầu tiên rõ mặt; `nhan_su` = nhân sự chọn. */
+  nguon?: "tu_dong" | "nhan_su" | null;
+  /** Người đổi, khi `nguon` là `nhan_su`. */
+  nguoi_doi?: string | null;
+}
+
+/** Ảnh vừa chụp so với khuôn mặt đã đăng ký của CHÍNH người đang đăng nhập. `null` = chưa kết luận được
+ *  (máy chủ bận, không chắc): màn chụp im lặng. */
+export type KetQuaSoMat = "dung" | "chua_khop" | "khong_ro" | "chua_co_mau" | null;
 
 export interface NearestLocation {
   id: number;
@@ -5778,8 +5830,14 @@ export interface DeviceOut {
   last_used_at?: string | null;
   /** Máy do hệ thống tự nhận ở lần chấm đầu (không ai duyệt). */
   tu_nhan: boolean;
-  /** Tên nhân viên có máy khác cùng vân tay phần cứng (chỉ dòng chờ duyệt ở danh sách người duyệt). */
+  /** Tên nhân viên khác có máy đang dùng hoặc chờ duyệt cùng vân tay phần cứng (luật N, cả hai chip). */
   trung_voi: string | null;
+  /** App điện thoại (05/12/2026): "web" hoặc "app"; hệ điều hành và phiên bản chỉ có ở máy app. */
+  loai?: "web" | "app";
+  he_dieu_hanh?: "android" | "ios" | null;
+  phien_ban_app?: string | null;
+  /** Máy app tạo theo luật J (tự chuyển từ máy web cùng điện thoại). */
+  tu_chuyen?: boolean;
 }
 
 /** Trạng thái của TRÌNH DUYỆT đang dùng đối với máy chấm công (suy từ cookie `cham_cong_may`). */
@@ -5789,6 +5847,8 @@ export interface MayChamStatus {
   trang_thai_may_nay: TrangThaiMayNay;
   may_nay: DeviceOut | null;
   may_dang_dung: DeviceOut | null;
+  /** Luật K: vân tay trình duyệt trùng điện thoại đã cài app của người khác (trạng thái khi đó là `cua_nguoi_khac`). */
+  trung_may_app?: boolean;
 }
 
 /** Một dòng ở tab Máy chấm công (người duyệt). */
@@ -5809,8 +5869,31 @@ export interface DeviceRow {
   may_dang_dung_cu: string | null;
   /** Máy do hệ thống tự nhận ở lần chấm đầu. */
   tu_nhan: boolean;
-  /** Tên nhân viên có máy khác cùng vân tay phần cứng (chỉ dòng chờ duyệt). */
+  /** Tên nhân viên khác có máy đang dùng hoặc chờ duyệt cùng vân tay phần cứng (luật N). */
   trung_voi: string | null;
+  loai?: "web" | "app";
+  he_dieu_hanh?: "android" | "ios" | null;
+  phien_ban_app?: string | null;
+  tu_chuyen?: boolean;
+}
+
+/** `GET /api/attendance/app-info` — công khai, trang Tải app dùng. */
+export interface AppInfo {
+  phien_ban_toi_thieu: string;
+  apk_phien_ban: string | null;
+  apk_kich_thuoc: number | null;
+  co_apk: boolean;
+  link_ios: string | null;
+}
+
+/** `GET /api/attendance/app-config` (ô `cham_cong:approve_devices`), chỉ đọc: bản Android do deploy staging tự nạp. */
+export interface AppConfig {
+  link_ios: string | null;
+  apk_phien_ban: string | null;
+  apk_ten_tep: string | null;
+  apk_kich_thuoc: number | null;
+  /** Lúc nạp bản Android hiện tại (ISO). */
+  apk_luc: string | null;
 }
 
 export interface AttendanceStatus {
@@ -7405,6 +7488,8 @@ export interface DayPunch {
   adjust_reason: string | null;
   fault_party: string | null;
   distance_m: number | null;
+  bo_luc?: string | null;    // lượt đã bị bỏ: vẫn hiện, không tính công
+  bo_ly_do?: string | null;
 }
 
 export interface DayDetail {
@@ -13995,8 +14080,9 @@ export const api = {
     deleteLocation(token: string, id: number): Promise<void> {
       return authed<void>(`/api/attendance/locations/${id}`, token, { method: "DELETE" });
     },
-    myStatus(token: string): Promise<AttendanceStatus> {
-      return authed<AttendanceStatus>("/api/attendance/me/status", token);
+    /** `vanTay`: vân tay trình duyệt gửi qua header `X-Van-Tay` để máy chủ áp luật K (bỏ qua nếu null). */
+    myStatus(token: string, vanTay: string | null = null): Promise<AttendanceStatus> {
+      return authed<AttendanceStatus>("/api/attendance/me/status", token, vanTay ? { headers: { "X-Van-Tay": vanTay } } : {});
     },
     /** `accuracy` = `coords.accuracy` (mét): máy chủ từ chối khi cỡ "vị trí gần đúng" và lưu kèm lượt chấm. */
     /** `luot` = chiều đang hiện trên nút ("in"/"out"): máy chủ chỉ gộp lượt gửi lại cùng chiều, màn cũ thì từ chối. */
@@ -14007,11 +14093,25 @@ export const api = {
       accuracy?: number,
       vanTay: string | null = null,
       luot: "in" | "out" | null = null,
+      /** Luật L: `gpsGia` chỉ có nghĩa trong app (máy chủ bỏ qua cờ từ web).
+       *  `anh`: JPEG base64 không tiền tố `data:`; không có ảnh thì không gửi trường. */
+      app: { gpsGia?: boolean; anh?: string | null } = {},
     ): Promise<CheckResult> {
       return authed<CheckResult>("/api/attendance/check", token, {
         method: "POST",
-        body: JSON.stringify({ latitude, longitude, accuracy, van_tay: vanTay, luot }),
+        body: JSON.stringify({
+          latitude, longitude, accuracy, van_tay: vanTay, luot,
+          gps_gia: !!app.gpsGia,
+          ...(app.anh ? { anh: app.anh } : {}),
+        }),
       });
+    },
+    /** Công khai (không cần đăng nhập): trang `#tai-app`. */
+    appInfo(): Promise<AppInfo> {
+      return request<AppInfo>("/api/attendance/app-info");
+    },
+    getAppConfig(token: string): Promise<AppConfig> {
+      return authed<AppConfig>("/api/attendance/app-config", token);
     },
     /** Dry-run geofence (không ghi log) cho card chấm "sống". */
     preview(token: string, latitude: number, longitude: number, accuracy?: number): Promise<AttendancePreview> {
@@ -14111,10 +14211,48 @@ export const api = {
         method: "POST", body: JSON.stringify({ note }),
       });
     },
+    /** Nhật ký gộp theo người và ngày công. Tham số như `logs`; dòng hiện ra khi có ÍT NHẤT một lượt khớp,
+     *  và luôn kèm đủ lượt của ngày. `total` và `facets` đếm theo dòng (người × ngày). */
+    nhatKyNgay(token: string, loc: ThamSoLoc): Promise<Paged<NgayChamCong> & { facets?: Record<string, number> | null }> {
+      return authed<Paged<NgayChamCong> & { facets?: Record<string, number> | null }>(
+        `/api/attendance/nhat-ky-ngay${qsLoc(loc)}`, token);
+    },
+    /** Thu hồi cả ngày công: mọi lượt của ngày hết hiệu lực, ngày đó thành không chấm công. */
+    thuHoiNgay(token: string, employeeId: number, ngay: string, lyDo: string): Promise<NgayChamCong> {
+      return authed<NgayChamCong>("/api/attendance/ngay-cong/thu-hoi", token, {
+        method: "POST", body: JSON.stringify({ employee_id: employeeId, ngay, ly_do: lyDo }),
+      });
+    },
+    /** Bấm thu hồi nhầm: mọi lượt đã thu hồi của ngày có hiệu lực lại. */
+    khoiPhucNgay(token: string, employeeId: number, ngay: string): Promise<NgayChamCong> {
+      return authed<NgayChamCong>("/api/attendance/ngay-cong/khoi-phuc", token, {
+        method: "POST", body: JSON.stringify({ employee_id: employeeId, ngay }),
+      });
+    },
+    /** Dùng ảnh của lượt này làm ảnh mẫu; các lượt còn ảnh của người đó được so lại. */
+    lamAnhMau(token: string, logId: number): Promise<AnhMauKhuonMat & { canh_bao: string | null }> {
+      return authed<AnhMauKhuonMat & { canh_bao: string | null }>(
+        `/api/attendance/logs/${logId}/lam-mau`, token, { method: "POST" });
+    },
+    anhMau(token: string, employeeId: number): Promise<AnhMauKhuonMat> {
+      return authed<AnhMauKhuonMat>(`/api/attendance/khuon-mat/${employeeId}`, token);
+    },
+    /** Gỡ khuôn mặt đã đăng ký; lượt chấm rõ mặt kế tiếp tự đăng ký lại. */
+    goKhuonMat(token: string, employeeId: number): Promise<void> {
+      return authed<void>(`/api/attendance/khuon-mat/${employeeId}`, token, { method: "DELETE" });
+    },
+    /** So ảnh vừa chụp (base64 JPEG không tiền tố) với khuôn mặt của chính mình. Máy chủ không lưu ảnh. */
+    soMat(token: string, anh: string, signal?: AbortSignal): Promise<{ ket_qua: KetQuaSoMat }> {
+      return authed<{ ket_qua: KetQuaSoMat }>("/api/attendance/me/so-mat", token, {
+        method: "POST", body: JSON.stringify({ anh }), signal,
+      });
+    },
     /** Nhật ký chấm công — lọc + phân trang ở MÁY CHỦ (06/10/2026, bỏ trần 100 lượt): `q` tìm
-     *  tên / mã NV, kỳ `tu_ngay/den_ngay/moc` (cham|tao), `employee_id`, `phong`, `diem`, `page`, `size`. */
-    logs(token: string, loc: ThamSoLoc): Promise<Paged<AttendanceLog>> {
-      return authed<Paged<AttendanceLog>>(`/api/attendance/logs${qsLoc(loc)}`, token);
+     *  tên / mã NV, kỳ `tu_ngay/den_ngay/moc` (cham|tao), `employee_id`, `phong`, `diem`, `page`, `size`; `nhan` (mảng: khong_dung | khong_ro | khong_anh |
+     *  da_bo — máy chủ bỏ qua nếu không có `view_face`). */
+    logs(token: string, loc: ThamSoLoc): Promise<Paged<AttendanceLog> & { facets?: Record<string, number> | null }> {
+      return authed<Paged<AttendanceLog> & { facets?: Record<string, number> | null }>(
+        `/api/attendance/logs${qsLoc(loc)}`, token);
     },
     locLogs(token: string, truong: "nhan_vien" | "phong" | "diem"): Promise<LuaChonLoc[]> {
       return authed<LuaChonLoc[]>(`/api/attendance/logs/loc/${truong}`, token);

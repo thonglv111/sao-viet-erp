@@ -10,6 +10,7 @@ import {
   Navigation,
 } from "lucide-react";
 import { isoToday } from "../shared/helpers";
+import "../anh-cham-cong.css";
 
 function getLogDateKey(isoStr: string): string {
   try {
@@ -107,7 +108,7 @@ export function MyHistoryModal({
                       return (
                         <div key={l.id} className="cc-history-item">
                           <div className={`cc-history-dot ${isIn ? "is-in" : "is-out"}`} />
-                          <div className="cc-history-card">
+                          <div className={`cc-history-card${l.bo_luc ? " cc-history-card--bo" : ""}`}>
                             <div className="cc-history-card-left">
                               <div className={`cc-history-action-badge ${isIn ? "is-in" : "is-out"}`}>
                                 {isIn ? <LogIn size={13} /> : <LogOut size={13} />}
@@ -117,6 +118,12 @@ export function MyHistoryModal({
                                 <MapPin size={12} />
                                 <span>{l.location_name || "Vị trí không xác định"}</span>
                               </div>
+                              {l.bo_luc && (
+                                <div className="cc-luot-bo">
+                                  <span className="cc-nhan cc-nhan--xam">Đã thu hồi</span>
+                                  {l.bo_ly_do && <span>{l.bo_ly_do}</span>}
+                                </div>
+                              )}
                             </div>
                             <div className="cc-history-card-right">
                               <span className="cc-history-time">

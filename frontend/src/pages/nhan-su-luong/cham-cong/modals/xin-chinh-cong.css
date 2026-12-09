@@ -1,0 +1,79 @@
+/* Hộp Xin chỉnh công. */
+.xcc .xcc__dau { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.xcc .ns-modal__head h2 { font-size: var(--fs-lg); font-weight: var(--fw-medium); }
+.xcc__dau span { font-size: var(--fs-sm); color: var(--ash); }
+.xcc .ns-modal__x { flex: none; width: 32px; height: 32px; }
+
+.xcc__than { display: flex; flex-direction: column; gap: 18px; }
+.xcc__than p { margin: 0; }
+.xcc__da-cham { padding: 10px 12px; border-radius: 8px; background: var(--rule-hair); font-size: var(--fs-md); color: var(--ink); }
+.xcc__o { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.xcc__o legend,
+.xcc__gio .ns-field > span,
+.xcc__ly-do > span { padding: 0; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--ash); }
+.xcc__o legend { margin-bottom: 8px; }
+.xcc__nho { font-size: var(--fs-sm); color: var(--ash); }
+
+/* Ba ô bằng nhau, ô đang chọn nền trắng nổi lên. */
+.xcc__chon { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 10px; background: var(--rule-hair); }
+.xcc__chon button {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--ash);
+  cursor: pointer;
+}
+.xcc__chon button:hover { color: var(--ink); }
+.xcc__chon button[aria-pressed="true"] { border-color: var(--rule); background: #fff; color: var(--ink); }
+.xcc__chon button:focus-visible,
+.xcc__nhanh button:focus-visible { outline: 2px solid var(--rust); outline-offset: 1px; }
+
+.xcc__gio { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.xcc__gio .ns-field { gap: 6px; }
+
+.xcc__hom-sau { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+.xcc__hom-sau input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--rust); cursor: pointer; }
+
+.xcc__ly-do { display: flex; flex-direction: column; gap: 6px; }
+.xcc__ly-do textarea {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-5);
+  background: #fff;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  resize: vertical;
+}
+.xcc__ly-do textarea:focus { border-color: var(--rust); outline: none; box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.08); }
+.xcc__ly-do textarea[aria-invalid="true"] { border-color: var(--signal); }
+.xcc__loi { font-size: var(--fs-sm); color: var(--signal); }
+.xcc__nhanh { display: flex; flex-wrap: wrap; gap: 8px; }
+.xcc__nhanh button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-soft);
+  border-radius: 18px;
+  background: #fff;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+.xcc__nhanh button:hover { background: var(--rule-hair); }
+.xcc__het { padding: 10px 12px; border-radius: 8px; background: var(--tt-vang-bg); font-size: var(--fs-sm); color: var(--tt-vang-fg); }
+.xcc .xcc__chan { justify-content: flex-end; }
+
+/* iPhone phóng to trang khi chữ trong ô dưới 16px. */
+@media screen and (max-width: 639px) {
+  .xcc__ly-do textarea { font-size: 16px; }
+  .xcc__chon button,
+  .xcc__nhanh button { min-height: 44px; }
+}

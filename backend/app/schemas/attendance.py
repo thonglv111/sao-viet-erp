@@ -111,6 +111,18 @@ class AttendanceLogOut(BaseModel):
     within_range: bool = True
     note: str | None = None
     device_id: int | None = None  # máy chấm công đã dùng (04/12/2026)
+    # Ảnh khuôn mặt (08/12/2026). Router xoá `anh_url`, `mat_*` tuỳ người gọi (xem `_an_mat`).
+    anh_url: str | None = None
+    mat_ket_qua: str | None = None
+    mat_giong_ten: str | None = None        # filled by the router
+    bo_luc: datetime | None = None
+    bo_ly_do: str | None = None
+    ngay_cong: date | None = None           # ngày công của lượt (RA rạng sáng ca đêm = ngày vào ca)
+    is_manual: bool = False                  # lượt nhân sự chấm bù
+
+    @field_serializer("bo_luc")
+    def _utc_bo_luc(self, dt: datetime | None) -> str | None:
+        return None if dt is None else self._utc_checked_at(dt)
 
     @field_serializer("checked_at")
     def _utc_checked_at(self, dt: datetime) -> str:
@@ -127,6 +139,81 @@ class AttendanceLogsOut(BaseModel):
     total: int | None = None
     page: int | None = None
     size: int | None = None
+    # Số lượt theo nhãn (tat_ca, khong_dung, khong_ro, khong_anh, da_bo), cùng kỳ và bộ lọc, không
+    # tính nhãn đang chọn. Chỉ người xem được ảnh và cờ bật, còn lại None.
+    facets: dict[str, int] | None = None
+
+
+# --- nhật ký theo ngày + thu hồi ngày công (08/12/2026) --------------------
+
+
+class ThuHoiOut(BaseModel):
+    luc: datetime
+    ly_do: str
+    nguoi: str | None = None            # tên tài khoản thu hồi
+
+    @field_serializer("luc")
+    def _utc_luc(self, dt: datetime) -> str:
+        return _utc_z(dt)
+
+
+class NgayChamCongOut(BaseModel):
+    employee_id: int
+    employee_code: str | None = None
+    employee_name: str | None = None
+    ngay: date
+    luot: list[AttendanceLogOut]        # MỌI lượt của ngày, cũ trước, kể cả đã thu hồi
+    thu_hoi: ThuHoiOut | None = None    # lần thu hồi gần nhất còn hiệu lực
+
+
+class NhatKyNgayOut(BaseModel):
+    items: list[NgayChamCongOut]
+    total: int
+    page: int
+    size: int
+    facets: dict[str, int] | None = None   # đếm theo DÒNG
+
+
+class NgayCongIn(BaseModel):
+    employee_id: int
+    ngay: date
+
+
+class ThuHoiNgayIn(NgayCongIn):
+    ly_do: str = Field(max_length=300)
+
+    @field_validator("ly_do")
+    @classmethod
+    def _co_ly_do(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Phải ghi lý do thu hồi.")
+        return v
+
+
+class AnhMauOut(BaseModel):
+    anh_url: str | None = None          # None = người này chưa có ảnh mẫu
+    updated_at: datetime | None = None
+    nguon: str | None = None            # tu_dong / nhan_su
+    nguoi_doi: str | None = None        # tên tài khoản đổi, chỉ khi nguon = nhan_su
+
+    @field_serializer("updated_at")
+    def _utc_updated_at(self, dt: datetime | None) -> str | None:
+        return _utc_z(dt)
+
+
+class LamAnhMauOut(AnhMauOut):
+    canh_bao: str | None = None         # lượt đó từng mang nhãn giống người khác
+
+
+class SoMatIn(BaseModel):
+    # JPEG base64 không tiền tố `data:`. 409.600 ký tự = 300 KB ảnh: to hơn thì chặn ngay ở đây.
+    anh: str = Field(max_length=409_600)
+
+
+class SoMatOut(BaseModel):
+    # dung / chua_khop / khong_ro / chua_co_mau; None = chưa kết luận được. Không mang tên hay id ai.
+    ket_qua: str | None = None
 
 
 # --- self check-in ----------------------------------------------------------
@@ -143,6 +230,16 @@ class CheckIn(BaseModel):
     # SHA-256 hex (64 ký tự) vân tay phần cứng do FE tính. Sai dạng / quá dài / không phải chuỗi ⇒ coi như
     # không gửi (None), KHÔNG 422: vân tay chỉ để giữ lại chờ duyệt, thiếu nó thì chấm vẫn chạy.
     van_tay: str | None = None
+    # App (05/12/2026). `gps_gia` chỉ có nghĩa khi request có header `X-App-Phien-Ban` (từ web bị bỏ qua).
+    gps_gia: bool = False
+    # Ảnh khuôn mặt: JPEG base64, không tiền tố `data:`. Hỏng kiểu gì cũng KHÔNG 422 — coi như không
+    # gửi (`anh_cham_cong.giai_ma` kiểm nội dung).
+    anh: str | None = None
+
+    @field_validator("anh", mode="before")
+    @classmethod
+    def _anh_la_chuoi(cls, v):
+        return v if isinstance(v, str) else None
 
     @field_validator("van_tay", mode="before")
     @classmethod
@@ -233,6 +330,12 @@ class DeviceOut(BaseModel):
     tu_nhan: bool = False
     # Tên nhân viên có máy `dang_dung`/`cho_duyet` khác cùng vân tay — chỉ tính ở dòng chờ duyệt của GET /devices.
     trung_voi: str | None = None
+    # App chấm công (05/12/2026): loại máy, hệ điều hành + phiên bản (chỉ máy app), và máy app tạo theo
+    # luật J (tự chuyển từ máy web cùng điện thoại).
+    loai: str = "web"  # web | app
+    he_dieu_hanh: str | None = None  # android | ios
+    phien_ban_app: str | None = None
+    tu_chuyen: bool = False
 
     @field_serializer("requested_at", "decided_at", "last_used_at")
     def _utc(self, dt: datetime | None) -> str | None:
@@ -245,6 +348,9 @@ class MayChamOut(BaseModel):
     trang_thai_may_nay: str
     may_nay: DeviceOut | None = None
     may_dang_dung: DeviceOut | None = None
+    # Luật K: trình duyệt này trùng vân tay điện thoại đã cài app của người khác (trạng thái là
+    # `cua_nguoi_khac`). Các ca khác false.
+    trung_may_app: bool = False
 
 
 class DevicesOut(BaseModel):
@@ -546,6 +652,13 @@ class DayPunchOut(BaseModel):
     adjust_reason: str | None = None
     fault_party: str | None = None
     distance_m: float | None = None
+    # Lượt đã bị bỏ (08/12/2026): vẫn hiện ở chi tiết ngày kèm lý do, không cộng vào công.
+    bo_luc: datetime | None = None
+    bo_ly_do: str | None = None
+
+    @field_serializer("bo_luc")
+    def _utc_bo_luc(self, dt: datetime | None) -> str | None:
+        return _utc_z(dt)
 
 
 class OtSuggestionOut(BaseModel):
@@ -718,3 +831,29 @@ class OtConfirmResultOut(BaseModel):
 
 class RejectRequestIn(BaseModel):
     note: str = Field(min_length=1, max_length=500)
+
+
+class AppInfoOut(BaseModel):
+    """`GET /app-info` — CÔNG KHAI, chỉ những gì trang Tải app cần."""
+
+    phien_ban_toi_thieu: str
+    apk_phien_ban: str | None = None
+    apk_kich_thuoc: int | None = None
+    co_apk: bool = False
+    link_ios: str | None = None
+
+
+class AppConfigOut(BaseModel):
+    phien_ban_toi_thieu: str
+    link_ios: str | None = None
+    co_apk: bool = False
+    apk_phien_ban: str | None = None
+    apk_ten_tep: str | None = None
+    apk_kich_thuoc: int | None = None
+    apk_luc: datetime | None = None  # lúc nạp bản APK hiện tại
+
+    @field_serializer("apk_luc")
+    def _utc(self, dt: datetime | None) -> str | None:
+        return _utc_z(dt)
+
+

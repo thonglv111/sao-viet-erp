@@ -49,11 +49,20 @@ DIEU_CHUYEN_HAI_BUOC = "dieu_chuyen_hai_buoc"
 # Nhập / xuất qua lại với MISA (01/12/2026): không có module riêng, tắt thì router `/api/misa` trả 404 và
 # nút Xuất MISA / Nhập từ MISA ẩn ở mọi màn. Sao Việt Nhật bật, In Hà Phương tắt bằng `PHAN_HE_TAT`.
 MISA = "misa"
-CHI_BAT_KHI_KHAI = frozenset({THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
+# App điện thoại (06/12/2026, docs/superpowers/specs/2026-12-05-app-cham-cong-design.md): mã điện thoại,
+# GPS giả, luật K, trang Tải app, cài đặt app. Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env
+# `APP_DIEN_THOAI=true` (staging). Tắt thì máy chủ bỏ qua header app và `X-Van-Tay`, các đường app trả 404:
+# hành vi y hệt trước khi có app.
+APP_DIEN_THOAI = "app_dien_thoai"
+# Chấm công có ảnh khuôn mặt (08/12/2026, docs/superpowers/specs/2026-12-08-cham-cong-khuon-mat-design.md).
+# Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `KHUON_MAT=true` (staging). Tắt thì chấm công
+# bỏ qua ảnh gửi lên, API ảnh trả 404, không camera, không cột ảnh.
+KHUON_MAT = "khuon_mat"
+CHI_BAT_KHI_KHAI = frozenset({KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})
 CAC_PHAN_HE = (LUONG, KHOAN, HOA_HONG, GIAO_HANG, TAI_SAN, CHAM_CONG, SUA_CHUA, KE_GIA, THUONG_MAI,
                GIAO_HANG_HP, DUYET_DON_MUA, THUE_GIA_CONG, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
-               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA)
+               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT)
 
 # Module quyền mất hẳn khi tắt phân hệ. `khoan` / `hoa_hong` không có module riêng — chúng nằm
 # trong màn khác nên tắt bằng cờ ở service và giao diện.
@@ -81,7 +90,12 @@ def phan_he_tat() -> frozenset[str]:
     s = get_settings()
     def _tach(chuoi: str | None) -> frozenset[str]:
         return frozenset(t.strip().lower() for t in (chuoi or "").split(",") if t.strip())
-    return _tach(s.phan_he_tat) | (CHI_BAT_KHI_KHAI - _tach(getattr(s, "phan_he_bat", "")))
+    bat = _tach(getattr(s, "phan_he_bat", ""))
+    if getattr(s, "app_dien_thoai", False):
+        bat = bat | {APP_DIEN_THOAI}
+    if getattr(s, "khuon_mat", False):
+        bat = bat | {KHUON_MAT}
+    return _tach(s.phan_he_tat) | (CHI_BAT_KHI_KHAI - bat)
 
 
 def tat(ten: str) -> bool:

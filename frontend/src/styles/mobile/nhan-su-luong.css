@@ -85,54 +85,61 @@
   }
 
   /* ---- Chấm công của tôi --------------------------------------------------
-     Nút CHẤM nằm trong tầm mắt ngay khi mở màn: đầu thẻ gọn một khối (tên · trạng thái · giờ ·
-     ca), rồi tới khối Chấm, bản đồ radar xuống dưới cùng. */
+     Mở màn là thấy trọn nút CHẤM (kể cả màn 360×640 có một băng báo): đầu thẻ chỉ còn tên, trạng
+     thái, giờ và một dòng ca; rồi tới khối Chấm; bản đồ radar xuống dưới cùng. */
   .cc-checkin-hero-wrapper.cc-checkin-hero-wrapper {
     margin: 0 !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 12px !important;
+    gap: 10px !important;
   }
   .cc-checkin-hero-header.cc-checkin-hero-header {
-    padding: 12px 14px !important;
-    gap: 10px !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px 12px !important;
+    gap: 6px 10px !important;
     border-radius: 14px !important;
   }
   .cc-checkin-hero-header .cc-employee-avatar {
-    width: 40px !important;
-    height: 40px !important;
-    font-size: 15px !important;
+    display: none !important;
   }
   .cc-checkin-hero-header .cc-checkin-user-profile {
-    gap: 10px !important;
     min-width: 0;
   }
   .cc-checkin-hero-header .cc-checkin-user-name {
     flex-wrap: wrap;
-    gap: 6px !important;
+    gap: 4px 8px !important;
   }
   .cc-checkin-hero-header .cc-checkin-user-name h3 {
-    font-size: 17px !important;
+    font-size: 16px !important;
   }
   .cc-checkin-hero-header .cc-employee-sub-chip {
     font-size: 12px !important;
-    padding: 2px 10px !important;
+    padding: 0 !important;
+    margin-top: 0;
+    border: 0;
+    background: transparent;
   }
   .cc-checkin-hero-header .cc-checkin-clock-banner {
-    width: 100%;
-    gap: 8px !important;
-    flex-wrap: nowrap !important;
+    display: contents !important;
   }
   .cc-checkin-hero-header .cc-live-clock-compact {
-    flex: none;
-    font-size: 20px !important;
-    padding: 6px 10px !important;
-    border-radius: 10px !important;
+    justify-self: end;
+    font-size: 17px !important;
+    padding: 4px 8px !important;
+    border-radius: 8px !important;
   }
   .cc-checkin-hero-header .cc-shift-tracker-compact {
-    flex: 1 1 auto;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
     min-width: 0 !important;
-    padding: 6px 10px !important;
+    padding: 0 !important;
+    border: 0;
+    background: transparent;
     font-size: 12.5px;
   }
 
@@ -145,11 +152,21 @@
     order: -1;
   }
   .cc-punch-card.cc-punch-card {
-    padding: 14px !important;
+    padding: 10px 12px 14px !important;
     border-radius: 14px !important;
   }
+  /* Chỉ còn chip trong/ngoài vùng: tiêu đề thẻ không nói thêm gì trên điện thoại. */
+  .cc-punch-card .cc-punch-card-header {
+    justify-content: center;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .cc-punch-card .cc-punch-card-title,
+  .cc-radar-map-2d-card.cc-radar-map-2d-card--trong {
+    display: none !important;
+  }
   .cc-punch-card .cc-radar-container {
-    margin: 10px 0 14px !important;
+    margin: 6px auto 8px !important;
     height: 176px !important;
   }
   .cc-punch-card .cc-shortcuts-strip {
@@ -159,7 +176,10 @@
   }
   .cc-punch-card .cc-shortcut-btn {
     min-height: 48px;
-    font-size: 14px !important;
+    gap: 6px;
+    padding: 8px 4px;
+    white-space: nowrap;
+    font-size: 13px !important;
   }
   .cc-today-metrics-grid.cc-today-metrics-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -604,26 +624,6 @@
   .cal-panel.cal-panel {
     padding: 14px 12px !important;
     border-radius: 14px !important;
-  }
-
-  /* KPI Nhật ký chấm công: 2×2 gọn thay vì 4 ô cao xếp dọc. */
-  .cc-kpi-grid.cc-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-  }
-  .cc-kpi-grid .cc-kpi-card {
-    padding: 10px 12px !important;
-    gap: 10px !important;
-    min-width: 0;
-    overflow: hidden;
-  }
-  .cc-kpi-grid .cc-kpi-card::before,
-  .cc-kpi-grid .cc-kpi-card::after {
-    display: none !important;
-  }
-  .cc-kpi-grid .cc-kpi-title {
-    font-size: 12px !important;
-    line-height: 1.25;
   }
 
   /* ---- Bảng công tháng → thẻ mỗi người --------------------------------------
@@ -1125,8 +1125,9 @@
     color: var(--ash-2) !important;
   }
   :root .cc-today-metrics-grid .cc-today-metric-item > :not(.cc-today-metric-label) {
-    font-size: 17px !important;
-    font-weight: 700 !important;
+    font-size: 16px !important;
+    font-weight: 500 !important;
+    white-space: nowrap;
   }
 
   /* ---- Modal "Sửa lương" — các khoản trong kỳ (LineEditModal `.lg-lc`) ----------------------------

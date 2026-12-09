@@ -138,6 +138,16 @@ import { docDeepLinkLsx } from "./appShellDeepLink";
 /** Tiền tố dòng quyền mục "Kế hoạch" của từng bộ phận (`services/quyen_ke_hoach.py`). */
 const KHOA_KE_HOACH = "ke_hoach_bp_";
 
+/** Màn mà số báo của khung app phải nhường (xem `duocNapSoBao`), và nhịp nhường sau khi màn đã hiện. */
+const MAN_NHUONG_SO_BAO = new Set(["ho-so-cua-toi", "cham-cong"]);
+const CHO_SO_BAO_MS = 1000;
+
+/** Đặt trong cùng `Suspense` với màn: effect chỉ chạy khi chunk của màn đã nạp và màn đã vẽ. */
+function BaoManDaHien({ onHien }: { onHien: () => void }) {
+  useEffect(() => onHien(), [onHien]);
+  return null;
+}
+
 /** A cross-module navigation intent: which screen to open + optional payload so the
  *  target screen can pre-pin a customer or drill straight to a document. */
 export interface NavParams {
@@ -577,9 +587,25 @@ export function AppShell() {
     napThongBao();
     napSoKho();
   }, [napThongBao, napSoKho]);
+  // Mở app vào màn của người lao động (Hồ sơ của tôi, Chấm công): màn nạp trước, số báo của khung app
+  // (thanh bên, danh sách kho / tổ / kế hoạch) đợi màn hiện xong thêm một nhịp — đầu ca cả xưởng cùng
+  // mở. Chuyển sang màn khác thì nạp ngay. Kênh SSE vẫn mở ngay, sự kiện đến vẫn nạp như cũ.
+  const [duocNapSoBao, setDuocNapSoBao] = useState(() => !MAN_NHUONG_SO_BAO.has(activeId));
+  const [manDaHien, setManDaHien] = useState(false);
+  const baoManDaHien = useCallback(() => setManDaHien(true), []);
   useEffect(() => {
-    reloadBadges();
-  }, [reloadBadges]);
+    if (duocNapSoBao) return;
+    if (!MAN_NHUONG_SO_BAO.has(activeId)) {
+      setDuocNapSoBao(true);
+      return;
+    }
+    if (!manDaHien) return;
+    const hen = setTimeout(() => setDuocNapSoBao(true), CHO_SO_BAO_MS);
+    return () => clearTimeout(hen);
+  }, [duocNapSoBao, activeId, manDaHien]);
+  useEffect(() => {
+    if (duocNapSoBao) reloadBadges();
+  }, [duocNapSoBao, reloadBadges]);
 
   // Danh sách kho cho menu con động (người có quyền `kho`, hoặc Xem ở một dòng kho `ton_kho_<id>`).
   // Gọi lại sau mỗi lần khai báo kho.
@@ -590,7 +616,7 @@ export function AppShell() {
       .then((r) => setKhoList(r.items.map((w) => ({ id: Number(w.id), ma: String(w.ma), ten: String(w.ten) }))))
       .catch(() => {});
   }, [token, readable]);
-  useEffect(() => { reloadKho(); }, [reloadKho]);
+  useEffect(() => { if (duocNapSoBao) reloadKho(); }, [duocNapSoBao, reloadKho]);
 
   // Danh sách bàn tổ (chỉ người có Xem ở ít nhất một dòng quyền theo tổ). MỘT cú gọi ra cả list
   // (đổ node lá, đã theo thứ tự cây) lẫn badge (`so_viec_cho`). Gọi lại sau mỗi sự kiện bàn tổ đổi (SSE).
@@ -606,15 +632,15 @@ export function AppShell() {
       .then((r) => setTeamList(r.teams))
       .catch(() => {});
   }, [token, readable]);
-  useEffect(() => { reloadTeams(); }, [reloadTeams]);
+  useEffect(() => { if (duocNapSoBao) reloadTeams(); }, [duocNapSoBao, reloadTeams]);
   useEffect(() => {
-    if (!token || readable === null) return;
+    if (!token || readable === null || !duocNapSoBao) return;
     if (![...readable].some((k) => k.startsWith(KHOA_KE_HOACH))) {
       setKhbpList([]);
       return;
     }
     api.keHoachBoPhan.danhSach(token).then(setKhbpList).catch(() => {});
-  }, [token, readable]);
+  }, [token, readable, duocNapSoBao]);
   // Tổ cha không có bàn (chỉ tổ lá nhận việc): link cũ, toast hay URL trỏ vào tổ cha ⇒ sang tổ lá
   // đầu tiên của nhánh, đừng mở bàn gộp việc mọi tổ con.
   useEffect(() => {
@@ -977,6 +1003,14 @@ export function AppShell() {
           : `✕ Máy chấm công ${e.decision === "rejected" ? "bị từ chối" : "đã bị thu hồi"}${ghiChu ? `: ${ghiChu}` : ""}`,
         e.decision === "approved" ? "ok" : "warn",
       );
+      napBadge("tat_ca", reloadBadges);
+    } else if (e.type === "attendance_day_revoked" || e.type === "attendance_day_restored") {
+      // Ngày công của chính mình bị thu hồi / được khôi phục (08/12/2026): màn Chấm công tự nạp lại theo eventTick.
+      if (e.type === "attendance_day_revoked") {
+        pushToast(`✕ Công ngày ${e.code} đã bị thu hồi${e.note ? `: ${e.note}` : ""}`, "warn");
+      } else {
+        pushToast(`✓ Công ngày ${e.code} đã được khôi phục`, "ok");
+      }
       napBadge("tat_ca", reloadBadges);
     } else if (readable.has("cham_cong") && e.type === "device_pending_changed") {
       // Có yêu cầu máy chấm công mới/huỷ → người duyệt refetch (tab Máy chấm công tự tải lại theo eventTick).
@@ -1722,6 +1756,7 @@ export function AppShell() {
               }
             >
               {renderContent()}
+              <BaoManDaHien onHien={baoManDaHien} />
             </Suspense>
           </div>
         </div>

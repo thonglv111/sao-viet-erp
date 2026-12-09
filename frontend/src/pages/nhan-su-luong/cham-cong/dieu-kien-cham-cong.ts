@@ -1,6 +1,6 @@
 /** Điều kiện lọc của ba danh sách HCNS trong màn Chấm công (06/10/2026): Nhật ký chấm công,
  *  Đi muộn / về sớm (hàng duyệt), Yêu cầu chỉnh công. Lọc, đếm tab, phân trang ở máy chủ. */
-import { Clock, MapPin } from "lucide-react";
+import { Clock, MapPin, ScanFace } from "lucide-react";
 
 import { api, type ThamSoLoc } from "../../../api/client";
 import type { GiaTriUrl } from "../../ke-toan/shared/urlMan";
@@ -21,18 +21,37 @@ export const MAN_CHAM_CONG = "cham-cong";
 
 // --- Nhật ký chấm công --------------------------------------------------------
 
-export type LocNhatKy = LocNguoi & { diem?: number };
+/** Nhãn ảnh khuôn mặt — chỉ người có ô "Xem ảnh chấm công" mới thấy điều kiện này. */
+export type NhanLoc = "khong_dung" | "khong_ro" | "khong_anh" | "da_bo";
+export const NHAN_LOC: { value: NhanLoc; nhan: string }[] = [
+  { value: "khong_dung", nhan: "Không đúng mặt" },
+  { value: "khong_ro", nhan: "Không rõ mặt" },
+  { value: "khong_anh", nhan: "Không có ảnh" },
+  { value: "da_bo", nhan: "Đã thu hồi" },
+];
+const laNhan = (v: string): v is NhanLoc => NHAN_LOC.some((n) => n.value === v);
+
+export type LocNhatKy = LocNguoi & { diem?: number; nhan?: NhanLoc[] };
 export const LOC_NK_TRONG: LocNhatKy = {};
 export const MOC_NK: [string, string][] = [["cham", "Giờ chấm"], ["tao", "Ngày tạo"]];
 
-export const thamSoLocNhatKy = (l: LocNhatKy): ThamSoLoc => ({ ...thamSoNguoi(l), diem: l.diem });
-export const locNhatKyTuUrl = (p: URLSearchParams): LocNhatKy => ({
-  ...nguoiTuUrl(p),
-  diem: soTuUrl(p.get("diem")),
+export const thamSoLocNhatKy = (l: LocNhatKy): ThamSoLoc => ({
+  ...thamSoNguoi(l),
+  diem: l.diem,
+  nhan: l.nhan?.length ? l.nhan : undefined,
 });
-export const locNhatKyLenUrl = (l: LocNhatKy): GiaTriUrl => ({ ...nguoiLenUrl(l), diem: soLenUrl(l.diem) });
+export const locNhatKyTuUrl = (p: URLSearchParams): LocNhatKy => {
+  const nhan = (p.get("nhan") ?? "").split(",").filter(laNhan);
+  return { ...nguoiTuUrl(p), diem: soTuUrl(p.get("diem")), nhan: nhan.length ? nhan : undefined };
+};
+export const locNhatKyLenUrl = (l: LocNhatKy): GiaTriUrl => ({
+  ...nguoiLenUrl(l),
+  diem: soLenUrl(l.diem),
+  nhan: l.nhan?.length ? l.nhan.join(",") : undefined,
+});
 
-export function useDieuKienNhatKy(): DieuKien<LocNhatKy>[] {
+/** `xemAnh` = có quyền xem ảnh và cờ khuôn mặt bật. */
+export function useDieuKienNhatKy(xemAnh = false): DieuKien<LocNhatKy>[] {
   const nv = useLuaChonLoc((t) => api.attendance.locLogs(t, "nhan_vien"));
   const phong = useLuaChonLoc((t) => api.attendance.locLogs(t, "phong"));
   const diem = useLuaChonLoc((t) => api.attendance.locLogs(t, "diem"));
@@ -44,6 +63,13 @@ export function useDieuKienNhatKy(): DieuKien<LocNhatKy>[] {
       doc: (l) => idThanhChu(l.diem),
       ghi: (l, v) => ({ ...l, diem: chuThanhId(v) }),
     },
+    ...(xemAnh
+      ? [{
+          khoa: "nhan", nhan: "Nhãn", icon: ScanFace, kieu: "nhieu" as const, giaTri: NHAN_LOC,
+          doc: (l: LocNhatKy) => l.nhan ?? [],
+          ghi: (l: LocNhatKy, v: string[]) => ({ ...l, nhan: v.filter(laNhan) }),
+        }]
+      : []),
   ];
 }
 

@@ -433,6 +433,9 @@ Người có quyền \oo{Duyệt máy chấm công} thấy tab \oo{Máy chấm c
 (rê chuột lên để thấy tên; trên điện thoại vẫn là nút chữ). Từ chối phải ghi lý do, nhân viên nhận được ngay. Tick nhiều
 dòng để duyệt một lượt. Duyệt máy mới thì máy cũ của người đó tự thôi dùng. Yêu cầu nghi trùng điện thoại có
 dòng chữ cam \oo{Có thể cùng một điện thoại với máy chấm công của} kèm tên người kia, xem kỹ trước khi duyệt.
+Chip \oo{Đang dùng} cũng hiện dòng cam này khi máy đang dùng trùng với máy của người khác; dòng cam chỉ để cảnh báo,
+không chặn lượt chấm của máy đã duyệt. Máy cài app ghi \oo{App trên Android} hoặc \oo{App trên iPhone} ở cột
+\oo{Máy}, kèm một thẻ nhỏ ghi phiên bản app.
 Chip \oo{Đang dùng} có biểu tượng \oo{Thu hồi} (mũi tên vòng màu đỏ), dùng khi nhân viên mất máy hoặc nghỉ việc. Máy tự nhận ở lần chấm đầu
 ghi \oo{Tự nhận ở lần chấm đầu} ở cột người duyệt.
 
@@ -440,6 +443,67 @@ Nhân viên xoá dữ liệu trình duyệt hay đổi điện thoại thì lầ
 được. Máy bị thu hồi thì khác: người đó không còn máy chấm công, nên lần chấm tiếp theo tự nhận máy đang bấm như
 lần chấm đầu, không cần duyệt (trừ khi máy đó có vẻ trùng với máy chấm công của người khác). Người không có điện
 thoại vẫn được chấm tay như hiện nay.
+
+\paragraph{App.} App hiện chỉ bật ở bản thử (staging). Web không đọc được mã thật của điện thoại và không biết vị trí có phải giả hay không, nên có thêm
+app cho Android (cài tệp APK) và iPhone (cài qua TestFlight), chạy song song với web. App mở thẳng phần mềm, các màn
+khác dùng như trên web điện thoại; chấm công trên web vẫn dùng được như cũ. Khi chấm công trong app có thêm các
+luật sau:
+
+\begin{itemize}
+\item Mỗi điện thoại chỉ thuộc một người. Đăng xuất rồi đăng nhập tài khoản khác trên cùng điện thoại thì lượt chấm
+bị chặn và báo \q{Điện thoại này đang là máy chấm công của người khác}. Mã điện thoại là mã thật nên luật này chặn
+hẳn, không chỉ giữ chờ duyệt.
+\item Gỡ app cài lại, hoặc xoá dữ liệu app, thì vẫn chấm được ngay trên máy cũ của chính người đó, không phải xin
+duyệt.
+\item Người đang chấm bằng web trên điện thoại rồi chuyển sang app trên đúng điện thoại đó thì máy app tự thành máy
+chấm công và máy web tự thôi dùng, không phải xin duyệt. Việc này chỉ xảy ra khi vân tay trình duyệt của hai máy
+trùng nhau, không ai khác có máy trùng vân tay đó, và lượt chấm đủ điều kiện về giờ và vị trí. Thiếu một điều kiện
+thì đi theo đường gửi yêu cầu đổi máy như trên. Máy tự chuyển ghi \oo{Tự chuyển sang app} ở cột người duyệt.
+\item Vị trí giả bị từ chối: app báo \q{Điện thoại đang dùng vị trí giả}, lượt chấm không được ghi và hệ thống ghi một
+dòng vào nhật ký.
+\item Bản app cũ hơn bản mới nhất bị chặn, báo tải bản mới.
+\end{itemize}
+
+\paragraph{Chấm công trên web khi điện thoại đã cài app của người khác.} Nếu trình duyệt đang bấm có vân tay trùng
+với điện thoại đã cài app cho một tài khoản khác, lượt chấm web bị chặn và nút chấm khoá sẵn, giống như khi máy đó là máy của người khác. Dòng máy hiện \q{Máy này đang là máy chấm công của người khác}, kèm một dòng nhỏ \q{Đây là điện thoại của bạn? Cài app rồi chấm trong app} có link \oo{Tải app}. Luật này xét ở
+mọi lượt chấm web, nên máy web đã duyệt trước đó cũng bị chặn ngay khi người khác cài app trên cùng điện thoại.
+Phần mềm không nêu tên người kia. Trường hợp báo oan, ví dụ nhân viên dùng điện thoại riêng nhưng cùng đời với điện
+thoại của đồng nghiệp nên trùng vân tay, thì chỉ cần cài app và chấm trong app: app nhận theo mã điện thoại riêng của
+máy đó nên chấm được.
+
+\paragraph{Bản app.} Người có quyền \oo{Duyệt máy chấm công} thấy nút \oo{Bản app} ở thanh công cụ của tab
+\oo{Máy chấm công}. Hộp này chỉ để xem, không có ô nào để nhập và chân hộp chỉ có nút \oo{Đóng}. Bản Android do hệ
+thống tự làm: mỗi lần triển khai lên bản thử (staging) mà phần app có đổi thì tự ra bản mới (số phiên bản tự tăng) và
+tự nạp vào hộp này, không ai phải tải tệp hay gõ số phiên bản. Phần app không đổi thì giữ nguyên bản cũ. App cài từ bản
+trước tự được nhắc tải bản mới ở lần chấm sau.
+
+\rong[0.62\linewidth]{3d-ban-app.png}
+
+\begin{itemize}
+\item \oo{Bản Android}: hiện tên tệp, phiên bản, dung lượng và dòng \q{Tự build lúc} kèm giờ làm ra bản đó. Lần triển
+khai đầu tiên chưa có bản thì hộp ghi \q{Chưa có bản Android}.
+\item \oo{Bản iPhone}: có link TestFlight thì hiện link kèm nút \oo{Sao chép}. Chưa có thì hộp ghi \q{Chưa có bản
+iPhone}: đưa app lên TestFlight bắt buộc phải có tài khoản Apple Developer của công ty.
+\item \oo{Link gửi nhân viên}: bấm \oo{Sao chép} (nút đổi thành \oo{Đã chép}) rồi gửi cho nhân viên, mở được khi chưa
+đăng nhập.
+\end{itemize}
+
+Khi chưa có bản nào, hộp trông như sau.
+
+\rong[0.62\linewidth]{3d-ban-app-chua-co.png}
+
+\paragraph{Trang Tải app.} Trang công khai, mở bằng link \texttt{/\#tai-app}, không cần đăng nhập và không lộ dữ liệu
+nội bộ. Trang tự nhận Android hay iPhone: phần của máy đang mở đứng đầu và đầy đủ, phần của hệ kia thu thành một dòng
+\q{Dùng iPhone? Xem cách cài} (hoặc \q{Dùng Android?}), bấm vào thì mở ra. Máy tính thì hiện cả hai.
+
+\canh{0.34}{3d-tai-app.png}{%
+Android: bấm \oo{Tải app Android} (kèm phiên bản và dung lượng), mở tệp vừa tải, bật \q{Cho phép cài ứng dụng không
+rõ nguồn} cho trình duyệt nếu máy hỏi, rồi cài.
+
+iPhone: bấm \oo{Cài TestFlight} nếu máy chưa có, sau đó bấm \oo{Mở link mời} và cài app. Chưa có link thì trang ghi
+\q{Chưa có bản iPhone}.
+
+Mở app, đăng nhập bằng tài khoản của bạn như thường. Lần chấm đầu trong app, điện thoại tự thành máy chấm công của bạn.}
 
 \Needspace*{18\baselineskip}
 \subsection{Loại nghỉ phép}\label{nhan-su-nghi-phep}

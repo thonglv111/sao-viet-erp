@@ -62,6 +62,7 @@ ACTION_CLOSE_BOOK = "close_book"  # kho: KHÓA KỲ (chốt sổ) + xem Báo cá
 ACTION_VIEW_TIMESHEET = "view_timesheet"          # tab Bảng công tháng
 ACTION_APPROVE_LATE_EARLY = "approve_late_early"  # tab con Duyệt phiếu đi muộn / về sớm
 ACTION_APPROVE_DEVICES = "approve_devices"        # tab Máy chấm công: duyệt / từ chối / thu hồi máy
+ACTION_VIEW_FACE = "view_face"                    # xem ảnh chấm công, bỏ lượt chấm (mg 0506)
 ACTION_MANAGE_LOCATIONS = "manage_locations"      # tab Điểm chấm công
 ACTION_MANAGE_SHIFTS = "manage_shifts"            # tab Khai ca
 ACTION_MANAGE_CALENDAR = "manage_calendar"        # tab Lịch & Ngày lễ
@@ -122,6 +123,7 @@ _ACTION_ATTR = {
     ACTION_VIEW_TIMESHEET: "can_view_timesheet",
     ACTION_APPROVE_LATE_EARLY: "can_approve_late_early",
     ACTION_APPROVE_DEVICES: "can_approve_devices",
+    ACTION_VIEW_FACE: "can_view_face",
     ACTION_MANAGE_LOCATIONS: "can_manage_locations",
     ACTION_MANAGE_SHIFTS: "can_manage_shifts",
     ACTION_MANAGE_CALENDAR: "can_manage_calendar",
@@ -288,6 +290,7 @@ class AuthorizationService:
                 "can_view_timesheet": p.can_view_timesheet,
                 "can_approve_late_early": p.can_approve_late_early,
                 "can_approve_devices": p.can_approve_devices,
+                "can_view_face": p.can_view_face,
                 "can_manage_locations": p.can_manage_locations,
                 "can_manage_shifts": p.can_manage_shifts,
                 "can_manage_calendar": p.can_manage_calendar,

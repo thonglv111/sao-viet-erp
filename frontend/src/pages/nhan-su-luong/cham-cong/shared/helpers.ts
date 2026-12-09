@@ -253,6 +253,9 @@ export function fmtElapsed(fromIso: string | null | undefined, now: number): str
   return `${p(h)}:${p(m)}:${p(s)}`;
 }
 
+/** Xét một mẫu chưa đạt `GPS_DU_TOT_M`; gọi `dung()` nếu nó đủ dùng để chấm. */
+export type KiemMau = (pos: GeolocationPosition, dung: () => void) => void;
+
 // Mẫu có sai số tới mức này là đủ tốt: dừng dò ngay.
 export const GPS_DU_TOT_M = 50;
 // Sai số tối đa để ĐẶT TÂM điểm chấm công bằng GPS. Máy bàn Wi-Fi ~76 m vẫn đặt được (quyết định
@@ -269,12 +272,17 @@ const GPS_HET_GIO_MS = 20_000;
  *
  * Không nhận mẫu đầu tiên (23/09–14/10/2026 từng làm vậy): ở trong nhà mẫu đầu thường là ước lượng
  * theo Wi-Fi/trạm phát sóng, lệch hàng trăm mét tới cả km, trong khi vài giây sau chip GPS mới cho
- * mẫu tốt; `enableHighAccuracy` chỉ là gợi ý. Không dùng lại mẫu cũ (`maximumAge: 0`). Không từ chối
+ * mẫu tốt; `enableHighAccuracy` chỉ là gợi ý. Không xin mẫu cũ của trình duyệt (`maximumAge: 0`). Không từ chối
  * theo sai số ở đây — máy bàn chỉ có Wi-Fi, sai số vài trăm mét vẫn phải chấm được; máy chủ nhận
  * `coords.accuracy` và tự chặn mức "vị trí gần đúng".
  * `hetGioMs`: chờ bao lâu mà chưa có mẫu nào thì báo quá lâu.
+ * `tuyChon.kiemMau`: hỏi "mẫu này dùng được chưa" (xem `doViTri.ts`) để dừng sớm trước mốc dò tối đa.
+ * `tuyChon.signal`: tắt GPS giữa chừng (rời màn, ẩn trang).
  */
-export function getPosition(hetGioMs = GPS_HET_GIO_MS): Promise<GeolocationPosition> {
+export function getPosition(
+  hetGioMs = GPS_HET_GIO_MS,
+  tuyChon: { signal?: AbortSignal; kiemMau?: KiemMau } = {},
+): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     const geo = navigator.geolocation;
     if (!geo) {
@@ -285,12 +293,15 @@ export function getPosition(hetGioMs = GPS_HET_GIO_MS): Promise<GeolocationPosit
     let xong = false;
     let watchId: number | null = null;
     const batDau = Date.now();
+    const { signal, kiemMau } = tuyChon;
+    const huy = () => ket(() => reject(loiDaDung()));
     const ket = (fn: () => void) => {
       if (xong) return;
       xong = true;
       clearTimeout(henDo);
       clearTimeout(henHet);
       if (watchId != null) geo.clearWatch(watchId);
+      signal?.removeEventListener("abort", huy);
       fn();
     };
     const henDo = setTimeout(() => {
@@ -301,6 +312,11 @@ export function getPosition(hetGioMs = GPS_HET_GIO_MS): Promise<GeolocationPosit
       const t = tot;
       ket(() => (t ? resolve(t) : reject(Object.assign(new Error("Lấy vị trí quá lâu."), { code: 3 }))));
     }, hetGioMs);
+    if (signal?.aborted) {
+      huy();
+      return;
+    }
+    signal?.addEventListener("abort", huy);
     watchId = geo.watchPosition(
       (pos) => {
         if (!tot || pos.coords.accuracy < tot.coords.accuracy) tot = pos;
@@ -308,6 +324,7 @@ export function getPosition(hetGioMs = GPS_HET_GIO_MS): Promise<GeolocationPosit
         if (pos.coords.accuracy <= GPS_DU_TOT_M) ket(() => resolve(pos));
         // Mẫu đầu tới sau mốc dò tối đa (hẹn giờ đã nổ lúc chưa có mẫu nào) ⇒ dùng luôn.
         else if (Date.now() - batDau >= GPS_DO_TOI_DA_MS) ket(() => resolve(t));
+        else kiemMau?.(pos, () => ket(() => resolve(pos)));
       },
       (err) => {
         const t = tot;
@@ -318,6 +335,11 @@ export function getPosition(hetGioMs = GPS_HET_GIO_MS): Promise<GeolocationPosit
     // Trình duyệt gọi lại ĐỒNG BỘ (có mẫu sẵn) thì `ket` chạy trước khi có `watchId`.
     if (xong) geo.clearWatch(watchId);
   });
+}
+
+/** Lỗi khi lượt dò bị tắt giữa chừng; người gọi bỏ qua, không báo lỗi định vị. */
+export function loiDaDung(): Error & { code: string } {
+  return Object.assign(new Error("Đã dừng lấy vị trí."), { code: "DA_DUNG" });
 }
 
 /** Chặn vị trí quá kém trước khi ĐẶT TÂM điểm chấm công (sai số > `SAI_SO_DAT_DIEM_M`). Tâm lệch
@@ -332,7 +354,13 @@ export function kiemSaiSoDatDiem(pos: GeolocationPosition, goiY: string): Geoloc
 }
 
 export function geoErrText(e: unknown): string {
-  const code = (e as { code?: number } | null)?.code;
+  const code = (e as { code?: number | string } | null)?.code;
+  // Mã lỗi chữ của plugin vị trí trong app (mobile/src/plugins.d.ts).
+  if (code === "TU_CHOI_QUYEN")
+    return "Hãy cho phép app dùng vị trí trong Cài đặt của điện thoại.";
+  if (code === "HET_GIO")
+    return "Lấy vị trí quá lâu. Ra chỗ thoáng, bật Định vị của điện thoại rồi thử lại.";
+  if (code === "DANG_BAN") return "Điện thoại đang lấy vị trí, chờ một chút rồi bấm lại.";
   if (code === 1)
     return "Bạn đã từ chối quyền vị trí. Hãy cho phép định vị rồi thử lại.";
   if (code === 2)

@@ -420,6 +420,7 @@ class PermissionRow(BaseModel):
     can_view_timesheet: bool = False      # tab Bảng công tháng (lưới cả công ty + nút Chốt kỳ)
     can_approve_late_early: bool = False  # tab con Duyệt phiếu đi muộn / về sớm / nghỉ nửa buổi
     can_approve_devices: bool = False     # tab Máy chấm công: duyệt, từ chối, thu hồi máy
+    can_view_face: bool = False           # xem ảnh chấm công, bỏ lượt chấm (mg 0506)
     can_manage_locations: bool = False    # tab Điểm chấm công
     can_manage_shifts: bool = False       # tab Khai ca
     can_manage_calendar: bool = False     # tab Lịch & Ngày lễ

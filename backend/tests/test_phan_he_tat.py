@@ -14,6 +14,7 @@ def _admin(client) -> dict[str, str]:
 
 @pytest.fixture
 def tat_het(monkeypatch):
+    monkeypatch.setattr(settings, "app_dien_thoai", False)
     monkeypatch.setattr(settings, "phan_he_tat", "luong,khoan,hoa_hong,giao_hang,tai_san,cham_cong,sua_chua")
 
 
@@ -21,11 +22,12 @@ def test_rong_la_bat_het(client, monkeypatch):
     # Ghi rõ: máy bản cài tắt phân hệ có PHAN_HE_TAT trong backend/.env, test đọc phải nó.
     monkeypatch.setattr(settings, "phan_he_tat", "")
     monkeypatch.setattr(settings, "phan_he_bat", "")
+    monkeypatch.setattr(settings, "app_dien_thoai", False)
     h = _admin(client)
     r = client.get("/api/auth/permissions", headers=h).json()
     # Phân hệ chỉ In Hà Phương có thì mặc định tắt (08/11 và 18/11/2026) — Sao Việt Nhật không khai gì.
-    assert r["phan_he_tat"] == ["chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc", "giao_hang_hp",
-                                "loc_theo_lien_he", "san_luong_tung_nguoi", "sap_xep_giay", "thuong_mai"]
+    assert r["phan_he_tat"] == ["app_dien_thoai", "chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc", "giao_hang_hp",
+                                "khuon_mat", "loc_theo_lien_he", "san_luong_tung_nguoi", "sap_xep_giay", "thuong_mai"]
     assert {"luong", "giao_hang", "dm_xe", "tai_san"} <= set(r["modules"])
     assert client.get("/api/luong/params", headers=h).status_code == 200
     assert client.get("/api/tai-san/thang/2026/10", headers=h).status_code == 200
@@ -35,8 +37,8 @@ def test_rong_la_bat_het(client, monkeypatch):
 def test_tat_thi_admin_cung_mat_quyen(client, tat_het):
     h = _admin(client)
     r = client.get("/api/auth/permissions", headers=h).json()
-    assert r["phan_he_tat"] == ["cham_cong", "chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc",
-                                "giao_hang", "giao_hang_hp", "hoa_hong", "khoan", "loc_theo_lien_he", "luong",
+    assert r["phan_he_tat"] == ["app_dien_thoai", "cham_cong", "chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc",
+                                "giao_hang", "giao_hang_hp", "hoa_hong", "khoan", "khuon_mat", "loc_theo_lien_he", "luong",
                                 "san_luong_tung_nguoi", "sap_xep_giay", "sua_chua", "tai_san", "thuong_mai"]
     assert not {"luong", "giao_hang", "dm_xe", "tai_san"} & set(r["modules"])
     assert not any(p["module_key"] in ("luong", "giao_hang", "dm_xe", "tai_san") for p in r["permissions"])

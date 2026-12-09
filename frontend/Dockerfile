@@ -12,6 +12,8 @@ COPY . .
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
+# Nén sẵn tệp wasm một lần ở mức cao nhất; nginx gửi bản .gz (gzip_static), khỏi nén lại mỗi lượt tải.
+RUN find dist/assets -name '*.wasm' -exec gzip -9 -k {} +
 
 # ---- Stage 2: serve ----
 FROM nginx:1.27-alpine AS runtime

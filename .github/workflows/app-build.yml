@@ -1,0 +1,285 @@
+name: Build app Sao Việt Nhật
+
+# Hai cách chạy, cùng một bộ bước:
+#   · Tự động: deploy.yml (push `dev` của repo Sao Việt Nhật) gọi workflow này như reusable
+#     (`workflow_call`) với phiên bản tự tính từ lịch sử `mobile/`; APK ra artifact `apk-staging`.
+#   · Chạy tay: Actions > Build app Sao Việt Nhật > Run workflow (artifact đặt tên theo phiên bản).
+# Cách chuẩn bị secret và cách phát bản: mobile/README.md.
+#
+#   · Job Android: ra APK đã ký, tải ở mục Artifacts của lần chạy. Thiếu secret ký thì job ĐỎ
+#     (APK không ký thì không cài được, im lặng bỏ qua chỉ làm người ta tưởng đã có bản).
+#   · Job iPhone: ký, đóng gói và đẩy thẳng lên TestFlight. Thiếu secret thì BỎ QUA có báo rõ
+#     và job vẫn xanh, để chưa có tài khoản Apple vẫn build được Android.
+on:
+  workflow_call:
+    inputs:
+      svn_url:
+        description: Địa chỉ ERP mà app nạp
+        type: string
+        required: true
+      version_name:
+        description: Phiên bản x.y.z
+        type: string
+        required: true
+      version_code:
+        description: Số build nguyên dương
+        type: string
+        required: true
+      artifact_name:
+        description: Tên artifact APK (bỏ trống thì đặt theo phiên bản)
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      svn_url:
+        description: Địa chỉ ERP mà app nạp (bản thử thì điền địa chỉ staging)
+        type: string
+        default: https://stgsvn.superbai.io
+      version_name:
+        description: Phiên bản hiển thị, dạng x.y.z (Android versionName, iPhone CFBundleShortVersionString)
+        type: string
+        default: 1.0.0
+      version_code:
+        description: Số build, nguyên dương và PHẢI lớn hơn bản trước (Android versionCode, iPhone CFBundleVersion)
+        type: string
+        default: "1"
+
+permissions:
+  contents: read
+
+env:
+  SVN_URL: ${{ inputs.svn_url }}
+  VERSION_NAME: ${{ inputs.version_name }}
+  VERSION_CODE: ${{ inputs.version_code }}
+
+jobs:
+  android:
+    name: Android (APK ký)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm đầu vào và secret ký
+        run: |
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version_name phải dạng x.y.z, đang là '$VERSION_NAME'"; exit 1
+          fi
+          if ! [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::version_code phải là số nguyên dương, đang là '$VERSION_CODE'"; exit 1
+          fi
+          if ! [[ "$SVN_URL" =~ ^https?://[^/[:space:]]+$ ]]; then
+            echo "::error::svn_url phải dạng https://ten-mien (không có đường dẫn phía sau), đang là '$SVN_URL'"; exit 1
+          fi
+          missing=""
+          for v in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Thiếu secret ký Android:$missing. Làm theo mục 'Android' trong mobile/README.md rồi chạy lại."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      # Capacitor 9 biên dịch bằng Java 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Mặc định action cài gói "tools" mà SDK đã gỡ ⇒ sdkmanager thoát 1. Chỉ xin platform-tools; nền tảng
+      # và build-tools còn thiếu thì Gradle tự tải (máy runner đã chấp nhận giấy phép SDK).
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Cài phụ thuộc và đồng bộ
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync android
+
+      - name: Giải mã keystore
+        run: |
+          echo "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/sao-viet-nhat.keystore"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/sao-viet-nhat.keystore" >> "$GITHUB_ENV"
+
+      - name: Build APK release
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon \
+            -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+
+      - name: Đặt tên APK
+        run: |
+          mkdir -p dist
+          apk=$(ls mobile/android/app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$apk" "dist/sao-viet-nhat-$VERSION_NAME.apk"
+          ls -l dist
+
+      - name: Xoá keystore tạm
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sao-viet-nhat.keystore"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name || format('sao-viet-nhat-android-{0}', inputs.version_name) }}
+          path: dist/sao-viet-nhat-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  kiem-apple:
+    name: Kiểm secret Apple
+    runs-on: ubuntu-latest
+    outputs:
+      co: ${{ steps.kiem.outputs.co }}
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+      IOS_DIST_CERT_P12_B64: ${{ secrets.IOS_DIST_CERT_P12_B64 }}
+      IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+    steps:
+      - name: Kiểm secret Apple
+        id: kiem
+        run: |
+          missing=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_B64 IOS_DIST_CERT_P12_B64 IOS_DIST_CERT_PASSWORD IOS_PROFILE_B64; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "co=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Bỏ qua job iPhone vì thiếu secret:$missing. Chưa có tài khoản Apple Developer thì bình thường; làm theo mục 'iPhone' trong mobile/README.md khi cần."
+            {
+              echo "### Job iPhone: BỎ QUA"
+              echo "Thiếu secret:$missing"
+              echo "Android không bị ảnh hưởng."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "co=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    name: iPhone (TestFlight)
+    needs: kiem-apple
+    if: needs.kiem-apple.outputs.co == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+      IOS_DIST_CERT_P12_B64: ${{ secrets.IOS_DIST_CERT_P12_B64 }}
+      IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Chọn Xcode mới nhất
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Cài phụ thuộc và đồng bộ
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync ios
+
+      - name: Nạp chứng chỉ và hồ sơ cấp phép
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/svn-ci.keychain-db"
+          KEYCHAIN_PW="$(uuidgen)"
+          echo "$IOS_DIST_CERT_P12_B64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PW" "$KEYCHAIN" >/dev/null
+          security list-keychain -d user -s "$KEYCHAIN" login.keychain-db
+
+          echo "$IOS_PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$RUNNER_TEMP/profile.plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          echo "Hồ sơ cấp phép: $PROFILE_NAME (team $TEAM_ID)"
+
+      - name: Archive
+        working-directory: mobile/ios/App
+        run: |
+          set -euo pipefail
+          # Archive chưa ký; bước export mới ký bằng chứng chỉ phân phối + hồ sơ ở trên.
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="$VERSION_NAME" \
+            CURRENT_PROJECT_VERSION="$VERSION_CODE" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export, ký và tải lên TestFlight
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/private_keys"
+          echo "$ASC_KEY_P8_B64" | base64 --decode > "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>vn.saovietnhat.erp</key><string>${PROFILE_NAME}</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          {
+            echo "### Job iPhone: đã tải lên App Store Connect"
+            echo "Phiên bản $VERSION_NAME, build $VERSION_CODE. Vài phút sau bản hiện trong TestFlight."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dọn khoá và chứng chỉ tạm
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/svn-ci.keychain-db" || true
+          rm -f "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist"
+          rm -rf "$HOME/private_keys" "$HOME/Library/MobileDevice/Provisioning Profiles"

@@ -1,0 +1,92 @@
+/* Tab Khuôn mặt trong hồ sơ nhân sự và hộp chọn ảnh (08/12/2026). Ô lưới ảnh dùng chung `.cc-luoi-anh`. */
+
+.ns-mat-tab { display: flex; flex-direction: column; gap: 12px; }
+.ns-mat__bao { padding: 8px 12px; border-radius: 8px; background: var(--tt-la-bg); color: var(--tt-la-fg); }
+.ns-mat-tab .empty-state__title,
+.ns-mat-chon .empty-state__title { font-weight: var(--fw-medium); }
+.ns-mat__canhbao { padding: 8px 12px; border-radius: 8px; background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
+
+.ns-mat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--r-5);
+}
+.ns-mat__anh {
+  position: relative;
+  flex: 0 0 auto;
+  width: 240px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--rule-soft);
+  border-radius: 8px;
+  background: var(--rule-hair);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.ns-mat__anh:hover { border-color: var(--ash-2); }
+.ns-mat__anh img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ns-mat__tin { display: flex; flex: 1 1 220px; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.ns-mat__tin p,
+.ns-mat-trong p { margin: 0; }
+.ns-mat__phu { color: var(--ash); font-size: 13px; }
+.ns-mat__nut { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ns-mat__nut .btn,
+.ns-mat-trong .btn,
+.ns-mat-chon .ns-modal__foot .btn,
+.ns-mat-chon__them { min-height: 40px; }
+
+.ns-mat-trong {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border: 1px dashed var(--rule);
+  border-radius: var(--r-5);
+  text-align: center;
+}
+.ns-mat-trong .btn { margin-top: 8px; }
+
+/* Hộp phóng to và hộp chọn ảnh */
+.ns-modal__box.ns-mat-to { width: min(520px, calc(100vw - 24px), calc(88vh - 90px)); }
+.ns-modal__box.ns-mat-chon { width: min(720px, calc(100vw - 24px)); height: min(640px, 88vh); }
+.ns-mat-to .ns-modal__head h2,
+.ns-mat-chon .ns-modal__head h2 { min-width: 0; font-size: 16px; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.ns-mat-to .ns-modal__x,
+.ns-mat-chon .ns-modal__x { flex: 0 0 auto; width: 32px; height: 32px; }
+.ns-mat-chon .ns-modal__body { flex: 1; min-height: 0; }
+/* Ngày một dòng, giờ và chiều một dòng: các ô cao như nhau. */
+.ns-mat-chon .cc-luoi-anh__o .cc-luoi-anh__chu > span:first-child { flex-basis: 100%; }
+/* Lúc so hai ảnh hộp cao vừa nội dung. */
+.ns-modal__box.ns-mat-chon.ns-mat-chon--so { height: auto; }
+.ns-mat-chon__them { display: block; margin: 12px auto 0; }
+
+.ns-mat-so { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ns-mat-so--mot { grid-template-columns: minmax(0, 360px); justify-content: center; }
+.ns-mat-so figure { margin: 0; min-width: 0; }
+.ns-mat-so figcaption { margin-bottom: 6px; color: var(--ash); font-size: 12.5px; }
+.ns-mat-so__khung {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--rule-hair);
+  overflow: hidden;
+}
+.ns-mat-so__khung img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ns-mat-so__tin { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; margin: 12px 0; }
+
+@media screen and (max-width: 768px) {
+  .ns-mat { flex-direction: column; align-items: center; text-align: center; }
+  .ns-mat__anh { width: min(280px, 100%); }
+  .ns-mat__tin { flex: 0 0 auto; align-self: stretch; }
+  .ns-mat__nut { justify-content: center; }
+  .ns-mat__nut .btn { flex: 1 1 0; justify-content: center; }
+  /* Hộp phủ cả màn: ảnh đứng giữa, không dồn lên mép trên. */
+  .ns-mat-to .ns-modal__body,
+  .ns-mat-chon--so .ns-modal__body { display: flex; flex: 1; flex-direction: column; justify-content: center; }
+}

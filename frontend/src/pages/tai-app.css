@@ -1,0 +1,91 @@
+/* Trang TẢI APP công khai (#tai-app). Tự chứa style, khổ điện thoại 375 px làm trước. */
+.taiapp {
+  min-height: 100vh;
+  background: var(--canvas, #f1f5f9);
+  color: var(--ink, #0f172a);
+  font-family: var(--ff-sans, "Be Vietnam Pro", system-ui, sans-serif);
+  display: flex;
+  flex-direction: column;
+}
+.taiapp__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--paper, #fff);
+  border-bottom: 1px solid var(--rule-soft, #e2e8f0);
+}
+.taiapp__logo { width: 30px; height: 30px; border-radius: 8px; object-fit: contain; flex: none; }
+.taiapp__brand-text { font-size: 14px; font-weight: 500; }
+.taiapp__main {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+.taiapp__h1 { margin: 0 0 6px; font-size: 20px; font-weight: 500; line-height: 1.3; }
+.taiapp__sub { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ash, #64748b); }
+.taiapp__card {
+  background: var(--paper, #fff);
+  border: 1px solid var(--rule-soft, #e2e8f0);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.taiapp__h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.taiapp__nut {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--ink, #0f172a);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.taiapp__nut--phu {
+  background: var(--paper, #fff);
+  color: var(--ink, #0f172a);
+  border: 1px solid var(--ink, #0f172a);
+}
+.taiapp__buoc {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.taiapp__trong { margin: 0; font-size: 14px; color: var(--ash, #64748b); }
+.taiapp__loi {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--tt-do-bg, #fee2e2);
+  color: var(--tt-do-fg, #b91c1c);
+  font-size: 14px;
+}
+.taiapp__mo {
+  align-self: flex-start;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ash, #64748b);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.taiapp__the-hang { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.taiapp__the { padding: 1px 8px; border-radius: 999px; background: var(--rule-hair, #eef2f6); font-size: 12px; color: var(--ash, #64748b); }

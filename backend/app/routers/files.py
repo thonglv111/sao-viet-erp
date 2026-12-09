@@ -21,9 +21,10 @@ from starlette.background import BackgroundTask
 
 from sqlalchemy.orm import Session
 
+from .. import phan_he
 from ..db import get_db
 from ..deps import FileUser, get_authorization_service
-from ..services import anh_nho
+from ..services import anh_cham_cong, anh_nho
 from ..services.quyen_to import VIEC_XEM, quyen_to_cua
 from ..services.rbac_service import AuthorizationService
 from ..config import settings
@@ -137,6 +138,15 @@ def download_file(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cỡ ảnh thu nhỏ không hợp lệ")
 
     doan = key.split("/")
+    # Ảnh khuôn mặt (08/12/2026): gác theo CHỦ ẢNH và phạm vi phòng ban, không theo bảng thư mục —
+    # bảng đó mặc định mở cho ai đăng nhập. Đứng TRƯỚC nhánh 304 và ảnh thu nhỏ.
+    if doan[0] in (anh_cham_cong.THU_MUC_ANH, anh_cham_cong.THU_MUC_MAU):
+        if phan_he.tat(phan_he.KHUON_MAT):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy tệp")
+        chu = doan[1] if len(doan) == 3 else ""
+        if not (chu.isascii() and chu.isdigit()
+                and anh_cham_cong.duoc_xem_anh(db, authz, user, int(chu))):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền xem tệp này")
     khoa = _PREFIX_2_PERMISSION.get((doan[0], doan[1] if len(doan) > 1 else ""))
     if khoa is None:
         mot = _PREFIX_PERMISSION.get(doan[0])

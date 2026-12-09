@@ -173,6 +173,13 @@ services:
       # Sao Việt Nhật không dùng giao hàng: đơn bán Xuất hàng thẳng sang kho (docs/prd-tat-phan-he-theo-ban-cai.md).
       # Tài sản & CCDC ẩn (01/12/2026, chủ dự án yêu cầu): thanh bên không hiện, API trả 403, bảng giữ nguyên.
       PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
+      # App điện thoại (06/12/2026): chỉ STAGING bật (deploy.yml đặt true khi nhánh dev), production false = ẩn.
+      APP_DIEN_THOAI: ${APP_DIEN_THOAI:-false}
+      # Chấm công ảnh khuôn mặt (08/12/2026): chỉ STAGING bật (deploy.yml), production false = tắt.
+      KHUON_MAT: ${KHUON_MAT:-false}
+      # So ngay lúc chụp: gọi tiến trình so mặt. Nó tắt hay bận thì màn chụp chỉ không báo gì.
+      KHUON_MAT_URL: http://khuon-mat:8001
+      IOS_TESTFLIGHT_LINK: ${IOS_TESTFLIGHT_LINK:-}
       CORS_ORIGINS: ${CORS_ORIGINS}
       # Gốc URL của frontend cho QR trên phiếu công nghệ. RỖNG = rơi về origin ĐẦU của
       # CORS_ORIGINS (`config.frontend_origin`) = đúng hành vi hôm nay, deploy hiện tại không đổi
@@ -216,6 +223,40 @@ services:
     expose:
       - "8000"                           # chỉ nội bộ; nginx proxy vào
     # KHÔNG còn volume cho /app/static: file người dùng nằm ở MinIO, không nằm trên đĩa container.
+
+  # Tiến trình so mặt chấm công (backend/app/khuon_mat/): lấy từng việc trong PGMQ, so ảnh, ghi vào
+  # lượt chấm. Profile `backend` nên máy chủ không phải sửa `.env`. KHÔNG chạy migration. Cờ
+  # KHUON_MAT tắt thì nằm chờ, không nạp mô hình. Chết cả ngày cũng không ảnh hưởng chấm công, bật
+  # lại là so bù.
+  khuon-mat:
+    profiles: ["backend"]
+    build:
+      context: ./backend
+      target: khuon-mat
+    restart: unless-stopped
+    logging: *logging
+    # Một CPU: đủ cho so ngay lúc chụp lẫn hàng đợi, vẫn không tranh hết CPU của web lúc đầu ca.
+    cpus: 1.0
+    mem_limit: 512m
+    expose:
+      - "8001"                           # so ngay lúc chụp, chỉ `backend` gọi
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Một vòng lặp duy nhất: giữ ít kết nối, phần còn lại của max_connections là của web.
+      DB_POOL_SIZE: 2
+      DB_MAX_OVERFLOW: 1
+      PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
+      KHUON_MAT: ${KHUON_MAT:-false}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-svn-files}
 
   web:
     profiles: ["web"]

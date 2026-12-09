@@ -3,6 +3,7 @@ from .attendance import (
     AttendanceLog,
     AttendancePeriod,
     AttendancePeriodLine,
+    EmployeeKhuonMat,
     WorkLocation,
     WorkShift,
 )
@@ -222,6 +223,7 @@ __all__ = [
     "AttendanceLog",
     "AttendancePeriod",
     "AttendancePeriodLine",
+    "EmployeeKhuonMat",
     "LeaveType",
     "LeaveRequest",
     "OvertimeRequest",

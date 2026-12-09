@@ -1,5 +1,5 @@
 # Backend image: FastAPI served by uvicorn. Connects to the Postgres service.
-FROM python:3.11-slim
+FROM python:3.11-slim AS co-so
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +13,18 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # App source.
 COPY app ./app
+
+# --- Tiến trình so mặt (service `khuon-mat` trong docker-compose.yml) ---
+# PHẢI đứng trước stage cuối: `build: ./backend` không ghi `target` thì lấy stage cuối cùng.
+FROM co-so AS khuon-mat
+# OpenCV bản headless vẫn nạp libglib của hệ điều hành, image slim không có sẵn.
+RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0
+COPY requirements-khuon-mat.txt ./
+RUN pip install --no-cache-dir -r requirements-khuon-mat.txt
+CMD ["python", "-m", "app.khuon_mat.chay"]
+
+# --- Web (stage mặc định) ---
+FROM co-so AS web
 
 EXPOSE 8000
 

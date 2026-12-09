@@ -18,13 +18,27 @@ from ..models.attendance import (
     DEV_HUY,
     DEV_THU_HOI,
     DEV_TU_CHOI,
+    LOAI_APP,
+    LOAI_WEB,
 )
+from ..phan_he import APP_DIEN_THOAI, tat
+from .app_cham_cong import ThongTinApp, la_ua_dien_thoai, phien_ban_nho_hon
 
 COOKIE_MAY = "cham_cong_may"
 COOKIE_PATH = "/api/attendance"
 COOKIE_MAX_AGE = 400 * 24 * 3600
 
 TRANG_THAI_LOC = ("cho_duyet", "dang_dung", "all")
+
+# Ghi chú do luật J ghi (app chấm công 05/12/2026): `tu_chuyen` của DeviceOut suy ra từ ghi chú này.
+GHI_CHU_TU_CHUYEN = "Tự chuyển sang app"
+GHI_CHU_MAY_WEB_CU = "Chuyển sang app"
+
+LOI_APP_CU = "Bản app đã cũ. Hãy tải bản mới."
+LOI_THIEU_MA = "App không đọc được mã điện thoại. Cài lại app."
+LOI_GPS_GIA = "Điện thoại đang dùng vị trí giả. Tắt ứng dụng giả vị trí rồi chấm lại."
+LOI_DIEN_THOAI_CUA_NGUOI_KHAC = ("Điện thoại này đang là máy chấm công của người khác. "
+                                 "Hãy chấm công trên điện thoại của bạn.")
 
 
 def bam_ma(token: str) -> str:
@@ -77,6 +91,11 @@ def ten_may_tu_ua(ua: str | None) -> str:
     return f"{trinh_duyet} trên {he}" if he else trinh_duyet
 
 
+def ten_may_app(he_dieu_hanh: str | None) -> str:
+    return {"android": "App trên Android", "ios": "App trên iPhone"}.get(
+        he_dieu_hanh or "", "App")
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -97,6 +116,31 @@ class MayChamCong:
         dang = self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG)
         return dev, (dang[0] if dang else None)
 
+    def _may_hien_tai(self, emp, token: str | None, app: ThongTinApp | None):
+        """(máy quyết định trạng thái của lượt này hoặc None, `cai_lai`).
+
+        Web: máy khớp cookie. App (luật H, I): cookie là máy `dang_dung` của chính mình chỉ tính khi đó
+        là máy app đúng mã điện thoại này (cookie là máy web của mình thì bỏ qua để luật J/C xét); không
+        có máy nào từ cookie thì tra theo mã điện thoại: máy của NGƯỜI KHÁC thắng, rồi máy `cho_duyet`,
+        rồi máy `dang_dung` của chính mình (`cai_lai=True`: cookie mất, nhận lại bằng mã máy)."""
+        dev, _ = self._may_cua(emp, token)
+        if (dev is not None and app is not None and dev.employee_id == emp.id
+                and dev.trang_thai == DEV_DANG_DUNG
+                and not (dev.loai == LOAI_APP and dev.ma_thiet_bi == app.ma)):
+            dev = None
+        if dev is not None and dev.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG):
+            return dev, False
+        if app is not None and app.ma:
+            theo_ma = self.repo.may_theo_ma_thiet_bi(app.ma)
+            khac = [d for d in theo_ma if d.employee_id != emp.id]
+            if khac:
+                return khac[0], False
+            cua_minh = sorted((d for d in theo_ma if d.employee_id == emp.id),
+                              key=lambda d: d.trang_thai != DEV_DANG_DUNG)
+            if cua_minh:
+                return cua_minh[0], cua_minh[0].trang_thai == DEV_DANG_DUNG
+        return dev, False
+
     def phan_loai(self, emp, dev) -> str:
         """`trang_thai_may_nay` của trình duyệt này đối với `emp`:
         `dang_dung` | `chua_co_may` (chấm sẽ tự nhận) | `can_duyet` (chấm sẽ gửi yêu cầu đổi máy) |
@@ -112,59 +156,115 @@ class MayChamCong:
         return "can_duyet" if self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG) else "chua_co_may"
 
     @staticmethod
-    def ly_do_chan(trang_thai: str) -> str | None:
+    def ly_do_chan(trang_thai: str, *, app: bool = False) -> str | None:
         """Lý do khoá nút chấm — chỉ hai trạng thái khoá. Còn lại bấm được (tự nhận / gửi yêu cầu)."""
         if trang_thai == DEV_CHO_DUYET:
             return "Máy này đang chờ duyệt. Chờ người duyệt xong mới chấm công được."
         if trang_thai == "cua_nguoi_khac":
-            return "Máy này đang là máy chấm công của người khác. Hãy chấm công trên máy của bạn."
+            return (LOI_DIEN_THOAI_CUA_NGUOI_KHAC if app else
+                    "Máy này đang là máy chấm công của người khác. Hãy chấm công trên máy của bạn.")
         return None
 
-    def kiem_cho_cham(self, emp, token: str | None):
-        """Chặn sớm (luật E, 400, không tạo gì): cookie là máy `cho_duyet`/`dang_dung` của người khác,
-        hoặc là yêu cầu `cho_duyet` của chính mình. Trả máy `dang_dung` của chính `emp` khớp cookie, hoặc
-        None (chưa có máy hợp lệ — `chon_may_de_ghi` quyết định tự nhận hay gửi yêu cầu)."""
-        dev, _ = self._may_cua(emp, token)
-        if dev is None:
+    def ly_do_chan_dau(self, app: ThongTinApp | None) -> str | None:
+        """Luật M (app quá cũ, thiếu mã điện thoại) — kiểm tra đứng đầu `POST /check`, cũng khoá nút ở
+        `GET /me/status`."""
+        if app is None:
             return None
+        if phien_ban_nho_hon(app.phien_ban, self.svc.app_cfg.hien_tai().phien_ban_toi_thieu):
+            return LOI_APP_CU
+        if not app.ma:
+            return LOI_THIEU_MA
+        return None
+
+    def web_trung_may_app(self, emp, app: ThongTinApp | None, van_tay: str | None) -> bool:
+        """Luật K: lượt WEB (không header app) mà vân tay trùng máy loại `app` `dang_dung`/`cho_duyet` của
+        NGƯỜI KHÁC ⇒ coi như máy của người khác (trạng thái `cua_nguoi_khac`, lời của luật E). Xét mọi lượt
+        web, kể cả máy web đã duyệt. Trùng máy app của chính mình hay máy web của người khác thì không
+        (máy web trùng web vẫn theo luật D). Phân hệ `app_dien_thoai` tắt thì không áp."""
+        if app is not None or not van_tay or tat(APP_DIEN_THOAI):
+            return False
+        return any(d.loai == LOAI_APP
+                   for d, _ in self.repo.may_trung_van_tay(van_tay, tru_employee_id=emp.id))
+
+    def kiem_gps_gia(self, *, user, emp, app: ThongTinApp | None, gps_gia: bool,
+                     latitude, longitude) -> None:
+        """Luật L: app báo vị trí giả ⇒ từ chối trước mọi kiểm tra khác, ghi nhật ký, không tạo gì.
+        Cờ từ web bị bỏ qua."""
+        if app is None or not gps_gia:
+            return
+        self.audit.create(actor_user_id=user.id, action="fake_gps_attempt",
+                          target=f"employee:{emp.id}",
+                          detail=f"{emp.code} {latitude},{longitude} ({app.he_dieu_hanh or '?'} {app.phien_ban})")
+        raise self.svc_loi(LOI_GPS_GIA)
+
+    def kiem_cho_cham(self, emp, token: str | None, app: ThongTinApp | None = None):
+        """Chặn sớm (luật E và H, 400, không tạo gì): cookie hoặc mã điện thoại là máy `cho_duyet`/`dang_dung`
+        của người khác, hoặc là yêu cầu `cho_duyet` của chính mình. Trả `(máy, cai_lai)`: máy `dang_dung`
+        của chính `emp` khớp cookie (hoặc khớp mã điện thoại khi `cai_lai=True`, luật I), hoặc
+        `(None, False)` (chưa có máy hợp lệ — `chon_may_de_ghi` quyết định tự nhận hay gửi yêu cầu)."""
+        dev, cai_lai = self._may_hien_tai(emp, token, app)
+        if dev is None:
+            return None, False
         if dev.employee_id == emp.id:
             if dev.trang_thai == DEV_DANG_DUNG:
-                return dev
+                return dev, cai_lai
             if dev.trang_thai == DEV_CHO_DUYET:
                 raise self.svc_loi(self.ly_do_chan(DEV_CHO_DUYET))
         elif dev.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG):
-            raise self.svc_loi(self.ly_do_chan("cua_nguoi_khac"))
-        return None
+            raise self.svc_loi(self.ly_do_chan("cua_nguoi_khac", app=app is not None))
+        return None, False
 
     def svc_loi(self, msg: str) -> Exception:
         from .attendance_service import AttendanceValidationError
         return AttendanceValidationError(msg)
 
-    def ghi_nhan_dung(self, dev, van_tay: str | None = None) -> None:
-        """Lượt chấm thành công bằng máy này: cập nhật lần dùng cuối, điền vân tay nếu máy chưa có."""
+    def ghi_nhan_dung(self, dev, van_tay: str | None = None, app: ThongTinApp | None = None) -> None:
+        """Lượt chấm thành công bằng máy này: cập nhật lần dùng cuối, điền vân tay nếu máy chưa có,
+        và (máy app) phiên bản app đang dùng."""
         fields = {"last_used_at": _now()}
         if van_tay and not dev.van_tay:
             fields["van_tay"] = van_tay
+        if app is not None and dev.loai == LOAI_APP:
+            fields["phien_ban_app"] = app.phien_ban
+            if app.he_dieu_hanh:
+                fields["he_dieu_hanh"] = app.he_dieu_hanh
         self.repo.update_device(dev, **fields)
 
-    def chon_may_de_ghi(self, *, user, emp, may, van_tay: str | None, user_agent: str | None) -> dict:
+    @staticmethod
+    def _truong_loai(app: ThongTinApp | None, ua: str) -> dict:
+        """Cột riêng của loại máy + tên máy cho dòng sắp tạo."""
+        if app is None:
+            return {"loai": LOAI_WEB, "ten_may": ten_may_tu_ua(ua)}
+        return {"loai": LOAI_APP, "ten_may": ten_may_app(app.he_dieu_hanh),
+                "he_dieu_hanh": app.he_dieu_hanh, "ma_thiet_bi": app.ma,
+                "phien_ban_app": app.phien_ban}
+
+    def chon_may_de_ghi(self, *, user, emp, may, van_tay: str | None, user_agent: str | None,
+                        app: ThongTinApp | None = None, cai_lai: bool = False) -> dict:
         """Gọi NGAY TRƯỚC khi ghi lượt chấm (đã qua kiểm tra giờ/ca, toạ độ, sai số, trong vùng).
 
-        `may` = máy `dang_dung` của chính `emp` khớp cookie (None nếu chưa có). Trả một trong:
-        - `{"may": máy, "cookie_token": None}`: ghi lượt chấm bằng máy này (đã hợp lệ, hoặc vừa tự nhận);
-          `cookie_token` có giá trị khi vừa tự nhận (router đặt cookie).
+        `may` = máy `dang_dung` của chính `emp` khớp cookie (hoặc khớp mã điện thoại khi `cai_lai`; None
+        nếu chưa có). Thứ tự luật: I, J, rồi B, C, D. Trả một trong:
+        - `{"may": máy, "cookie_token": None}`: ghi lượt chấm bằng máy này (đã hợp lệ, hoặc vừa tự nhận /
+          tự chuyển / nhận lại); `cookie_token` có giá trị khi vừa cấp mã mới (router đặt cookie).
         - `{"giu": {...}}`: KHÔNG ghi lượt chấm; đã tạo yêu cầu `cho_duyet` (luật C, hoặc D khi trùng vân tay).
-        Vân tay CHỈ dùng để giữ lại chờ duyệt, không bao giờ để cho phép chấm."""
+        Vân tay CHỈ dùng để giữ lại chờ duyệt (và điều kiện của luật J), không bao giờ để cho phép chấm."""
+        if may is not None and cai_lai:
+            return self._nhan_lai(user=user, emp=emp, may=may)
         if may is not None:
             return {"may": may, "cookie_token": None}
         ua = (user_agent or "").strip()
         now = _now()
+        if app is not None:
+            chuyen = self._thu_chuyen_sang_app(user=user, emp=emp, app=app, van_tay=van_tay, now=now)
+            if chuyen is not None:
+                return chuyen
         # Không có máy đang dùng (chưa từng có, hoặc máy cũ đã bị thu hồi) ⇒ tự nhận như lần đầu (luật B).
         dang = self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG)
         if not dang:
             trung = self.repo.may_trung_van_tay(van_tay, tru_employee_id=emp.id) if van_tay else []
             if not trung:
-                return self._tu_nhan(user=user, emp=emp, ua=ua, van_tay=van_tay, now=now)
+                return self._tu_nhan(user=user, emp=emp, ua=ua, van_tay=van_tay, now=now, app=app)
             thong_bao = "Máy này cần người duyệt xác nhận trước khi chấm. Đã gửi yêu cầu, chờ duyệt."
             ghi_chu = "trùng vân tay"
         else:
@@ -177,48 +277,94 @@ class MayChamCong:
             self.repo.update_device(c, trang_thai=DEV_HUY)
         ma = sinh_ma()
         moi = self.repo.create_device(
-            employee_id=emp.id, token_hash=bam_ma(ma), ten_may=ten_may_tu_ua(ua),
+            employee_id=emp.id, token_hash=bam_ma(ma),
             user_agent=ua[:400] or None, trang_thai=DEV_CHO_DUYET, requested_at=now,
-            van_tay=van_tay)
+            van_tay=van_tay, **self._truong_loai(app, ua))
         self.audit.create(actor_user_id=user.id, action="register_attendance_device",
                           target=f"attendance_device:{moi.id}",
                           detail=f"{emp.code} {moi.ten_may}" + (f" ({ghi_chu})" if ghi_chu else ""))
         return {"giu": {"message": thong_bao, "cookie_token": ma, "bao_nguoi_duyet": not cu}}
 
-    def _tu_nhan(self, *, user, emp, ua: str, van_tay: str | None, now) -> dict:
+    def _nhan_lai(self, *, user, emp, may) -> dict:
+        """Luật I: cài lại app (cookie mất) nhưng mã điện thoại khớp máy `dang_dung` của chính mình ⇒
+        dùng máy đó, ghi đè `token_hash` bằng mã cookie mới (router đặt lại cookie)."""
+        ma = sinh_ma()
+        self.repo.update_device(may, token_hash=bam_ma(ma))
+        self.audit.create(actor_user_id=user.id, action="rebind_attendance_device",
+                          target=f"attendance_device:{may.id}", detail=f"{emp.code} {may.ten_may}")
+        return {"may": may, "cookie_token": ma}
+
+    def _thu_chuyen_sang_app(self, *, user, emp, app: ThongTinApp, van_tay: str | None, now) -> dict | None:
+        """Luật J: người đang có máy `dang_dung` loại web là ĐIỆN THOẠI, lượt chấm đến từ app có vân tay
+        TRÙNG vân tay máy web đó, và không ai khác có máy `dang_dung`/`cho_duyet` trùng vân tay ⇒ app thành
+        máy `dang_dung` ngay, máy web `thu_hoi` ("Chuyển sang app"). Điều kiện 4 (lượt đã qua đủ kiểm tra)
+        do chỗ gọi bảo đảm. Thiếu điều kiện nào trả None để đi tiếp luật C."""
+        if not van_tay:
+            return None
+        web = next((d for d in self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG)
+                    if d.loai == LOAI_WEB and la_ua_dien_thoai(d.user_agent)), None)
+        if web is None or not web.van_tay or web.van_tay != van_tay:
+            return None
+        if self.repo.may_trung_van_tay(van_tay, tru_employee_id=emp.id):
+            return None
+        for c in self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET):
+            self.repo.update_device(c, trang_thai=DEV_HUY)
+        self.repo.update_device(web, trang_thai=DEV_THU_HOI, revoked_by=user.id, revoked_at=now,
+                                decision_note=GHI_CHU_MAY_WEB_CU)
+        ma = sinh_ma()
+        moi = self.repo.create_device(
+            employee_id=emp.id, token_hash=bam_ma(ma), user_agent=None, trang_thai=DEV_DANG_DUNG,
+            requested_at=now, decided_at=now, decision_note=GHI_CHU_TU_CHUYEN, van_tay=van_tay,
+            **self._truong_loai(app, ""))
+        self.audit.create(actor_user_id=user.id, action="auto_switch_attendance_device",
+                          target=f"attendance_device:{moi.id}",
+                          detail=f"{emp.code} {web.ten_may} sang {moi.ten_may}")
+        return {"may": moi, "cookie_token": ma}
+
+    def _tu_nhan(self, *, user, emp, ua: str, van_tay: str | None, now,
+                 app: ThongTinApp | None = None) -> dict:
         """Luật B: người không có máy đang dùng (chưa từng có, hoặc đã bị thu hồi) mà chấm hợp lệ ⇒ máy này
         thành máy `dang_dung` ngay."""
         for c in self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET):
             self.repo.update_device(c, trang_thai=DEV_HUY)
         ma = sinh_ma()
         moi = self.repo.create_device(
-            employee_id=emp.id, token_hash=bam_ma(ma), ten_may=ten_may_tu_ua(ua),
+            employee_id=emp.id, token_hash=bam_ma(ma),
             user_agent=ua[:400] or None, trang_thai=DEV_DANG_DUNG, requested_at=now,
-            decided_at=now, van_tay=van_tay)
+            decided_at=now, van_tay=van_tay, **self._truong_loai(app, ua))
         self.audit.create(actor_user_id=user.id, action="auto_attendance_device",
                           target=f"attendance_device:{moi.id}", detail=f"{emp.code} {moi.ten_may}")
         return {"may": moi, "cookie_token": ma}
 
-    def trang_thai_cho_man(self, emp, token: str | None) -> dict:
-        """Khối `may_cham` của GET /me/status + lý do chặn (None nếu không chặn)."""
-        dev, dang = self._may_cua(emp, token)
-        tt = self.phan_loai(emp, dev)
+    def trang_thai_cho_man(self, emp, token: str | None, app: ThongTinApp | None = None,
+                           van_tay: str | None = None) -> dict:
+        """Khối `may_cham` của GET /me/status + lý do chặn (None nếu không chặn). Áp M, K rồi H/E như
+        `POST /check` để khoá nút sẵn."""
+        dev, _ = self._may_hien_tai(emp, token, app)
+        trung_app = self.web_trung_may_app(emp, app, van_tay)
+        tt = "cua_nguoi_khac" if trung_app else self.phan_loai(emp, dev)
         cua_minh = dev if (dev is not None and dev.employee_id == emp.id) else None
+        dang = self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG)
         out = {
             "trang_thai_may_nay": tt,
             "may_nay": self.out(cua_minh, emp) if cua_minh is not None else None,
-            "may_dang_dung": self.out(dang, emp) if dang is not None else None,
+            "may_dang_dung": self.out(dang[0], emp) if dang else None,
+            "trung_may_app": trung_app,
         }
-        return {"may_cham": out, "ly_do_chan": self.ly_do_chan(tt)}
+        ly_do = self.ly_do_chan_dau(app) or self.ly_do_chan(tt, app=app is not None)
+        return {"may_cham": out, "ly_do_chan": ly_do}
 
     # --- huỷ yêu cầu (nhân viên) -------------------------------------------------
 
-    def huy_yeu_cau(self, *, user):
+    def huy_yeu_cau(self, *, user, app: ThongTinApp | None = None):
         from .attendance_service import AttendanceValidationError
         emp = self.svc._employee_for_user(user)
         cho = self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET)
         if not cho:
             raise AttendanceValidationError("Bạn không có yêu cầu máy chấm công nào đang chờ duyệt.")
+        if app is not None and app.ma and cho[0].ma_thiet_bi != app.ma:
+            # Yêu cầu đang chờ thuộc máy khác (web hoặc điện thoại khác): không huỷ từ điện thoại này.
+            raise AttendanceValidationError("Điện thoại này không có yêu cầu máy chấm công nào đang chờ duyệt.")
         dev = self.repo.update_device(cho[0], trang_thai=DEV_HUY)
         self.audit.create(actor_user_id=user.id, action="cancel_attendance_device",
                           target=f"attendance_device:{dev.id}", detail=f"{emp.code} {dev.ten_may}")
@@ -273,8 +419,9 @@ class MayChamCong:
         if dev.trang_thai != DEV_DANG_DUNG:
             raise AttendanceValidationError("Chỉ thu hồi được máy đang dùng.")
         note = (note or "").strip() or None
+        fields = {"decision_note": note[:500]} if note else {}  # không ghi chú ⇒ giữ ghi chú cũ (tự chuyển)
         dev = self.repo.update_device(dev, trang_thai=DEV_THU_HOI, revoked_by=actor.id,
-                                      revoked_at=_now(), decision_note=note[:500] if note else None)
+                                      revoked_at=_now(), **fields)
         self.audit.create(actor_user_id=actor.id, action="revoke_attendance_device",
                           target=f"attendance_device:{dev.id}",
                           detail=f"{emp.code} {dev.ten_may}" + (f" · {note}" if note else ""))
@@ -288,7 +435,7 @@ class MayChamCong:
             employee_ids=allowed, q=q, limit=size, offset=max(0, (page - 1) * size))
         nguoi = self.employees.map_by_user_ids({d.decided_by for d, _, _ in rows if d.decided_by})
         dang_theo_nv: dict[int, str | None] = {}
-        trung_theo: dict[tuple[str, int], str | None] = {}
+        trung_theo: dict[tuple, str | None] = {}
         items = []
         for d, e, phong in rows:
             if e.id not in dang_theo_nv:
@@ -298,10 +445,13 @@ class MayChamCong:
             o = self.out(d, e, phong=phong, ten_nguoi_duyet=ten_duyet)
             # Chỉ có nghĩa ở dòng chờ duyệt: "đổi máy" khi người đó đang có máy khác.
             o["may_dang_dung_cu"] = dang_theo_nv[e.id] if d.trang_thai == DEV_CHO_DUYET else None
-            if d.trang_thai == DEV_CHO_DUYET and d.van_tay:
-                khoa = (d.van_tay, e.id)
+            if d.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG) and d.van_tay:  # luật N
+                khoa = (d.van_tay, e.id, d.loai, d.ma_thiet_bi if d.loai == LOAI_APP else None)
                 if khoa not in trung_theo:
-                    kia = self.repo.may_trung_van_tay(d.van_tay, tru_employee_id=e.id)
+                    # Hai máy app khác mã điện thoại chắc chắn là hai điện thoại: không báo trùng.
+                    kia = [(m, n) for m, n in self.repo.may_trung_van_tay(d.van_tay, tru_employee_id=e.id)
+                           if not (d.loai == LOAI_APP and m.loai == LOAI_APP
+                                   and m.ma_thiet_bi != d.ma_thiet_bi)]
                     trung_theo[khoa] = kia[0][1].full_name if kia else None
                 o["trung_voi"] = trung_theo[khoa]
             items.append(o)
@@ -321,9 +471,15 @@ class MayChamCong:
 
     @staticmethod
     def out(dev, emp=None, *, phong: str | None = None, ten_nguoi_duyet: str | None = None) -> dict:
+        tu_chuyen = (dev.loai == LOAI_APP and dev.decided_by is None
+                     and dev.decision_note == GHI_CHU_TU_CHUYEN)
         return {
             # Tự nhận ở lần chấm đầu = không ai duyệt mà vẫn đã/từng dùng được.
-            "tu_nhan": dev.decided_by is None and dev.trang_thai in (DEV_DANG_DUNG, DEV_THU_HOI),
+            "tu_nhan": (dev.decided_by is None and dev.trang_thai in (DEV_DANG_DUNG, DEV_THU_HOI)
+                        and not tu_chuyen),
+            "tu_chuyen": tu_chuyen,
+            "loai": dev.loai or LOAI_WEB, "he_dieu_hanh": dev.he_dieu_hanh,
+            "phien_ban_app": dev.phien_ban_app,
             "trung_voi": None,
             "id": dev.id, "employee_id": dev.employee_id,
             "ten_nhan_vien": getattr(emp, "full_name", None),

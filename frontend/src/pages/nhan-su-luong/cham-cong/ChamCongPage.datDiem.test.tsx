@@ -15,6 +15,7 @@ vi.mock("../../../auth/permissions", () => ({
   useCan: () => (m: string, a: string) => !!quyen[`${m}.${a}`],
   useSelfService: () => true,
   useScopeOf: () => () => phamVi,
+  useTat: () => () => true,
 }));
 
 const trangThai: AttendanceStatus = {
@@ -50,7 +51,7 @@ describe("Chấm công của tôi — nút đặt điểm (#37)", () => {
   it("có ô Thao tác mà KHÔNG có ô Điểm chấm công ⇒ không bày nút", async () => {
     quyen["cham_cong.update"] = true;
     render(<ChamCongPage />);
-    await screen.findByText(/Chưa cấu hình điểm chấm công nào/);
+    await screen.findByText(/Chưa có điểm chấm công, hãy liên hệ HCNS/);
     expect(screen.queryByRole("button", { name: /Đặt điểm chấm công tại đây/ })).toBeNull();
   });
 
@@ -65,7 +66,7 @@ describe("Chấm công của tôi — nút đặt điểm (#37)", () => {
     quyen["cham_cong.manage_locations"] = true;
     phamVi = "department";
     render(<ChamCongPage />);
-    await screen.findByText(/Chưa cấu hình điểm chấm công nào/);
+    await screen.findByText(/Chưa có điểm chấm công, hãy liên hệ HCNS/);
     expect(screen.queryByRole("button", { name: /Đặt điểm chấm công tại đây/ })).toBeNull();
   });
 
@@ -73,7 +74,7 @@ describe("Chấm công của tôi — nút đặt điểm (#37)", () => {
     quyen["cham_cong.manage_locations"] = true;
     delete quyen["cham_cong.create"];
     render(<ChamCongPage />);
-    await screen.findByText(/Chưa cấu hình điểm chấm công nào/);
+    await screen.findByText(/Chưa có điểm chấm công, hãy liên hệ HCNS/);
     expect(screen.queryByRole("button", { name: /Đặt điểm chấm công tại đây/ })).toBeNull();
   });
 });

@@ -10,8 +10,13 @@ export default defineConfig({
   plugins: [react()],
   // MapLibre tạo web worker riêng. Vite dep optimizer có thể sinh URL tới
   // `maplibre-gl-worker.mjs` không tồn tại, làm style bản đồ kẹt ở trạng thái tải.
+  // onnxruntime-web (dò mặt) cũng để nguyên: gói sẵn thì lệch đường dẫn tới tệp wasm.
   optimizeDeps: {
-    exclude: ["maplibre-gl"],
+    exclude: ["maplibre-gl", "onnxruntime-web"],
+  },
+  // Web Worker dò mặt dùng import ES.
+  worker: {
+    format: "es",
   },
   server: {
     host: true,

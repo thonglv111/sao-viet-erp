@@ -21,6 +21,7 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import inspect, text
@@ -21182,3 +21183,160 @@ def _migrate_may_cham_cong_dot2(db: Session) -> None:
 
 
 MIGRATIONS.append(("0503_may_cham_cong_dot2", _migrate_may_cham_cong_dot2))
+
+
+def _migrate_app_cham_cong(db: Session) -> None:
+    """0504 (05/12/2026) — App chấm công: bốn cột `attendance_devices` (`loai`, `he_dieu_hanh`,
+    `ma_thiet_bi` + index, `phien_ban_app`) và bảng `attendance_app_config` (spec
+    2026-12-05-app-cham-cong-design). KHÔNG đặt tên `attendance_settings` (0503 DROP tên đó).
+
+    Đọc inspector TRƯỚC lệnh ghi đầu tiên. Raw SQL đích danh cột. Idempotent, chạy được cả Postgres
+    lẫn SQLite. `loai` NOT NULL DEFAULT 'web' nên máy cũ tự thành máy web."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    bang = set(insp.get_table_names())
+    cot = _existing_columns(insp, "attendance_devices") if "attendance_devices" in bang else None
+    pg = bind.dialect.name == "postgresql"
+    khoa = "SERIAL PRIMARY KEY" if pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    tz = "TIMESTAMP WITH TIME ZONE" if pg else "DATETIME"
+    if cot is not None:
+        if "loai" not in cot:
+            db.execute(text("ALTER TABLE attendance_devices ADD COLUMN loai VARCHAR(8) "
+                            "NOT NULL DEFAULT 'web'"))
+        if "he_dieu_hanh" not in cot:
+            db.execute(text("ALTER TABLE attendance_devices ADD COLUMN he_dieu_hanh VARCHAR(10)"))
+        if "ma_thiet_bi" not in cot:
+            db.execute(text("ALTER TABLE attendance_devices ADD COLUMN ma_thiet_bi VARCHAR(64)"))
+        if "phien_ban_app" not in cot:
+            db.execute(text("ALTER TABLE attendance_devices ADD COLUMN phien_ban_app VARCHAR(20)"))
+        db.execute(text("CREATE INDEX IF NOT EXISTS ix_attendance_devices_ma_thiet_bi "
+                        "ON attendance_devices (ma_thiet_bi)"))
+    if "attendance_app_config" not in bang:
+        db.execute(text(
+            f"CREATE TABLE attendance_app_config (id {khoa}, "
+            "phien_ban_toi_thieu VARCHAR(20) NOT NULL DEFAULT '1.0.0', "
+            "apk_key VARCHAR(300), apk_phien_ban VARCHAR(20), apk_ten_tep VARCHAR(200), "
+            "apk_kich_thuoc INTEGER, link_ios VARCHAR(500), updated_by INTEGER, "
+            f"updated_at {tz})"))
+    db.commit()
+
+
+MIGRATIONS.append(("0504_app_cham_cong", _migrate_app_cham_cong))
+
+
+def _migrate_khuon_mat_nen(db: Session) -> None:
+    """0505 (08/12/2026) — Chấm công có ảnh khuôn mặt: bảy cột `attendance_logs`, index
+    `(mat_ket_qua, checked_at)`, bảng `employee_khuon_mat`; Postgres thì cài PGMQ bằng
+    `app/sql/pgmq.sql` và tạo hàng `cham_cong_mat`. SQLite bỏ qua phần PGMQ.
+
+    Đọc inspector TRƯỚC lệnh ghi đầu tiên. Raw SQL đích danh cột, chạy lại vô hại. Toàn bộ nằm trong
+    một giao dịch: cài PGMQ lỗi thì không còn gì dở dang."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    bang = set(insp.get_table_names())
+    cot = _existing_columns(insp, "attendance_logs") if "attendance_logs" in bang else None
+    pg = bind.dialect.name == "postgresql"
+    khoa = "SERIAL PRIMARY KEY" if pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    tz = "TIMESTAMP WITH TIME ZONE" if pg else "DATETIME"
+    nhi_phan = "BYTEA" if pg else "BLOB"
+    if cot is not None:
+        for ten, kieu in (
+            ("anh_url", "VARCHAR(300)"), ("mat_ket_qua", "VARCHAR(20)"), ("mat_diem", "FLOAT"),
+            ("mat_giong_employee_id", "INTEGER"), ("bo_luc", tz), ("bo_boi_user_id", "INTEGER"),
+            ("bo_ly_do", "VARCHAR(300)"),
+        ):
+            if ten not in cot:
+                db.execute(text(f"ALTER TABLE attendance_logs ADD COLUMN {ten} {kieu}"))
+        db.execute(text("CREATE INDEX IF NOT EXISTS ix_attendance_logs_mat_checked "
+                        "ON attendance_logs (mat_ket_qua, checked_at)"))
+    if "employee_khuon_mat" not in bang:
+        db.execute(text(
+            f"CREATE TABLE employee_khuon_mat (id {khoa}, "
+            "employee_id INTEGER NOT NULL UNIQUE REFERENCES employees(id) ON DELETE CASCADE, "
+            f"anh_url VARCHAR(300) NOT NULL, vector {nhi_phan}, nguon VARCHAR(10) NOT NULL, "
+            f"log_id INTEGER, cap_nhat_boi_user_id INTEGER, updated_at {tz} NOT NULL)"))
+    if pg:
+        _cai_pgmq(db)
+    db.commit()
+
+
+def _cai_pgmq(db: Session) -> None:
+    """Cài PGMQ bằng SQL (không cần extension, không đổi image Postgres) rồi tạo hàng đợi.
+
+    File đặt search_path cục bộ tới hết giao dịch, nên người gọi commit ngay sau hàm này."""
+    if db.execute(text("SELECT 1 FROM pg_namespace WHERE nspname = 'pgmq'")).first() is None:
+        # Con trỏ psycopg2 thô, KHÔNG tham số: file đầy dấu hai chấm và dấu phần trăm, `text()` sẽ
+        # hiểu nhầm thành tham số.
+        con_tro = db.connection().connection.cursor()
+        try:
+            con_tro.execute((Path(__file__).parent / "sql" / "pgmq.sql").read_text(encoding="utf-8"))
+        finally:
+            con_tro.close()
+    db.execute(text("SELECT pgmq.create('cham_cong_mat')"))
+
+
+MIGRATIONS.append(("0505_khuon_mat_nen", _migrate_khuon_mat_nen))
+
+
+def _migrate_quyen_xem_anh_cham_cong(db: Session) -> None:
+    """0506 (08/12/2026) — ô quyền "Xem ảnh chấm công, bỏ lượt chấm" (`role_permissions.can_view_face`).
+
+    MỌI vai mặc định TẮT, không rót từ ô nào: chủ dự án tự tích."""
+    insp = inspect(db.get_bind())
+    if "role_permissions" not in insp.get_table_names():
+        return
+    if "can_view_face" not in _existing_columns(insp, "role_permissions"):
+        db.execute(text("ALTER TABLE role_permissions ADD COLUMN can_view_face "
+                        "BOOLEAN NOT NULL DEFAULT false"))
+    db.commit()
+
+
+MIGRATIONS.append(("0506_quyen_xem_anh_cham_cong", _migrate_quyen_xem_anh_cham_cong))
+
+
+def _migrate_ngay_cong_luot_cham(db: Session) -> None:
+    """0507 (08/12/2026) — cột `attendance_logs.ngay_cong` cho Nhật ký theo ngày, index
+    `(ngay_cong, employee_id)`.
+
+    Lấp dữ liệu cũ bằng SQL thuần: ngày VN của `checked_at`; lượt RA mà lượt liền trước của cùng
+    người là VÀO cách không quá 16 giờ thì lấy ngày của lượt VÀO đó. Chỉ lấp dòng còn rỗng.
+
+    Postgres đặt thêm DEFAULT ngày VN hôm nay: deploy chạy migrate trong lúc bản cũ còn nhận chấm
+    công, bản cũ không biết cột này nên không có DEFAULT là mọi lượt chấm lúc đó hỏng.
+
+    Đọc inspector TRƯỚC lệnh ghi đầu tiên."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    if "attendance_logs" not in insp.get_table_names():
+        return
+    cot = _existing_columns(insp, "attendance_logs")
+    pg = bind.dialect.name == "postgresql"
+    if "ngay_cong" not in cot:
+        db.execute(text("ALTER TABLE attendance_logs ADD COLUMN ngay_cong DATE"))
+    if pg:
+        def ngay(c: str) -> str:
+            return f"(({c} AT TIME ZONE 'UTC') + INTERVAL '7 hours')::date"
+        trong_16_gio = "t.checked_at - t.truoc_luc <= INTERVAL '16 hours'"
+    else:
+        def ngay(c: str) -> str:
+            return f"date({c}, '+7 hours')"
+        trong_16_gio = "julianday(t.checked_at) - julianday(t.truoc_luc) <= 16.0 / 24 + 0.000001"
+    cua_nguoi = "OVER (PARTITION BY employee_id ORDER BY checked_at, id)"
+    db.execute(text(
+        "UPDATE attendance_logs SET ngay_cong = CASE "
+        f"WHEN t.check_type = 'out' AND t.truoc_loai = 'in' AND {trong_16_gio} "
+        f"THEN {ngay('t.truoc_luc')} ELSE {ngay('t.checked_at')} END "
+        "FROM (SELECT id, check_type, checked_at, "
+        f"LAG(check_type) {cua_nguoi} AS truoc_loai, LAG(checked_at) {cua_nguoi} AS truoc_luc "
+        "FROM attendance_logs) AS t "
+        "WHERE attendance_logs.id = t.id AND attendance_logs.ngay_cong IS NULL"))
+    if pg:
+        db.execute(text("ALTER TABLE attendance_logs ALTER COLUMN ngay_cong SET DEFAULT "
+                        "(((now() AT TIME ZONE 'UTC') + INTERVAL '7 hours')::date)"))
+        db.execute(text("ALTER TABLE attendance_logs ALTER COLUMN ngay_cong SET NOT NULL"))
+    db.execute(text("CREATE INDEX IF NOT EXISTS ix_attendance_logs_ngay_emp "
+                    "ON attendance_logs (ngay_cong, employee_id)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0507_ngay_cong_luot_cham", _migrate_ngay_cong_luot_cham))

@@ -11,10 +11,11 @@ Portable across SQLite/Postgres (Numeric cho toạ độ; timestamp DB-agnostic)
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import (
-    Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
+    Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +33,25 @@ DEV_DANG_DUNG = "dang_dung"
 DEV_TU_CHOI = "tu_choi"
 DEV_THU_HOI = "thu_hoi"
 DEV_HUY = "huy"
+
+# Loại máy (app chấm công 05/12/2026): trình duyệt web hay app Capacitor.
+LOAI_WEB = "web"
+LOAI_APP = "app"
+
+# Kết quả so khuôn mặt của một lượt (`attendance_logs.mat_ket_qua`). Chỉ ba giá trị trong `MAT_CO_NHAN`
+# ra nhãn cho nhân sự; máy không chắc hay lỗi thì không gắn nhãn.
+MAT_CHO = "cho"
+MAT_DUNG = "dung"
+MAT_KHONG_DUNG = "khong_dung"
+MAT_KHONG_RO = "khong_ro"
+MAT_KHONG_ANH = "khong_anh"
+MAT_KHONG_CHAC = "khong_chac"
+MAT_LOI = "loi"
+MAT_CO_NHAN = (MAT_KHONG_DUNG, MAT_KHONG_RO, MAT_KHONG_ANH)
+
+# Nguồn ảnh mẫu (`employee_khuon_mat.nguon`).
+MAU_TU_DONG = "tu_dong"
+MAU_NHAN_SU = "nhan_su"
 
 CHECK_IN = "in"
 CHECK_OUT = "out"
@@ -133,12 +153,23 @@ class WorkShift(Base):
     )
 
 
+def _ngay_vn_cua_luot(context) -> date:
+    """Mặc định của `ngay_cong`: ngày VN của `checked_at`, để không đường ghi nào để rỗng."""
+    luc = context.get_current_parameters().get("checked_at") or _utcnow()
+    if luc.tzinfo is None:
+        luc = luc.replace(tzinfo=timezone.utc)
+    return luc.astimezone(timezone(timedelta(hours=7))).date()
+
+
 class AttendanceLog(Base):
     __tablename__ = "attendance_logs"
     # "Lượt cuối của người này" — hỏi nhiều lần trong MỖI lượt chấm (lượt kế là VÀO hay RA, đếm lượt
     # hôm nay, chống bấm lại). Index ghép cho câu đó đi thẳng tới dòng mới nhất của một người thay vì
     # gom mọi lượt từ trước tới nay của họ rồi sắp xếp. Tạo cho DB cũ ở migration 0345.
-    __table_args__ = (Index("ix_attendance_logs_emp_checked", "employee_id", "checked_at"),)
+    # `(mat_ket_qua, checked_at)` (mg 0505): lọc nhãn khuôn mặt ở Nhật ký và dọn ảnh theo tuổi.
+    __table_args__ = (Index("ix_attendance_logs_emp_checked", "employee_id", "checked_at"),
+                      Index("ix_attendance_logs_mat_checked", "mat_ket_qua", "checked_at"),
+                      Index("ix_attendance_logs_ngay_emp", "ngay_cong", "employee_id"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     employee_id: Mapped[int] = mapped_column(
@@ -152,6 +183,9 @@ class AttendanceLog(Base):
     checked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True, nullable=False
     )
+    # NGÀY CÔNG của lượt (mg 0507): RA rạng sáng của ca đêm thuộc ngày vào ca. CHỈ để Nhật ký gom
+    # dòng và phân trang ở SQL; Bảng công và lương vẫn ghép lại từ giờ bấm.
+    ngay_cong: Mapped[date] = mapped_column(Date, default=_ngay_vn_cua_luot, nullable=False)
     # Toạ độ trình duyệt gửi lúc chấm (lưu để đối soát/audit).
     latitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     longitude: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
@@ -178,6 +212,41 @@ class AttendanceLog(Base):
     # trình duyệt không mang cookie máy hợp lệ. SET NULL khi dòng máy bị xoá.
     device_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("attendance_devices.id", ondelete="SET NULL"), nullable=True
+    )
+    # --- Ảnh khuôn mặt (spec 08/12/2026, mg 0505) ---
+    # Dạng `/api/files/cham-cong-anh/<employee_id>/<tên>.jpg`: bộ dọn tệp mồ côi nhận tệp còn dùng
+    # nhờ chuỗi `/api/files/` này.
+    anh_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Một trong `MAT_*`; NULL = không áp dụng (cờ tắt, lượt cũ, chấm tay).
+    mat_ket_qua: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    mat_diem: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Người mà khuôn mặt trong ảnh giống. Khoá mềm: hồ sơ bị xoá thì chỉ mất tên trên nhãn.
+    mat_giong_employee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Lượt bị THU HỒI (không xoá): ai, lúc nào, vì sao. `bo_boi_user_id` khoá mềm như `created_by_user_id`
+    # (FK tới users ở dự án này đều CASCADE, cascade ở đây là mất lượt chấm).
+    bo_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bo_boi_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bo_ly_do: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class EmployeeKhuonMat(Base):
+    """Ảnh mẫu khuôn mặt của một nhân viên (một dòng một người, mg 0505)."""
+
+    __tablename__ = "employee_khuon_mat"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("employees.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    # `/api/files/cham-cong-mau/<employee_id>/<tên>.jpg` — bản chép RIÊNG, xoá ảnh lượt không mất mẫu.
+    anh_url: Mapped[str] = mapped_column(String(300), nullable=False)
+    # 128 số float32; NULL = nhân sự vừa đổi ảnh mẫu, tiến trình so mặt chưa tính.
+    vector: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    nguon: Mapped[str] = mapped_column(String(10), nullable=False)  # tu_dong / nhan_su
+    log_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # lượt chấm cho ra ảnh mẫu
+    cap_nhat_boi_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
 
 
@@ -333,4 +402,31 @@ class AttendanceDevice(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    # App chấm công (05/12/2026): `loai` web|app; ba cột sau chỉ có ở máy app.
+    loai: Mapped[str] = mapped_column(String(8), nullable=False, default=LOAI_WEB,
+                                      server_default=LOAI_WEB)
+    he_dieu_hanh: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # `bam_ma` của header X-Ma-Thiet-Bi. KHÔNG unique: một điện thoại có thể có nhiều dòng lịch sử.
+    ma_thiet_bi: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    phien_ban_app: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class AttendanceAppConfig(Base):
+    """Cài đặt app chấm công — MỘT dòng (spec 2026-12-05-app-cham-cong-design). Không đặt tên
+    `attendance_settings`: migration 0503 có `DROP TABLE IF EXISTS attendance_settings`."""
+
+    __tablename__ = "attendance_app_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    phien_ban_toi_thieu: Mapped[str] = mapped_column(String(20), nullable=False, default="1.0.0",
+                                                     server_default="1.0.0")
+    apk_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    apk_phien_ban: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    apk_ten_tep: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    apk_kich_thuoc: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    link_ios: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=True
     )

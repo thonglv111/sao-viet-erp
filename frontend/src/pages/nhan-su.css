@@ -2612,8 +2612,9 @@ button.ns__kpi {
   color: var(--ink, #14130f);
 }
 
-/* ── Slide-over Drawer Nhân sự (.ns-detail-drawer) ── */
-.ns-detail-drawer {
+/* ── Slide-over Drawer Nhân sự (.ns-detail-drawer) ──
+   Có `aside` để thắng `rebuild-catalog.css`, file đó nạp trước hay sau tuỳ màn nào được mở trước. */
+aside.ns-detail-drawer {
   width: min(1080px, 95vw);
   background: var(--canvas);
 }
@@ -2864,7 +2865,7 @@ button.ns__kpi {
     border-top: 1px solid var(--rule);
     border-radius: var(--r-5);
   }
-  .ns-detail-drawer {
+  aside.ns-detail-drawer {
     width: 100vw;
     border-radius: 0;
   }

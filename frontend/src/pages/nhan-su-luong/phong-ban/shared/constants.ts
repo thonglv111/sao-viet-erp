@@ -44,6 +44,7 @@ export const READ_IMPLYING_ACTIONS: ActionKey[] = [
   "can_view_timesheet",
   "can_approve_late_early",
   "can_approve_devices",
+  "can_view_face",
   "can_manage_locations",
   "can_manage_shifts",
   "can_manage_calendar",

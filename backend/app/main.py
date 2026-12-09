@@ -115,6 +115,7 @@ async def lifespan(app: FastAPI):
     bao_tri_task: asyncio.Task | None = None
     don_dep_task: asyncio.Task | None = None
     don_tep_task: asyncio.Task | None = None
+    don_anh_task: asyncio.Task | None = None
     phieu_luong_task: asyncio.Task | None = None
     tu_day_task: asyncio.Task | None = None
     if settings.care_reminder_seconds > 0:
@@ -138,6 +139,9 @@ async def lifespan(app: FastAPI):
         # Dọn refresh token quá hạn mỗi giờ (thay cho quét ở mỗi lượt đăng nhập).
         from .don_dinh_ky import run_don_dep_loop
         don_dep_task = asyncio.create_task(run_don_dep_loop())
+        # Ảnh chấm công quá hạn: mỗi ngày một lượt, chạy cả khi cờ `khuon_mat` đã tắt.
+        from .don_dinh_ky import run_don_anh_loop
+        don_anh_task = asyncio.create_task(run_don_anh_loop())
         if settings.don_tep_mo_coi:
             from .don_dinh_ky import run_don_tep_loop
             don_tep_task = asyncio.create_task(run_don_tep_loop())
@@ -149,7 +153,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         for task in (reminder_task, bao_tri_task, don_dep_task, don_tep_task, phieu_luong_task,
-                     tu_day_task, bridge_task):
+                     tu_day_task, don_anh_task, bridge_task):
             if task is not None:
                 task.cancel()
 

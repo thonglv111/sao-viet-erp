@@ -92,3 +92,25 @@ backend/progress.md
 
 # Ảnh chụp màn hình lúc kiểm thử vứt ở gốc repo
 /*.png
+
+# App chấm công (mobile/): khoá ký, chứng chỉ, khoá API, thư mục sinh ra khi build
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+google-services.json
+mobile/node_modules/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/android/app/release/
+mobile/ios/App/Pods/
+mobile/ios/App/build/
+mobile/ios/App/output/
+mobile/ios/DerivedData/
+*.apk
+*.aab
+*.ipa
+*.xcarchive

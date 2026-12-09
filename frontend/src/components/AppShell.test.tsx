@@ -305,6 +305,30 @@ describe("AppShell · chấm đỏ thanh bên", () => {
   });
 });
 
+// Đầu ca cả xưởng cùng mở app (08/12/2026): màn đầu của người lao động hiện trước, số báo nạp sau.
+describe("AppShell · số báo nhường màn đầu", () => {
+  it("⭐ màn đã hiện mà tóm tắt chưa gọi, kênh SSE đã mở; một nhịp sau mới gọi", async () => {
+    kenh.phat = null;
+    const daGoi: string[] = [];
+    stubApi({ modules: ["self_service"] }, { kenh: {} }, daGoi);
+    const soLuot = () => daGoi.filter((g) => g.includes("/api/module-notifications/summary")).length;
+    ve();
+    await screen.findByTestId("probe-ho-so-cua-toi");
+    await waitFor(() => expect(kenh.phat).not.toBeNull());
+    expect(soLuot()).toBe(0);
+    await waitFor(() => expect(soLuot()).toBe(1));
+  });
+
+  it("chuyển sang màn khác trước khi hết nhịp ⇒ nạp số báo ngay", async () => {
+    const daGoi: string[] = [];
+    stubApi({ modules: ["self_service", "luong"] }, { kenh: {} }, daGoi);
+    ve();
+    await screen.findByTestId("probe-ho-so-cua-toi");
+    act(() => (screen.getByText("Lương").closest("button, a") as HTMLElement).click());
+    expect(daGoi.some((g) => g.includes("/api/module-notifications/summary"))).toBe(true);
+  });
+});
+
 // Đo tải 30/09/2026: mở app bắn 8–9 lượt tóm tắt liền nhau. Đang có lượt bay thì mọi lời gọi thêm
 // gộp thành ĐÚNG MỘT lượt hỏi lại khi lượt đó xong.
 describe("AppShell · tóm tắt chấm đỏ không gọi dồn", () => {

@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import { useAuth } from "./auth/useAuth";
 import { AppShell } from "./components/AppShell";
 import { LoginPage } from "./pages/LoginPage";
 import { PublicScanPage, readScanToken } from "./pages/PublicScanPage";
+import { TaiAppPage, laTrangTaiApp } from "./pages/TaiAppPage";
 import logoUrl from "./assets/sao-viet-nhat-logo-mark.png";
 import "./pages/auth.css";
 
@@ -12,6 +14,18 @@ import "./pages/auth.css";
 //   anonymous-> Login
 export function App() {
   const { status, retrying } = useAuth();
+  // Đổi hash (dán link "#tai-app" vào tab đang mở) thì vẽ lại để cổng công khai bắt được.
+  const [, setHash] = useState(() => window.location.hash);
+  // Máy chủ trả 404 cho app-info (phân hệ app điện thoại tắt): bỏ qua "#tai-app", rơi về luồng thường như hash lạ.
+  const [taiAppTat, setTaiAppTat] = useState(false);
+  useEffect(() => {
+    const doi = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", doi);
+    return () => window.removeEventListener("hashchange", doi);
+  }, []);
+
+  // Trang Tải app "#tai-app": công khai, không cần đăng nhập, bắt TRƯỚC cổng đăng nhập.
+  if (laTrangTaiApp() && !taiAppTat) return <TaiAppPage onTat={() => setTaiAppTat(true)} />;
 
   // Tem QR dán kệ mở "#s=<token>": ai quét cũng xem được, KHÔNG qua cổng đăng nhập.
   const scanToken = readScanToken();

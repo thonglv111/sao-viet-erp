@@ -41,20 +41,96 @@ jobs:
     uses: ./.github/workflows/build-test.yml
 
   # ---------------------------------------------------------------
+  # 1b) App điện thoại (CHỈ staging của repo Sao Việt Nhật). Phiên bản tự tính, không ai nhập:
+  #     N = số commit đụng `mobile/`. Chỉ build khi staging chưa có APK đúng bản 1.0.N.
+  #     Chạy song song với `build-test`; kết quả KHÔNG chặn deploy web (xem `deploy` dưới).
+  #     Production (main) và repo In Hà Phương: hai job này bị bỏ qua.
+  # ---------------------------------------------------------------
+  tinh-ban-app:
+    if: github.ref_name == 'dev' && github.repository == 'thonglv111/sao-viet-erp'
+    runs-on: ubuntu-latest
+    outputs:
+      can_build: ${{ steps.tinh.outputs.can_build }}
+      version_name: ${{ steps.tinh.outputs.version_name }}
+      version_code: ${{ steps.tinh.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tính phiên bản app và so với staging
+        id: tinh
+        run: |
+          N=$(git rev-list --count HEAD -- mobile/)
+          VER="1.0.${N}"
+          echo "version_name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${N}" >> "$GITHUB_OUTPUT"
+          DANG_CO=""
+          if KQ=$(curl -fsS --max-time 20 https://stgsvn.superbai.io/api/attendance/app-info 2>/dev/null); then
+            DANG_CO=$(printf '%s' "$KQ" | jq -r '.apk_phien_ban // empty' 2>/dev/null || true)
+          fi
+          if [ "$N" = "0" ]; then
+            echo "can_build=false" >> "$GITHUB_OUTPUT"
+            echo "Chưa có commit nào đụng mobile/, bỏ qua build app." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$DANG_CO" = "$VER" ]; then
+            echo "can_build=false" >> "$GITHUB_OUTPUT"
+            echo "App Android: staging đã có bản ${VER}, bỏ qua build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "can_build=true" >> "$GITHUB_OUTPUT"
+            echo "App Android: staging đang có '${DANG_CO:-chưa có}', sẽ build bản ${VER}." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  app-android:
+    needs: tinh-ban-app
+    if: needs.tinh-ban-app.outputs.can_build == 'true'
+    uses: ./.github/workflows/app-build.yml
+    with:
+      svn_url: https://stgsvn.superbai.io
+      version_name: ${{ needs.tinh-ban-app.outputs.version_name }}
+      version_code: ${{ needs.tinh-ban-app.outputs.version_code }}
+      artifact_name: apk-staging
+    secrets: inherit
+
+  # ---------------------------------------------------------------
   # 2) Deploy — SSH vào VPS, kéo code, dựng lại containers.
   #    Dùng vars/secrets đã cấu hình trong repo Settings.
   # ---------------------------------------------------------------
   deploy:
     name: Deploy to VPS
-    needs: build-test
+    needs: [build-test, tinh-ban-app, app-android]
     # `always()` để job vẫn được xét khi cổng bị bỏ (kết quả `skipped`); vế sau mới là chỗ quyết:
-    # cổng xanh, HOẶC người chạy tay chủ động bỏ cổng.
+    # cổng xanh, HOẶC người chạy tay chủ động bỏ cổng. Hai job app KHÔNG có mặt trong điều kiện:
+    # bị bỏ qua hay đỏ thì web vẫn deploy (production và Hà Phương bỏ qua cả hai job này).
     if: always() && (needs.build-test.result == 'success' || inputs.bo_qua_test == true)
     runs-on: ubuntu-latest
     steps:
+      # Có APK mới từ job app-android (chỉ staging SVN) thì đưa lên VPS; script SSH nạp sau khi web lên.
+      - name: Tải APK mới
+        if: needs.app-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-staging
+          path: apk
+      - name: Chép APK lên VPS
+        if: needs.app-android.result == 'success'
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ vars.VPS_HOST }}
+          username: ${{ vars.VPS_USER }}
+          port: ${{ vars.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: apk/*.apk
+          target: ${{ vars.APP_DIR_STG }}/.apk-moi
+          strip_components: 1
+          rm: true
+
       - name: SSH → git pull + docker compose up
         uses: appleboy/ssh-action@v1.2.2
+        env:
+          # Rỗng khi không có APK mới (production, Hà Phương, app-android bỏ qua hoặc đỏ).
+          APK_TEN: ${{ needs.app-android.result == 'success' && format('sao-viet-nhat-{0}.apk', needs.tinh-ban-app.outputs.version_name) || '' }}
+          APK_PHIEN_BAN: ${{ needs.app-android.result == 'success' && needs.tinh-ban-app.outputs.version_name || '' }}
         with:
+          envs: APK_TEN,APK_PHIEN_BAN
           host: ${{ vars.VPS_HOST }}
           username: ${{ vars.VPS_USER }}
           port: ${{ vars.VPS_PORT }}
@@ -95,6 +171,15 @@ jobs:
               echo "DỪNG deploy — .env trên VPS thiếu hoặc chưa điền:$MISSING"
               echo "Cách sửa: chép nội dung .env.prod (hoặc .env.stg) sang .env rồi điền các chỗ __DIEN_VAO__."
               exit 1
+            fi
+
+            # App điện thoại và ảnh khuôn mặt chỉ bật ở staging (nhánh dev); production không đặt ⇒ false trong docker-compose.yml.
+            # Chỉ repo Sao Việt Nhật: In Hà Phương nhận file này qua merge nhưng ẩn app ở cả staging lẫn prod.
+            if [ "${{ github.ref_name }}" = "dev" ] && [ "${{ github.repository }}" = "thonglv111/sao-viet-erp" ]; then
+              export APP_DIEN_THOAI=true
+              # Chấm công ảnh khuôn mặt: cùng luật, chỉ staging của Sao Việt Nhật.
+              export KHUON_MAT=true
+              export IOS_TESTFLIGHT_LINK="${{ vars.IOS_TESTFLIGHT_LINK }}"
             fi
 
             # Build image MỚI nhưng CHƯA thay container đang phục vụ. Phải build trước bước migrate
@@ -175,6 +260,26 @@ jobs:
               docker compose logs --tail 40 web || true
               exit 1
             fi
+            # Nạp bản app Android mới (chỉ khi job app-android ra APK). Lỗi nạp KHÔNG dừng ngay: web đã lên,
+            # dọn image xong mới đánh dấu đỏ ở cuối script.
+            NAP_LOI=0
+            if [ -n "${APK_TEN:-}" ]; then
+              echo "→ Nạp bản app Android ${APK_PHIEN_BAN}"
+              if [ -f ".apk-moi/${APK_TEN}" ]; then
+                if docker compose cp ".apk-moi/${APK_TEN}" "backend:/tmp/${APK_TEN}" \
+                   && docker compose exec -T backend python -m app.nap_apk "/tmp/${APK_TEN}" "${APK_PHIEN_BAN}"; then
+                  echo "  nạp xong"
+                else
+                  echo "LỖI: nạp bản app ${APK_PHIEN_BAN} thất bại (web vẫn chạy bản mới)."
+                  NAP_LOI=1
+                fi
+                docker compose exec -T backend rm -f "/tmp/${APK_TEN}" || true
+              else
+                echo "LỖI: không thấy .apk-moi/${APK_TEN} trên VPS (bước chép APK hỏng?)."
+                NAP_LOI=1
+              fi
+              rm -r -f .apk-moi
+            fi
             if [ "$UP_OK" != "1" ]; then
               echo "DỪNG: \`docker compose up\` báo lỗi (xem ở trên) dù backend + web đã chạy — kiểm service khác (caddy, backup…)."
               docker compose ps || true
@@ -188,3 +293,8 @@ jobs:
             PROJECT=$(grep -E '^COMPOSE_PROJECT_NAME=' .env | tail -n1 | cut -d= -f2- | tr -d "\"' " || true)
             PROJECT=${PROJECT:-erp-svn}
             docker image prune -f --filter "label=com.docker.compose.project=${PROJECT}"
+
+            if [ "$NAP_LOI" = "1" ]; then
+              echo "DỪNG: web đã deploy xong nhưng nạp bản app lỗi (xem phía trên)."
+              exit 1
+            fi

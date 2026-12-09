@@ -460,7 +460,7 @@ class OvertimeService:
         nua_dem = datetime(r.work_date.year, r.work_date.month, r.work_date.day, tzinfo=_VN)
         tu = (nua_dem + timedelta(minutes=int(r.from_minute) - 60)).astimezone(timezone.utc)
         den = (nua_dem + timedelta(minutes=int(r.to_minute))).astimezone(timezone.utc)
-        return any(lg.check_type == "in"
+        return any(lg.check_type == "in" and lg.bo_luc is None
                    for lg in self._attendance.list_by_employee_in_range(r.employee_id, tu, den))
 
     def cancel(self, *, actor, request_id: int, is_manager: bool = False,

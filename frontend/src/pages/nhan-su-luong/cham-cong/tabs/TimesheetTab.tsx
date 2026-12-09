@@ -51,6 +51,7 @@ import {
   getInitials,
 } from "../shared/helpers";
 import { EmptyState } from "../../../../components/EmptyState";
+import "../anh-cham-cong.css";
 
 // --- Tab: Bảng công tháng (HR) ----------------------------------------------
 
@@ -1397,7 +1398,7 @@ function DayDetailModal({
                   {detail.punches.map((p, idx) => {
                     const isIn = p.check_type === "in";
                     return (
-                      <div className="cc-timeline-item" key={p.id}>
+                      <div className={`cc-timeline-item${p.bo_luc ? " cc-timeline-item--bo" : ""}`} key={p.id}>
                         <div className="cc-timeline-connector">
                           <div
                             className={`cc-timeline-dot ${isIn ? "is-in" : "is-out"}`}
@@ -1419,7 +1420,13 @@ function DayDetailModal({
                             >
                               {p.is_manual ? "Chấm bù" : "GPS"}
                             </span>
+                            {p.bo_luc && <span className="cc-nhan cc-nhan--xam">Đã thu hồi</span>}
                           </div>
+                          {p.bo_luc && p.bo_ly_do && (
+                            <div className="cc-luot-bo">
+                              <span>{p.bo_ly_do}</span>
+                            </div>
+                          )}
                           {p.is_manual && (
                             <div className="cc-timeline-details">
                               {p.fault_party && (

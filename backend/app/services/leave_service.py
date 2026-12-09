@@ -413,7 +413,8 @@ class LeaveService:
             return
         dau = datetime(r.start_date.year, r.start_date.month, r.start_date.day, tzinfo=VN_TZ)
         cuoi = datetime(r.end_date.year, r.end_date.month, r.end_date.day, tzinfo=VN_TZ) + timedelta(days=1)
-        logs = self._attendance.list_by_employee_in_range(emp.id, dau, cuoi)
+        logs = [lg for lg in self._attendance.list_by_employee_in_range(emp.id, dau, cuoi)
+                if lg.bo_luc is None]              # lượt đã bỏ coi như không đi làm
         if logs:
             ngay = _as_utc(logs[0].checked_at).astimezone(VN_TZ)
             raise LeaveValidationError(
