@@ -22,6 +22,7 @@ import {
 import { useAuth } from "../../../../auth/useAuth";
 import { Cum, TheNho } from "../../shared/Cum";
 import { ngay, ngayGio, tien, vietSo } from "../../shared/dinhDang";
+import { LienHoaDon } from "../../shared/LienHoaDon";
 import { ngayChungTu, nhanHoaDon, soHoaDonHien } from "../../shared/phanHoaDon";
 import { RayThuocTinh, soPhieu } from "../../shared/LuoiGon";
 import { NganPhai } from "../../shared/NganPhai";
@@ -116,6 +117,7 @@ export function ReceiptsDrawer({
   onMoDonBan,
   onMoPhieuChi,
   onMoCongNo,
+  onMoHoaDon,
 }: {
   /** Dòng của bảng — vẽ ngay, rồi ngăn tự nạp bản mới nhất. */
   dau: PaymentReceiptRow;
@@ -130,6 +132,8 @@ export function ReceiptsDrawer({
   onSua: (row: PaymentReceiptRow) => void;
   onMoDonBan?: (orderId: number) => void;
   onMoPhieuChi?: (code: string) => void;
+  /** Mở ngăn hoá đơn bán theo mã — chỉ truyền khi người xem có ô Xem của màn đó. */
+  onMoHoaDon?: (ma: string) => void;
   /** Mở Công nợ phải thu, ngăn của đúng khách (lỗi thật số 11). */
   onMoCongNo?: (khach: { id: number | null; name: string }) => void;
 }) {
@@ -398,7 +402,11 @@ export function ReceiptsDrawer({
                               l.order_code
                             )}
                           </td>
-                          <td>{l.sales_invoice_id != null || l.invoice_number ? nhanHoaDon(l.invoice_number, l.hoa_don_ma) : "Cọc"}</td>
+                          <td>
+                            {l.sales_invoice_id != null || l.invoice_number ? (
+                              <LienHoaDon ma={l.hoa_don_ma} onMo={onMoHoaDon}>{nhanHoaDon(l.invoice_number, l.hoa_don_ma)}</LienHoaDon>
+                            ) : "Cọc"}
+                          </td>
                           <td className="n"><OSo so={dc?.truoc_do} /></td>
                           <td className="n">{vietSo(l.amount)}</td>
                           <td className="n"><OSo so={dc?.con_no_sau} /></td>
@@ -448,7 +456,9 @@ export function ReceiptsDrawer({
                     <tbody>
                       <tr>
                         <td style={{ whiteSpace: "normal", lineHeight: "20px" }}>
-                          <span className="kt-ma-hd">{soHoaDonHien(hoaDon.invoice_number, hoaDon.ma)}</span>
+                          <span className="kt-ma-hd">
+                            <LienHoaDon ma={hoaDon.ma} onMo={onMoHoaDon}>{soHoaDonHien(hoaDon.invoice_number, hoaDon.ma)}</LienHoaDon>
+                          </span>
                           {hoaDon.ma && hoaDon.invoice_number && (
                             <div className="lds-mu">{[hoaDon.invoice_symbol, hoaDon.invoice_number].filter(Boolean).join(" ")}</div>
                           )}

@@ -23,6 +23,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import type { ReceivableItemRow } from "../../../../api/client";
 import { ngay, vietSo } from "../../shared/dinhDang";
+import { LienHoaDon } from "../../shared/LienHoaDon";
 import { khoaPhan, ngayChungTu, soHoaDonHien } from "../../shared/phanHoaDon";
 import { soNgay } from "../../../../utils/ky";
 import { chuHanDu, HangXep, OTien } from "../../shared/NganCongNo";
@@ -55,6 +56,7 @@ export function HoaDonConNoBlock({
   coThu,
   onThu,
   onMoDon,
+  onMoHoaDon,
   chon,
   onChon,
   hienLienHe = false,
@@ -73,6 +75,8 @@ export function HoaDonConNoBlock({
   onThu: (item: ReceivableItemRow) => void;
   /** Không có = không có quyền xem Đơn hàng bán ⇒ mã đơn là chữ thường. */
   onMoDon?: (orderId: number) => void;
+  /** Không có = không có quyền xem Hóa đơn bán ⇒ mã hoá đơn là chữ thường. */
+  onMoHoaDon?: (ma: string) => void;
   /** Phần đã tick, theo khoá phần `khoaPhan` (chứng từ + đơn). Không có `onChon` = không có ô tick. */
   chon?: Set<string>;
   onChon?: (chon: Set<string>) => void;
@@ -117,10 +121,10 @@ export function HoaDonConNoBlock({
                   else moi.add(khoaPhan(row));
                   onChon(moi);
                 }} />
-              {soHoaDonHien(row.invoice_number, row.hoa_don_ma)}
+              <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{soHoaDonHien(row.invoice_number, row.hoa_don_ma)}</LienHoaDon>
             </label>
           ) : (
-            soHoaDonHien(row.invoice_number, row.hoa_don_ma)
+            <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{soHoaDonHien(row.invoice_number, row.hoa_don_ma)}</LienHoaDon>
           )}
         </td>
         <td title={row.invoice_number ? [row.invoice_symbol, row.invoice_number].filter(Boolean).join(" ") : undefined}>

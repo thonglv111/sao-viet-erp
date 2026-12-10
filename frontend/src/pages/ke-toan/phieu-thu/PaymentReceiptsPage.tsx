@@ -78,6 +78,7 @@ export function PaymentReceiptsPage({
   // Link sang màn khác — theo ô Xem của CHÍNH màn đó, không mượn khoá.
   const coXemCongNo = can("cong_no_phai_thu", "read");
   const coXemDonBan = can("don_hang_ban", "read");
+  const coXemHoaDon = can("hoa_don_ban", "read");
   const coXemPhieuChi = can("phieu_chi", "read");
 
   const [loiMo, setLoiMo] = useState<string | null>(null);
@@ -150,7 +151,12 @@ export function PaymentReceiptsPage({
 
   const moNguon = useCallback(
     (row: PaymentReceiptRow): (() => void) | undefined => {
-      if (row.source_type === "sales_invoice" && coXemCongNo) return () => void moCongNoCuaPhieu(row);
+      if (row.source_type === "sales_invoice") {
+        // Có mã thì mở thẳng hoá đơn; không có quyền xem hoá đơn thì mở công nợ của khách như cũ.
+        const ma = row.sales_invoice_ma;
+        if (coXemHoaDon && ma) return () => navigate("ke-toan-hoa-don-ban", { moHoaDonBanMa: ma });
+        if (coXemCongNo) return () => void moCongNoCuaPhieu(row);
+      }
       if (row.source_type === "order_deposit" && coXemDonBan && row.order_id != null) {
         const id = row.order_id;
         return () => navigate("don-hang-ban", { openOrderId: id });
@@ -161,7 +167,7 @@ export function PaymentReceiptsPage({
       }
       return undefined;
     },
-    [coXemCongNo, coXemDonBan, coXemPhieuChi, moCongNoCuaPhieu, navigate],
+    [coXemCongNo, coXemDonBan, coXemHoaDon, coXemPhieuChi, moCongNoCuaPhieu, navigate],
   );
 
   // "Sửa" phiếu cũ chờ thu từ phiếu chi (PT-4): cần phiếu chi gốc để tính "Còn được thu".
@@ -282,6 +288,7 @@ export function PaymentReceiptsPage({
           onDoi={load}
           onSua={(row) => void moSua(row)}
           onMoDonBan={coXemDonBan ? (orderId) => navigate("don-hang-ban", { openOrderId: orderId }) : undefined}
+          onMoHoaDon={coXemHoaDon ? (ma) => navigate("ke-toan-hoa-don-ban", { moHoaDonBanMa: ma }) : undefined}
           onMoPhieuChi={coXemPhieuChi ? (code) => navigate("ke-toan-phieu-chi", { focusVoucherQuery: code }) : undefined}
           onMoCongNo={coXemCongNo ? (khach) => navigate("ke-toan-cong-no-phai-thu", { focusReceivableCustomer: khach }) : undefined}
         />

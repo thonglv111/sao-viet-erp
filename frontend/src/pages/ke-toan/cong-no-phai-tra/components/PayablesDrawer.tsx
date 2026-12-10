@@ -49,6 +49,7 @@ export type QuyenCongNoTra = {
   xemDonMua: boolean;
   xemNcc: boolean;
   xemPhieuChi: boolean;
+  xemHoaDonMua?: boolean;
 };
 
 const TAB = ["no", "sk", "ls"];
@@ -194,6 +195,12 @@ export function PayablesDrawer({
         navigate("ke-toan-don-mua-hang", { focusRequestCode: code });
       }
     : undefined;
+  const moHoaDon = quyen.xemHoaDonMua
+    ? (ma: string) => {
+        onClose();
+        navigate("ke-toan-hoa-don-mua", { moHoaDonMuaMa: ma });
+      }
+    : undefined;
   const moPhieu = quyen.xemPhieuChi
     ? (code: string) => {
         onClose();
@@ -286,7 +293,7 @@ export function PayablesDrawer({
               </div>
             )}
             <DotConNoBlock detail={detail!} khoanNo={khoanNo} dangLoc={loc != null} coChon={quyen.lap}
-              chonDuoc={chonDuoc} chon={chon} onChon={setChon} moHang={moHang} onMoHang={setMoHang} onMoDon={moDon} />
+              chonDuoc={chonDuoc} chon={chon} onChon={setChon} moHang={moHang} onMoHang={setMoHang} onMoDon={moDon} onMoHoaDon={moHoaDon} />
           </>
         )}
 

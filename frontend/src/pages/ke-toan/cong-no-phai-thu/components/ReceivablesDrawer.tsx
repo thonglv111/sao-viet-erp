@@ -214,6 +214,12 @@ export function ReceivablesDrawer({
         navigate("ke-toan-hoa-don-ban", { locHoaDonBanDon: { id: orderId, ma: null } });
       }
     : undefined;
+  const moHoaDon = quyen.xemHoaDonBan
+    ? (ma: string) => {
+        onClose();
+        navigate("ke-toan-hoa-don-ban", { moHoaDonBanMa: ma });
+      }
+    : undefined;
   const moPhieu = quyen.xemPhieuThu
     ? (code: string) => {
         onClose();
@@ -340,7 +346,7 @@ export function ReceivablesDrawer({
                   : undefined} />
             )}
             <HoaDonConNoBlock items={dangHien} homNay={detail!.as_of} khachChuaDatHan={detail!.payment_term_days == null}
-              dangLoc={loc != null} coThu={quyen.thu} onThu={setDangThu} onMoDon={moDon}
+              dangLoc={loc != null} coThu={quyen.thu} onThu={setDangThu} onMoDon={moDon} onMoHoaDon={moHoaDon}
               chon={chon} onChon={quyen.thu ? setChon : undefined}
               hienLienHe={lienHe == null && (detail!.theo_lien_he?.length ?? 0) > 1} />
           </>

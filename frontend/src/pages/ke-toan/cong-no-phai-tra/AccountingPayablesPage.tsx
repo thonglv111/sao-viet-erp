@@ -76,6 +76,7 @@ export function AccountingPayablesPage({
     // Nhà cung cấp hoàn tiền = lập phiếu thu ⇒ quyền của màn Phiếu thu.
     thuHoan: can("phieu_thu", "create"),
     xemDonMua: can("ke_toan", "read"),
+    xemHoaDonMua: can("hoa_don_mua", "read"),
     xemNcc: can("nha_cung_cap", "read"),
     xemPhieuChi: can("phieu_chi", "read"),
   };

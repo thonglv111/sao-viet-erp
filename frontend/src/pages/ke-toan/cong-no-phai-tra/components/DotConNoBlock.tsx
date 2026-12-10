@@ -19,6 +19,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { assetUrl, type PayableItemRow, type PayablesDetail } from "../../../../api/client";
 import { ngay, vietSo } from "../../shared/dinhDang";
+import { LienHoaDon } from "../../shared/LienHoaDon";
 import { ChuHan, chuHanDu, HangXep, OTien } from "../../shared/NganCongNo";
 import { gomTheoDon, khoaChon, khoaDong, laDichVu, tenKhoan } from "../shared/helpers";
 import { HangCuaDot } from "./HangCuaDot";
@@ -75,11 +76,13 @@ function OHanTra({ row, homNay }: { row: PayableItemRow; homNay: string }) {
 
 /** Số hoá đơn của đợt (ký hiệu đứng cột riêng) + tệp hoá đơn đính lúc ghi đợt giao bên Thu mua
  *  (chỉ đọc, mở tab mới). */
-function OHoaDon({ row }: { row: PayableItemRow }) {
+function OHoaDon({ row, onMo }: { row: PayableItemRow; onMo?: (ma: string) => void }) {
   const tep = row.hoa_don_files ?? [];
   return (
     <>
-      {row.invoice_number ? <span>{row.invoice_number}</span> : <span className="lds-mu3">chưa có</span>}
+      {row.invoice_number ? (
+        <LienHoaDon ma={row.hoa_don_ma} so={row.invoice_number} onMo={onMo}><span>{row.invoice_number}</span></LienHoaDon>
+      ) : <span className="lds-mu3">chưa có</span>}
       {tep.length > 0 && (
         <a className="kt-lk kt-ncn-ben" href={assetUrl(tep[0].file_url) ?? "#"} target="_blank" rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
@@ -106,6 +109,7 @@ export function DotConNoBlock({
   moHang,
   onMoHang,
   onMoDon,
+  onMoHoaDon,
 }: {
   detail: PayablesDetail;
   /** Các đợt đang hiện (đã lọc), giữ thứ tự máy chủ đã sắp. */
@@ -122,6 +126,8 @@ export function DotConNoBlock({
   onMoHang: (khoa: string | null) => void;
   /** Không có = không có quyền xem Đơn mua ⇒ mã đơn là chữ thường. */
   onMoDon?: (code: string) => void;
+  /** Không có = không có quyền xem Hóa đơn mua ⇒ mã, số hoá đơn là chữ thường. */
+  onMoHoaDon?: (ma: string) => void;
 }) {
   const [xep, setXep] = useState<Xep>("don");
 
@@ -196,7 +202,7 @@ export function DotConNoBlock({
           )}
           {coMaDon ? (
             <td title={`${row.code} ${tenKhoan(row).toLowerCase()}${row.dien_giai ? ` ${row.dien_giai}` : ""}`}>
-              {row.code}
+              {dichVu ? <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{row.code}</LienHoaDon> : row.code}
               <span className="lds-mu kt-ncn-ben">{tenKhoan(row).toLowerCase()}</span>
               {dichVu && row.dien_giai && <span className="lds-mu kt-ncn-ben">{row.dien_giai}</span>}
             </td>
@@ -204,7 +210,7 @@ export function DotConNoBlock({
             // Khoản dịch vụ không có ngày nhận hàng nên ô Đợt (58px) tràn sang cột Ngày nhận hàng: diễn
             // giải có chỗ hiện, không bị cắt còn "Dịc…". Dòng hàng vẫn một ô Đợt hẹp như cũ.
             <td colSpan={2} title={[tenKhoan(row), row.hoa_don_ma, row.dien_giai].filter(Boolean).join(" ")}>
-              {row.hoa_don_ma ?? tenKhoan(row)}
+              <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{row.hoa_don_ma ?? tenKhoan(row)}</LienHoaDon>
               {row.dien_giai && <span className="lds-mu kt-ncn-ben">{row.dien_giai}</span>}
             </td>
           ) : (
@@ -213,7 +219,7 @@ export function DotConNoBlock({
           {/* Khoản dịch vụ không có ngày nhận hàng: ngày của hóa đơn đứng ở cột Ngày hoá đơn. */}
           {(coMaDon || !dichVu) && <td>{row.delivery_date && !dichVu ? ngay(row.delivery_date) : ""}</td>}
           <td title={row.invoice_number ?? undefined}>
-            <OHoaDon row={row} />
+            <OHoaDon row={row} onMo={onMoHoaDon} />
           </td>
           <td className="lds-mu">{row.invoice_symbol ?? ""}</td>
           <td>{row.invoice_date ? ngay(row.invoice_date) : ""}</td>

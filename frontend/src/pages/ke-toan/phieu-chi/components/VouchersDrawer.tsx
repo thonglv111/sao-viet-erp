@@ -20,6 +20,7 @@ import {
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
 import { taiVaInBangKe } from "../../../../utils/printBangKeTamUng";
+import { LienHoaDon } from "../../shared/LienHoaDon";
 import { NganPhai } from "../../shared/NganPhai";
 import { Cum, TheNho } from "../../shared/Cum";
 import { ngay, tien, vietSo } from "../../shared/dinhDang";
@@ -70,6 +71,7 @@ export function VouchersDrawer({
   onDong,
   onDoi,
   onMoDonMua,
+  onMoHoaDon,
   onMoPhieuThu,
   onMoYeuCau,
 }: {
@@ -83,6 +85,8 @@ export function VouchersDrawer({
   /** Phiếu vừa đổi (hủy, thêm/xoá chứng từ) — trang nạp lại bảng và thẻ lọc. */
   onDoi: () => void;
   onMoDonMua?: (code: string) => void;
+  /** Mở ngăn hoá đơn mua theo mã — chỉ truyền khi người xem có ô Xem của màn đó. */
+  onMoHoaDon?: (ma: string) => void;
   onMoPhieuThu: (code: string) => void;
   /** Mở màn Yêu cầu mua hàng theo mã — chỉ truyền khi người xem có ô Xem của màn đó. */
   onMoYeuCau?: (code: string) => void;
@@ -181,7 +185,7 @@ export function VouchersDrawer({
   const moDon = laDonMua && !gop && nguon.ma && onMoDonMua ? () => onMoDonMua(nguon.ma!) : undefined;
   // Phiếu gộp: mỗi đơn mua của các dòng một lần, theo thứ tự dòng.
   const maDonGop = gop ? [...new Set(phieu.lines!.map((l) => l.purchase_code).filter((m): m is string => !!m))] : [];
-  // Mã hóa đơn mua của các dòng dịch vụ (không mở được như đơn mua, chỉ để đọc).
+  // Mã hóa đơn mua của các dòng dịch vụ.
   const soHoaDonDichVu = gop
     ? [...new Set(phieu.lines!.filter(laDongDichVu).map((l) => l.hoa_don_ma ?? l.invoice_number).filter((m): m is string => !!m))]
     : [];
@@ -261,7 +265,9 @@ export function VouchersDrawer({
           // Mã nguồn: đơn mua (mở được khi có quyền), lệnh gia công, phiếu tạm ứng lương.
           { nhan: chiDichVu ? "Hóa đơn mua" : SOURCE_LABELS[phieu.source_type] ?? "Nguồn", giaTri: gop ? (
             <Cum>
-              {soHoaDonDichVu.map((so) => <span key={`hd-${so}`}>{so}</span>)}
+              {soHoaDonDichVu.map((so) => (
+                <LienHoaDon key={`hd-${so}`} ma={so.startsWith("HDM") ? so : null} onMo={onMoHoaDon}><span>{so}</span></LienHoaDon>
+              ))}
               {maDonGop.map((ma) =>
                 onMoDonMua ? (
                   <button key={ma} type="button" className="kt-lk" onClick={() => onMoDonMua(ma)}>{ma}</button>
@@ -352,7 +358,9 @@ export function VouchersDrawer({
                         <tr key={laDongDichVu(l) ? `hd:${l.purchase_invoice_id}` : `${l.purchase_request_id}:${l.delivery_id ?? "coc"}`}>
                           <td>
                             {laDongDichVu(l) ? (
-                              l.hoa_don_ma || l.invoice_number || <span className="lds-mu3">–</span>
+                              <LienHoaDon ma={l.hoa_don_ma} onMo={onMoHoaDon}>
+                                {l.hoa_don_ma || l.invoice_number || <span className="lds-mu3">–</span>}
+                              </LienHoaDon>
                             ) : onMoDonMua && l.purchase_code ? (
                               <button type="button" className="kt-lk" onClick={() => onMoDonMua(l.purchase_code!)}>
                                 {l.purchase_code}
@@ -369,7 +377,11 @@ export function VouchersDrawer({
                               </>
                             ) : l.delivery_seq_no != null ? `Đợt ${l.delivery_seq_no}` : "Cọc"}
                           </td>
-                          <td>{l.invoice_number || <span className="lds-mu3">–</span>}</td>
+                          <td>
+                            {l.invoice_number ? (
+                              <LienHoaDon ma={l.hoa_don_ma} so={l.invoice_number} onMo={onMoHoaDon}>{l.invoice_number}</LienHoaDon>
+                            ) : <span className="lds-mu3">–</span>}
+                          </td>
                           <td className="n"><OSo so={dc?.truoc_do} /></td>
                           <td className="n">{vietSo(l.amount)}</td>
                           <td className="n"><OSo so={dc?.con_no_sau} /></td>

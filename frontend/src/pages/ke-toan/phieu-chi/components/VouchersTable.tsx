@@ -9,6 +9,7 @@ import type { PaymentVoucherRow } from "../../../../api/client";
 import { EmptyRow } from "../../../../components/EmptyState";
 import { CuonLuoi, ChipTT, rongLuoi, soCotGhim, type CauHinhLuoi, soVN, type CotLuoi } from "../../../../components/LuoiDs";
 import { PhanTrangDayDu } from "../../../../components/PhanTrangDayDu";
+import { LienHoaDon } from "../../shared/LienHoaDon";
 import { diChuyen } from "../../shared/BangPhieu";
 import { ngay, ngayGio } from "../../shared/dinhDang";
 import { soPhieu } from "../../shared/LuoiGon";
@@ -35,10 +36,11 @@ export const COT_PHIEU_CHI: CotPhieuChi[] = [
   { key: "ngay_tao", label: "Ngày tạo" },
 ];
 
-function OPhieuChi({ cot, row, onMoDonMua }: {
+function OPhieuChi({ cot, row, onMoDonMua, onMoHoaDon }: {
   cot: string;
   row: PaymentVoucherRow;
   onMoDonMua?: (code: string) => void;
+  onMoHoaDon?: (ma: string) => void;
 }) {
   switch (cot) {
     case "so":
@@ -59,13 +61,18 @@ function OPhieuChi({ cot, row, onMoDonMua }: {
       if (!nguon.ma && nguon.loai === "Khác") return <td />;
       // Phiếu gộp: không một mã nào đại diện được — ghi số chứng từ, chữ nổi liệt kê từng dòng.
       if (laGop(row)) {
-        // Một dòng dịch vụ: nói thẳng hóa đơn nào, không ghi "1 chứng từ".
+        // Một dòng dịch vụ: nói thẳng hóa đơn nào, không ghi "1 chứng từ". Chỉ ghi mã: thêm chữ "hóa đơn"
+        // là mã bị "…" cắt mất, không bấm được.
         if (row.lines!.length === 1) {
           const l = row.lines![0];
           return (
             <td title={tenDongChi(l)}>
               <span className="lds-tag">{laDongDichVu(l) ? "Dịch vụ" : nguon.loai}</span>{" "}
-              <span className="lds-mu">{laDongDichVu(l) ? `hóa đơn ${l.hoa_don_ma ?? l.invoice_number ?? ""}`.trim() : tenDongChi(l)}</span>
+              <span className="lds-mu">
+                {!laDongDichVu(l) ? tenDongChi(l) : l.hoa_don_ma ? (
+                  <LienHoaDon ma={l.hoa_don_ma} onMo={onMoHoaDon} lop="lds-lk">{l.hoa_don_ma}</LienHoaDon>
+                ) : `hóa đơn ${l.invoice_number ?? ""}`.trim()}
+              </span>
             </td>
           );
         }
@@ -129,6 +136,7 @@ export function VouchersTable({
   onBoLoc,
   onLap,
   onMoDonMua,
+  onMoHoaDon,
   trang,
   size,
   tong,
@@ -155,6 +163,8 @@ export function VouchersTable({
   onLap?: () => void;
   /** Có = người xem có ô Xem của màn Đơn mua hàng ⇒ mã đơn ở cột Chi theo thành nút mở đơn. */
   onMoDonMua?: (code: string) => void;
+  /** Có = người xem có ô Xem của màn Hóa đơn mua ⇒ mã hoá đơn thành nút. */
+  onMoHoaDon?: (ma: string) => void;
   trang: number;
   size: number;
   tong: number;
@@ -212,7 +222,7 @@ export function VouchersTable({
                 <tr key={row.id}
                   className={`lds-dong${row.id === dangXem ? " is-chon" : ""}${row.status === "cancelled" ? " kt-da-huy" : ""}`}
                   tabIndex={0} onClick={() => onMo(row.id)} onKeyDown={(e) => diChuyen(e, () => onMo(row.id))}>
-                  {cot.map((c) => <OPhieuChi key={c.key} cot={c.key} row={row} onMoDonMua={onMoDonMua} />)}
+                  {cot.map((c) => <OPhieuChi key={c.key} cot={c.key} row={row} onMoDonMua={onMoDonMua} onMoHoaDon={onMoHoaDon} />)}
                 </tr>
               ))
             )}

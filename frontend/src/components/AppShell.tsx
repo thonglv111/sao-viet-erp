@@ -162,6 +162,9 @@ export interface NavParams {
   locHoaDonBanDon?: { id: number; ma: string | null };
   /** Mở Hóa đơn bán và bung thẳng màn ghi chứng từ ở Bước 1 với khách này chọn sẵn (từ hàng chờ). */
   ghiHoaDonBanKhach?: number;
+  /** Liên thông Công nợ / Phiếu thu, chi → bấm mã hoá đơn: mở thẳng ngăn của hoá đơn có mã này. */
+  moHoaDonBanMa?: string;
+  moHoaDonMuaMa?: string;
   /** Màn Đơn hàng thương mại: mở trang Tạo đơn điền sẵn từ báo giá thương mại này (id). */
   taoTuBaoGia?: number;
   /** Mở thẳng hồ sơ của đúng khách này ở màn Khách hàng (nút "Hồ sơ khách hàng" ở Công nợ phải thu). */
@@ -1690,10 +1693,11 @@ export function AppShell() {
             eventTick={tickCua("mua_ke_toan", "ban_hang", "giao_hang")}
             locDon={navParams?.locHoaDonBanDon ?? null}
             ghiKhach={navParams?.ghiHoaDonBanKhach ?? null}
+            moMa={navParams?.moHoaDonBanMa ?? null}
           />
         );
       case "ke-toan-hoa-don-mua":
-        return <HoaDonMuaPage eventTick={tickCua("mua_ke_toan", "khvt")} />;
+        return <HoaDonMuaPage eventTick={tickCua("mua_ke_toan", "khvt")} moMa={navParams?.moHoaDonMuaMa ?? null} />;
       case "ke-toan-phieu-thu":
         return (
           <PaymentReceiptsPage
