@@ -346,53 +346,118 @@
 
 .cc-theo-nguoi__thanh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cc-theo-nguoi__nguoi { width: 260px; max-width: 100%; }
-.cc-theo-nguoi__so { color: var(--ash); font-size: 13px; }
-.cc-theo-nguoi__them { display: block; min-height: 40px; margin: 12px auto 0; }
 .cc-theo-nguoi__chi-nhan { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-size: 13px; }
 .cc-theo-nguoi__chi-nhan input { width: 18px; height: 18px; margin: 0; }
-.cc-theo-nguoi__than { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 16px; }
-.cc-theo-nguoi__mau {
-  position: sticky;
-  top: 8px;
-  z-index: 5;
+/* Trái: các ngày công. Phải: ảnh đăng ký đứng cạnh lượt vào, lượt ra; lượt đã thu hồi ở khối xám dưới. */
+.cc-tn { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: start; gap: 14px; }
+.cc-tn__cho { height: 160px; border-radius: 10px; background: var(--rule-hair); }
+.cc-tn__cho--chi { height: 360px; }
+.cc-tn__ds { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cc-tn__ngay {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 8px;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 12px;
   border: 1px solid var(--rule-soft);
   border-radius: 10px;
-  background: var(--canvas);
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
 }
-.cc-theo-nguoi__mau-anh {
+.cc-tn__ngay:hover { background: var(--rule-hair); }
+.cc-tn__ngay[aria-current="true"] { border-color: var(--ink); background: var(--canvas); }
+.cc-tn__gio { color: var(--ash); font-size: 12.5px; }
+.cc-tn__chi { min-width: 0; padding: 16px; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--canvas); }
+
+.cc-tn__luoi { display: grid; grid-template-columns: repeat(3, minmax(0, 240px)); align-items: start; gap: 16px; }
+.cc-tn__o { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; margin: 0; }
+.cc-tn__o--mau { grid-column: 1; }
+.cc-tn__o--vao { grid-column: 2; }
+.cc-tn__o--ra { grid-column: 3; }
+.cc-tn__ten { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-height: 20px; font-size: 13.5px; color: var(--ink); }
+.cc-tn__o--mau .cc-tn__ten { color: var(--ash); }
+.cc-tn__khung {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 100%;
   aspect-ratio: 1;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
   background: var(--rule-hair);
+  font: inherit;
+  font-size: 13px;
   color: var(--ash);
-  font-size: 12.5px;
   text-align: center;
   overflow: hidden;
 }
-.cc-theo-nguoi__mau-anh img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.cc-theo-nguoi__mau figcaption { color: var(--ash); font-size: 13px; text-align: center; }
+button.cc-tn__khung { cursor: zoom-in; }
+button.cc-tn__khung:hover { outline: 2px solid var(--ash-2); }
+.cc-tn__khung img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cc-tn__thieu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  color: var(--ash);
+  font-size: 13px;
+}
+.cc-tn__nhan { display: flex; flex-wrap: wrap; gap: 4px; }
+.cc-tn__mau-nut {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--rust);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cc-tn__mau-nut:disabled { color: var(--ash-2); cursor: default; }
+.cc-tn__khong { grid-column: 2 / -1; align-self: center; margin: 0; color: var(--ash); }
+.cc-tn__viec { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+.cc-tn__bo { margin-top: 18px; padding: 12px; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--paper); }
+.cc-tn__bo-dau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.cc-tn__khoi-phuc { margin-left: auto; }
+.cc-tn__caps { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; }
+.cc-tn__caps li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; }
+.cc-tn__nho { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 72px; color: var(--ash); font-size: 12.5px; }
+.cc-tn__nho .cc-tn__khung { width: 72px; font-size: 11px; opacity: 0.55; }
+.cc-tn__mui { margin-top: 26px; color: var(--ash-2); }
+
+.ns-modal__box.cc-tn__hop { width: min(520px, calc(100vw - 24px)); padding: var(--sp-4) var(--sp-5); }
+.cc-tn__hop header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.cc-tn__hop h2 { margin: 0; font-size: 16px; font-weight: var(--fw-medium); color: var(--ink); }
+.cc-tn__hop .banner { margin: 0 0 10px; }
+
 @media screen and (max-width: 768px) {
-  .cc-theo-nguoi__than { display: block; }
-  .cc-theo-nguoi__mau { top: 0; flex-direction: row; align-items: center; margin-bottom: 12px; }
-  .cc-theo-nguoi__mau-anh { width: 96px; }
+  .cc-tn { grid-template-columns: minmax(0, 1fr); }
+  .cc-tn__ds { flex-direction: row; overflow-x: auto; }
+  .cc-tn__ds li { flex: 0 0 auto; }
+  .cc-tn__chi { padding: 12px; }
+  .cc-tn__luoi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cc-tn__o--mau { grid-column: 1 / -1; justify-self: center; width: 160px; }
+  .cc-tn__o--vao { grid-column: 1; }
+  .cc-tn__o--ra { grid-column: 2; }
+  .cc-tn__khong { grid-column: 1 / -1; text-align: center; }
+  .cc-theo-nguoi__nguoi { width: 100%; }
 }
-.cc-theo-nguoi__luoi { display: flex; flex-direction: column; gap: 14px; }
-@media screen and (min-width: 1100px) {
-  /* Mỗi ngày thường chỉ hai lượt: hai ngày đứng cạnh nhau cho khỏi trống nửa màn. */
-  .cc-theo-nguoi__luoi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .cc-theo-nguoi__luoi > :not(.cc-theo-nguoi__ngay) { grid-column: 1 / -1; }
-}
-.cc-theo-nguoi__ngay h3 { margin: 0 0 8px; font-size: 13px; font-weight: var(--fw-medium); color: var(--ash); }
+
+/* Lưới ô ảnh của hộp chọn ảnh đăng ký ở hồ sơ nhân sự. */
 .cc-luoi-anh__cho { aspect-ratio: 3 / 4; border-radius: 10px; background: var(--rule-hair); }
 
 .cc-luoi-anh {
@@ -419,12 +484,6 @@
   cursor: pointer;
 }
 .cc-luoi-anh__o:hover { background: var(--rule-hair); }
-/* Lượt có nhãn: viền đủ bốn cạnh cùng màu chữ của chip. */
-.cc-luoi-anh__o.co-nhan--do { border-color: var(--tt-do-fg); }
-.cc-luoi-anh__o.co-nhan--cam { border-color: var(--tt-cam-fg); }
-.cc-luoi-anh__o.co-nhan--vang { border-color: var(--tt-vang-fg); }
-.cc-luoi-anh__o.co-nhan--tim { border-color: var(--tt-tim-fg); }
-.cc-luoi-anh__o.co-nhan--xam { border-color: var(--rule); }
 .cc-luoi-anh__anh {
   position: relative;
   display: flex;
@@ -444,7 +503,6 @@
 
 @media screen and (max-width: 768px) {
   .cc-luoi-anh { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cc-theo-nguoi__nguoi { width: 100%; }
 }
 
 /* --- Lượt đã thu hồi ở chi tiết ngày và lịch sử của nhân viên ----------- */

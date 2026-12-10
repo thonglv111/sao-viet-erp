@@ -4,20 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent } from "r
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api, assetUrl, type AnhMauKhuonMat, type AttendanceLog, type NgayChamCong } from "../../../../api/client";
 import { AnhCham, ChipNhan } from "../components/AnhChamCong";
-import { homNayVN } from "../../../../utils/ky";
+import { HoiViecNgay, chuThuHoi, tenLuot, useViecNgayCong } from "../components/ViecNgayCong";
 import { CHU_KHONG_ANH, cacNhan, chuaTungCoAnh } from "../shared/nhanMat";
-import { gioPhut, khacNgay, khoaNgay, ngaySo, tenNguoiCua, thuNgay } from "../shared/ngayCong";
-
-type Mo = { viec: "thu-hoi" } | { viec: "khoi-phuc" } | { viec: "mau"; luot: AttendanceLog } | null;
-
-const LY_DO_GOI_Y = ["Người khác chấm hộ", "Ảnh không phải nhân viên"];
+import { khacNgay, tenNguoiCua, thuNgay } from "../shared/ngayCong";
 
 /** Tải ảnh vào bộ nhớ trình duyệt trước khi cần bày. */
 function napTruoc(url: string | null | undefined) {
   if (url) new Image().src = url;
 }
-
-const tenLuot = (l: AttendanceLog) => `${l.check_type === "in" ? "Vào" : "Ra"} ${gioPhut(l.checked_at)}`;
 
 export function XemNgayModal({
   token,
@@ -58,16 +52,20 @@ export function XemNgayModal({
 }) {
   const nv = n.employee_id;
   const ten = tenNguoiCua(n);
-  const khoa = khoaNgay(n);
   // Ảnh đăng ký theo người, giữ lại trong lúc khung còn mở. Chưa có khoá = đang hỏi hoặc hỏi lỗi.
   const mauDaCo = useRef(new Map<number, AnhMauKhuonMat>());
   const dangHoi = useRef(new Set<number>());
   const [, setVe] = useState(0);
-  const [mo, setMo] = useState<Mo>(null);
-  const [lyDo, setLyDo] = useState("");
-  const [gui, setGui] = useState(false);
-  const [loi, setLoi] = useState<string | null>(null);
-  const [canhBao, setCanhBao] = useState<string | null>(null);
+  const viec = useViecNgayCong({
+    token,
+    ngay: n,
+    onDoiNgay,
+    onDoiMau: (id, anh) => {
+      mauDaCo.current.set(id, anh);
+      onDoiMau(id);
+    },
+  });
+  const { mo, gui, loi, canhBao, setMo } = viec;
 
   const canNguoi = [...new Set([nv, ...keBen.map((k) => k.employee_id)])].join(",");
   useEffect(() => {
@@ -91,14 +89,6 @@ export function XemNgayModal({
     for (const u of anhKe.split("|")) napTruoc(assetUrl(u || null));
   }, [anhKe]);
 
-  // Sang dòng khác thì bỏ ô đang mở, chữ đang gõ và lời báo của dòng cũ.
-  useEffect(() => {
-    setMo(null);
-    setLyDo("");
-    setLoi(null);
-    setCanhBao(null);
-  }, [khoa]);
-
   const khoaTruoc = !coTruoc || dangChuyen || gui;
   const khoaSau = !coSau || dangChuyen || gui;
 
@@ -107,7 +97,7 @@ export function XemNgayModal({
     function phim(e: KeyboardEvent) {
       if (e.key === "Escape") {
         if (gui) return;
-        if (mo) setMo(null);
+        if (mo) viec.dong();
         else onDong();
         return;
       }
@@ -126,40 +116,7 @@ export function XemNgayModal({
     return () => window.removeEventListener("keydown", phim);
   });
 
-  async function chay(viec: () => Promise<void>, loiMacDinh: string) {
-    setGui(true);
-    setLoi(null);
-    try {
-      await viec();
-      setMo(null);
-    } catch (e) {
-      setLoi(e instanceof Error ? e.message : loiMacDinh);
-    } finally {
-      setGui(false);
-    }
-  }
-  const thuHoi = () => {
-    const chu = lyDo.trim();
-    if (!chu) return;
-    void chay(async () => {
-      onDoiNgay(await api.attendance.thuHoiNgay(token, nv, n.ngay, chu));
-      setLyDo("");
-    }, "Không thu hồi được.");
-  };
-  const khoiPhuc = () =>
-    void chay(async () => {
-      onDoiNgay(await api.attendance.khoiPhucNgay(token, nv, n.ngay));
-    }, "Không khôi phục được.");
-  const lamMau = (l: AttendanceLog) =>
-    void chay(async () => {
-      const r = await api.attendance.lamAnhMau(token, l.id);
-      mauDaCo.current.set(nv, { anh_url: r.anh_url, updated_at: r.updated_at });
-      setCanhBao(r.canh_bao);
-      onDoiMau(nv);
-    }, "Không đổi được ảnh đăng ký.");
-
   const chamTay = useRef<{ x: number; y: number } | null>(null);
-  const oLyDo = useRef<HTMLTextAreaElement>(null);
   const batDauVuot = (e: TouchEvent) => {
     chamTay.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   };
@@ -234,9 +191,7 @@ export function XemNgayModal({
             <div className="cc-xn__thuhoi">
               <span className="cc-nhan cc-nhan--xam">Đã thu hồi</span>
               <span className="cc-xn__lydo">{n.thu_hoi.ly_do}</span>
-              <span className="cc-xn__phu">
-                {n.thu_hoi.nguoi && `${n.thu_hoi.nguoi} thu hồi `}lúc {gioPhut(n.thu_hoi.luc)} ngày {ngaySo(homNayVN(new Date(n.thu_hoi.luc).getTime()))}
-              </span>
+              <span className="cc-xn__phu">{chuThuHoi(n.thu_hoi)}</span>
             </div>
           )}
           <div className="cc-xn__luoi">
@@ -261,63 +216,8 @@ export function XemNgayModal({
               {loi}
             </div>
           )}
-          {mo?.viec === "thu-hoi" ? (
-            <form
-              className="cc-xn__hoi"
-              onSubmit={(e) => {
-                e.preventDefault();
-                thuHoi();
-              }}
-            >
-              <p>Ngày này sẽ tính là không chấm công.</p>
-              <label>
-                <span>Lý do thu hồi (bắt buộc)</span>
-                <textarea ref={oLyDo} value={lyDo} onChange={(e) => setLyDo(e.target.value)} maxLength={300} rows={2}
-                  autoFocus />
-              </label>
-              <div className="cc-xn__duoi">
-                <div className="cc-xn__goiy">
-                  {LY_DO_GOI_Y.map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      className="cc-xn__goiy-nut"
-                      onClick={() => {
-                        setLyDo(g);
-                        oLyDo.current?.focus();
-                      }}
-                    >
-                      {g}
-                    </button>
-                  ))}
-                </div>
-                <div className="cc-xn__nut cc-xn__nut--phai">
-                  <button type="button" className="btn btn--ghost" onClick={() => setMo(null)} disabled={gui}>
-                    Thôi
-                  </button>
-                  <button type="submit" className="btn btn--danger" disabled={gui || !lyDo.trim()}>
-                    Xác nhận thu hồi
-                  </button>
-                </div>
-              </div>
-            </form>
-          ) : mo ? (
-            <div className="cc-xn__hoi">
-              <p>
-                {mo.viec === "khoi-phuc"
-                  ? `Khôi phục công ngày ${ngaySo(n.ngay)} của ${ten}?`
-                  : `Dùng ảnh lượt ${tenLuot(mo.luot)} làm ảnh đăng ký? Các lượt còn ảnh của ${ten} sẽ được so lại.`}
-              </p>
-              <div className="cc-xn__nut">
-                <button type="button" className="btn btn--ghost" onClick={() => setMo(null)} disabled={gui}>
-                  Thôi
-                </button>
-                <button type="button" className="btn btn--primary" disabled={gui}
-                  onClick={() => (mo.viec === "khoi-phuc" ? khoiPhuc() : lamMau(mo.luot))}>
-                  {mo.viec === "khoi-phuc" ? "Khôi phục" : "Đổi ảnh đăng ký"}
-                </button>
-              </div>
-            </div>
+          {mo ? (
+            <HoiViecNgay viec={viec} ngay={n} />
           ) : (
             <div className="cc-xn__nut">
               {onXemCaThang && (

@@ -5729,6 +5729,8 @@ export interface AttendanceLog {
    *  `nghi_gia`, `khong_ro`, `khong_anh` ra nhãn. */
   mat_ket_qua?: string | null;
   mat_giong_ten?: string | null;
+  /** Lượt `nghi_gia` mà mặt cũng không khớp ảnh đăng ký. */
+  mat_khong_giong?: boolean;
   /** Lượt đã bị thu hồi (không xoá): lúc thu hồi và lý do. */
   bo_luc?: string | null;
   bo_ly_do?: string | null;

@@ -26,6 +26,20 @@ export function xepNgay(n: NgayChamCong): {
   return { vao, ra, them: n.luot.filter((l) => l !== vao && l !== ra), thuHoiHet };
 }
 
+export type CapLuot = { vao: AttendanceLog | null; ra: AttendanceLog | null };
+
+/** Ghép các lượt (cũ trước mới sau) thành cặp Vào rồi Ra. Lượt lẻ đứng cặp riêng, thiếu một bên. */
+export function ghepCap(ds: AttendanceLog[]): CapLuot[] {
+  const cap: CapLuot[] = [];
+  for (const l of ds) {
+    const cuoi = cap[cap.length - 1];
+    if (l.check_type !== "out") cap.push({ vao: l, ra: null });
+    else if (cuoi?.vao && !cuoi.ra) cuoi.ra = l;
+    else cap.push({ vao: null, ra: l });
+  }
+  return cap;
+}
+
 /** "Thứ Ba 08/12/2026" cho chuỗi "YYYY-MM-DD". */
 export const thuNgay = (ngay: string) => ngayCoThu(`${ngay}T05:00:00Z`);
 

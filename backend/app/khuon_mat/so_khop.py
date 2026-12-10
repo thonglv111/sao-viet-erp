@@ -80,8 +80,15 @@ def ket_luan(vector: list[float], mau_cua_minh: list[float] | None,
 
 
 def xet_mat_that(kl: KetLuan, mat_that: float | None) -> KetLuan:
-    """Nhãn cuối của lượt: "không đúng mặt" giữ nguyên; còn lại mà điểm mặt thật thấp thì là nghi mặt giả,
-    và không bao giờ được lấy làm ảnh mẫu. Chỉ gọi khi phân hệ `nhan_mat_gia` bật."""
-    if mat_that is None or kl.ket_qua == MAT_KHONG_DUNG or mat_that >= NGUONG_MAT_GIA:
+    """Nhãn cuối của lượt: điểm mặt thật thấp thì là nghi mặt giả, kể cả khi mặt cũng không khớp (chốt
+    10/12/2026: cùng một kiểu giơ ảnh in, màn hình chỉ ra một nhãn), và không bao giờ được lấy làm ảnh
+    mẫu. Giữ điểm giống và người giống để màn báo thêm "không giống ảnh đăng ký". Chỉ gọi khi phân hệ
+    `nhan_mat_gia` bật."""
+    if mat_that is None or mat_that >= NGUONG_MAT_GIA:
         return kl
-    return KetLuan(MAT_NGHI_GIA, kl.diem)
+    return KetLuan(MAT_NGHI_GIA, kl.diem, giong=kl.giong)
+
+
+def khong_giong_mau(diem: float | None, giong: int | None) -> bool:
+    """Mặt trong ảnh không phải người trong ảnh đăng ký: giống người khác, hoặc khác hẳn mẫu của mình."""
+    return giong is not None or (diem is not None and not _dat(diem, NGUONG_KHAC))

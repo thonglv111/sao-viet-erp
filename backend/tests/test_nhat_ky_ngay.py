@@ -135,6 +135,20 @@ def test_dem_theo_dong_va_thu_hoi_hien_tren_dong(client):
     assert bo["thu_hoi"]["ly_do"] == "Ảnh không phải nhân viên" and bo["thu_hoi"]["nguoi"] == "nguoi-bo"
 
 
+def test_nghi_mat_gia_bao_them_khi_mat_cung_khong_giong(client):
+    d = _dung(client)
+    _them(d.eid, 12, "08:00", "in", mat_ket_qua="nghi_gia", mat_diem=0.1)
+    _them(d.eid, 12, "12:00", "out", mat_ket_qua="nghi_gia", mat_diem=0.9)
+    _them(d.eid, 12, "13:00", "in", mat_ket_qua="khong_dung", mat_diem=0.1)
+    [dong] = _lay(client, d.bo)["items"]
+    assert [x["mat_khong_giong"] for x in dong["luot"]] == [True, False, False]
+    # Chính người chấm không được biết kết quả so mặt, kể cả cờ này.
+    r = client.get("/api/attendance/me/logs", headers=_h(d.tok))
+    assert r.status_code == 200, r.text
+    cua_minh = r.json()["items"]
+    assert len(cua_minh) == 3 and not any(x["mat_khong_giong"] for x in cua_minh)
+
+
 def test_gac_quyen_anh_nhan_va_pham_vi(client, monkeypatch):
     d = _dung(client)
     _them(d.eid, 12, "08:00", "in", anh_url="/api/files/cham-cong-anh/1/a.jpg",

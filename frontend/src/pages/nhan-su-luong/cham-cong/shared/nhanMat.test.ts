@@ -10,6 +10,19 @@ describe("cacNhan", () => {
     expect(cacNhan(luot({ mat_ket_qua: "nghi_gia" }))).toEqual([{ chu: "Nghi mặt giả", sac: "do" }]);
   });
 
+  it("nghi mặt giả mà mặt cũng không khớp thì báo thêm", () => {
+    expect(cacNhan(luot({ mat_ket_qua: "nghi_gia", mat_khong_giong: true }))).toEqual([
+      { chu: "Nghi mặt giả", sac: "do" },
+      { chu: "Không giống ảnh đăng ký", sac: "cam" },
+    ]);
+  });
+
+  it("nghi mặt giả mà giống người khác thì nêu tên", () => {
+    expect(
+      cacNhan(luot({ mat_ket_qua: "nghi_gia", mat_khong_giong: true, mat_giong_ten: "Bình" })).map((n) => n.chu),
+    ).toEqual(["Nghi mặt giả", "Không đúng mặt, giống Bình"]);
+  });
+
   it("đúng mặt thì im", () => {
     expect(cacNhan(luot({ mat_ket_qua: "dung" }))).toEqual([]);
   });

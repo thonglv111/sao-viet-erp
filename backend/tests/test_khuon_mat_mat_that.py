@@ -53,9 +53,26 @@ def test_diem_thap_thanh_nghi_mat_gia(goc):
     assert (kl.ket_qua, kl.diem, kl.lam_mau) == (MAT_NGHI_GIA, 0.8, False)
 
 
-def test_khong_dung_mat_giu_nguyen():
+def test_khong_dung_mat_ma_anh_gia_thi_van_la_nghi_mat_gia_va_giu_nguoi_giong():
+    """Cùng một kiểu gian lận (giơ ảnh in, màn hình) chỉ ra một nhãn (chốt 10/12/2026)."""
+    kl = so_khop.xet_mat_that(so_khop.KetLuan(MAT_KHONG_DUNG, 0.1, giong=7), GIA)
+    assert (kl.ket_qua, kl.diem, kl.giong, kl.lam_mau) == (MAT_NGHI_GIA, 0.1, 7, False)
+
+
+def test_khong_dung_mat_ma_anh_that_thi_giu_nguyen():
     goc = so_khop.KetLuan(MAT_KHONG_DUNG, 0.1, giong=7)
-    assert so_khop.xet_mat_that(goc, GIA) is goc
+    assert so_khop.xet_mat_that(goc, THAT) is goc
+
+
+@pytest.mark.parametrize("diem, giong, khong_giong", [
+    (0.1, None, True),                      # khác hẳn mẫu của mình
+    (so_khop.NGUONG_KHAC, None, False),     # lưng chừng thì không nói gì
+    (0.9, None, False),
+    (0.3, 7, True),                         # giống người khác
+    (None, None, False),                    # chưa có mẫu để so
+])
+def test_khong_giong_mau(diem, giong, khong_giong):
+    assert so_khop.khong_giong_mau(diem, giong) is khong_giong
 
 
 @pytest.mark.parametrize("diem", [None, so_khop.NGUONG_MAT_GIA, THAT])
@@ -86,6 +103,16 @@ def test_mat_that_thi_van_dung_va_van_luu_diem(db, kho):
     xu_ly.xu_ly_mot_viec(db, Doc({b"x": GOC}), Cham({b"x": THAT}))
     dong = _xem(db, luot)
     assert (dong.mat_ket_qua, dong.mat_that_diem) == (MAT_DUNG, pytest.approx(THAT))
+
+
+def test_khac_mat_va_anh_gia_thi_gan_nghi_mat_gia_va_giu_diem_giong(db, kho):
+    a = _nv(db)
+    _mau(db, kho, a, b"ma", GOC)
+    luot = _luot(db, kho, a, b"x")
+    xu_ly.xu_ly_mot_viec(db, Doc({b"x": truc(1)}), Cham({b"x": GIA}))
+    dong = _xem(db, luot)
+    assert dong.mat_ket_qua == MAT_NGHI_GIA
+    assert so_khop.khong_giong_mau(dong.mat_diem, dong.mat_giong_employee_id)
 
 
 def test_luot_dau_mat_gia_khong_thanh_anh_mau(db, kho):

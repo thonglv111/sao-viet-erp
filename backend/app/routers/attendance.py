@@ -27,6 +27,8 @@ from ..deps import (
     get_employee_repository,
     require_permission,
 )
+from ..khuon_mat import so_khop
+from ..models.attendance import MAT_NGHI_GIA
 from ..models.role import SCOPE_ALL
 from ..models.user import User
 from ..doi_tuong_nhan import MAN_NHAN_SU
@@ -254,6 +256,8 @@ def _an_mat(log, *, anh: bool = True, ket_qua: bool = False) -> AttendanceLogOut
     if not (bat and ket_qua):
         out.mat_ket_qua = None
         out.mat_giong_ten = None
+    elif out.mat_ket_qua == MAT_NGHI_GIA:
+        out.mat_khong_giong = so_khop.khong_giong_mau(log.mat_diem, log.mat_giong_employee_id)
     return out
 
 

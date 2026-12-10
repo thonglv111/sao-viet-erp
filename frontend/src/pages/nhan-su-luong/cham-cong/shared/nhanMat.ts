@@ -19,6 +19,13 @@ export function cacNhan(l: AttendanceLog): NhanMat[] {
     );
   } else if (l.mat_ket_qua === "nghi_gia") {
     ds.push({ chu: CHU_NGHI_GIA, sac: "do" });
+    if (l.mat_khong_giong) {
+      ds.push(
+        l.mat_giong_ten
+          ? { chu: `Không đúng mặt, giống ${l.mat_giong_ten}`, sac: "do" }
+          : { chu: "Không giống ảnh đăng ký", sac: "cam" },
+      );
+    }
   } else if (l.mat_ket_qua === "khong_ro") {
     ds.push({ chu: "Không rõ mặt", sac: "vang" });
   } else if (l.mat_ket_qua === "khong_anh") {

@@ -115,6 +115,7 @@ class AttendanceLogOut(BaseModel):
     anh_url: str | None = None
     mat_ket_qua: str | None = None
     mat_giong_ten: str | None = None        # filled by the router
+    mat_khong_giong: bool = False            # lượt nghi mặt giả mà mặt cũng không khớp; router điền
     bo_luc: datetime | None = None
     bo_ly_do: str | None = None
     ngay_cong: date | None = None           # ngày công của lượt (RA rạng sáng ca đêm = ngày vào ca)
