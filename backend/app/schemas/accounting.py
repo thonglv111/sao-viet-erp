@@ -141,6 +141,7 @@ class PaymentVoucherLineOut(BaseModel):
     delivery_id: int | None = None
     delivery_seq_no: int | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     amount: int
     purchase_created_by_user_id: int | None = None
 
@@ -254,6 +255,7 @@ class HoaDonChoThuOut(BaseModel):
     invoice_id: int
     invoice_symbol: str | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     invoice_date: date | None = None
     ngay_chung_tu: date | None = None
     due_date: date | None = None
@@ -344,6 +346,7 @@ class CkKeChoChiRow(BaseModel):
     part_id: int | None = None
     invoice_symbol: str | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     invoice_date: date | None = None
     order_id: int
     order_code: str
@@ -563,12 +566,14 @@ class PaymentReceiptLineOut(BaseModel):
     order_code: str | None = None
     sales_invoice_id: int | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     amount: int
 
 
 class DoiChieuDongThuOut(BaseModel):
     order_code: str | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     truoc_do: int
     con_no_sau: int
 
@@ -599,6 +604,7 @@ class PaymentReceiptOut(BaseModel):
     customer_name: str | None = None
     sales_invoice_id: int | None = None
     sales_invoice_number: str | None = None
+    sales_invoice_ma: str | None = None
     payer_name: str
     payer_address: str | None = None
     debit_account: str | None = None
@@ -690,6 +696,7 @@ class SalesInvoiceOut(BaseModel):
     customer_name: str
     invoice_symbol: str | None = None
     invoice_number: str | None = None
+    ma: str | None = None
     invoice_date: date | None = None
     ngay_chung_tu: date | None = None
     ngay_tinh_han: date | None = None
@@ -932,6 +939,7 @@ class PayableItemOut(BaseModel):
     aging_bucket: str | None = None
     invoice_symbol: str | None = None
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     invoice_date: date | None = None
     #: File hoá đơn/biên bản đã đính kèm cho đợt này (04/09/2026). RỖNG = chưa ai upload ảnh —
     #: KHÁC với `invoice_number is None` (số hoá đơn có thể đã ghi tay mà chưa có ảnh, hoặc
@@ -977,6 +985,7 @@ class PayablePaidOut(BaseModel):
     voucher_amount: int | None = None
     so_dong: int = 1
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     invoice_date: date | None = None
     has_attachment: bool = False
     paid_date: date
@@ -1006,6 +1015,7 @@ class DichVuChoChiOut(BaseModel):
     `POST /api/accounting/payment-vouchers` với `purchase_invoice_id`."""
 
     purchase_invoice_id: int
+    hoa_don_ma: str | None = None
     supplier_id: int
     supplier_name: str
     #: Ký hiệu + số hóa đơn.
@@ -1151,6 +1161,7 @@ class ReceivableItemOut(BaseModel):
     invoice_symbol: str | None = None
     #: Chứng từ chưa có số hoá đơn thì trống.
     invoice_number: str | None = None
+    hoa_don_ma: str | None = None
     invoice_date: date
     ngay_chung_tu: date | None = None
     ngay_tinh_han: date | None = None
@@ -1186,6 +1197,7 @@ class ReceivableReceiptOut(BaseModel):
     source_type: str
     sales_invoice_id: int | None = None
     sales_invoice_number: str | None = None
+    sales_invoice_ma: str | None = None
     applied_to: str
     receipt_method: str
     amount: int

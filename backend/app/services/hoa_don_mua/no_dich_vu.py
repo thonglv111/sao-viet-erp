@@ -47,6 +47,7 @@ class KhoanDichVu:
     tien: int
     da_chi: int
     dien_giai: str | None
+    ma: str | None = None
 
     @property
     def con_no(self) -> int:
@@ -101,14 +102,14 @@ def khoan_dich_vu(
             PurchaseInvoice.id, PurchaseInvoice.supplier_id, PurchaseInvoice.invoice_symbol,
             PurchaseInvoice.invoice_number, PurchaseInvoice.invoice_date, PurchaseInvoice.due_date,
             PurchaseInvoice.status, PurchaseInvoice.cancelled_at,
-            func.sum(PurchaseInvoiceLine.thanh_tien), func.min(PurchaseInvoiceLine.dien_giai),
+            func.sum(PurchaseInvoiceLine.thanh_tien), func.min(PurchaseInvoiceLine.dien_giai), PurchaseInvoice.ma,
         )
         .join(PurchaseInvoiceLine, PurchaseInvoiceLine.purchase_invoice_id == PurchaseInvoice.id)
         .where(PurchaseInvoiceLine.kind == PIL_DICH_VU)
         .group_by(
             PurchaseInvoice.id, PurchaseInvoice.supplier_id, PurchaseInvoice.invoice_symbol,
             PurchaseInvoice.invoice_number, PurchaseInvoice.invoice_date, PurchaseInvoice.due_date,
-            PurchaseInvoice.status, PurchaseInvoice.cancelled_at,
+            PurchaseInvoice.status, PurchaseInvoice.cancelled_at, PurchaseInvoice.ma,
         )
         .order_by(PurchaseInvoice.invoice_date, PurchaseInvoice.id)
     )
@@ -121,19 +122,21 @@ def khoan_dich_vu(
     else:
         cau = cau.where(PurchaseInvoice.invoice_date <= den_ngay)
     rows = []
-    for hid, ncc, ky_hieu, so, ngay, han, tt, huy_luc, tien, dien_giai in db.execute(cau).all():
+    ma_theo_id: dict[int, str | None] = {}
+    for hid, ncc, ky_hieu, so, ngay, han, tt, huy_luc, tien, dien_giai, ma in db.execute(cau).all():
         if den_ngay is not None and tt == PI_CANCELLED and not (
             huy_luc is not None and huy_luc.date() > den_ngay
         ):
             continue
         if not int(tien or 0):
             continue
+        ma_theo_id[int(hid)] = ma
         rows.append((
             int(hid), int(ncc), nhan_hoa_don(ky_hieu, so), (ky_hieu or ""), so, ngay, han, int(tien), dien_giai,
         ))
     da_chi = da_chi_theo_hoa_don(db, [r[0] for r in rows], den_ngay=den_ngay)
     return [
-        KhoanDichVu(hid, ncc, nhan, ky, so, ngay, han, tien, da_chi.get(hid, 0), dien_giai)
+        KhoanDichVu(hid, ncc, nhan, ky, so, ngay, han, tien, da_chi.get(hid, 0), dien_giai, ma_theo_id.get(hid))
         for hid, ncc, nhan, ky, so, ngay, han, tien, dien_giai in rows
     ]
 
@@ -192,4 +195,18 @@ def nhan_hoa_don_theo_id(db: Session, hoa_don_ids) -> dict[int, str]:
             select(PurchaseInvoice.id, PurchaseInvoice.invoice_symbol, PurchaseInvoice.invoice_number)
             .where(PurchaseInvoice.id.in_(ids))
         ).all()
+    }
+
+
+def ma_hoa_don_theo_id(db: Session, hoa_don_ids) -> dict[int, str]:
+    """`{id hóa đơn: mã nội bộ}` — cho dòng phiếu chi trỏ hóa đơn (một lượt)."""
+    ids = sorted({int(i) for i in hoa_don_ids if i is not None})
+    if not ids:
+        return {}
+    return {
+        int(i): ma
+        for i, ma in db.execute(
+            select(PurchaseInvoice.id, PurchaseInvoice.ma).where(PurchaseInvoice.id.in_(ids))
+        ).all()
+        if ma
     }

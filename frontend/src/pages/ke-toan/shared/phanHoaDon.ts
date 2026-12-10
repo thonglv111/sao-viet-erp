@@ -2,7 +2,7 @@
  *
  *  Công nợ phải thu tính theo phần (chứng từ, đơn): một chứng từ gộp hai đơn ra hai dòng. Mọi chỗ chọn dòng,
  *  gộp phiếu, React key của màn kế toán phải lấy khoá phần, không lấy `invoice_id` trần, kẻo hai dòng của
- *  cùng chứng từ đè nhau. Chứng từ bán không số hoá đơn hiện "Không số", không in null hay "—" trống nghĩa. */
+ *  cùng chứng từ đè nhau. Chứng từ được gọi bằng mã nội bộ (HDB…); số hoá đơn chỉ đứng thay khi thiếu mã. */
 
 export const KHONG_SO = "Không số";
 
@@ -12,11 +12,13 @@ export const khoaPhan = (r: { invoice_id: number; order_id: number }) => `${r.in
 /** Khoá phần của dòng chỉ có `sales_invoice_id` (hàng chờ CK/kê, dòng phiếu thu). */
 export const khoaPhanHd = (r: { sales_invoice_id: number; order_id: number }) => `${r.sales_invoice_id}:${r.order_id}`;
 
-/** Số hoá đơn để in: chứng từ không số thì "Không số". */
-export const soHoaDonHien = (so: string | null | undefined) => (so && so.trim() ? so : KHONG_SO);
+/** Tên chứng từ: mã nội bộ; thiếu mã thì số hoá đơn, thiếu cả hai thì "Không số". */
+export const soHoaDonHien = (so: string | null | undefined, ma?: string | null) =>
+  ma || (so && so.trim() ? so : KHONG_SO);
 
-/** Nhãn ngắn "HĐ 0001234", chứng từ không số thì "Không số". */
-export const nhanHoaDon = (so: string | null | undefined) => (so && so.trim() ? `HĐ ${so}` : KHONG_SO);
+/** Nhãn ngắn của chứng từ: "HDB00001"; thiếu mã thì "HĐ 0001234" hoặc "Không số". */
+export const nhanHoaDon = (so: string | null | undefined, ma?: string | null) =>
+  ma || (so && so.trim() ? `HĐ ${so}` : KHONG_SO);
 
 /** Ngày hiển thị của chứng từ: ngày chứng từ, thiếu thì ngày hoá đơn. Hạn trả vẫn là `due_date`. */
 export const ngayChungTu = (r: { ngay_chung_tu?: string | null; invoice_date?: string | null }) =>

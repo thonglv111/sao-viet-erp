@@ -24,6 +24,9 @@ SEQ_DOC_TYPE_STOCK_REQUEST_OUT = "stock_request_out"
 # Điều chuyển kho: SỐ PHIẾU RIÊNG (DC…) cho "Phiếu điều chuyển" — mặt tiền phủ lên cặp xuất/nhập
 # (spec-phieu-dieu-chuyen §2). Gán cho vế NHẬP đích (đầu mối phiếu điều chuyển).
 SEQ_DOC_TYPE_STOCK_TRANSFER = "stock_transfer"
+# Mã nội bộ của chứng từ bán (HDB00001) và hóa đơn mua (HDM00001), cột `ma` (mg 0510).
+SEQ_DOC_TYPE_SALES_INVOICE = "sales_invoice"
+SEQ_DOC_TYPE_PURCHASE_INVOICE = "purchase_invoice"
 
 
 class DocumentSequence(Base):

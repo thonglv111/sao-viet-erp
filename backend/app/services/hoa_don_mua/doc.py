@@ -12,6 +12,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..dinh_dang import ten_hoa_don
 from ...models.purchase import (
     PI_ISSUED,
     PIL_HANG,
@@ -33,6 +34,7 @@ class HoaDonNhe:
     invoice_symbol: str
     invoice_number: str
     invoice_date: date
+    ma: str | None = None
 
 
 def hoa_don_cua_dot(db: Session, delivery_ids) -> dict[int, list[HoaDonNhe]]:
@@ -49,6 +51,7 @@ def hoa_don_cua_dot(db: Session, delivery_ids) -> dict[int, list[HoaDonNhe]]:
             PurchaseInvoice.invoice_symbol,
             PurchaseInvoice.invoice_number,
             PurchaseInvoice.invoice_date,
+            PurchaseInvoice.ma,
         )
         .join(PurchaseInvoiceLine, PurchaseInvoiceLine.purchase_delivery_line_id == PurchaseDeliveryLine.id)
         .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.purchase_invoice_id)
@@ -60,8 +63,8 @@ def hoa_don_cua_dot(db: Session, delivery_ids) -> dict[int, list[HoaDonNhe]]:
         .order_by(PurchaseInvoice.invoice_date, PurchaseInvoice.id)
     ).all()
     ra: dict[int, list[HoaDonNhe]] = {}
-    for did, hid, ncc, ky_hieu, so, ngay in rows:
-        ra.setdefault(int(did), []).append(HoaDonNhe(int(hid), int(ncc), ky_hieu or "", so, ngay))
+    for did, hid, ncc, ky_hieu, so, ngay, ma in rows:
+        ra.setdefault(int(did), []).append(HoaDonNhe(int(hid), int(ncc), ky_hieu or "", so, ngay, ma))
     return ra
 
 
@@ -135,7 +138,7 @@ def phieu_co_dong_hoa_don(db: Session, purchase_request_id: int) -> list[str]:
     """Số hoá đơn (ký hiệu + số) còn hiệu lực có dòng hàng trỏ vào ĐỢT GIAO của phiếu mua này — rỗng
     là không có. Dùng để chặn xoá đợt / huỷ phiếu / lùi trạng thái khi đã có hoá đơn."""
     rows = db.execute(
-        select(PurchaseInvoice.invoice_symbol, PurchaseInvoice.invoice_number)
+        select(PurchaseInvoice.invoice_symbol, PurchaseInvoice.invoice_number, PurchaseInvoice.ma)
         .join(PurchaseInvoiceLine, PurchaseInvoiceLine.purchase_invoice_id == PurchaseInvoice.id)
         .where(
             PurchaseInvoiceLine.purchase_request_id == purchase_request_id,
@@ -145,7 +148,7 @@ def phieu_co_dong_hoa_don(db: Session, purchase_request_id: int) -> list[str]:
         .distinct()
         .order_by(PurchaseInvoice.invoice_number)
     ).all()
-    return [f"{ky_hieu} {so}".strip() for ky_hieu, so in rows]
+    return [ten_hoa_don(ma, so, ky_hieu) for ky_hieu, so, ma in rows]
 
 
 def dong_dot_co_hoa_don(db: Session, delivery_line_ids) -> dict[int, list[str]]:
@@ -158,6 +161,7 @@ def dong_dot_co_hoa_don(db: Session, delivery_line_ids) -> dict[int, list[str]]:
             PurchaseInvoiceLine.purchase_delivery_line_id,
             PurchaseInvoice.invoice_symbol,
             PurchaseInvoice.invoice_number,
+            PurchaseInvoice.ma,
         )
         .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.purchase_invoice_id)
         .where(
@@ -167,8 +171,8 @@ def dong_dot_co_hoa_don(db: Session, delivery_line_ids) -> dict[int, list[str]]:
         .distinct()
     ).all()
     ra: dict[int, list[str]] = {}
-    for lid, ky_hieu, so in rows:
-        ra.setdefault(int(lid), []).append(f"{ky_hieu} {so}".strip())
+    for lid, ky_hieu, so, ma in rows:
+        ra.setdefault(int(lid), []).append(ten_hoa_don(ma, so, ky_hieu))
     return ra
 
 
@@ -179,3 +183,8 @@ def so_hoa_don_ghep(hoa_don: list[HoaDonNhe]) -> str | None:
         if h.invoice_number not in so:
             so.append(h.invoice_number)
     return "; ".join(so) or None
+
+
+def ma_hoa_don_ghep(hoa_don: list[HoaDonNhe]) -> str | None:
+    """Mã nội bộ các hóa đơn của một đợt, ghép bằng dấu chấm phẩy."""
+    return "; ".join(h.ma for h in hoa_don if h.ma) or None

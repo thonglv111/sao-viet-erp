@@ -62,6 +62,7 @@ def hoa_don_cho_thu(svc) -> list[dict]:
         {
             "invoice_id": r["invoice_id"], "invoice_symbol": r["invoice_symbol"],
             "invoice_number": r["invoice_number"], "invoice_date": r["invoice_date"],
+            "hoa_don_ma": r["hoa_don_ma"],
             "due_date": r["due_date"], "order_id": r["order_id"], "order_code": r["order_code"],
             "part_id": r["part_id"], "ngay_chung_tu": r["ngay_chung_tu"],
             "customer_id": r["customer_id"], "customer_name": r["customer_name"],

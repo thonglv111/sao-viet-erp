@@ -21,3 +21,11 @@ def so_vn(x: float) -> str:
     le = le.rstrip("0")
     s = nguyen.replace(",", ".") + ("," + le if le else "")
     return ("-" if x < 0 else "") + s
+
+
+def ten_hoa_don(ma: str | None, so: str | None = None, ky_hieu: str | None = None) -> str:
+    """Tên một chứng từ bán / hóa đơn mua trong câu: "HDB00001 (số 1C26 0000123)", không số thì "HDB00001"."""
+    nhan = " ".join(x.strip() for x in (ky_hieu, so) if x and x.strip())
+    if ma and nhan:
+        return f"{ma} (số {nhan})"
+    return ma or nhan

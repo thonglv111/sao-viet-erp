@@ -245,6 +245,7 @@ class HoaDonMuaRepository:
         if loc.q:
             mau = f"%{loc.q.strip().lower()}%"
             dk.append(or_(
+                func.lower(func.coalesce(PurchaseInvoice.ma, "")).like(mau),
                 func.lower(PurchaseInvoice.invoice_number).like(mau),
                 func.lower(PurchaseInvoice.invoice_symbol).like(mau),
                 func.lower(func.coalesce(PurchaseInvoice.note, "")).like(mau),

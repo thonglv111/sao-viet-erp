@@ -784,7 +784,8 @@ hóa đơn chưa, khách còn nợ bao nhiêu, hoa hồng của mình ra sao. Ng
 
 \rong[0.85\linewidth]{kd-52-hoa-don.png}
 
-\so{1} \oo{Hóa đơn bán}: mỗi dòng là một chứng từ bán của một khách, có ký hiệu và số hóa đơn ở hai cột riêng và ba
+\so{1} \oo{Hóa đơn bán}: mỗi dòng là một chứng từ bán của một khách, đầu dòng là mã phần mềm tự cấp (HDB00001,
+HDB00002…), rồi ký hiệu và số hóa đơn ở hai cột riêng và ba
 số tiền \oo{Tiền trước thuế}, \oo{Tiền thuế GTGT}, \oo{Tổng thanh toán}. Dòng \oo{Cộng} ở cuối bảng cộng các chứng
 từ còn hiệu lực theo bộ lọc đang chọn. Một chứng từ gộp được nhiều đơn và nhiều lượt giao của cùng khách. \so{2}
 \oo{Đã giao chưa ghi chứng từ}: hàng chờ các lượt khách đã nhận mà Kế toán chưa ghi chứng từ, xếp theo khách, kèm số
@@ -795,6 +796,9 @@ nhóm. Bỏ tích lượt nào thì hàng của lượt đó thu lại và khôn
 tích tất cả các lượt, đơn có nhiều lượt có thêm \oo{Bỏ cả đơn}.
 Kế toán sửa được số lượng, đơn giá và thêm dòng khác như cước hay làm tròn. Cột bên phải có \oo{Tổng thanh toán} để đối
 chiếu với tờ hóa đơn thật, ngày chứng từ, ký hiệu, số và ngày hóa đơn.
+
+Chứng từ nào cũng có mã, kể cả khi không có số hóa đơn. Sửa, thay thế hay hủy không làm đổi mã, và mã đã cấp không
+dùng lại. Phiếu thu, công nợ phải thu gọi chứng từ bằng mã này, gõ mã vào ô tìm là ra.
 
 Bấm một dòng của bảng để xem chứng từ: tổng thanh toán, đã thu, còn nợ, các dòng hàng, và công nợ theo từng đơn khi
 chứng từ gộp nhiều đơn.
@@ -808,7 +812,7 @@ từ ngày chứng từ, cộng số ngày nợ của khách.
 
 Hóa đơn thật đã xuất mà sai thì Kế toán dùng \oo{Thay thế} hoặc \oo{Điều chỉnh}. \oo{Thay thế} ghi một chứng từ mới
 đứng thay chứng từ cũ: chứng từ cũ chuyển sang \oo{Bị thay thế}, mờ đi và không còn tính công nợ, còn chứng từ mới ghi
-rõ \oo{Thay cho} số nào. Hóa đơn mới gộp nhiều chứng từ cũ thì tích thêm các chứng từ đó trong bảng
+rõ \oo{Thay cho} mã nào. Hóa đơn mới gộp nhiều chứng từ cũ thì tích thêm các chứng từ đó trong bảng
 \oo{Chứng từ được thay}. Dòng khác làm tổng hóa đơn của một đơn vượt tổng đơn thì vẫn ghi được, đầu ngăn chi tiết
 hiện câu nhắc kiểm lại. Tiền hàng đã ghi của một đơn không được vượt tổng đơn, nên không nâng giá lên quá tổng đơn
 bằng cách thay thế. \oo{Điều chỉnh} ghi thêm một chứng từ cộng hoặc trừ số lượng hay tiền trước thuế (chỉ chọn một

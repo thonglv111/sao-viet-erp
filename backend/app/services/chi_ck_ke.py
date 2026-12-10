@@ -148,6 +148,7 @@ def ck_ke_cho_chi(repo, *, order_ids: list[int] | None = None,
                 "sales_invoice_id": inv.id,
                 "invoice_symbol": inv.invoice_symbol,
                 "invoice_number": inv.invoice_number,
+                "hoa_don_ma": inv.ma,
                 "invoice_date": inv.invoice_date or inv.ngay_chung_tu,
                 "order_id": inv.order_id,
                 "part_id": inv.part_id,
@@ -197,7 +198,7 @@ def bao_ck_ke(db, repo, *, actor_id: int | None, order_ids: list[int]) -> None:
     ids = [i for i in order_ids if i]
     if not ids:
         return
-    for so in sorted({r["invoice_number"] or f"#{r['sales_invoice_id']}"
+    for so in sorted({r["hoa_don_ma"] or f"#{r['sales_invoice_id']}"
                       for r in ck_ke_cho_chi(repo, order_ids=ids)}):
         bao(db, kenh="phieu_chi", loai="ck_ke_cho_chi", actor_id=actor_id, quyen="create",
             ma=so, chi_mot_lan=True)

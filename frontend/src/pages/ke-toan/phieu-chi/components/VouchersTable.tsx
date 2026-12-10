@@ -65,7 +65,7 @@ function OPhieuChi({ cot, row, onMoDonMua }: {
           return (
             <td title={tenDongChi(l)}>
               <span className="lds-tag">{laDongDichVu(l) ? "Dịch vụ" : nguon.loai}</span>{" "}
-              <span className="lds-mu">{laDongDichVu(l) ? `hóa đơn ${l.invoice_number ?? ""}`.trim() : tenDongChi(l)}</span>
+              <span className="lds-mu">{laDongDichVu(l) ? `hóa đơn ${l.hoa_don_ma ?? l.invoice_number ?? ""}`.trim() : tenDongChi(l)}</span>
             </td>
           );
         }

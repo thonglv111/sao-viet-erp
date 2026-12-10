@@ -34,7 +34,7 @@ import { methodText, optional } from "../../phieu-thu/shared/helpers";
 import { useTaiKhoanNhan } from "../../phieu-thu/shared/taiKhoanNhan";
 import { BanXemPhieu } from "../../shared/BanXemPhieu";
 import { ngay, vietSo } from "../../shared/dinhDang";
-import { khoaPhan, ngayChungTu, soHoaDonHien } from "../../shared/phanHoaDon";
+import { khoaPhan, ngayChungTu, nhanHoaDon, soHoaDonHien } from "../../shared/phanHoaDon";
 import {
   GoiYTen,
   HangDoiChieu,
@@ -112,7 +112,7 @@ export function ThuTienHoaDon({
     exchange_rate: 1,
     content: item.invoice_number
       ? `Thu hóa đơn ${item.invoice_number} của đơn ${item.order_code}`
-      : `Thu chứng từ bán không số của đơn ${item.order_code}`,
+      : `Thu chứng từ bán ${item.hoa_don_ma ?? "không số"} của đơn ${item.order_code}`,
     company_bank_account_id: null,
     bank_reference: null,
     note: null,
@@ -275,10 +275,10 @@ export function ThuTienHoaDon({
         <>
           {customerName}
           <ChevronRight size={14} aria-hidden="true" />
-          {`Hoá đơn ${soHoaDonHien(item.invoice_number)}`}
+          {`Hoá đơn ${soHoaDonHien(item.invoice_number, item.hoa_don_ma)}`}
         </>
       }
-      tieuDe={`Thu tiền hoá đơn ${soHoaDonHien(item.invoice_number)}`}
+      tieuDe={`Thu tiền hoá đơn ${soHoaDonHien(item.invoice_number, item.hoa_don_ma)}`}
       phuDe={
         <>
           <span className="kt-tag">
@@ -287,6 +287,11 @@ export function ThuTienHoaDon({
           {item.invoice_symbol && (
             <span className="kt-tag">
               Ký hiệu <b>{item.invoice_symbol}</b>
+            </span>
+          )}
+          {item.invoice_number && (
+            <span className="kt-tag">
+              Số hoá đơn <b>{item.invoice_number}</b>
             </span>
           )}
           <span className="kt-tag">
@@ -398,7 +403,7 @@ export function ThuTienHoaDon({
                 Khách còn nợ hoá đơn khác:
                 {hdKhac.map((x) => (
                   <span key={khoaPhan(x)} className={x.overdue_days > 0 ? "kt-tag kt-tag--do" : "kt-tag"}>
-                    {x.invoice_number ? `HĐ ${x.invoice_number}` : soHoaDonHien(null)} <b>{vietSo(x.remaining_amount)}</b>
+                    {nhanHoaDon(x.invoice_number, x.hoa_don_ma)} <b>{vietSo(x.remaining_amount)}</b>
                     {x.overdue_days > 0 ? `trễ ${vietSo(x.overdue_days)} ngày` : null}
                   </span>
                 ))}

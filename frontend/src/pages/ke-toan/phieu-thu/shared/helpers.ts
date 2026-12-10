@@ -69,11 +69,13 @@ export function sourceLabel(row: Pick<PaymentReceiptRow, "source_type">): string
   return SOURCE_LABELS[row.source_type] ?? row.source_type;
 }
 
-/** Mã chứng từ nguồn: số hoá đơn, mã đơn bán (cọc) hoặc mã phiếu chi (thu lại). Thu khác: không có. */
+/** Mã chứng từ nguồn: mã hoá đơn, mã đơn bán (cọc) hoặc mã phiếu chi (thu lại). Thu khác: không có. */
 export function sourceCode(row: PaymentReceiptRow): string | null {
   if (row.source_type === "order_deposit") return row.order_code;
-  // Chứng từ bán không số hoá đơn thì ghi "Không số", không để ô trống.
-  if (row.source_type === "sales_invoice") return row.sales_invoice_number ?? (row.sales_invoice_id != null ? KHONG_SO : null);
+  // Thiếu cả mã lẫn số thì ghi "Không số", không để ô trống.
+  if (row.source_type === "sales_invoice") {
+    return row.sales_invoice_ma ?? row.sales_invoice_number ?? (row.sales_invoice_id != null ? KHONG_SO : null);
+  }
   if (row.source_type === "purchase_refund") return row.payment_voucher_code;
   return null;
 }

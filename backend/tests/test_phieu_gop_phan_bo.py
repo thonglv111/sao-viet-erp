@@ -414,7 +414,7 @@ def test_huy_hoa_don_phieu_gop_chi_dong_cua_no_ve_quy_don(client):
     try:
         repo = AccountingRepository(db)
         assert repo.thu_hoa_don_huy_theo_don([x, y]) == {x: 300_000}
-        assert repo.hoa_don_huy_da_thu([x, y]) == {x: ["GT3-1"]}
+        assert repo.hoa_don_huy_da_thu([x, y]) == {x: [hd1["ma"]]}
     finally:
         db.close()
 

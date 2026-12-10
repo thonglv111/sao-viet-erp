@@ -9,7 +9,7 @@ import type { PaymentReceiptRow } from "../../../../api/client";
 import { phieuThu } from "./phieuMau";
 
 const HD = {
-  id: 7, order_id: 40, order_code: "DH-0412", customer_id: 12, customer_name: "Thực phẩm An Phát",
+  id: 7, ma: "HDB00007", order_id: 40, order_code: "DH-0412", customer_id: 12, customer_name: "Thực phẩm An Phát",
   invoice_symbol: "1C26TSV", invoice_number: "0001234", invoice_date: "2026-09-22", amount_vnd: 96_000_000,
   payment_term_days_snapshot: 30, due_date: "2026-10-22", status: "issued", direct_received_amount: 32_000_000,
   deposit_offset_amount: 20_000_000, received_amount: 52_000_000, remaining_amount: 44_000_000,
@@ -126,6 +126,7 @@ describe("ReceiptsDrawer — kiểu 3", () => {
       "Hoá đơn", "Ngày", "Giá trị", "Trừ cọc", "Thu trước đó", "Phiếu này", "Còn nợ",
     ]);
     const dong = within(bang).getAllByRole("row")[1];
+    expect(within(dong).getByText("HDB00007")).toBeInTheDocument();
     expect(within(dong).getByText("1C26TSV 0001234")).toBeInTheDocument();
     expect(within(dong).getByText("22/09/2026")).toBeInTheDocument();
     expect(within(dong).getByText("96.000.000")).toBeInTheDocument();
@@ -140,7 +141,7 @@ describe("ReceiptsDrawer — kiểu 3", () => {
     await userEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
     const muc = screen.getByRole("menuitem", { name: /Hủy phiếu/ });
     expect(muc).toBeEnabled();
-    expect(muc).toHaveTextContent("Hoá đơn 0001234 sẽ quay lại còn nợ 76.000.000 đ");
+    expect(muc).toHaveTextContent("Hoá đơn HDB00007 sẽ quay lại còn nợ 76.000.000 đ");
   });
 
   it("máy chủ không trả Thu trước đó / Còn nợ (null): hai ô là gạch mờ, không phải số 0", async () => {

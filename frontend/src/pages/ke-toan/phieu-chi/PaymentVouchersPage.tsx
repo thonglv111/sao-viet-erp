@@ -355,7 +355,7 @@ export function PaymentVouchersPage({
           onLapDichVu={coLap ? (d) => setLapGop({
             ncc: { id: d.supplier_id, ten: d.supplier_name },
             khoan: [{
-              purchase_request_id: null, purchase_invoice_id: d.purchase_invoice_id, ma_don: d.so_hoa_don,
+              purchase_request_id: null, purchase_invoice_id: d.purchase_invoice_id, ma_don: d.hoa_don_ma ?? d.so_hoa_don,
               delivery_id: null, nhan: "Dịch vụ", dien_giai: d.dien_giai, han: d.han, con: d.con_no,
             }],
           }) : undefined}

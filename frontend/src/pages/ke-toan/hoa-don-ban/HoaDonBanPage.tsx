@@ -215,7 +215,7 @@ export function HoaDonBanPage({
         <LocNhanhTrangThai muc={muc} dang={loc.trang_thai ?? "tat_ca"}
           onChon={(k) => setLoc((l) => ({ ...l, trang_thai: k === "tat_ca" ? undefined : (k as LocHDB["trang_thai"]) }))} />
         <div className="lds-loc__thanh tl-thanh" role="search">
-          <OTim value={tim} onChange={setTim} placeholder="Tìm khách, số hóa đơn, đơn…" ariaLabel="Tìm hóa đơn bán" />
+          <OTim value={tim} onChange={setTim} placeholder="Tìm mã, khách, số hóa đơn, đơn…" ariaLabel="Tìm hóa đơn bán" />
           <ThanhLoc ky={ky} moc={MOC_HDB} onKy={setKy} dieuKien={dieuKien} loc={loc} onLoc={setLoc} />
           <ChonCot cot={COT_HDB} {...luoi.chonCot} />
         </div>

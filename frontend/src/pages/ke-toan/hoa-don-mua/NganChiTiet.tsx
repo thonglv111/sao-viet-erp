@@ -121,7 +121,6 @@ export function NganChiTiet({
 
   const conHieuLuc = hd.status === "issued";
   const viec = viecLichSu(hd.lich_su ?? []);
-  const ma = hd.invoice_symbol ? `${hd.invoice_symbol} ${hd.invoice_number}` : hd.invoice_number;
   // Tab nhớ từ bản cũ ("dong", "doi_chieu") cũng về tab Hóa đơn.
   const tabHien = tab === "ls" ? "ls" : "hd";
 
@@ -147,7 +146,7 @@ export function NganChiTiet({
 
   return (
     <NganPhai
-      duongDan={<DuongDanPhieu loai="Hóa đơn mua" ma={hd.invoice_number} />}
+      duongDan={<DuongDanPhieu loai="Hóa đơn mua" ma={hd.ma} />}
       tieuDe={hd.supplier_name}
       the={
         <>
@@ -191,7 +190,7 @@ export function NganChiTiet({
       {hd.status === "cancelled" && <BangDaHuy moc={hd.cancelled_at} lyDo={hd.cancel_reason} />}
       {loiNap && !daNap && <p className="kt-o__loi" role="alert"><CircleAlert size={14} aria-hidden="true" />{loiNap}</p>}
       {huy.mo && (
-        <KhungHuyPhieu ma={ma} huy={huy} ten="hóa đơn"
+        <KhungHuyPhieu ma={hd.ma} huy={huy} ten="hóa đơn"
           ghi="Các dòng đợt giao trở lại chưa ghi hóa đơn, hạn trả của các đợt tính lại, dòng dịch vụ thôi sinh nợ. Đã có phiếu chi thì hủy phiếu chi trước." />
       )}
 

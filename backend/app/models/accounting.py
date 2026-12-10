@@ -390,6 +390,8 @@ class SalesInvoice(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Mã nội bộ HDB00001: máy chủ cấp lúc ghi, không đổi, huỷ hay bị thay thế vẫn giữ.
+    ma: Mapped[str | None] = mapped_column(String(16), nullable=True, unique=True, index=True)
     # NOT NULL trên DB trắng; trên DB nâng cấp migration 0493 chỉ ép khi không còn dòng NULL.
     customer_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True

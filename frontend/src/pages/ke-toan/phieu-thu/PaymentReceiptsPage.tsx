@@ -376,6 +376,7 @@ function hoaDonThanhDongCongNo(h: HoaDonChoThu): ReceivableItemRow {
     part_id: h.part_id,
     invoice_symbol: h.invoice_symbol,
     invoice_number: h.invoice_number,
+    hoa_don_ma: h.hoa_don_ma,
     invoice_date: h.invoice_date ?? h.ngay_chung_tu ?? "",
     ngay_chung_tu: h.ngay_chung_tu,
     order_id: h.order_id,

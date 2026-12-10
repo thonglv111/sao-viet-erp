@@ -7003,6 +7003,8 @@ export interface KhoanKmChiTiet {
 
 /** Một lần thu tiền làm nên hoa hồng của một dòng lương (23/10/2026). */
 export interface HoaHongKhoan {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   receipt_id: number;
   so_phieu: string | null;
   order_id: number;
@@ -7876,6 +7878,8 @@ export interface SupplierInput {
 
 /** Một dòng "Dịch vụ chờ chi" (04/12/2026): hóa đơn mua có dòng dịch vụ còn nợ. */
 export interface DichVuChoChi {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   purchase_invoice_id: number;
   supplier_id: number;
   supplier_name: string;
@@ -8281,6 +8285,8 @@ export interface PayableHoaDonFile {
 }
 
 export interface PayableItemRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   /** `hang` = đợt giao của phiếu mua · `dich_vu` = hóa đơn mua có dòng dịch vụ (04/12/2026): khi đó
    *  `purchase_request_id` trống, `purchase_invoice_id` có giá trị, `code` là số hóa đơn. */
   loai?: "hang" | "dich_vu";
@@ -8339,6 +8345,8 @@ export interface PayableCocRow {
 
 /** ✅ Một LẦN CHI trong kỳ. Cộng lại đúng bằng cột "Đã trả". */
 export interface PayablePaidRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   voucher_id: number;
   code: string;
   doc_no: string | null;
@@ -8513,6 +8521,8 @@ export interface CocChoThu {
 
 /** Một dòng hoá đơn chờ thu — còn nợ đã cân theo sổ 131, cùng số màn Công nợ phải thu. */
 export interface HoaDonChoThu {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   invoice_id: number;
   /** Mỗi dòng là một PHẦN (chứng từ, đơn); chứng từ gộp hai đơn ra hai dòng. */
   part_id?: number | null;
@@ -8564,6 +8574,8 @@ export interface TraLaiKhachChoChi {
 
 /** Một dòng "Chờ chi chiết khấu / kê" (20/10/2026) — một khoản (hóa đơn, loại) đã thu đủ còn phải chi. */
 export interface CkKeChoChi {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   sales_invoice_id: number;
   part_id?: number | null;
   invoice_symbol: string | null;
@@ -8603,6 +8615,8 @@ export interface PhieuChiCkKeInput extends PaymentVoucherAccountsInput {
 }
 
 export interface ReceivableItemRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   invoice_id: number;
   /** Mỗi dòng là một PHẦN (chứng từ, đơn); chứng từ gộp hai đơn ra hai dòng. */
   part_id?: number | null;
@@ -8636,6 +8650,8 @@ export interface ReceivableItemRow {
 }
 
 export interface ReceivableReceiptRow {
+  /** Mã nội bộ của chứng từ bán được thu. */
+  sales_invoice_ma?: string | null;
   receipt_id: number;
   code: string;
   doc_no: string | null;
@@ -8671,6 +8687,8 @@ export interface SalesInvoiceInput {
 }
 
 export interface SalesInvoiceRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  ma?: string | null;
   id: number;
   order_id: number;
   order_code: string;
@@ -9473,6 +9491,8 @@ export interface PhieuChiGopInput extends PaymentVoucherAccountsInput {
 
 /** Một dòng phân bổ của phiếu chi đơn mua. Phiếu lẻ có đúng một dòng; phiếu gộp có nhiều. */
 export interface PaymentVoucherLineRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   /** Trống ở dòng trả hóa đơn dịch vụ (`purchase_invoice_id` có giá trị, `invoice_number` là số hóa đơn). */
   purchase_request_id: number | null;
   purchase_invoice_id?: number | null;
@@ -9821,6 +9841,8 @@ export interface PhieuThuHoaDonInput extends PaymentReceiptInput {
 }
 
 export interface PaymentReceiptRow {
+  /** Mã nội bộ của chứng từ bán được thu. */
+  sales_invoice_ma?: string | null;
   id: number;
   code: string;
   /** Mục thu — null = "Chưa phân loại". */
@@ -9881,11 +9903,13 @@ export interface PaymentReceiptRow {
   /** Bảng phân bổ (17/10/2026). > 1 dòng = phiếu gộp nhiều chứng từ. */
   lines?: PaymentReceiptLineRow[];
   /** Phiếu gộp: đối chiếu theo từng dòng hoá đơn (chỉ khi đọc một phiếu). */
-  doi_chieu?: { order_code: string | null; invoice_number: string | null; truoc_do: number; con_no_sau: number }[] | null;
+  doi_chieu?: { order_code: string | null; invoice_number: string | null; hoa_don_ma?: string | null; truoc_do: number; con_no_sau: number }[] | null;
 }
 
 /** Một dòng phân bổ của phiếu thu đơn bán. `sales_invoice_id` trống = dòng cọc của đơn. */
 export interface PaymentReceiptLineRow {
+  /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
+  hoa_don_ma?: string | null;
   order_id: number;
   order_code: string | null;
   sales_invoice_id: number | null;
@@ -19584,6 +19608,8 @@ export interface HoaDonBanLichSu {
 }
 
 export interface HoaDonBan {
+  /** Mã nội bộ HDB00001, máy chủ cấp lúc ghi. */
+  ma: string;
   id: number;
   customer_id: number;
   customer_name: string;
@@ -19633,6 +19659,7 @@ export interface HoaDonBan {
 }
 
 export interface HoaDonBanLienKet {
+  ma: string;
   id: number;
   so: string;
   ngay_chung_tu: string;
@@ -19833,6 +19860,8 @@ export interface HoaDonMuaLichSu {
 
 /** Đầu hóa đơn như dòng của danh sách; chi tiết thêm `canh_bao`, `lines`, `files`, `lich_su`. */
 export interface HoaDonMua {
+  /** Mã nội bộ HDM00001, máy chủ cấp lúc ghi. */
+  ma: string;
   id: number;
   supplier_id: number;
   supplier_name: string | null;

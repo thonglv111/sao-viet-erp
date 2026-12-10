@@ -925,6 +925,7 @@ class HoaHongKhoanOut(BaseModel):
     order_id: int
     order_no: str | None = None
     invoice_no: str | None = None
+    hoa_don_ma: str | None = None
     hoa_don_huy: bool = False            # hoá đơn đã huỷ ⇒ gốc tính như cọc
     ngay_hoa_don: date | None = None     # None = tiền cọc chưa có hoá đơn
     ngay_thu: date

@@ -386,7 +386,8 @@ def test_chi_tiet_tra_lien_ket_thay_the(client):
     assert ct_moi["thay_boi"] is None
     for g in (g1, g2):
         ct = _chi_tiet(client, h, g["id"])
-        assert ct["thay_boi"] == {"id": moi["id"], "so": "1C26TTT LK-103", "ngay_chung_tu": hom_nay().isoformat()}
+        assert ct["thay_boi"] == {"id": moi["id"], "ma": moi["ma"], "so": "1C26TTT LK-103",
+                                  "ngay_chung_tu": hom_nay().isoformat()}
         assert ct["thay_cho"] == []
     assert _chi_tiet(client, h, khong_so["id"])["thay_boi"] is None
     # Danh sách không mang liên kết.
@@ -411,7 +412,7 @@ def test_chi_tiet_tra_lien_ket_dieu_chinh(client):
     # Chứng từ điều chỉnh thấy gốc nó điều chỉnh, không có điều chỉnh con.
     ct_dc = _chi_tiet(client, h, dc2["id"])
     assert ct_dc["dieu_chinh_cho"] == [
-        {"id": goc["id"], "so": "1C26TSV LK-201", "ngay_chung_tu": goc["ngay_chung_tu"]}]
+        {"id": goc["id"], "ma": goc["ma"], "so": "1C26TSV LK-201", "ngay_chung_tu": goc["ngay_chung_tu"]}]
     assert ct_dc["dieu_chinh"] == []
     # Điều chỉnh đã huỷ vẫn nằm trong danh sách với trạng thái huỷ.
     assert client.post(f"/api/hoa-don-ban/{dc1['id']}/huy", json={"reason": "Nhầm"}, headers=h).status_code == 200

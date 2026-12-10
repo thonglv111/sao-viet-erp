@@ -39,7 +39,7 @@ function useBaoDo(dirty: boolean, onDo?: (v: boolean) => void) {
   }, [dirty, onDo]);
 }
 const LOI_CAP ="Ký hiệu và số đi cùng nhau: điền đủ cả hai hoặc để trống cả hai.";
-const tenCt = (h: Pick<HoaDonBan, "id" | "invoice_number">) => h.invoice_number || `Không số #${h.id}`;
+const tenCt = (h: Pick<HoaDonBan, "ma">) => h.ma;
 
 /** Bảng dòng sửa được của Sửa dòng và Thay thế. */
 function BangDongSua({ dong, setDong, thu, donCoThe }: {

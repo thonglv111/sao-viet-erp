@@ -1,4 +1,4 @@
-/** Bảng danh sách Hóa đơn bán — khuôn lưới đặc `lds-*` như Phiếu thu: Ngày chứng từ — Khách — Ký hiệu — Số
+/** Bảng danh sách Hóa đơn bán — khuôn lưới đặc `lds-*` như Phiếu thu: Mã — Ngày chứng từ — Khách — Ký hiệu — Số
  *  hóa đơn — Ngày hóa đơn — Các đơn — Tiền trước thuế — Tiền thuế GTGT — Tổng thanh toán — Còn nợ — Loại —
  *  Trạng thái — Ngày tạo, cuối bảng có dòng Cộng của mọi chứng từ còn hiệu lực khớp bộ lọc (máy chủ cộng).
  *
@@ -20,6 +20,7 @@ export interface CotHDB extends CotLuoi {
 }
 
 export const COT_HDB: CotHDB[] = [
+  { key: "ma", label: "Mã", coDinh: true, w: 100 },
   { key: "ngay", label: "Ngày chứng từ", coDinh: true, w: 112 },
   { key: "khach", label: "Khách", w: 200 },
   { key: "ky_hieu", label: "Ký hiệu", w: 104 },
@@ -44,6 +45,8 @@ const TOI_DA_DON = 2;
 
 function O({ cot, hd }: { cot: string; hd: HoaDonBan }) {
   switch (cot) {
+    case "ma":
+      return <td>{hd.ma}</td>;
     case "ngay":
       return <td>{ngay(hd.ngay_chung_tu)}</td>;
     case "khach":

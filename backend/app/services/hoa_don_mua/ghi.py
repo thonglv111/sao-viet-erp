@@ -20,6 +20,7 @@ from decimal import Decimal
 from sqlalchemy.exc import IntegrityError
 
 from ...audit_registry import tra as tra_hanh_dong
+from ...models.document_sequence import SEQ_DOC_TYPE_PURCHASE_INVOICE
 from ...models.purchase import (
     PI_CANCELLED,
     PI_ISSUED,
@@ -31,9 +32,10 @@ from ...models.purchase import (
     PurchaseInvoiceLine,
 )
 from ...repositories.audit_repo import AuditLogRepository
+from ...repositories.document_sequence_repo import DocumentSequenceRepository
 from ...repositories.hoa_don_mua_repo import DUNG_SAI_LECH, BoLoc, HoaDonMuaRepository
 from ...storage import get_storage, key_from_url, make_key, url_from_key
-from ..dinh_dang import so_vn
+from ..dinh_dang import so_vn, ten_hoa_don
 from ..purchase_service import (
     MAX_PURCHASE_ATTACHMENT_BYTES,
     PurchaseConflict,
@@ -48,6 +50,7 @@ from ..purchase_service import (
     tinh_han_tu_ngay,
 )
 from ..cong_no_khoa_ky import loi_khoa_hoa_don_mua
+from ..sequence_service import SequenceService
 from .doc import da_ghi_chi_tiet, ngay_hoa_don_som_cua_dot
 from .no_dich_vu import da_chi_theo_hoa_don
 
@@ -253,6 +256,7 @@ class HoaDonMuaService:
             created_by_id=actor.id, due_date=tinh_han_tu_ngay(ngay, supplier),
         )
         hd.lines = self._dung_dong(supplier_id, lines, bo_qua_hoa_don_id=None)
+        hd.ma = SequenceService(DocumentSequenceRepository(self.db)).generate_flat_code(SEQ_DOC_TYPE_PURCHASE_INVOICE)
         self._luu_moi(hd)
         self._chot_han_cac_dot(self._dot_cua(hd.lines))
         dc = doi_chieu(hd)
@@ -399,7 +403,7 @@ class HoaDonMuaService:
 
     @staticmethod
     def _so(hd: PurchaseInvoice) -> str:
-        return " ".join(x for x in (hd.invoice_symbol, hd.invoice_number) if x)
+        return ten_hoa_don(hd.ma, hd.invoice_number, hd.invoice_symbol)
 
     def _tom_tat(self, hd: PurchaseInvoice, ten_ncc: str, dc: dict) -> str:
         lech = " (lệch so với số gõ)" if dc["lech"] else ""
@@ -432,7 +436,7 @@ class HoaDonMuaService:
         trung = self.repo.tim_trung(supplier_id, ky_hieu, so, bo_qua_id=bo_qua_id)
         if trung is not None:
             raise PurchaseConflict(
-                f"Nhà cung cấp này đã có hóa đơn {ky_hieu + ' ' if ky_hieu else ''}{so} (ghi ngày "
+                f"Nhà cung cấp này đã có hóa đơn {ten_hoa_don(trung.ma, so, ky_hieu)} (ghi ngày "
                 f"{trung.created_at:%d/%m/%Y}). Mở hóa đơn đó để sửa, hoặc hủy nó nếu ghi nhầm."
             )
 
@@ -565,6 +569,7 @@ class HoaDonMuaService:
         ma_ncc, ten_ncc = ncc.get(hd.supplier_id, (None, None))
         return {
             "id": hd.id,
+            "ma": hd.ma,
             "supplier_id": hd.supplier_id,
             "supplier_name": ten_ncc,
             "supplier_code": ma_ncc,

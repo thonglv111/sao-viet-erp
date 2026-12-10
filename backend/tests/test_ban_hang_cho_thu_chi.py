@@ -159,7 +159,7 @@ def test_don_huy_sau_khi_huy_hoa_don_da_thu_vao_hang_tra_lai(client):
 
     d = _dong_tra(client, h, don)
     assert d is not None
-    assert (d["don_huy"], d["hoa_don_huy"], d["con_lai"]) == (True, ["CT-0006"], 1_000_000)
+    assert (d["don_huy"], d["hoa_don_huy"], d["con_lai"]) == (True, [hd["ma"]], 1_000_000)
 
     # Trần trả lại = cọc + tiền hoá đơn đã huỷ.
     r = _tra_lai(client, h, kh=kh, don=don, tien=1_000_001)
@@ -247,9 +247,9 @@ def test_cham_thanh_ben_khi_khoan_moi_vao_hang(client):
     hk, hx = dang_nhap(client, "kt_thu_chi"), dang_nhap(client, "kt_chi_xem")
 
     don, _ = _sales_order(total=1_000_000, suffix="CT11")
-    _ghi_hd(client, ha, don, "CT-0011", 400_000)
+    hd = _ghi_hd(client, ha, don, "CT-0011", 400_000)
     tt = tom_tat(client, hk)
-    assert (tt["phieu_thu"]["loai"], tt["phieu_thu"]["ma"]) == ("hoa_don_cho_thu", "CT-0011")
+    assert (tt["phieu_thu"]["loai"], tt["phieu_thu"]["ma"]) == ("hoa_don_cho_thu", hd["ma"])
     assert "phieu_thu" not in tom_tat(client, hx)
 
     d = _don_tu_bao_gia(client, ha, coc=50, po="PO-CT12")

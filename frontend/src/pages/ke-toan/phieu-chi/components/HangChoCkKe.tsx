@@ -73,7 +73,7 @@ export function HangChoCkKe({
         return (
           <td key={key} className="kt-gop-tick">
             <label title={khac ? "Khác khách hoặc khác khoản chi" : undefined}>
-              <input type="checkbox" aria-label={`Chọn ${TEN_LOAI_CK_KE[r.loai]} hóa đơn ${soHoaDonHien(r.invoice_number)}${
+              <input type="checkbox" aria-label={`Chọn ${TEN_LOAI_CK_KE[r.loai]} hóa đơn ${soHoaDonHien(r.invoice_number, r.hoa_don_ma)}${
                   (rows ?? []).filter((x) => x.sales_invoice_id === r.sales_invoice_id && x.loai === r.loai).length > 1 ? ` đơn ${r.order_code}` : ""}`}
                 checked={chon.has(khoa(r))} disabled={khac} onChange={() => tick(r)} />
             </label>
@@ -85,7 +85,11 @@ export function HangChoCkKe({
       case "loai":
         return <td key={key}><span className="lds-tag">{TEN_LOAI_CK_KE[r.loai]}</span></td>;
       case "hoa_don":
-        return <td key={key}>{soHoaDonHien(r.invoice_number)}</td>;
+        return (
+          <td key={key} title={r.invoice_number ? `Số hóa đơn ${r.invoice_number}` : undefined}>
+            {soHoaDonHien(r.invoice_number, r.hoa_don_ma)}
+          </td>
+        );
       case "ngay":
         return <td key={key}>{r.invoice_date ? ngay(r.invoice_date) : ""}</td>;
       case "don":

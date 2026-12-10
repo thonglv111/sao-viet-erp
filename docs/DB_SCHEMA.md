@@ -2295,6 +2295,7 @@ tiền tố không khai thì chỉ cần đăng nhập là đọc được, tứ
 | Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `id` | `Integer` → `INTEGER` / `SERIAL` | **PK** | no | auto-increment | Surrogate primary key. |
+| `ma` | `String(16)` → `VARCHAR(16)` | **UQ**, **IX** | yes | — | Mã nội bộ `HDM00001` để gọi tên và tìm: máy chủ cấp lúc ghi từ `document_sequences` (`purchase_invoice`), không sửa, huỷ vẫn giữ, số đã cấp không dùng lại. Dòng cũ được đánh theo `id` (mg 0510). Không tham gia phép tính nào. |
 | `supplier_id` | `Integer` → `INTEGER` | **FK→suppliers.id** (RESTRICT), **IX** | no | — | Nhà cung cấp phát hành hoá đơn. |
 | `invoice_symbol` | `String(64)` → `VARCHAR(64)` | **UQ từng phần** | no | `""` | Ký hiệu hoá đơn; chuỗi rỗng = hoá đơn không ghi ký hiệu. |
 | `invoice_number` | `String(64)` → `VARCHAR(64)` | **UQ từng phần**, **IX** | no | — | Số hoá đơn. |
@@ -2716,6 +2717,7 @@ TNDN nằm ở phần. One row = 1 chứng từ bán.
 | Column                       | Type (SQLAlchemy → SQLite / Postgres)                  | Key                               | Null | Default    | Meaning                                                        |
 | ---------------------------- | ------------------------------------------------------ | --------------------------------- | ---- | ---------- | -------------------------------------------------------------- |
 | `id`                         | `Integer` → `INTEGER` / `SERIAL`                       | **PK**                            | no   | auto       | Surrogate primary key.                                         |
+| `ma`                         | `String(16)` → `VARCHAR(16)`                           | **UQ**, **IX**                    | yes  | —          | Mã nội bộ `HDB00001` để gọi tên và tìm, mọi chứng từ đều có (có số hay không, gốc, thay thế, điều chỉnh): máy chủ cấp lúc ghi từ `document_sequences` (`sales_invoice`), không sửa, huỷ hay bị thay thế vẫn giữ, số đã cấp không dùng lại. Dòng cũ đánh theo `id` (mg 0510). Không tham gia phép tính nào. |
 | `customer_id`                | `Integer` → `INTEGER`                                  | **FK→customers.id**, **IX**       | no   | —          | Khách hàng; mọi dòng cùng khách. `ON DELETE RESTRICT`. DB nâng cấp: 0493 chỉ ép NOT NULL khi không còn dòng NULL. |
 | `invoice_symbol`             | `String(64)` → `VARCHAR(64)`                           | **UQ pair**                       | yes  | —          | Ký hiệu hóa đơn; NULL = bán không hóa đơn (chuỗi rỗng lưu NULL).  |
 | `invoice_number`             | `String(64)` → `VARCHAR(64)`                           | **UQ pair**                       | yes  | —          | Số hóa đơn; NULL = chưa có / không có số.                        |

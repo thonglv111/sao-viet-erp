@@ -21353,3 +21353,56 @@ def _migrate_diem_mat_that(db: Session) -> None:
 
 
 MIGRATIONS.append(("0509_diem_mat_that", _migrate_diem_mat_that))
+
+
+def _migrate_ma_hoa_don(db: Session) -> None:
+    """0510 (10/12/2026) — mã nội bộ cho chứng từ bán (`HDB00001`) và hóa đơn mua (`HDM00001`).
+
+    Thêm cột `ma`, đánh mã cho dòng cũ theo `id` tăng dần (riêng từng bảng), đẩy bộ đếm lên số đã cấp để
+    chứng từ mới nối tiếp, rồi mới tạo unique index (tên khớp `create_all`). Idempotent: chỉ đánh dòng
+    còn trống, bộ đếm không bao giờ lùi."""
+    from .models.document_sequence import (
+        SEQ_DOC_TYPE_PURCHASE_INVOICE,
+        SEQ_DOC_TYPE_SALES_INVOICE,
+        SEQ_YEAR_GLOBAL,
+    )
+
+    insp = inspect(db.get_bind())
+    names = set(insp.get_table_names())
+    bang = [
+        (t, loai, tien_to)
+        for t, loai, tien_to in (
+            ("sales_invoices", SEQ_DOC_TYPE_SALES_INVOICE, "HDB"),
+            ("purchase_invoices", SEQ_DOC_TYPE_PURCHASE_INVOICE, "HDM"),
+        )
+        if t in names
+    ]
+    thieu = [t for t, _, _ in bang if "ma" not in _existing_columns(insp, t)]
+    for t in thieu:
+        db.execute(text(f"ALTER TABLE {t} ADD COLUMN ma VARCHAR(16)"))
+    db.commit()
+
+    for t, loai, tien_to in bang:
+        ids = [r[0] for r in db.execute(text(f"SELECT id FROM {t} WHERE ma IS NULL ORDER BY id")).all()]
+        if ids and "document_sequences" in names:
+            khoa = {"t": loai, "y": SEQ_YEAR_GLOBAL}
+            hien = db.execute(text(
+                "SELECT current_number FROM document_sequences WHERE doc_type = :t AND year = :y"
+            ), khoa).scalar()
+            so = int(hien or 0)
+            for row_id in ids:
+                so += 1
+                db.execute(text(f"UPDATE {t} SET ma = :ma WHERE id = :id"),
+                           {"ma": f"{tien_to}{so:05d}", "id": row_id})
+            cau = (
+                "INSERT INTO document_sequences (doc_type, year, current_number) VALUES (:t, :y, :so)"
+                if hien is None else
+                "UPDATE document_sequences SET current_number = :so WHERE doc_type = :t AND year = :y"
+            )
+            db.execute(text(cau), {**khoa, "so": so})
+        db.commit()
+        db.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS ix_{t}_ma ON {t} (ma)"))
+        db.commit()
+
+
+MIGRATIONS.append(("0510_ma_hoa_don", _migrate_ma_hoa_don))

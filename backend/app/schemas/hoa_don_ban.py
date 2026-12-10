@@ -137,6 +137,7 @@ class LienKetOut(BaseModel):
     """Chứng từ liên quan, đủ để vẽ nút chuyển ngăn: `so` là "ký hiệu số" hoặc "Không số"."""
 
     id: int
+    ma: str | None = None
     so: str
     ngay_chung_tu: date
 
@@ -148,6 +149,7 @@ class LienKetDieuChinhOut(LienKetOut):
 
 class HoaDonBanOut(BaseModel):
     id: int
+    ma: str | None = None
     customer_id: int
     customer_name: str
     ngay_chung_tu: date

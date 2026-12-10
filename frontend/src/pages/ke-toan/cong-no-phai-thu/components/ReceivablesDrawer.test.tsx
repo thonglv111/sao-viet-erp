@@ -57,14 +57,14 @@ function chiTiet(p: Partial<ReceivablesDetail> = {}): ReceivablesDetail {
     customer_id: 12, customer_name: "Thực phẩm An Phát", credit_limit: 250_000_000, payment_term_days: 30,
     vuot_han_muc: false, vuot_bao_nhieu: 0,
     items: [
-      { ...hd, invoice_id: 1, invoice_symbol: "1C26TSV", invoice_number: "0001198", invoice_date: "2026-07-21",
+      { ...hd, invoice_id: 1, hoa_don_ma: "HDB00001", invoice_symbol: "1C26TSV", invoice_number: "0001198", invoice_date: "2026-07-21",
         order_id: 40, order_code: "DH-0398", due_date: "2026-08-20", overdue_days: 46, aging_bucket: "d31_60",
         amount: 36_000_000, remaining_amount: 36_000_000 },
-      { ...hd, invoice_id: 2, invoice_symbol: "1C26TSV", invoice_number: "0001234", invoice_date: "2026-09-22",
+      { ...hd, invoice_id: 2, hoa_don_ma: "HDB00002", invoice_symbol: "1C26TSV", invoice_number: "0001234", invoice_date: "2026-09-22",
         order_id: 41, order_code: "DH-0412", due_date: "2026-10-22", overdue_days: 0, aging_bucket: null,
         amount: 96_000_000, deposit_offset_amount: 20_000_000, direct_received_amount: 32_000_000,
         received_amount: 52_000_000, remaining_amount: 44_000_000 },
-      { ...hd, invoice_id: 3, invoice_symbol: null, invoice_number: "0001251", invoice_date: "2026-10-01",
+      { ...hd, invoice_id: 3, hoa_don_ma: "HDB00003", invoice_symbol: null, invoice_number: "0001251", invoice_date: "2026-10-01",
         order_id: 42, order_code: "DH-0420", due_date: null, chua_dat_han: true, overdue_days: 0, aging_bucket: null,
         amount: 106_000_000, remaining_amount: 106_000_000 },
     ],
@@ -185,20 +185,21 @@ describe("ReceivablesDrawer — đầu ngăn", () => {
 });
 
 describe("ReceivablesDrawer — tab Còn nợ", () => {
-  it("một lưới nhóm theo đơn bán: số và ký hiệu hai cột, ngày đủ năm, hạn chỉ ngày tô màu; Trừ cọc và Đã thu tách cột", async () => {
+  it("một lưới nhóm theo đơn bán: mã và số hai cột, ngày đủ năm, hạn chỉ ngày tô màu; Trừ cọc và Đã thu tách cột", async () => {
     await moNgan();
     const bang = screen.getByRole("table", { name: "Hoá đơn còn nợ" });
     expect(within(bang).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(
-      ["Số hoá đơn", "Ký hiệu", "Ngày", "Hạn thu", "Giá trị", "Trừ cọc", "Đã thu", "Còn nợ", ""]);
+      ["Mã", "Số hoá đơn", "Ngày", "Hạn thu", "Giá trị", "Trừ cọc", "Đã thu", "Còn nợ", ""]);
     expect(within(bang).getByRole("columnheader", { name: "Trừ cọc" })).toBeInTheDocument();
     expect(within(bang).getByRole("columnheader", { name: "Đã thu" })).toBeInTheDocument();
-    // Ô tick nằm trong ô Số hoá đơn — không thêm cột (bảng vừa khung ngăn).
+    // Ô tick nằm trong ô Mã — không thêm cột (bảng vừa khung ngăn).
     expect(within(bang).getAllByRole("checkbox")).toHaveLength(3);
 
     const dong = screen.getByText("0001198").closest("tr")!;
     expect([...dong.querySelectorAll("td")].map((c) => c.textContent)).toEqual(
-      ["0001198", "1C26TSV", "21/07/2026", "20/08/2026", "36.000.000", "–", "–", "36.000.000", "Thu"]);
-    expect(within(dong).getByText("1C26TSV")).toHaveClass("lds-mu");
+      ["HDB00001", "0001198", "21/07/2026", "20/08/2026", "36.000.000", "–", "–", "36.000.000", "Thu"]);
+    // Ký hiệu nằm ở title của ô số.
+    expect(within(dong).getByText("0001198")).toHaveAttribute("title", "1C26TSV 0001198");
     // Ô hạn chỉ ghi ngày (bảng vừa khung ngăn): trễ thì ngày đỏ.
     expect(within(dong).getByText("20/08/2026")).toHaveClass("lds-do");
     expect(dong.textContent).not.toMatch(/[·•]|, /);
@@ -214,7 +215,7 @@ describe("ReceivablesDrawer — tab Còn nợ", () => {
     const nhom = within(bang).getByRole("button", { name: "DH-0398" }).closest("tr")!;
     expect(nhom).toHaveClass("lds-nhom");
     expect(nhom).toHaveTextContent("DH-03981 hoá đơn");
-    // Dòng nhóm và dòng Cộng phủ đúng số cột tiêu đề — tách cột Ký hiệu từng làm hai dòng này lệch trái.
+    // Dòng nhóm và dòng Cộng phủ đúng số cột tiêu đề — thêm cột từng làm hai dòng này lệch trái.
     const soCot = within(bang).getAllByRole("columnheader").length;
     const tongCot = (r: Element) => [...r.querySelectorAll("td")].reduce((t, c) => t + (c as HTMLTableCellElement).colSpan, 0);
     expect(tongCot(nhom)).toBe(soCot);
@@ -233,11 +234,11 @@ describe("ReceivablesDrawer — tab Còn nợ", () => {
     const bang = screen.getByRole("table", { name: "Hoá đơn còn nợ" });
     expect(bang.querySelector(".lds-nhom")).toBeNull();
     expect(within(bang).getAllByRole("columnheader").slice(0, 3).map((c) => c.textContent))
-      .toEqual(["Số hoá đơn", "Ký hiệu", "Đơn bán"]);
+      .toEqual(["Mã", "Số hoá đơn", "Đơn bán"]);
     const o = [...bang.querySelectorAll("tbody tr:not(.lds-cong)")]
       .map((r) => [...r.querySelectorAll("td")].slice(0, 3).map((c) => c.textContent).join(" "));
     // Không còn dòng nhóm ⇒ mã đơn bán có cột riêng.
-    expect(o).toEqual(["0001198 1C26TSV DH-0398", "0001234 1C26TSV DH-0412", "0001251  DH-0420"]);
+    expect(o).toEqual(["HDB00001 0001198 DH-0398", "HDB00002 0001234 DH-0412", "HDB00003 0001251 DH-0420"]);
   });
 
   it("ô hạn hẹp: chỉ ngày, số ngày trễ ở title và cột thuộc tính", async () => {
@@ -366,7 +367,7 @@ describe("ReceivablesDrawer — Sao kê và Lịch sử", () => {
     expect(viec).toEqual([
       ["Thu 32.000.000 đ", "03/10/2026"],
       ["Xuất hoá đơn 1C26TSV 0001251", "01/10/2026"],
-      ["Hoá đơn số 0001198 quá hạn chưa thu đủ", "21/08/2026"],
+      ["Hoá đơn HDB00001 quá hạn chưa thu đủ", "21/08/2026"],
     ]);
   });
 });
@@ -374,13 +375,13 @@ describe("ReceivablesDrawer — Sao kê và Lịch sử", () => {
 /** Bấm "Thu" ở dòng hoá đơn ⇒ ngăn chồng (lớp thứ hai, role dialog) mang tên hoá đơn. */
 async function moThu(soHd: string, o?: Parameters<typeof ve>[0]) {
   await moNgan(o);
-  await userEvent.click(screen.getByRole("button", { name: `Thu tiền hoá đơn số ${soHd}` }));
+  await userEvent.click(screen.getByRole("button", { name: `Thu tiền hoá đơn ${soHd}` }));
   return screen.findByRole("dialog", { name: new RegExp(`Thu tiền hoá đơn ${soHd}`) });
 }
 
 describe("ReceivablesDrawer — Thu tiền (NPTh-3)", () => {
   it("mở NGĂN CHỒNG trên ngăn khách; lập xong ngăn chồng đóng, dòng đổi ngay, thông báo đáy, Xem phiếu sang Phiếu thu", async () => {
-    const ngan = await moThu("0001198");
+    const ngan = await moThu("HDB00001");
     expect(screen.getAllByRole("dialog")).toHaveLength(2);
 
     // Nạp lại sau khi lập chưa về: dòng vẫn phải đổi ngay.
@@ -404,12 +405,12 @@ describe("ReceivablesDrawer — Thu tiền (NPTh-3)", () => {
 
 describe("ReceivablesDrawer — giữ nháp ngăn Thu tiền", () => {
   it("gõ dở rồi Esc: hỏi bằng hộp của app; Nhập tiếp thì ở lại, Bỏ thì chỉ đóng ngăn chồng, ngăn khách còn", async () => {
-    const ngan = await moThu("0001198");
+    const ngan = await moThu("HDB00001");
     await userEvent.type(within(ngan).getByRole("textbox", { name: /Người nộp tiền/ }), "x");
     await userEvent.keyboard("{Escape}");
     expect(await screen.findByText("Bỏ phiếu đang nhập?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Nhập tiếp" }));
-    expect(screen.getByRole("dialog", { name: /Thu tiền hoá đơn 0001198/ })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: /Thu tiền hoá đơn HDB00001/ })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByRole("button", { name: "Bỏ" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Thu tiền hoá đơn/ })).toBeNull());
@@ -418,7 +419,7 @@ describe("ReceivablesDrawer — giữ nháp ngăn Thu tiền", () => {
   });
 
   it("chưa gõ gì: Esc đóng ngăn chồng không hỏi", async () => {
-    await moThu("0001234");
+    await moThu("HDB00002");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Thu tiền hoá đơn/ })).toBeNull());
     expect(screen.queryByText("Bỏ phiếu đang nhập?")).toBeNull();
@@ -428,7 +429,7 @@ describe("ReceivablesDrawer — giữ nháp ngăn Thu tiền", () => {
   it("phím ↑ ↓ thuộc lớp trên cùng: ngăn chồng đang mở thì không sang khách khác", async () => {
     const len = vi.fn();
     const xuong = vi.fn();
-    const ngan = await moThu("0001198", { len, xuong });
+    const ngan = await moThu("HDB00001", { len, xuong });
     await userEvent.click(within(ngan).getByRole("radio", { name: "Chuyển khoản" }));
     await userEvent.keyboard("{ArrowDown}");
     expect(xuong).not.toHaveBeenCalled();
@@ -439,14 +440,14 @@ describe("ReceivablesDrawer — thu nhiều hoá đơn một phiếu (17/10/2026
   it("tick 2 hoá đơn ⇒ chân 'Đã chọn 2 hoá đơn' + 'Lập một phiếu thu' mở form gộp; lập xong báo mã phiếu và nạp lại", async () => {
     createReceiptGop.mockResolvedValue({ id: 901, code: "PT-0401", amount_vnd: 80_000_000, amount: 80_000_000 });
     await moNgan();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Chọn hoá đơn số 0001198" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Chọn hoá đơn số 0001234" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Chọn hoá đơn HDB00001" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Chọn hoá đơn HDB00002" }));
     const chan = screen.getByText(/Đã chọn 2 hoá đơn/).closest(".kt-ngan__chan") as HTMLElement;
     expect(chan).toHaveTextContent("80.000.000 đ");
     await userEvent.click(within(chan).getByRole("button", { name: "Lập một phiếu thu" }));
     const ngan = await screen.findByRole("dialog", { name: "Lập phiếu thu 2 khoản" });
-    expect(within(ngan).getByRole("textbox", { name: "Thu lần này DH-0398 HĐ 0001198" })).toHaveValue("36.000.000");
-    expect(within(ngan).getByRole("textbox", { name: "Thu lần này DH-0412 HĐ 0001234" })).toHaveValue("44.000.000");
+    expect(within(ngan).getByRole("textbox", { name: "Thu lần này DH-0398 HDB00001" })).toHaveValue("36.000.000");
+    expect(within(ngan).getByRole("textbox", { name: "Thu lần này DH-0412 HDB00002" })).toHaveValue("44.000.000");
     const goiTruoc = receivablesDetail.mock.calls.length;
     await userEvent.click(within(ngan).getByRole("button", { name: "Lập phiếu thu" }));
     await waitFor(() => expect(createReceiptGop).toHaveBeenCalledTimes(1));

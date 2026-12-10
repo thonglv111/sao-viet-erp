@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from ..models.document_sequence import (
     SEQ_DOC_TYPE_PAYMENT_RECEIPT,
     SEQ_DOC_TYPE_PAYMENT_VOUCHER,
+    SEQ_DOC_TYPE_PURCHASE_INVOICE,
+    SEQ_DOC_TYPE_SALES_INVOICE,
     SEQ_DOC_TYPE_STOCK_REQUEST_IN,
     SEQ_DOC_TYPE_STOCK_REQUEST_OUT,
     SEQ_DOC_TYPE_STOCK_TRANSFER,
@@ -34,6 +36,9 @@ PREFIX_MAP = {
 FLAT_PREFIX_MAP = {
     SEQ_DOC_TYPE_PAYMENT_VOUCHER: "PC",  # dùng chung cho Phiếu chi tiền mặt LẪN UNC
     SEQ_DOC_TYPE_PAYMENT_RECEIPT: "PT",
+    # Mã nội bộ để gọi tên và tìm — khác ký hiệu, số trên tờ hóa đơn thật.
+    SEQ_DOC_TYPE_SALES_INVOICE: "HDB",
+    SEQ_DOC_TYPE_PURCHASE_INVOICE: "HDM",
     # Kho: phiếu nhập/xuất (in mẫu 01-VT/02-VT) + đề nghị nhập/xuất.
     SEQ_DOC_TYPE_STOCK_VOUCHER_IN: "PNK",
     SEQ_DOC_TYPE_STOCK_VOUCHER_OUT: "PXK",

@@ -353,6 +353,7 @@ class HoaDonBanRepository:
             theo_don = select(SalesInvoiceLine.sales_invoice_id).join(
                 Order, Order.id == SalesInvoiceLine.order_id).where(func.lower(Order.order_no).like(mau))
             dk.append(or_(
+                func.lower(func.coalesce(SalesInvoice.ma, "")).like(mau),
                 func.lower(func.coalesce(SalesInvoice.invoice_number, "")).like(mau),
                 func.lower(func.coalesce(SalesInvoice.invoice_symbol, "")).like(mau),
                 func.lower(SalesInvoice.customer_name_snapshot).like(mau),

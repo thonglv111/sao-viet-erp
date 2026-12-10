@@ -31,7 +31,7 @@ from ...models.accounting import (
 )
 from ..chi_ck_ke import DIEN_GIAI_THU_HOI, TEN_LOAI, ck_ke_chi_thua, ck_ke_theo_ty_le
 from ..cong_no_khoa_ky import loi_ky_khoa
-from ..dinh_dang import so_vn
+from ..dinh_dang import so_vn, ten_hoa_don
 from .ghi import (
     HoaDonBanConflict,
     HoaDonBanNotFound,
@@ -46,7 +46,7 @@ KHONG = {"qty": 0, "truoc": 0, "thanh": 0, "ck": 0, "ke": 0}
 
 
 def _ten(hd: SalesInvoice) -> str:
-    return hd.invoice_number or f"CT-{hd.id}"
+    return ten_hoa_don(hd.ma, hd.invoice_number)
 
 
 def _theo_sl(x: int, q: int, g: int) -> int:
@@ -168,6 +168,7 @@ def dieu_chinh(
     if loi:
         raise HoaDonBanValidationError(loi)
     try:
+        hd.ma = svc.cap_ma()
         repo.them(hd)
         for r in rows:
             hd.lines.append(SalesInvoiceLine(**r))

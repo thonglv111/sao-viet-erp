@@ -248,12 +248,12 @@ def _chung_tu_so_du(repo, phan_he: str, *, den_ngay: date) -> list[dict]:
 
 
 def _so_hoa_don(hd) -> str:
-    """Số hiển thị của hoá đơn bán. Chưa điền số thì lùi về id — sổ không được có dòng trống số."""
+    """Số hiển thị của hoá đơn bán. Chưa điền số thì lùi về mã nội bộ — sổ không được có dòng trống số."""
     so = (hd.invoice_number or "").strip()
     ky_hieu = (getattr(hd, "invoice_symbol", None) or "").strip()
     if so:
         return f"{ky_hieu} {so}".strip()
-    return f"HĐ #{hd.id}"
+    return getattr(hd, "ma", None) or f"HĐ #{hd.id}"
 
 
 def _tk_doi_ung(phuong_thuc: str | None, phieu) -> str:

@@ -203,8 +203,8 @@ export function DotConNoBlock({
           ) : dichVu ? (
             // Khoản dịch vụ không có ngày nhận hàng nên ô Đợt (58px) tràn sang cột Ngày nhận hàng: diễn
             // giải có chỗ hiện, không bị cắt còn "Dịc…". Dòng hàng vẫn một ô Đợt hẹp như cũ.
-            <td colSpan={2} title={row.dien_giai ? `${tenKhoan(row)} ${row.dien_giai}` : undefined}>
-              {tenKhoan(row)}
+            <td colSpan={2} title={[tenKhoan(row), row.hoa_don_ma, row.dien_giai].filter(Boolean).join(" ")}>
+              {row.hoa_don_ma ?? tenKhoan(row)}
               {row.dien_giai && <span className="lds-mu kt-ncn-ben">{row.dien_giai}</span>}
             </td>
           ) : (

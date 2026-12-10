@@ -7,7 +7,7 @@
  *  khung vừa bấm.
  *
  *  Đang sửa dở trong một hộp (hoặc đang gõ lý do hủy) thì Esc hay đóng ngăn hỏi "Bỏ phần đang sửa?". */
-import { ChevronRight, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -120,7 +120,6 @@ export function NganChiTiet({
   const conHieuLuc = hd.status === "issued";
   const coTien = daNap || hd.amount_vnd !== 0;
   const viec = viecLichSu(hd.lich_su);
-  const maPhieu = hd.invoice_number || `#${hd.id}`;
   // Tab nhớ từ bản cũ ("dong", "phan") cũng về tab Chứng từ.
   const tabHien = tab === "ls" ? "ls" : "ct";
   const laDieuChinh = hd.loai === "dieu_chinh";
@@ -146,14 +145,15 @@ export function NganChiTiet({
   const nutLienKet = (l: HoaDonBanLienKet, status?: HoaDonBanTrangThai) => (
     <button key={l.id} type="button" className="lds-lk" disabled={!chuyenSang}
       onClick={() => chuyenSang?.({
-        ...hd, id: l.id, ngay_chung_tu: l.ngay_chung_tu, status: status ?? "issued",
+        ...hd, id: l.id, ma: l.ma, ngay_chung_tu: l.ngay_chung_tu, status: status ?? "issued",
         invoice_symbol: null, invoice_number: l.so === "Không số" ? null : l.so, invoice_date: null, due_date: null,
         ghi_chu: null, amount_vnd: 0, tien_truoc_thue: 0, tien_thue: 0, received_amount: 0, remaining_amount: 0,
         direct_received_amount: 0, deposit_offset_amount: 0, created_by_name: null, cancelled_at: null,
         cancel_reason: null, lines: [], parts: [], lich_su: [], canh_bao: [],
         thay_boi: null, thay_cho: [], dieu_chinh: [], dieu_chinh_cho: [],
       })}>
-      {l.so}
+      {l.ma}
+      {l.so !== "Không số" && <>{" "}<span className="lds-mu">số {l.so}</span></>}
       {status && status !== "issued" && <TheNho>{NHAN_TRANG_THAI[status] ?? status}</TheNho>}
     </button>
   );
@@ -234,9 +234,7 @@ export function NganChiTiet({
 
   return (
     <NganPhai
-      duongDan={hd.invoice_number
-        ? <DuongDanPhieu loai="Hóa đơn bán" ma={hd.invoice_number} />
-        : <>Hóa đơn bán<ChevronRight size={14} aria-hidden="true" />Không số</>}
+      duongDan={<DuongDanPhieu loai="Hóa đơn bán" ma={hd.ma} />}
       tieuDe={hd.customer_name}
       the={daNap || coTien ? (
         <>
@@ -279,7 +277,7 @@ export function NganChiTiet({
         </div>
       )}
       {huy.mo && (
-        <KhungHuyPhieu ma={maPhieu} huy={huy} ten="chứng từ"
+        <KhungHuyPhieu ma={hd.ma} huy={huy} ten="chứng từ"
           ghi="Các lượt đã tích trở lại hàng chờ Đã giao chưa ghi chứng từ, tiền đã thu về quỹ của đơn. Hóa đơn thật sai thì không hủy, dùng Thay thế hoặc Điều chỉnh." />
       )}
       {hop === "sua" && token && (

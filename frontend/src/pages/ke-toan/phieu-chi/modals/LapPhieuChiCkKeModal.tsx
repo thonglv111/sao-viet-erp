@@ -126,8 +126,8 @@ export function LapPhieuChiCkKeModal({
     const moi: LoiForm = {
       khoan: khoanSai
         ? (soChi[khoaPhanHd(khoanSai)] ?? 0) <= 0
-          ? `Hóa đơn ${soHoaDonHien(khoanSai.invoice_number)} đơn ${khoanSai.order_code} chưa có số tiền chi.`
-          : `Hóa đơn ${soHoaDonHien(khoanSai.invoice_number)} đơn ${khoanSai.order_code} chi quá phần còn phải chi (${tien(khoanSai.con)}).`
+          ? `Hóa đơn ${soHoaDonHien(khoanSai.invoice_number, khoanSai.hoa_don_ma)} đơn ${khoanSai.order_code} chưa có số tiền chi.`
+          : `Hóa đơn ${soHoaDonHien(khoanSai.invoice_number, khoanSai.hoa_don_ma)} đơn ${khoanSai.order_code} chi quá phần còn phải chi (${tien(khoanSai.con)}).`
         : undefined,
       voucher_date: loiNgayChi(form.voucher_date),
       cash_recipient_name: !(form.cash_recipient_name ?? "").trim() ? "Ghi người nhận tiền." : undefined,
@@ -245,7 +245,7 @@ export function LapPhieuChiCkKeModal({
                 const v = soChi[khoaPhanHd(r)] ?? 0;
                 return (
                   <tr key={khoaPhanHd(r)}>
-                    <td>{soHoaDonHien(r.invoice_number)}</td>
+                    <td>{soHoaDonHien(r.invoice_number, r.hoa_don_ma)}</td>
                     <td>{r.invoice_date ? ngay(r.invoice_date) : ""}</td>
                     <td>{r.order_code}</td>
                     <td className="n">{vietSo(r.tien)}</td>
@@ -254,7 +254,7 @@ export function LapPhieuChiCkKeModal({
                     <td className="n">
                       <div className="kt-o-tien kt-o-tien--nho kt-gop-o">
                         <OGoDinhDang id={idO(`khoan-${khoaPhanHd(r)}`)} type="text" inputMode="numeric" placeholder="0"
-                          aria-label={`Chi lần này hóa đơn ${soHoaDonHien(r.invoice_number)} đơn ${r.order_code}`} aria-invalid={sai(r) || undefined}
+                          aria-label={`Chi lần này hóa đơn ${soHoaDonHien(r.invoice_number, r.hoa_don_ma)} đơn ${r.order_code}`} aria-invalid={sai(r) || undefined}
                           value={v ? v.toLocaleString("vi-VN") : ""}
                           onChange={(e) => {
                             const so = e.target.value.replace(/\D/g, "");
@@ -298,7 +298,7 @@ export function LapPhieuChiCkKeModal({
         khoaTen={laCk ? "Chiết khấu trả đúng khách của hóa đơn" : undefined}>
         <OF khoa="content" nhan="Lý do chi" rong>
           <input id={idO("content")} value={form.content}
-            placeholder={`Để trống thì máy ghi "Chi ${tenLoai.toLowerCase()} hóa đơn ${dong.map((r) => soHoaDonHien(r.invoice_number)).join(", ")}"`}
+            placeholder={`Để trống thì máy ghi "Chi ${tenLoai.toLowerCase()} hóa đơn ${dong.map((r) => soHoaDonHien(r.invoice_number, r.hoa_don_ma)).join(", ")}"`}
             onChange={(e) => set("content", e.target.value)} />
         </OF>
       </KhoiNguoiNhan>

@@ -32,11 +32,12 @@ from .ghi import (
     HoaDonBanValidationError,
     _chuan,
 )
+from ..dinh_dang import ten_hoa_don
 from .phan import dung_lai_phan
 
 
 def _ten(hd: SalesInvoice) -> str:
-    return hd.invoice_number or f"CT-{hd.id}"
+    return ten_hoa_don(hd.ma, hd.invoice_number)
 
 
 def thay_the(
@@ -98,6 +99,7 @@ def thay_the(
     if loi:
         raise HoaDonBanValidationError(loi)
     try:
+        hd.ma = svc.cap_ma()
         repo.them(hd)
         for r in rows:
             hd.lines.append(SalesInvoiceLine(**r))

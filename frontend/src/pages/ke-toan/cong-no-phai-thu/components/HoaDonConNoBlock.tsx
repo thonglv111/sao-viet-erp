@@ -29,7 +29,7 @@ import { chuHanDu, HangXep, OTien } from "../../shared/NganCongNo";
 
 type Xep = "don" | "han";
 
-const CO_GIAN = 84;
+const CO_GIAN = 112;
 
 type CotTien = "amount" | "hoan_khong_don" | "deposit_offset_amount" | "direct_received_amount" | "remaining_amount";
 
@@ -97,8 +97,8 @@ export function HoaDonConNoBlock({
   // còn ngày ("28/08/2026" 81 ⇒ 98, nới 102 cho "chưa đặt hạn" 84 + viền); tiêu đề "Số hoá đơn" 67 ⇒ 84; Ký hiệu
   // ("1C26TSV") 58 ⇒ 76; tiền giữ đúng sức chứa cũ (Giá trị / Đã thu / Còn nợ ~82px chữ, Trừ cọc ~74px). Tổng 808px.
   const theoHan = xep === "han";
-  const rong: (number | null)[] = [null, 76, ...(theoHan ? [96] : []), 98, 102, 98, 90, 98, 98, ...(coThu ? [64] : [])];
-  // Ô nhãn của dòng nhóm / dòng Cộng trải hết các cột trước Giá trị: Số, Ký hiệu, [Đơn bán], Ngày, Hạn thu.
+  const rong: (number | null)[] = [null, 90, ...(theoHan ? [96] : []), 94, 96, 96, 82, 82, 96, ...(coThu ? [60] : [])];
+  // Ô nhãn của dòng nhóm / dòng Cộng trải hết các cột trước Giá trị: Mã, Số, [Đơn bán], Ngày, Hạn thu.
   const cotDau = theoHan ? 5 : 4;
   const toiThieu = rong.reduce<number>((t, w) => t + (w ?? CO_GIAN), 0);
 
@@ -106,10 +106,10 @@ export function HoaDonConNoBlock({
   const dong = (row: ReceivableItemRow) => (
     <Fragment key={khoaPhan(row)}>
       <tr>
-        <td title={soHoaDonHien(row.invoice_number)}>
+        <td title={soHoaDonHien(row.invoice_number, row.hoa_don_ma)}>
           {onChon && row.remaining_amount > 0 ? (
             <label className="kt-gop-trong">
-              <input type="checkbox" aria-label={`Chọn hoá đơn số ${soHoaDonHien(row.invoice_number)}${hauToDon(row)}`}
+              <input type="checkbox" aria-label={`Chọn hoá đơn ${soHoaDonHien(row.invoice_number, row.hoa_don_ma)}${hauToDon(row)}`}
                 checked={chon?.has(khoaPhan(row)) ?? false}
                 onChange={() => {
                   const moi = new Set(chon);
@@ -117,13 +117,15 @@ export function HoaDonConNoBlock({
                   else moi.add(khoaPhan(row));
                   onChon(moi);
                 }} />
-              {soHoaDonHien(row.invoice_number)}
+              {soHoaDonHien(row.invoice_number, row.hoa_don_ma)}
             </label>
           ) : (
-            soHoaDonHien(row.invoice_number)
+            soHoaDonHien(row.invoice_number, row.hoa_don_ma)
           )}
         </td>
-        <td className="lds-mu">{row.invoice_symbol}</td>
+        <td title={row.invoice_number ? [row.invoice_symbol, row.invoice_number].filter(Boolean).join(" ") : undefined}>
+          {row.invoice_number || <span className="lds-mu3">Không số</span>}
+        </td>
         {theoHan && (
           <td title={hienLienHe ? `${row.order_code}, người liên hệ ${tenLh(row)}` : undefined}>
             {row.order_code}
@@ -141,7 +143,7 @@ export function HoaDonConNoBlock({
         {coThu && (
           <td className="lds-nut">
             {row.remaining_amount > 0 && (
-              <button type="button" className="kt-btn kt-btn--nho" aria-label={`Thu tiền hoá đơn số ${soHoaDonHien(row.invoice_number)}${hauToDon(row)}`}
+              <button type="button" className="kt-btn kt-btn--nho" aria-label={`Thu tiền hoá đơn ${soHoaDonHien(row.invoice_number, row.hoa_don_ma)}${hauToDon(row)}`}
                 onClick={() => onThu(row)}>
                 Thu
               </button>
@@ -213,8 +215,8 @@ export function HoaDonConNoBlock({
           </colgroup>
           <thead>
             <tr>
+              <th>Mã</th>
               <th>Số hoá đơn</th>
-              <th>Ký hiệu</th>
               {theoHan && <th>Đơn bán</th>}
               <th>Ngày</th>
               <th>Hạn thu</th>

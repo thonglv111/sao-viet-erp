@@ -210,7 +210,7 @@ export function ReceiptsDrawer({
   const heQuaHuy =
     // Chỉ hoá đơn còn hiệu lực mới "quay lại còn nợ": hoá đơn đã hủy máy chủ ép còn nợ về 0.
     phieu.source_type === "sales_invoice" && phieu.status === "received" && hoaDon?.status === "issued"
-      ? `Hoá đơn ${soHoaDonHien(hoaDon.invoice_number)} sẽ quay lại còn nợ ${tien(hoaDon.remaining_amount + phieu.amount_vnd)}`
+      ? `Hoá đơn ${soHoaDonHien(hoaDon.invoice_number, hoaDon.ma)} sẽ quay lại còn nợ ${tien(hoaDon.remaining_amount + phieu.amount_vnd)}`
       : phieu.source_type === "order_deposit" && phieu.status === "received"
         ? `${phieu.order_code ? `Đơn ${phieu.order_code}` : "Đơn bán"} sẽ bớt ${tien(phieu.amount_vnd)} đã cọc`
         : "Phiếu còn trong sổ với dấu Đã hủy";
@@ -387,7 +387,7 @@ export function ReceiptsDrawer({
                     {phieu.lines!.map((l) => {
                       // Đối chiếu chỉ có cho dòng hoá đơn (cọc không phải nợ).
                       const dc = l.sales_invoice_id != null || l.invoice_number
-                        ? phieu.doi_chieu?.find((d) => d.order_code === l.order_code && d.invoice_number === l.invoice_number)
+                        ? phieu.doi_chieu?.find((d) => d.order_code === l.order_code && d.invoice_number === l.invoice_number && d.hoa_don_ma === l.hoa_don_ma)
                         : undefined;
                       return (
                         <tr key={l.sales_invoice_id != null ? `hd-${l.sales_invoice_id}:${l.order_id}` : `coc-${l.order_id}`}>
@@ -398,7 +398,7 @@ export function ReceiptsDrawer({
                               l.order_code
                             )}
                           </td>
-                          <td>{l.sales_invoice_id != null || l.invoice_number ? nhanHoaDon(l.invoice_number) : "Cọc"}</td>
+                          <td>{l.sales_invoice_id != null || l.invoice_number ? nhanHoaDon(l.invoice_number, l.hoa_don_ma) : "Cọc"}</td>
                           <td className="n"><OSo so={dc?.truoc_do} /></td>
                           <td className="n">{vietSo(l.amount)}</td>
                           <td className="n"><OSo so={dc?.con_no_sau} /></td>
@@ -448,7 +448,10 @@ export function ReceiptsDrawer({
                     <tbody>
                       <tr>
                         <td style={{ whiteSpace: "normal", lineHeight: "20px" }}>
-                          <span className="kt-ma-hd">{hoaDon.invoice_number ? [hoaDon.invoice_symbol, hoaDon.invoice_number].filter(Boolean).join(" ") : soHoaDonHien(null)}</span>
+                          <span className="kt-ma-hd">{soHoaDonHien(hoaDon.invoice_number, hoaDon.ma)}</span>
+                          {hoaDon.ma && hoaDon.invoice_number && (
+                            <div className="lds-mu">{[hoaDon.invoice_symbol, hoaDon.invoice_number].filter(Boolean).join(" ")}</div>
+                          )}
                           {hoaDon.status === "cancelled" && <TheNho>Đã hủy</TheNho>}
                         </td>
                         <td>{ngay(ngayChungTu(hoaDon))}</td>

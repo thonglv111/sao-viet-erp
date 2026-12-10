@@ -58,7 +58,7 @@ export type QuyenNgan = {
  *  ba tên giấy xếp thành sáu dòng, bảng cao 250px). Khung hẹp hơn thì bảng cuộn ngang. */
 const COT_DOT = [56, 120, null];
 const COT_TIEN_DOT = [116, 106, 106, 116, 116];
-const COT_GOP = [120, 72, 104, 112, 112, 112];
+const COT_GOP = [104, 128, 148, 104, 108, 104];
 const rongToiThieu = (cot: (number | null)[]) => cot.reduce<number>((t, w) => t + (w ?? 200), 0);
 
 export function VouchersDrawer({
@@ -181,9 +181,9 @@ export function VouchersDrawer({
   const moDon = laDonMua && !gop && nguon.ma && onMoDonMua ? () => onMoDonMua(nguon.ma!) : undefined;
   // Phiếu gộp: mỗi đơn mua của các dòng một lần, theo thứ tự dòng.
   const maDonGop = gop ? [...new Set(phieu.lines!.map((l) => l.purchase_code).filter((m): m is string => !!m))] : [];
-  // Số hóa đơn mua của các dòng dịch vụ (không mở được như đơn mua, chỉ để đọc).
+  // Mã hóa đơn mua của các dòng dịch vụ (không mở được như đơn mua, chỉ để đọc).
   const soHoaDonDichVu = gop
-    ? [...new Set(phieu.lines!.filter(laDongDichVu).map((l) => l.invoice_number).filter((m): m is string => !!m))]
+    ? [...new Set(phieu.lines!.filter(laDongDichVu).map((l) => l.hoa_don_ma ?? l.invoice_number).filter((m): m is string => !!m))]
     : [];
   const chiDichVu = gop && phieu.lines!.every(laDongDichVu);
 
@@ -352,7 +352,7 @@ export function VouchersDrawer({
                         <tr key={laDongDichVu(l) ? `hd:${l.purchase_invoice_id}` : `${l.purchase_request_id}:${l.delivery_id ?? "coc"}`}>
                           <td>
                             {laDongDichVu(l) ? (
-                              l.invoice_number || <span className="lds-mu3">–</span>
+                              l.hoa_don_ma || l.invoice_number || <span className="lds-mu3">–</span>
                             ) : onMoDonMua && l.purchase_code ? (
                               <button type="button" className="kt-lk" onClick={() => onMoDonMua(l.purchase_code!)}>
                                 {l.purchase_code}
@@ -369,7 +369,7 @@ export function VouchersDrawer({
                               </>
                             ) : l.delivery_seq_no != null ? `Đợt ${l.delivery_seq_no}` : "Cọc"}
                           </td>
-                          <td>{laDongDichVu(l) ? <span className="lds-mu3">–</span> : l.invoice_number || <span className="lds-mu3">–</span>}</td>
+                          <td>{l.invoice_number || <span className="lds-mu3">–</span>}</td>
                           <td className="n"><OSo so={dc?.truoc_do} /></td>
                           <td className="n">{vietSo(l.amount)}</td>
                           <td className="n"><OSo so={dc?.con_no_sau} /></td>

@@ -17,6 +17,7 @@ export interface CotHDM extends CotLuoi {
 }
 
 export const COT_HDM: CotHDM[] = [
+  { key: "ma", label: "Mã", coDinh: true, w: 104 },
   { key: "ngay", label: "Ngày hóa đơn", coDinh: true, w: 112 },
   { key: "ncc", label: "Nhà cung cấp", w: 210 },
   { key: "ky_hieu", label: "Ký hiệu", w: 104 },
@@ -39,6 +40,8 @@ const TOI_DA_PHIEU = 2;
 
 function O({ cot, hd }: { cot: string; hd: HoaDonMua }) {
   switch (cot) {
+    case "ma":
+      return <td>{hd.ma}</td>;
     case "ngay":
       return <td>{ngay(hd.invoice_date)}</td>;
     case "ncc":

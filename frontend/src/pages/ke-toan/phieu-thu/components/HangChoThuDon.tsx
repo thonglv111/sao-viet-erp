@@ -44,7 +44,7 @@ export function gopDongChoThu(coc: CocChoThu[], hoaDon: HoaDonChoThu[]): DongCho
 
 /** Khoá theo PHẦN (chứng từ, đơn): chứng từ gộp hai đơn là hai dòng riêng. */
 const khoaDong = (d: DongChoThu) => (d.loai === "coc" ? `coc-${d.r.order_id}` : `hd-${khoaPhan(d.r)}`);
-const nhanKhoan = (d: DongChoThu) => (d.loai === "coc" ? "Cọc" : nhanHoaDon(d.r.invoice_number));
+const nhanKhoan = (d: DongChoThu) => (d.loai === "coc" ? "Cọc" : nhanHoaDon(d.r.invoice_number, d.r.hoa_don_ma));
 
 /** Ảnh chụp một khoản cho form phiếu thu gộp. */
 export function khoanThuGop(d: DongChoThu): KhoanThuGop {
@@ -277,7 +277,7 @@ function PopupKhoanThu({
   return (
     <ChiTietKhoan
       {...chung}
-      tieuDe={`Hoá đơn ${soHoaDonHien(h.invoice_number)} đơn ${h.order_code}`}
+      tieuDe={`Hoá đơn ${soHoaDonHien(h.invoice_number, h.hoa_don_ma)} đơn ${h.order_code}`}
       nhanHang="Hàng trên hoá đơn"
       tong={ct ? [
         { nhan: "Cộng tiền hàng", tien: tienHang },
@@ -298,7 +298,7 @@ function PopupKhoanThu({
       nut={onLap && <button type="button" className="kt-btn kt-btn--chinh" onClick={onLap}>Lập phiếu thu</button>}
       thongTin={[
         { nhan: "Hạn thu", giaTri: h.due_date ? ngay(h.due_date) : <span className="lds-mu">chưa đặt hạn</span> },
-        { nhan: "Hoá đơn", giaTri: <>{soHd}<br /><span className="lds-mu">{`ngày chứng từ ${ngay(ngayChungTu(h))}`}</span></> },
+        { nhan: "Số hoá đơn", giaTri: <>{soHd}<br /><span className="lds-mu">{`ngày chứng từ ${ngay(ngayChungTu(h))}`}</span></> },
         { nhan: "Đơn bán", giaTri: maDon },
       ]}
     />
@@ -324,8 +324,8 @@ function oChoThu(
       return d.loai === "coc" ? (
         <td key={key}>{maDon}</td>
       ) : (
-        <td key={key} title={`Hóa đơn ${soHoaDonHien(d.r.invoice_number)} đơn ${r.order_code}`}>
-          {nhanHoaDon(d.r.invoice_number)} <span className="lds-mu">đơn</span> {maDon}
+        <td key={key} title={`Hóa đơn ${soHoaDonHien(d.r.invoice_number, d.r.hoa_don_ma)}${d.r.hoa_don_ma && d.r.invoice_number ? ` số ${d.r.invoice_number}` : ""} đơn ${r.order_code}`}>
+          {nhanHoaDon(d.r.invoice_number, d.r.hoa_don_ma)} <span className="lds-mu">đơn</span> {maDon}
         </td>
       );
     case "han":

@@ -168,6 +168,7 @@ class HoaHongService:
                 "employee_id": emp_id, "receipt_id": int(rid), "so_phieu": doc_no or code,
                 "order_id": o.id, "order_no": o.order_no,
                 "invoice_no": inv.invoice_number if inv is not None else None, "hoa_don_huy": huy,
+                "hoa_don_ma": inv.ma if inv is not None else None,
                 "ngay_hoa_don": (inv.invoice_date or inv.ngay_chung_tu) if inv is not None else None,
                 "ngay_thu": ngay_thu, "so_ngay": so_ngay, "tien_thu": tien,
                 "goc": goc, "pct": pct, "pct_rieng": rieng,

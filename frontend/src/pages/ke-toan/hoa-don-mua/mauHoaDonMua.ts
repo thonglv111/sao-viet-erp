@@ -10,7 +10,7 @@ export const dongChuaGhiMau = (ph: Partial<HoaDonMuaDongChuaGhi> = {}): HoaDonMu
 });
 
 export const hoaDonMuaMau = (ph: Partial<HoaDonMua> = {}): HoaDonMua => ({
-  id: 1, supplier_id: 5, supplier_name: "Công ty Giấy Hồng Hà", supplier_code: "NCC-005", invoice_symbol: "1C26TAA",
+  id: 1, ma: "HDM00001", supplier_id: 5, supplier_name: "Công ty Giấy Hồng Hà", supplier_code: "NCC-005", invoice_symbol: "1C26TAA",
   invoice_number: "0004571", invoice_date: "2026-12-02", tien_truoc_thue_go: 10_000_000, tien_thue_go: 1_000_000,
   tong_go: 11_000_000, status: "issued", due_date: "2027-01-01", note: null, cancel_reason: null, cancelled_at: null,
   created_by_id: 1, created_by_name: "Kế toán", created_at: "2026-12-02T03:00:00Z", updated_at: null,

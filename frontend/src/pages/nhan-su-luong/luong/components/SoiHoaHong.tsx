@@ -155,7 +155,8 @@ export function SoiHoaHong({
                         <td>{k.so_phieu ?? `#${k.receipt_id}`}</td>
                         <td>{k.order_no ?? `#${k.order_id}`}</td>
                         <td>
-                          {k.invoice_no ?? (k.ngay_hoa_don ? "Không số" : "Tiền cọc")}
+                          {k.hoa_don_ma ?? k.invoice_no ?? (k.ngay_hoa_don ? "Không số" : "Tiền cọc")}
+                          {k.hoa_don_ma && k.invoice_no && <div className="cc-note">{`số ${k.invoice_no}`}</div>}
                           {k.hoa_don_huy && <div className="cc-note">đã huỷ</div>}
                         </td>
                         <td>{ngay(k.ngay_hoa_don)}</td>

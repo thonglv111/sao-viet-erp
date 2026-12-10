@@ -90,7 +90,7 @@ _COT_PHIEU_THU_MAT = (
 
 #: Cột đầu chứng từ của BẢN NHẸ phần chứng từ bán (`hoa_don_phat_hanh_nhe`) — cùng tên thuộc tính ORM.
 _COT_HOA_DON_NHE = (
-    "id", "customer_id", "invoice_symbol", "invoice_number", "invoice_date", "ngay_chung_tu",
+    "id", "ma", "customer_id", "invoice_symbol", "invoice_number", "invoice_date", "ngay_chung_tu",
     "ngay_tinh_han", "loai", "het_hieu_luc_tu", "payment_term_days_snapshot", "due_date",
     "customer_name_snapshot", "status", "created_at", "ke_thue_tndn_pct",
 )
@@ -645,7 +645,8 @@ class AccountingRepository:
                     func.lower(PaymentReceipt.order_no_snapshot).like(like),
                     func.lower(PaymentReceipt.customer_name_snapshot).like(like),
                     PaymentReceipt.lines.any(PaymentReceiptLine.sales_invoice.has(
-                        func.lower(SalesInvoice.invoice_number).like(like)
+                        or_(func.lower(SalesInvoice.invoice_number).like(like),
+                            func.lower(SalesInvoice.ma).like(like))
                     )),
                     PaymentReceipt.lines.any(PaymentReceiptLine.order.has(
                         func.lower(Order.order_no).like(like)
@@ -1641,12 +1642,12 @@ class AccountingRepository:
         return self.hoa_don_phat_hanh_nhe(order_ids=ids)
 
     def hoa_don_huy_da_thu(self, order_ids) -> dict[int, list[str]]:
-        """`{order_id: [số chứng từ KHÔNG còn sinh nợ mà khách đã trả tiền cho đơn này]}`."""
+        """`{order_id: [mã chứng từ KHÔNG còn sinh nợ mà khách đã trả tiền cho đơn này]}`."""
         ids = sorted({int(i) for i in order_ids if i})
         if not ids:
             return {}
         stmt = (
-            select(PaymentReceiptLine.order_id, SalesInvoice.id, SalesInvoice.invoice_number)
+            select(PaymentReceiptLine.order_id, SalesInvoice.id, SalesInvoice.invoice_number, SalesInvoice.ma)
             .join(PaymentReceiptLine, PaymentReceiptLine.sales_invoice_id == SalesInvoice.id)
             .join(PaymentReceipt, PaymentReceipt.id == PaymentReceiptLine.payment_receipt_id)
             .where(PaymentReceiptLine.order_id.in_(ids),
@@ -1655,8 +1656,8 @@ class AccountingRepository:
             .distinct().order_by(PaymentReceiptLine.order_id, SalesInvoice.invoice_number, SalesInvoice.id)
         )
         ra: dict[int, list[str]] = {}
-        for oid, hd_id, so in self.db.execute(stmt):
-            ra.setdefault(int(oid), []).append(so or f"HĐ #{hd_id}")
+        for oid, hd_id, so, ma in self.db.execute(stmt):
+            ra.setdefault(int(oid), []).append(ma or so or f"HĐ #{hd_id}")
         return ra
 
     def phieu_chi_hoan_khach(self) -> list[PaymentVoucher]:

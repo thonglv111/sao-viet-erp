@@ -158,7 +158,7 @@ export function HoaDonMuaPage({ eventTick = 0 }: { navigate?: NavigateFn; eventT
         <LocNhanhTrangThai muc={muc} dang={loc.trang_thai ?? "tat_ca"}
           onChon={(k) => setLoc((l) => ({ ...l, trang_thai: k === "tat_ca" ? undefined : (k as LocHDM["trang_thai"]) }))} />
         <div className="lds-loc__thanh tl-thanh" role="search">
-          <OTim value={tim} onChange={setTim} placeholder="Tìm nhà cung cấp, số hóa đơn, phiếu mua…" ariaLabel="Tìm hóa đơn mua" />
+          <OTim value={tim} onChange={setTim} placeholder="Tìm mã, nhà cung cấp, số hóa đơn…" ariaLabel="Tìm hóa đơn mua" />
           <ThanhLoc ky={ky} moc={MOC_HDM} onKy={setKy} dieuKien={dieuKien} loc={loc} onLoc={setLoc} />
           <ChonCot cot={COT_HDM} {...luoi.chonCot} />
         </div>

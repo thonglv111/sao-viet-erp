@@ -26,12 +26,15 @@ from ...models.accounting import (
     SalesInvoice,
     SalesInvoiceLine,
 )
+from ...models.document_sequence import SEQ_DOC_TYPE_SALES_INVOICE
 from ...models.order import STATUS_ORDERED
 from ...repositories.audit_repo import AuditLogRepository
+from ...repositories.document_sequence_repo import DocumentSequenceRepository
 from ...repositories.hoa_don_ban_repo import BoLoc, HoaDonBanRepository
 from ..cong_no_khoa_ky import loi_ky_khoa
-from ..dinh_dang import so_vn
+from ..dinh_dang import so_vn, ten_hoa_don
 from ..hoa_don_theo_giao import _ngay_vn
+from ..sequence_service import SequenceService
 from .gia_tri_luot import KIND_TM, KIND_TRIP, gia_tri_theo_dong_luot, la_don_thuong_mai
 from .phan import dung_lai_phan
 from .tien_dong import tien_dong_hang, qty_con
@@ -65,6 +68,10 @@ class HoaDonBanService:
     def __init__(self, repo: HoaDonBanRepository, audit: AuditLogRepository) -> None:
         self.repo = repo
         self.audit = audit
+
+    def cap_ma(self) -> str:
+        """Mã HDB kế tiếp. Bộ đếm đi chung giao dịch với chứng từ nên ghi hỏng thì số được trả lại."""
+        return SequenceService(DocumentSequenceRepository(self.repo.db)).generate_flat_code(SEQ_DOC_TYPE_SALES_INVOICE)
 
     # --- đọc ------------------------------------------------------------------------------------
 
@@ -100,7 +107,7 @@ class HoaDonBanService:
 
     def _dau(self, hd: SalesInvoice, ten: dict[int, str]) -> dict:
         return {
-            "id": hd.id, "customer_id": hd.customer_id, "customer_name": hd.customer_name_snapshot,
+            "id": hd.id, "ma": hd.ma, "customer_id": hd.customer_id, "customer_name": hd.customer_name_snapshot,
             "ngay_chung_tu": hd.ngay_chung_tu, "loai": hd.loai, "status": hd.status,
             "invoice_symbol": hd.invoice_symbol, "invoice_number": hd.invoice_number,
             "invoice_date": hd.invoice_date, "co_so": bool(hd.invoice_number),
@@ -230,7 +237,7 @@ class HoaDonBanService:
     def _lien_ket(self, hd: SalesInvoice) -> dict:
         """Liên kết thay thế / điều chỉnh, mỗi loại một truy vấn: ngăn chi tiết không phải tự dò."""
         def gon(h: SalesInvoice) -> dict:
-            return {"id": h.id, "so": self._so_lien_ket(h), "ngay_chung_tu": h.ngay_chung_tu}
+            return {"id": h.id, "ma": h.ma, "so": self._so_lien_ket(h), "ngay_chung_tu": h.ngay_chung_tu}
 
         boi = self.repo.dau_theo_id(hd.thay_boi_id) if hd.thay_boi_id else None
         return {
@@ -431,6 +438,7 @@ class HoaDonBanService:
         if loi:
             raise HoaDonBanValidationError(loi)
         try:
+            hd.ma = self.cap_ma()
             self.repo.them(hd)
             for r in rows:
                 hd.lines.append(SalesInvoiceLine(**r))
@@ -448,7 +456,7 @@ class HoaDonBanService:
     def _mo_ta(hd: SalesInvoice, don_theo_id: dict) -> str:
         ma = ", ".join(sorted(d.order_no for d in don_theo_id.values()))
         so = f"{hd.invoice_symbol} {hd.invoice_number}" if hd.invoice_number else "không số"
-        return f"{hd.customer_name_snapshot} <- {ma} ({so}): {so_vn(int(hd.amount_vnd or 0))}đ"
+        return f"{hd.ma}: {hd.customer_name_snapshot} <- {ma} ({so}): {so_vn(int(hd.amount_vnd or 0))}đ"
 
     def sua(self, hoa_don_id: int, *, actor, lines: list[dict] | None = None, **truong) -> dict:
         hd = self._lay(hoa_don_id, khoa=True)
@@ -534,7 +542,7 @@ class HoaDonBanService:
         hd.cancelled_at = _now()
         self.audit.create(
             actor_user_id=actor.id, action="cancel_chung_tu_ban", target=f"sales_invoice:{hd.id}",
-            detail=f"{hd.invoice_number or 'không số'}: {ly_do}", commit=False)
+            detail=f"{ten_hoa_don(hd.ma, hd.invoice_number)}: {ly_do}", commit=False)
         self.repo.luu(hd)
         return self._ra(self._lay(hd.id), day_du=True)
 
@@ -559,7 +567,7 @@ class HoaDonBanService:
             db = self.repo.db
             repo = AccountingRepository(db)
             don = [p["order_id"] for p in hoa_don.get("parts", [])]
-            ma_moi = (hoa_don.get("invoice_number") or f"CT-{hoa_don['id']}") if moi else None
+            ma_moi = hoa_don.get("ma") if moi else None
             for p in hoa_don.get("parts", []):
                 bao_hang_cho(db, repo, actor_id=actor_id, order_id=p["order_id"],
                              order_code=p.get("order_code"), hoa_don_moi=ma_moi)

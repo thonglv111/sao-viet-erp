@@ -9,7 +9,7 @@ import { khoaPhan } from "../../shared/phanHoaDon";
 import { HoaDonConNoBlock } from "./HoaDonConNoBlock";
 
 const PHAN: ReceivableItemRow = {
-  invoice_id: 5, part_id: 51, invoice_symbol: "C26TAA", invoice_number: "0000777", invoice_date: "2026-12-01",
+  invoice_id: 5, hoa_don_ma: "HDB00005", part_id: 51, invoice_symbol: "C26TAA", invoice_number: "0000777", invoice_date: "2026-12-01",
   ngay_chung_tu: "2026-12-02", ngay_tinh_han: "2026-12-02", order_id: 40, order_code: "DH-0040", customer_id: 12,
   customer_name: "An Phát", due_date: "2027-01-01", chua_dat_han: false, overdue_days: 0, aging_bucket: null,
   amount: 6_000_000, direct_received_amount: 0, deposit_offset_amount: 0, received_amount: 0,
@@ -42,7 +42,7 @@ describe("HoaDonConNoBlock — khoá theo phần", () => {
     expect(screen.getByRole("checkbox", { name: /đơn DH-0040/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /đơn DH-0041/ })).not.toBeChecked();
     // Hai nút Thu riêng, mỗi nút gắn đúng phần.
-    expect(screen.getByRole("button", { name: /Thu tiền hoá đơn số 0000777 đơn DH-0041/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Thu tiền hoá đơn HDB00005 đơn DH-0041/ })).toBeInTheDocument();
   });
 
   it("bấm Thu gửi đúng dòng của phần đó", async () => {
@@ -51,7 +51,7 @@ describe("HoaDonConNoBlock — khoá theo phần", () => {
       <HoaDonConNoBlock items={[PHAN, PHAN_HAI]} homNay="2026-12-04" khachChuaDatHan={false} dangLoc={false}
         coThu onThu={onThu} />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /Thu tiền hoá đơn số 0000777 đơn DH-0041/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Thu tiền hoá đơn HDB00005 đơn DH-0041/ }));
     expect(onThu).toHaveBeenCalledWith(expect.objectContaining({ invoice_id: 5, order_id: 41, part_id: 52 }));
   });
 

@@ -458,7 +458,7 @@ export function NganGhi({
     <NganPhai
       tang={sua ? 1 : 0}
       duongDan="Hóa đơn mua"
-      tieuDe={sua ? `Sửa hóa đơn ${sua.invoice_number}` : "Ghi hóa đơn mua"}
+      tieuDe={sua ? `Sửa hóa đơn ${sua.ma}` : "Ghi hóa đơn mua"}
       onDong={onDong}
       chanDong={() => daSua}
       cauHoiBo="Bỏ hóa đơn đang ghi?"

@@ -76,6 +76,7 @@ class PhieuMuaRefOut(BaseModel):
 
 class HoaDonMuaDauOut(BaseModel):
     id: int
+    ma: str | None = None
     supplier_id: int
     supplier_name: str | None = None
     supplier_code: str | None = None

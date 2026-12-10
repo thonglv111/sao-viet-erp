@@ -599,6 +599,8 @@ class PurchaseInvoice(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Mã nội bộ HDM00001: máy chủ cấp lúc ghi, không đổi, huỷ vẫn giữ.
+    ma: Mapped[str | None] = mapped_column(String(16), nullable=True, unique=True, index=True)
     supplier_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("suppliers.id", ondelete="RESTRICT"), index=True, nullable=False
     )

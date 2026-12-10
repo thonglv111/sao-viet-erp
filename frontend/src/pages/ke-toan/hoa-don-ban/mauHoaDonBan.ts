@@ -13,7 +13,7 @@ export const luotMau = (ph: Partial<HoaDonBanLuot> = {}): HoaDonBanLuot => ({
 });
 
 export const hoaDonMau = (ph: Partial<HoaDonBan> = {}): HoaDonBan => ({
-  id: 1, customer_id: 12, customer_name: "Thực phẩm An Phát", ngay_chung_tu: "2026-12-02", loai: "goc",
+  id: 1, ma: "HDB00001", customer_id: 12, customer_name: "Thực phẩm An Phát", ngay_chung_tu: "2026-12-02", loai: "goc",
   status: "issued", invoice_symbol: "C26TAA", invoice_number: "0001234", invoice_date: "2026-12-02",
   co_so: true, ngay_tinh_han: "2026-12-02", due_date: null, payment_term_days_snapshot: null,
   thay_boi_id: null, het_hieu_luc_tu: null, ghi_chu: null, amount_vnd: 11_000_000,

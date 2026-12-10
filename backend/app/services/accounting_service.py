@@ -90,15 +90,16 @@ from ..repositories.user_repo import UserRepository
 from ..storage import get_storage, key_from_url, make_key, url_from_key
 from . import bao_cao_cong_no
 from .cong_no_khoa_ky import loi_ky_khoa
-from .dinh_dang import so_vn
+from .dinh_dang import so_vn, ten_hoa_don
 from .ky_luong_guard import ly_do_ky_luong_da_khoa
-from .hoa_don_mua import dot_thieu_hoa_don, hoa_don_cua_dot, so_hoa_don_ghep
+from .hoa_don_mua import dot_thieu_hoa_don, hoa_don_cua_dot, ma_hoa_don_ghep, so_hoa_don_ghep
 from .hoa_don_mua.no_dich_vu import (
     dong_chi_dich_vu,
     khoan_dich_vu,
     khoan_dich_vu_cua,
     nhan_hoa_don,
     dien_giai_theo_id,
+    ma_hoa_don_theo_id,
     nhan_hoa_don_theo_id,
 )
 from .hoa_don_theo_giao import _ngay_vn
@@ -517,6 +518,7 @@ def receivable_rows(
                 "part_id": invoice.part_id,
                 "invoice_symbol": invoice.invoice_symbol,
                 "invoice_number": invoice.invoice_number,
+                "hoa_don_ma": invoice.ma,
                 # Ngày hiển thị: ngày hóa đơn, chứng từ không số thì ngày chứng từ.
                 "invoice_date": invoice.invoice_date or invoice.ngay_chung_tu,
                 "ngay_chung_tu": invoice.ngay_chung_tu,
@@ -907,6 +909,7 @@ class AccountingService:
                 "due_date": han_tra_dot(m["delivery"], row.supplier),
                 "invoice_symbol": _hd_dau(hd_theo_dot, m["delivery"].id, "invoice_symbol"),
                 "invoice_number": so_hoa_don_ghep(hd_theo_dot.get(m["delivery"].id, [])),
+                "hoa_don_ma": ma_hoa_don_ghep(hd_theo_dot.get(m["delivery"].id, [])),
                 "invoice_date": _hd_dau(hd_theo_dot, m["delivery"].id, "invoice_date"),
                 "hoa_don_files": _file_hoa_don(m["delivery"]),
                 "amount": m["amount"],
@@ -1574,6 +1577,7 @@ class AccountingService:
                             "aging_bucket": ro_tuoi(so_ngay_tre) if so_ngay_tre > 0 else None,
                             "invoice_symbol": d["invoice_symbol"],
                             "invoice_number": d["invoice_number"],
+                            "hoa_don_ma": d["hoa_don_ma"],
                             "invoice_date": d["invoice_date"],
                             "hoa_don_files": d["hoa_don_files"],
                             "amount": d["amount"],
@@ -1669,7 +1673,7 @@ class AccountingService:
                     "purchase_request_id": None,
                     "purchase_invoice_id": k.id,
                     "dien_giai": k.dien_giai,
-                    "code": k.so,
+                    "code": k.ma or k.so,
                     "status": PI_ISSUED,
                     "lines": [],
                     "delivery_id": None,
@@ -1681,6 +1685,7 @@ class AccountingService:
                     "aging_bucket": ro_tuoi(so_ngay_tre) if so_ngay_tre > 0 else None,
                     "invoice_symbol": k.ky_hieu or None,
                     "invoice_number": k.so_hd,
+                    "hoa_don_ma": k.ma,
                     "invoice_date": k.invoice_date,
                     "hoa_don_files": [
                         {"id": a.id, "file_name": a.file_name, "file_url": a.file_url, "file_type": a.file_type}
@@ -1709,7 +1714,8 @@ class AccountingService:
                     "delivery_seq_no": None,
                     "purchase_request_id": None,
                     "purchase_invoice_id": k.id,
-                    "purchase_code": k.so,
+                    "purchase_code": k.ma or k.so,
+                    "hoa_don_ma": k.ma,
                     "amount": int(dong.amount_vnd),
                     "voucher_amount": int(v.amount_vnd),
                     "so_dong": len(v.lines),
@@ -1948,11 +1954,11 @@ class AccountingService:
         ra = []
         for k in ds:
             ten = ncc[k.supplier_id].name if k.supplier_id in ncc else "(không rõ NCC)"
-            if tim and tim not in f"{ten} {k.so} {k.dien_giai or ''}".lower():
+            if tim and tim not in f"{ten} {k.ma or ''} {k.so} {k.dien_giai or ''}".lower():
                 continue
             ra.append({
                 "purchase_invoice_id": k.id, "supplier_id": k.supplier_id, "supplier_name": ten,
-                "so_hoa_don": k.so, "invoice_date": k.invoice_date, "han": k.han,
+                "so_hoa_don": k.so, "hoa_don_ma": k.ma, "invoice_date": k.invoice_date, "han": k.han,
                 "qua_han": k.han is not None and k.han < hom_nay, "dien_giai": k.dien_giai,
                 "tien": k.tien, "da_chi": k.da_chi, "con_no": k.con_no,
             })
@@ -2007,14 +2013,14 @@ class AccountingService:
             con = cho.get((inv.id, don_id), {}).get("con", 0)
             if con <= 0:
                 raise AccountingValidationError(
-                    f"Hóa đơn {inv.invoice_number} không còn {TEN_LOAI[loai].lower()} chờ chi "
+                    f"Hóa đơn {ten_hoa_don(inv.ma, inv.invoice_number)} không còn {TEN_LOAI[loai].lower()} chờ chi "
                     "(chưa thu đủ hoặc đã chi hết).")
             if so > con:
                 raise AccountingValidationError(
-                    f"Số chi vượt phần còn phải chi của hóa đơn {inv.invoice_number} ({so_vn(con)} đ).")
+                    f"Số chi vượt phần còn phải chi của hóa đơn {ten_hoa_don(inv.ma, inv.invoice_number)} ({so_vn(con)} đ).")
             tong += so
         dau = hoa_don[ids[0]]
-        so_hd = list(dict.fromkeys(hoa_don[i].invoice_number or f"#{i}" for i in ids))
+        so_hd = list(dict.fromkeys(ten_hoa_don(hoa_don[i].ma, hoa_don[i].invoice_number) for i in ids))
         values = {
             **shared,
             "source_type": NGUON_CK_KE[loai],
@@ -2151,7 +2157,7 @@ class AccountingService:
         co_hoa_don = any(isinstance(pu, PurchaseInvoice) for pu, _ in chuan_bi)
         if isinstance(dau, PurchaseInvoice):
             voucher = self._new_voucher(None, p0, actor.id, doc_no=doc_no)
-            ma_dau = nhan_hoa_don(dau.invoice_symbol, dau.invoice_number)
+            ma_dau = dau.ma or nhan_hoa_don(dau.invoice_symbol, dau.invoice_number)
             voucher.supplier_id = dau.supplier_id
             voucher.supplier_name_snapshot = dau.supplier.name
             voucher.supplier_tax_code_snapshot = dau.supplier.tax_code
@@ -2290,6 +2296,7 @@ class AccountingService:
             "customer_id": invoice.customer_id,
             "customer_name": invoice.customer_name_snapshot,
             "invoice_symbol": invoice.invoice_symbol,
+            "ma": invoice.ma,
             "invoice_number": invoice.invoice_number,
             "invoice_date": invoice.invoice_date,
             "ngay_chung_tu": invoice.ngay_chung_tu,
@@ -2464,7 +2471,7 @@ class AccountingService:
             actor_user_id=actor.id,
             action="cancel_sales_invoice",
             target=f"sales_invoice:{saved.id}",
-            detail=f"{saved.invoice_number or 'HĐ #' + str(saved.id)}: {cleaned}",
+            detail=f"{ten_hoa_don(saved.ma, saved.invoice_number)}: {cleaned}",
         )
         return self._sales_invoice_out(saved)
 
@@ -2492,6 +2499,7 @@ class AccountingService:
                 "sales_invoice_number": (
                     row.sales_invoice.invoice_number if row.sales_invoice else None
                 ),
+                "sales_invoice_ma": row.sales_invoice.ma if row.sales_invoice else None,
                 "applied_to": "deposit_offset" if row.la_coc else "sales_invoice",
                 "receipt_method": row.receipt_method,
                 "amount": int(row.amount_vnd),
@@ -2906,6 +2914,7 @@ class AccountingService:
                     "invoice_id": row["invoice_id"],
                     "invoice_symbol": row["invoice_symbol"],
                     "invoice_number": row["invoice_number"],
+                    "hoa_don_ma": row["hoa_don_ma"],
                     "invoice_date": row["invoice_date"],
                     "part_id": row["part_id"],
                     "ngay_chung_tu": row["ngay_chung_tu"],
@@ -3054,6 +3063,7 @@ class AccountingService:
             out["doi_chieu"] = [
                 {"order_code": l.order_no_snapshot,
                  "invoice_number": l.sales_invoice.invoice_number if l.sales_invoice else None,
+                 "hoa_don_ma": l.sales_invoice.ma if l.sales_invoice else None,
                  "truoc_do": td, "con_no_sau": cn}
                 for l in row.lines
                 if l.sales_invoice_id is not None
@@ -3295,7 +3305,7 @@ class AccountingService:
         phải chỉ rõ (không đoán). `order_id` không thuộc chứng từ ⇒ chặn: cặp (đơn, chứng từ) sai sẽ
         thu nhầm phần (§11.3, 04/12/2026)."""
         don_phan = sorted({int(p.order_id) for p in invoice.parts})
-        ten = invoice.invoice_number or f"#{invoice.id}"
+        ten = ten_hoa_don(invoice.ma, invoice.invoice_number)
         if order_id is not None:
             if int(order_id) not in don_phan:
                 raise AccountingValidationError(f"Đơn này không có phần nào trong chứng từ {ten}.")
@@ -3366,7 +3376,7 @@ class AccountingService:
             actor_user_id=actor.id,
             action="create_sales_invoice_receipt",
             target=f"payment_receipt:{saved.id}",
-            detail=f"{saved.code} <- HĐ {invoice.invoice_number or '#' + str(invoice.id)} / {order.order_no if order else ''}",
+            detail=f"{saved.code} <- {ten_hoa_don(invoice.ma, invoice.invoice_number)} / {order.order_no if order else ''}",
         )
         return self._receipt_out(saved)
 
@@ -3397,7 +3407,7 @@ class AccountingService:
                     raise AccountingNotFound("Không tìm thấy hóa đơn bán.")
                 if invoice.status != SALES_INVOICE_ISSUED:
                     raise AccountingConflict(
-                        f"Hoá đơn {invoice.invoice_number} đã huỷ, không thu được nữa."
+                        f"Hoá đơn {ten_hoa_don(invoice.ma, invoice.invoice_number)} đã huỷ, không thu được nữa."
                     )
                 don_id = self._don_cua_phan(invoice, it.get("order_id"))
                 khoa = ("hd", invoice.id, don_id)
@@ -3405,7 +3415,7 @@ class AccountingService:
                 kh = invoice.customer_id if invoice.customer_id is not None else order.customer_id
                 if receipt_date is not None and receipt_date < invoice.ngay_chung_tu:
                     raise AccountingValidationError(
-                        f"Ngày thu không được trước ngày hóa đơn {invoice.invoice_number}."
+                        f"Ngày thu không được trước ngày hóa đơn {ten_hoa_don(invoice.ma, invoice.invoice_number)}."
                     )
             else:
                 if it.get("order_id") is None:
@@ -3436,12 +3446,12 @@ class AccountingService:
                 tran = con_no.get((invoice.id, order.id), 0)
                 if so > tran:
                     raise AccountingValidationError(
-                        f"Số thu cho hoá đơn {invoice.invoice_number} vượt phần còn phải thu ({so_vn(tran)} đ)."
+                        f"Số thu cho hoá đơn {ten_hoa_don(invoice.ma, invoice.invoice_number)} vượt phần còn phải thu ({so_vn(tran)} đ)."
                     )
             dong.append({"invoice": invoice, "order": order, "amount": so})
 
         nhan = [
-            f"HĐ {d['invoice'].invoice_number}" if d["invoice"] is not None else f"cọc đơn {d['order'].order_no}"
+            f"HĐ {d['invoice'].invoice_number or d['invoice'].ma}" if d["invoice"] is not None else f"cọc đơn {d['order'].order_no}"
             for d in dong
         ]
         tong = sum(d["amount"] for d in dong)
@@ -3578,7 +3588,7 @@ class AccountingService:
         if not da_chi:
             return
         hd = self.repo.db.get(SalesInvoice, min(da_chi))
-        so = hd.invoice_number if hd is not None else str(min(da_chi))
+        so = ten_hoa_don(hd.ma, hd.invoice_number) if hd is not None else str(min(da_chi))
         raise AccountingConflict(
             f"Hóa đơn {so} đã có phiếu chi chiết khấu/kê — huỷ phiếu chi CK/kê trước rồi mới huỷ "
             "phiếu thu.")
@@ -3886,6 +3896,7 @@ class AccountingService:
                  "order_code": l.order.order_no if l.order is not None else None,
                  "sales_invoice_id": l.sales_invoice_id,
                  "invoice_number": l.sales_invoice.invoice_number if l.sales_invoice else None,
+                 "hoa_don_ma": l.sales_invoice.ma if l.sales_invoice else None,
                  "amount": int(l.amount_vnd)}
                 for l in row.lines
             ],
@@ -3893,6 +3904,7 @@ class AccountingService:
             "sales_invoice_number": (
                 row.sales_invoice.invoice_number if row.sales_invoice else None
             ),
+            "sales_invoice_ma": row.sales_invoice.ma if row.sales_invoice else None,
             "payment_voucher_id": row.payment_voucher_id,
             "payment_voucher_code": row.voucher_code_snapshot,
             "purchase_request_id": row.purchase_request_id,
@@ -4240,10 +4252,10 @@ class AccountingService:
         nhận / tài khoản, ngày, định khoản) dùng lại `_thong_tin_phieu_chi` của phiếu chi trả đơn mua."""
         if hoa_don.status != PI_ISSUED:
             raise AccountingConflict(
-                f"Hóa đơn {khoan.so if khoan else hoa_don.invoice_number} đã huỷ — không lập phiếu chi trả được.")
+                f"Hóa đơn {ten_hoa_don(hoa_don.ma, hoa_don.invoice_number, hoa_don.invoice_symbol)} đã huỷ — không lập phiếu chi trả được.")
         if khoan is None:
             raise AccountingValidationError(
-                f"Hóa đơn {nhan_hoa_don(hoa_don.invoice_symbol, hoa_don.invoice_number)} không có dòng dịch vụ "
+                f"Hóa đơn {ten_hoa_don(hoa_don.ma, hoa_don.invoice_number, hoa_don.invoice_symbol)} không có dòng dịch vụ "
                 "nên không có nợ để trả. Nợ hàng trả theo đợt giao của phiếu mua.")
         voucher_type = (values.get("voucher_type") or "").strip()
         if voucher_type not in PAYMENT_VOUCHER_TYPES:
@@ -4935,6 +4947,7 @@ class AccountingService:
             hoa_don_cua_dot(db, {k.delivery_id for k in dong if k.delivery_id}),
             nhan_hoa_don_theo_id(db, id_hd),
             dien_giai_theo_id(db, id_hd),
+            ma_hoa_don_theo_id(db, id_hd),
         )
 
     def _voucher_out(self, row: PaymentVoucher, hoa_don_lo: tuple[dict, dict, dict] | None = None) -> dict:
@@ -4956,7 +4969,7 @@ class AccountingService:
         )
         # Bảng phân bổ (17/10/2026). Phiếu gộp: đầu phiếu không nguồn, đọc đơn/đợt ở đây.
         dong = []
-        hd_dot, nhan_hd, dien_giai_hd = (
+        hd_dot, nhan_hd, dien_giai_hd, ma_hd = (
             hoa_don_lo if hoa_don_lo is not None else self._nap_hoa_don_phieu_chi([row])
         )
         for k in row.lines:
@@ -4973,6 +4986,10 @@ class AccountingService:
                 "invoice_number": (
                     nhan_hd.get(k.purchase_invoice_id) if k.purchase_invoice_id
                     else so_hoa_don_ghep(hd_dot.get(k.delivery_id, [])) if k.delivery_id else None
+                ),
+                "hoa_don_ma": (
+                    ma_hd.get(k.purchase_invoice_id) if k.purchase_invoice_id
+                    else ma_hoa_don_ghep(hd_dot.get(k.delivery_id, [])) if k.delivery_id else None
                 ),
                 "amount": int(k.amount_vnd),
                 "purchase_created_by_user_id": don.created_by_user_id if don else None,

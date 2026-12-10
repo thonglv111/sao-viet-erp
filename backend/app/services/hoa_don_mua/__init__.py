@@ -10,6 +10,7 @@ from .doc import (  # noqa: F401
     dong_dot_co_hoa_don,
     dot_thieu_hoa_don,
     hoa_don_cua_dot,
+    ma_hoa_don_ghep,
     ngay_hoa_don_som_cua_dot,
     phieu_co_dong_hoa_don,
     so_hoa_don_ghep,

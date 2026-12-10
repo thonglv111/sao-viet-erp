@@ -206,7 +206,7 @@ def test_thu_du_bao_phieu_chi(client):
     try:
         so = db.query(ModuleNotification).filter(
             ModuleNotification.channel == "phieu_chi", ModuleNotification.event_type == "ck_ke_cho_chi",
-            ModuleNotification.source_code == "CK0015").count()
+            ModuleNotification.source_code == inv["ma"]).count()
     finally:
         db.close()
     assert so == 1

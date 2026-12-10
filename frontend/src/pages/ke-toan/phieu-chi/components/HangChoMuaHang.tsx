@@ -50,8 +50,8 @@ const khoaNcc = (x: DongMuaHang) =>
   x.loai === "dv" ? String(x.dv.supplier_id) : String(x.r.don.supplier_id ?? x.r.don.supplier_name ?? "");
 const tenNcc = (x: DongMuaHang) => (x.loai === "dv" ? x.dv.supplier_name : x.r.don.supplier_name);
 const conCua = (x: DongMuaHang) => (x.loai === "dv" ? x.dv.con_no : x.loai === "coc" ? x.r.coc_can_chi : x.d.con_no);
-/** Mã hiện ở cột đầu của khoản: mã đơn mua, hoặc số hóa đơn với khoản dịch vụ. */
-const maCua = (x: DongMuaHang) => (x.loai === "dv" ? x.dv.so_hoa_don : x.r.don.code);
+/** Mã hiện ở cột đầu của khoản: mã đơn mua, hoặc mã hóa đơn với khoản dịch vụ. */
+const maCua = (x: DongMuaHang) => (x.loai === "dv" ? x.dv.hoa_don_ma ?? x.dv.so_hoa_don : x.r.don.code);
 
 /** Ảnh chụp một khoản cho form phiếu chi gộp. Khoản dịch vụ trỏ hóa đơn, không có đơn mua và đợt. */
 export function khoanGop(x: DongMuaHang): KhoanGop {
@@ -59,7 +59,7 @@ export function khoanGop(x: DongMuaHang): KhoanGop {
     return {
       purchase_request_id: null,
       purchase_invoice_id: x.dv.purchase_invoice_id,
-      ma_don: x.dv.so_hoa_don,
+      ma_don: x.dv.hoa_don_ma ?? x.dv.so_hoa_don,
       delivery_id: null,
       nhan: "Dịch vụ",
       dien_giai: x.dv.dien_giai,
@@ -126,7 +126,7 @@ export function HangChoMuaHang({
     const t = tim.trim().toLowerCase();
     const ds = t ? rows.filter((r) => `${r.don.code} ${r.don.supplier_name ?? ""}`.toLowerCase().includes(t)) : rows;
     const dv = t
-      ? dichVu.filter((d) => `${d.so_hoa_don} ${d.supplier_name} ${d.dien_giai ?? ""}`.toLowerCase().includes(t))
+      ? dichVu.filter((d) => `${d.hoa_don_ma ?? ""} ${d.so_hoa_don} ${d.supplier_name} ${d.dien_giai ?? ""}`.toLowerCase().includes(t))
       : dichVu;
     return dongMuaHang(ds, dv);
   }, [rows, dichVu, tim]);
@@ -338,8 +338,8 @@ function oDichVu(key: string, dv: DichVuChoChi, homNay: string, lap?: () => void
       return <td key={key}><span className="lds-tag">Dịch vụ</span></td>;
     case "nguon":
       return (
-        <td key={key} title={dv.dien_giai ? `Hóa đơn ${dv.so_hoa_don}: ${dv.dien_giai}` : `Hóa đơn ${dv.so_hoa_don}`}>
-          <span className="lds-mu">hóa đơn</span> {dv.so_hoa_don}
+        <td key={key} title={`Hóa đơn ${dv.hoa_don_ma ? `${dv.hoa_don_ma} số ` : ""}${dv.so_hoa_don}${dv.dien_giai ? `: ${dv.dien_giai}` : ""}`}>
+          <span className="lds-mu">hóa đơn</span> {dv.hoa_don_ma ?? dv.so_hoa_don}
           {dv.dien_giai && <span className="lds-mu kt-ncn-ben">{dv.dien_giai}</span>}
         </td>
       );

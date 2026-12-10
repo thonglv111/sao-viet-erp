@@ -69,7 +69,7 @@ def _bao_doi(row: dict, user: User, db) -> None:
         quyen=hop(MAN_MUA_KE_TOAN),
     )
     # Hàng chờ "Đã nhận chưa có hóa đơn" đổi theo hóa đơn: chấm không số ở mục Hóa đơn mua.
-    bao_hoa_don_mua_doi(db, actor_id=user.id, ma=row.get("invoice_number"))
+    bao_hoa_don_mua_doi(db, actor_id=user.id, ma=row.get("ma"))
 
 
 # Route tĩnh khai TRƯỚC `/{id}` để không bị nuốt.
