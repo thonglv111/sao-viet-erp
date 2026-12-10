@@ -59,7 +59,7 @@ APP_DIEN_THOAI = "app_dien_thoai"
 # bỏ qua ảnh gửi lên, API ảnh trả 404, không camera, không cột ảnh.
 KHUON_MAT = "khuon_mat"
 # Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026). Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC
-# env `KHUON_MAT_NHAN_GIA=true` (deploy.yml, chỉ staging). Tắt thì máy vẫn chấm và lưu `mat_that_diem`.
+# env `KHUON_MAT_NHAN_GIA=true` (deploy.yml, Sao Việt Nhật staging lẫn production). Tắt thì máy vẫn chấm và lưu `mat_that_diem`.
 NHAN_MAT_GIA = "nhan_mat_gia"
 CHI_BAT_KHI_KHAI = frozenset({NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})

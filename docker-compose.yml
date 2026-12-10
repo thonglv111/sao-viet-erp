@@ -177,7 +177,7 @@ services:
       APP_DIEN_THOAI: ${APP_DIEN_THOAI:-false}
       # Chấm công ảnh khuôn mặt (08/12/2026): deploy.yml bật ở cả staging lẫn production; không đặt = tắt.
       KHUON_MAT: ${KHUON_MAT:-false}
-      # Nhãn "Nghi mặt giả" (10/12/2026): chỉ STAGING bật (deploy.yml); không đặt = tắt, vẫn lưu điểm.
+      # Nhãn "Nghi mặt giả" (10/12/2026): deploy.yml bật cho Sao Việt Nhật; không đặt = tắt, vẫn lưu điểm.
       KHUON_MAT_NHAN_GIA: ${KHUON_MAT_NHAN_GIA:-false}
       # So ngay lúc chụp: gọi tiến trình so mặt. Nó tắt hay bận thì màn chụp chỉ không báo gì.
       KHUON_MAT_URL: http://khuon-mat:8001

@@ -92,7 +92,7 @@ export type PhanHe = "luong" | "khoan" | "hoa_hong" | "giao_hang" | "tai_san" | 
   | "app_dien_thoai"
   // Chấm công có ảnh khuôn mặt (08/12/2026): mặc định TẮT, chỉ staging bật bằng KHUON_MAT.
   | "khuon_mat"
-  // Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026): mặc định TẮT, chỉ staging bật bằng KHUON_MAT_NHAN_GIA.
+  // Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026): mặc định TẮT, Sao Việt Nhật bật bằng KHUON_MAT_NHAN_GIA.
   | "nhan_mat_gia";
 // Khi chưa có danh sách từ máy chủ (test dựng màn không bọc quyền), mấy phân hệ CHỈ In Hà Phương
 // mới thêm 18/11/2026 coi như tắt — đúng mặc định máy chủ (`phan_he.CHI_BAT_KHI_KHAI`), để màn Sao

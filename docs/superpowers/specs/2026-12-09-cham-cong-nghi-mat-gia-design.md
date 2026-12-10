@@ -56,7 +56,7 @@ Thay hai mô hình MiniFASNet bằng ResNet-50 của đội thắng CVPR 2024 Fa
 
 ### Luật
 
-- Ngưỡng `so_khop.NGUONG_MAT_GIA = 0,05`.
+- Ngưỡng `so_khop.NGUONG_MAT_GIA = 0,10`: mô hình chắc từ 90% trở lên là giả thì gắn nhãn (chủ dự án chốt; ban đầu đặt 0,05).
 - Điểm chỉ chấm ở vòng hàng đợi, sau khi đọc được mặt. Lời so ngay lúc chụp không chấm nên không chậm thêm (một ảnh mất chừng 0,25 giây trên một CPU).
-- Điểm `mat_that_diem` luôn ghi. Nhãn "Nghi mặt giả" cùng ô lọc của nó chỉ có khi phân hệ `nhan_mat_gia` bật (`KHUON_MAT_NHAN_GIA=true`): bật ở staging Sao Việt Nhật, tắt ở production và In Hà Phương.
+- Điểm `mat_that_diem` luôn ghi. Nhãn "Nghi mặt giả" cùng ô lọc của nó chỉ có khi phân hệ `nhan_mat_gia` bật (`KHUON_MAT_NHAN_GIA=true`): bật ở cả staging lẫn production Sao Việt Nhật (chủ dự án chốt 10/12/2026), tắt ở In Hà Phương.
 - Service `khuon-mat` nâng giới hạn RAM lên 1 GB (đo trên máy dev: tiến trình nạp đủ ba mô hình chiếm chừng 350 MB).

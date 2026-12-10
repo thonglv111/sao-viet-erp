@@ -18,11 +18,11 @@ NGUONG_KHAC = 0.25
 NGUONG_NGUOI_KHAC = 0.45
 #: …và hơn điểm với mẫu của chính mình ít nhất chừng này.
 CACH_BIET = 0.10
-#: Điểm mặt thật (ResNet-50, 0–1) dưới mức này là nghi ảnh in, màn hình. Đo 10/12/2026: 5 selfie người
-#: thật của công ty đều từ 0,999; trên 221 ảnh công khai đã lọc nhãn, ngưỡng này bắt 91% ảnh giả và nghi
-#: oan 6% ảnh thật. CHƯA đo trên ảnh giả chụp tại công ty: xem phân bố `attendance_logs.mat_that_diem`
-#: rồi chỉnh ở đây.
-NGUONG_MAT_GIA = 0.05
+#: Điểm mặt thật (ResNet-50, 0–1) dưới mức này, tức mô hình chắc từ 90% trở lên là ảnh in, màn hình, thì
+#: nghi mặt giả (chủ dự án chốt 10/12/2026). Đo cùng ngày: 5 selfie người thật của công ty đều từ 0,999;
+#: trên ảnh công khai đã lọc nhãn, ngưỡng quanh mức này bắt 91–93% ảnh giả và nghi oan khoảng 6% ảnh thật.
+#: CHƯA đo trên ảnh giả chụp tại công ty: xem phân bố `attendance_logs.mat_that_diem` rồi chỉnh ở đây.
+NGUONG_MAT_GIA = 0.10
 
 SO_CHIEU = 128
 _DINH_DANG = f"<{SO_CHIEU}f"
