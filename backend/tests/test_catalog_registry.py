@@ -225,9 +225,11 @@ def test_dang_ky_bat_dang_nhap(client):
 def test_moi_man_deu_co_o_quyen_that_trong_db(client):
     """Khoá quyền trong registry phải TỒN TẠI trong bảng `modules` sau khi seed chạy — khai một
     chuỗi không ai seed thì ma trận quyền lặng lẽ bỏ qua dòng đó, không báo gì."""
-    r = client.get("/api/rbac/modules", headers=_admin(client))
-    assert r.status_code == 200, r.text
-    thuc = {m["key"]: m["label"] for m in r.json()}
+    # Đọc thẳng bảng `modules`: ma trận (`/api/rbac/modules`) bỏ dòng của phân hệ đang tắt.
+    from app.db import SessionLocal
+    from app.models.module import Module
+    with SessionLocal() as db:
+        thuc = {m.key: m.label for m in db.query(Module).all()}
     thieu = [d.module for d in DANH_MUC if d.module not in thuc]
     assert not thieu, f"seed chưa đẻ ô quyền cho: {thieu}"
     lech = [(d.module, thuc[d.module], d.nhan) for d in DANH_MUC if thuc[d.module] != d.nhan]

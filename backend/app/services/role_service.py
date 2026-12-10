@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..catalog_registry import MODULE_KEYS
 from ..models.role import Role
+from ..phan_he import module_bi_tat
 from ..quyen_notify import bao_quyen_doi
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.rbac_repo import O_LUON_BAT, DepartmentRepository, ModuleRepository, RoleRepository
@@ -335,6 +336,10 @@ class RoleService:
                      for i, (d, cap) in enumerate(cay.thu_tu())}
         tinh, dong_to = [], []
         for m in self.modules.list_all():
+            # Phân hệ tắt theo bản cài: không vai nào có quyền module đó (`rbac_service._permission`),
+            # nên không bày dòng ra ma trận (vd. thương mại ở Sao Việt Nhật).
+            if module_bi_tat(m.key):
+                continue
             if la_khoa_ke_hoach(m.key):
                 if m.key in thu_tu_kh:
                     i, bp, cap = thu_tu_kh[m.key]

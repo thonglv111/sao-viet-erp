@@ -61,8 +61,12 @@ def test_tat_phan_he_thi_404_va_svn_y_nguyen(client, monkeypatch):
     assert client.get("/api/giao-hang-hp/cuoc-cho-chi", headers=h).status_code == 404
     perms = client.get("/api/auth/permissions", headers=h).json()
     assert "giao_hang_hp" in perms["phan_he_tat"]
+    # Ô quyền vẫn seed trong DB, chỉ không ai có quyền khi tắt nên ma trận không bày dòng đó.
+    from app.models.module import Module
+    with SessionLocal() as db:
+        assert db.query(Module).filter_by(key="xe_giao_hang").count() == 1
     mods = {m["key"] for m in client.get("/api/rbac/modules", headers=h).json()}
-    assert "xe_giao_hang" in mods  # ô quyền vẫn seed, chỉ không ai có quyền khi tắt
+    assert "xe_giao_hang" not in mods
 
 
 def test_danh_muc_xe_va_nguoi_phu_trach(client, hp):

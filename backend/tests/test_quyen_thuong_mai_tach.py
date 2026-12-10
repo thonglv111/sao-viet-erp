@@ -115,6 +115,14 @@ def test_nhan_don_san_xuat_khi_bat(client, bat_tm):
     assert nhan["bao_gia_thuong_mai"] == "Báo giá thương mại"
 
 
+def test_tat_thuong_mai_thi_ma_tran_khong_co_dong_thuong_mai(client, monkeypatch):
+    # Sao Việt Nhật không bật thương mại: ba dòng của phân hệ không được bày ra ma trận quyền.
+    monkeypatch.setattr(settings, "phan_he_bat", "")
+    keys = {m["key"] for m in client.get("/api/rbac/modules", headers=_admin(client)).json()}
+    assert not keys & {"hang_thuong_mai", "bao_gia_thuong_mai", "don_ban_thuong_mai"}
+    assert {"bao_gia", "don_hang_ban"} <= keys
+
+
 def test_migration_chep_quyen_giu_pham_vi():
     from sqlalchemy import inspect, text
 
