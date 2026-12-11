@@ -11,12 +11,14 @@ from ..models.stock_request import StockRequest
 from ..models.stock_voucher import (
     VOUCHER_DRAFT,
     VOUCHER_NHAP,
+    VOUCHER_POSTED,
     VOUCHER_XUAT,
     StockVoucher,
     StockVoucherAttachment,
     StockVoucherLine,
 )
-from ..services.kho_giay import co_don_vi_goc
+from ..phan_he import XUAT_KHO_AM, tat
+from ..services.kho_giay import chuan_kho, co_don_vi_goc
 from .loc_danh_sach import dk_khoang_ngay
 
 #: Mốc ngày của kỳ trên danh sách phiếu kho → (cột, là cột Date).
@@ -235,6 +237,76 @@ class StockVoucherRepository:
             out.setdefault(req_id, vid)  # đã sắp desc → phần tử đầu mỗi req là mới nhất
         return out
 
+    # --- Xuất quá tồn (cờ `xuat_kho_am`) ------------------------------------
+    # DÒNG XUẤT ÂM = dòng của phiếu XUẤT đã ghi sổ mà `lot_id` trống. Khoá một món:
+    # `(kho_id, hang_loai, hang_id, kho_rong, kho_dai, don_vi_goc)`.
+
+    @staticmethod
+    def _dk_xuat_am(kho_id: int | None) -> list:
+        L = StockVoucherLine
+        conds = [L.lot_id.is_(None), StockVoucher.loai == VOUCHER_XUAT,
+                 StockVoucher.trang_thai == VOUCHER_POSTED]
+        if kho_id is not None:
+            conds.append(StockVoucher.kho_id == kho_id)
+        return conds
+
+    def dong_xuat_am(self, *, kho_id: int | None = None, khoa: tuple | None = None,
+                     den_ngay: date | None = None, khoa_dong: bool = False) -> list[StockVoucherLine]:
+        """Các dòng xuất còn âm, cũ trước. `khoa_dong` ⇒ khoá dòng (FOR UPDATE) để hai phiếu nhập
+        cùng lúc không bù một dòng hai lần. Cờ tắt ⇒ rỗng."""
+        if tat(XUAT_KHO_AM):
+            return []
+        L = StockVoucherLine
+        conds = self._dk_xuat_am(kho_id)
+        if khoa is not None:
+            k_kho, loai, hid, kr, kd, goc = khoa
+            conds += [StockVoucher.kho_id == k_kho, L.hang_loai == loai, L.hang_id == hid,
+                      L.kho_rong == kr, L.kho_dai == kd, L.don_vi_goc == goc]
+        if den_ngay is not None:
+            conds.append(StockVoucher.ngay <= den_ngay)
+        stmt = (select(L).join(StockVoucher, StockVoucher.id == L.voucher_id).where(*conds)
+                .order_by(StockVoucher.ngay, StockVoucher.id, L.id))
+        if khoa_dong:
+            stmt = stmt.with_for_update(of=L).execution_options(populate_existing=True)
+        return list(self.db.execute(stmt).scalars())
+
+    def xuat_am_theo_khoa(self, kho_id: int | None = None) -> dict[tuple, float]:
+        """`{(kho_id, loai, id, rộng, dài, đơn vị gốc): Σ sl_goc còn âm}` — một câu. Cờ tắt ⇒ rỗng."""
+        if tat(XUAT_KHO_AM):
+            return {}
+        L = StockVoucherLine
+        cot = (StockVoucher.kho_id, L.hang_loai, L.hang_id, L.kho_rong, L.kho_dai, L.don_vi_goc)
+        rows = self.db.execute(
+            select(*cot, func.sum(L.sl_goc))
+            .join(StockVoucher, StockVoucher.id == L.voucher_id)
+            .where(*self._dk_xuat_am(kho_id))
+            .group_by(*cot)
+        ).all()
+        return {(r[0], r[1], int(r[2]), int(r[3] or 0), int(r[4] or 0), r[5] or ""): float(r[6] or 0)
+                for r in rows}
+
+    def tong_xuat_am(self, hang: tuple[str, int], kho_id: int, *, goc: str | None = None,
+                     kho_rong: int = 0, kho_dai: int = 0) -> float:
+        """Σ còn âm của một dòng màn Tồn (giấy / vật tư: thêm đơn vị gốc + khổ). `goc=None` ⇒ mọi
+        đơn vị, không khổ ⇒ mọi khổ — cùng luật lọc lô của tồn."""
+        g = (goc or "").strip().lower() if goc is not None else None
+        kr, kd = chuan_kho(kho_rong, kho_dai)
+        return sum(
+            sl for k, sl in self.xuat_am_theo_khoa(kho_id).items()
+            if k[1:3] == tuple(hang) and (g is None or k[5] == g) and (not kr or k[3:5] == (kr, kd))
+        )
+
+    def them_dong_tach(self, ln: StockVoucherLine, *, so_luong: float, sl_goc: float) -> StockVoucherLine:
+        """Dòng mới tách ra từ `ln` (chép mọi thứ trừ lô và số lượng). KHÔNG commit."""
+        moi = StockVoucherLine(
+            request_line_id=ln.request_line_id, hang_loai=ln.hang_loai, hang_id=ln.hang_id,
+            so_luong=so_luong, sl_goc=sl_goc, don_gia=ln.don_gia, ghi_chu=ln.ghi_chu, vi_tri=ln.vi_tri,
+            hsd=ln.hsd, lo_goc_id=ln.lo_goc_id, don_vi_goc=ln.don_vi_goc, kho_rong=ln.kho_rong,
+            kho_dai=ln.kho_dai,
+        )
+        ln.voucher.lines.append(moi)
+        return moi
+
     def sum_issued_for_line(self, request_line_id: int, *, exclude_voucher_id: int | None = None) -> float:
         """Tổng số lượng đã ứng vào 1 dòng yêu cầu qua các phiếu ĐÃ GHI SỔ.
 
@@ -258,13 +330,14 @@ class StockVoucherRepository:
     def _stmt_xuat(self, cols, hang: tuple[str, int], kho_id: int, *, goc: str | None,
                    kho_rong: int, kho_dai: int, dieu_chuyen: bool | None):
         """Khung câu XUẤT của 1 mặt hàng tại 1 kho: dòng phiếu XUẤT ĐÃ GHI SỔ (nối lô + dòng yêu cầu).
-        Giấy: chỉ dòng xuất từ lô đúng đơn vị gốc (+ khổ khi có khổ) — cùng luật lọc lô của tồn.
+        Giấy: chỉ dòng xuất từ lô đúng đơn vị gốc (+ khổ khi có khổ) — cùng luật lọc lô của tồn;
+        dòng xuất âm chưa có lô thì xét đơn vị gốc + khổ ghi trên chính dòng.
         `dieu_chuyen` None = cả hai; True/False = chỉ dòng của phiếu điều chuyển / chỉ xuất thường."""
         from ..models.stock_lot import StockLot
         from ..models.stock_request import StockRequestLine
         from ..models.stock_voucher import VOUCHER_POSTED, VOUCHER_XUAT
-        from .stock_lot_repo import StockLotRepository
 
+        L = StockVoucherLine
         stmt = (
             select(*cols)
             .select_from(StockVoucherLine)
@@ -281,7 +354,16 @@ class StockVoucherRepository:
         )
         if dieu_chuyen is not None:
             stmt = stmt.where(StockVoucher.dieu_chuyen.is_(dieu_chuyen))
-        return StockLotRepository._loc_kho(stmt, goc, kho_rong, kho_dai)
+        if goc is not None:
+            g = (goc or "").strip().lower()
+            stmt = stmt.where(or_(StockLot.don_vi_goc == g, and_(L.lot_id.is_(None), L.don_vi_goc == g)))
+        kr, kd = chuan_kho(kho_rong, kho_dai)
+        if kr:
+            stmt = stmt.where(or_(
+                and_(StockLot.kho_rong == kr, StockLot.kho_dai == kd),
+                and_(L.lot_id.is_(None), L.kho_rong == kr, L.kho_dai == kd),
+            ))
+        return stmt
 
     def xuat_history(self, hang: tuple[str, int], kho_id: int, *, goc: str | None = None,
                      kho_rong: int = 0, kho_dai: int = 0, dieu_chuyen: bool | None = None,
@@ -301,7 +383,7 @@ class StockVoucherRepository:
 
         stmt = self._stmt_xuat(
             (StockVoucher.id, StockVoucher.ma, StockVoucher.ngay, StockVoucher.dieu_chuyen,
-             StockVoucherLine.lot_id, StockVoucherLine.so_luong,
+             StockVoucherLine.lot_id, StockVoucherLine.so_luong, StockVoucherLine.sl_goc,
              StockLot.ma_lo, StockLot.don_gia_nhap, StockLot.vi_tri, StockLot.hsd,
              StockRequestLine.sl_de_nghi.label("sl_de_nghi"),
              StockRequestLine.dvt.label("dvt_yeu_cau")),
@@ -313,7 +395,8 @@ class StockVoucherRepository:
             {
                 "voucher_id": r.id, "voucher_ma": r.ma, "ngay": r.ngay,
                 "lot_id": r.lot_id, "ma_lo": r.ma_lo,
-                "so_luong": float(r.so_luong), "don_gia": float(r.don_gia_nhap or 0),
+                "so_luong": float(r.so_luong), "sl_goc": float(r.sl_goc or 0),
+                "don_gia": float(r.don_gia_nhap or 0),
                 "sl_de_nghi": float(r.sl_de_nghi) if r.sl_de_nghi is not None else None,
                 "dvt_yeu_cau": r.dvt_yeu_cau,
                 "dieu_chuyen": bool(r.dieu_chuyen),

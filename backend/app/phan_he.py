@@ -61,12 +61,16 @@ KHUON_MAT = "khuon_mat"
 # Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026). Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC
 # env `KHUON_MAT_NHAN_GIA=true` (deploy.yml, Sao Việt Nhật staging lẫn production). Tắt thì máy vẫn chấm và lưu `mat_that_diem`.
 NHAN_MAT_GIA = "nhan_mat_gia"
-CHI_BAT_KHI_KHAI = frozenset({NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
+# Xuất kho âm (11/12/2026, docs/superpowers/plans/2026-12-11-xuat-kho-am.md): giấy và vật tư xuất quá tồn được,
+# hàng nhập sau tự bù. Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `XUAT_KHO_AM=true` (deploy.yml,
+# Sao Việt Nhật staging lẫn production). Tắt thì kho chặn xuất quá tồn như cũ.
+XUAT_KHO_AM = "xuat_kho_am"
+CHI_BAT_KHI_KHAI = frozenset({XUAT_KHO_AM, NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})
 CAC_PHAN_HE = (LUONG, KHOAN, HOA_HONG, GIAO_HANG, TAI_SAN, CHAM_CONG, SUA_CHUA, KE_GIA, THUONG_MAI,
                GIAO_HANG_HP, DUYET_DON_MUA, THUE_GIA_CONG, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT,
-               NHAN_MAT_GIA)
+               NHAN_MAT_GIA, XUAT_KHO_AM)
 
 # Module quyền mất hẳn khi tắt phân hệ. `khoan` / `hoa_hong` không có module riêng — chúng nằm
 # trong màn khác nên tắt bằng cờ ở service và giao diện.
@@ -101,6 +105,8 @@ def phan_he_tat() -> frozenset[str]:
         bat = bat | {KHUON_MAT}
     if getattr(s, "khuon_mat_nhan_gia", False):
         bat = bat | {NHAN_MAT_GIA}
+    if getattr(s, "xuat_kho_am", False):
+        bat = bat | {XUAT_KHO_AM}
     return _tach(s.phan_he_tat) | (CHI_BAT_KHI_KHAI - bat)
 
 

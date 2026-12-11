@@ -89,6 +89,7 @@ button.kna-hang__anh:hover { border-color: var(--rule); }
 .kna-canh { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; background: var(--tt-cam-bg);
   color: var(--tt-cam-fg); font-size: var(--fs-sm); }
 .kna-canh svg { flex: none; margin-top: 2px; }
+.kna-xac-am ul { margin: 4px 0 0; padding-left: 18px; }
 .kna-canh b { font-weight: 600; }
 .kna-canh--do { background: var(--tt-do-bg); color: var(--tt-do-fg); }
 .kna-canh--xanh { background: var(--tt-xanh-bg); color: var(--tt-xanh-fg); }

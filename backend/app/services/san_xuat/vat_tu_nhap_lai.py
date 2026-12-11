@@ -16,10 +16,12 @@ from sqlalchemy.orm import Session
 
 from ...models.lsx import Lsx
 from ...models.stock_request import REQ_NHAP
+from ...phan_he import XUAT_KHO_AM, tat
 from ...repositories.audit_repo import AuditLogRepository
 from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ...repositories.san_xuat_vat_tu_repo import SanXuatVatTuRepository
+from ...repositories.vat_lieu_kho_repo import VatLieuKhoRepository
 from ..kho_giay import DON_VI_TO_KHO, chuan_kho, co_don_vi_goc, co_kho, khoa_dong
 from ..ke_hoach_vat_tu_service import KeHoachVatTuError
 from ..quyen_to import VIEC_KHO
@@ -55,7 +57,7 @@ def _gia_binh_quan(k: tuple, nguon: dict) -> float:
 
 
 def _chuan_dong(kh_svc, hang, ln: dict, don_gia_goc: dict,
-                don_gia_lenh: dict | None = None) -> dict:
+                don_gia_lenh: dict | None = None, kho_gia=None) -> dict:
     """Một dòng người gõ → dòng yêu cầu kho. Ném `VatTuNhapLaiError` tiếng Việt nêu đích danh mặt hàng."""
     loai, hid = ln.get("hang_loai"), ln.get("hang_id")
     if not loai or not hid:
@@ -107,6 +109,12 @@ def _chuan_dong(kh_svc, hang, ln: dict, don_gia_goc: dict,
             gia_goc = _gia_theo_dien_tich(k, don_gia_lenh)
         else:
             gia_goc = _gia_binh_quan(k, don_gia_lenh)
+    # Kho được xuất âm: phần đã xuất có thể CHƯA CÓ GIÁ (chưa nhập lô nào bù). Lấy giá lô nhập gần nhất
+    # cùng mã + đơn vị gốc; chưa từng nhập thì 0 như cũ.
+    if gia_goc <= 0 and kho_gia is not None and not tat(XUAT_KHO_AM):
+        cuoi = kho_gia.gia_nhap_cuoi_nhieu(loai, [int(hid)]).get(int(hid), {}).get(goc or "")
+        if cuoi:
+            gia_goc = cuoi[2]
     # Giá khai theo ĐƠN VỊ NGƯỜI GÕ (đ/ram nếu gõ ram): quy từ giá đ/đơn vị gốc theo đúng tỉ lệ của dòng.
     don_gia = int(round(gia_goc * sl_goc / so)) if gia_goc > 0 else 0
     return {
@@ -145,7 +153,8 @@ def tao(db: Session, *, user, cong_viec_id: int, lines: list[dict],
     req_lenh = SanXuatVatTuRepository(db).stock_request_ids_cung_lenh(
         lsx_id=cv.lsx_id, bai_ghep_id=getattr(cv, "bai_ghep_id", None))
     gia_lenh = sl_repo.gia_von_xuat_theo_hang(req_lenh)
-    kho_lines = [_chuan_dong(kh_svc, hang, ln, gia, gia_lenh) for ln in lines]
+    kho_gia = VatLieuKhoRepository(db)
+    kho_lines = [_chuan_dong(kh_svc, hang, ln, gia, gia_lenh, kho_gia) for ln in lines]
 
     lsx = db.get(Lsx, cv.lsx_id) if cv.lsx_id else None
     ma_lenh = lsx.ma if lsx is not None else ""

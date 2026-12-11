@@ -645,6 +645,11 @@ class StockVoucherLineOut(BaseModel):
     # trường trên là "chưa biết", không phải miễn phí — màn và bản in ghi "Chưa có giá gốc". Luôn
     # False khi thiếu `can_view_cost` (biết "giá đang 0" cũng là biết giá).
     chua_gia_goc: bool = False
+    # Phiếu XUẤT đã ghi sổ mà dòng còn phần xuất quá tồn chưa gắn lô (chờ hàng về bù).
+    xuat_am: bool = False
+    # Số còn quá tồn, theo đơn vị của dòng (`so_luong`). Nhỏ hơn `so_luong` = âm một phần: `don_gia` và
+    # `thanh_tien` chỉ tính trên phần đã có lô.
+    sl_xuat_am: float = 0
     # Nguồn của hàng (lệnh / đơn / khách, đọc ở LÔ GỐC như StockLotOut) — để phiếu nói hàng này của ai.
     # Dòng xuất gộp nhiều lô khác đơn thì nối các mã bằng ", ". Không phải tiền nên không ẩn.
     lsx_ma: str | None = None
@@ -881,13 +886,15 @@ class StockLotOut(BaseModel):
 
 
 class TonNhomDem(BaseModel):
-    """Số MẶT HÀNG (nhóm tồn) theo 5 nhóm lọc của màn Tồn kho — đếm trên tập đã lọc bởi ô tìm, kỳ Nhập và các khoảng; bỏ riêng bộ lọc nhóm."""
+    """Số MẶT HÀNG (nhóm tồn) theo các nhóm lọc của màn Tồn kho — đếm trên tập đã lọc bởi ô tìm, kỳ Nhập và các khoảng; bỏ riêng bộ lọc nhóm."""
 
     all: int = 0
     can_mua: int = 0
     du_ton: int = 0
     chuakhai: int = 0
     sap_het_han: int = 0
+    #: Đang âm (xuất kho âm). Cờ tắt luôn 0.
+    am: int = 0
 
 
 class AllocationLineOut(BaseModel):
@@ -915,6 +922,9 @@ class AllocationOut(BaseModel):
 
     lines: list[AllocationLineOut]
     thieu: float
+    #: Phần thiếu được ghi thành dòng xuất quá tồn (cờ `xuat_kho_am`, giấy / vật tư, không phải
+    #: thành phẩm hay điều chuyển).
+    duoc_xuat_am: bool = False
 
 
 # --- Lịch sử Nhập/Xuất theo vật tư (popup màn Tồn kho) -----------------------
@@ -1014,6 +1024,8 @@ class NhapXuatRow(BaseModel):
     don_gia: float | None = None
     gia_tri: float | None = None
     chua_gia_goc: bool = False
+    #: Phần xuất quá tồn chưa gắn lô: chưa có giá cho tới khi hàng về bù.
+    xuat_am: bool = False
     nguoi: str | None = None
 
 
@@ -1247,13 +1259,21 @@ class TonNhomMuc(BaseModel):
     kho_rong: int = 0
     kho_dai: int = 0
     don_vi_goc: str = ""
+    #: Mã, tên, đơn vị hiển thị + số tồn của dòng — dòng xuất âm chưa từng có lô thì màn chỉ có ở đây.
+    hang_ma: str | None = None
+    hang_ten: str | None = None
+    dvt: str | None = None
+    #: Tồn khả dụng trừ phần xuất âm; âm được.
+    ton: float = 0
+    #: Phần đã xuất quá tồn, chờ hàng về bù. 0 = không âm.
+    xuat_am: float = 0
     can_mua: bool = False
     #: Đã khai ngưỡng cho dòng này ở kho này (cùng khổ + đơn vị gốc; lô giấy chưa có khổ khớp ngưỡng 0 × 0).
     co_nguong: bool = False
     #: Mặt hàng là THÀNH PHẨM (`vat_tu_in_an.la_thanh_pham`) — thiếu thì phải sản xuất chứ không mua, màn
     #: đổi chữ "Cần mua" thành "Cần sản xuất" (12/10/2026). Luật tính không đổi.
     la_thanh_pham: bool = False
-    #: `het` · `can_mua` · `vuot` (đang vượt tối đa) · `se_vuot` · `chua` (chưa đặt mức) · None (trong mức).
+    #: `am` · `het` · `can_mua` · `vuot` (đang vượt tối đa) · `se_vuot` · `chua` (chưa đặt mức) · None (trong mức).
     tinh_trang: str | None = None
     #: Sắp xuất / Sắp về / Dự kiến còn của dòng; None khi dự báo không dùng được lúc này.
     can_lenh: float | None = None

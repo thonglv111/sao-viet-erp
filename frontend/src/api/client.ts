@@ -11107,7 +11107,7 @@ export interface TonKhoaRow {
 }
 
 /** Nhóm lọc của màn Tồn kho — máy chủ đếm trên tập đã lọc bởi ô tìm, kỳ Nhập và các khoảng; bỏ riêng bộ lọc nhóm (`GET /api/kho/phieu/lo/ton-nhom`). */
-export type NhomTon = "all" | "can_mua" | "du_ton" | "chuakhai" | "sap_het_han";
+export type NhomTon = "all" | "can_mua" | "du_ton" | "chuakhai" | "sap_het_han" | "am";
 
 /** Một trang màn Tồn kho: `items` = lô của các MẶT HÀNG trong trang (màn gom lại thành dòng),
  *  `total` = số mặt hàng khớp lọc, `dem` = số mặt hàng theo 5 nhóm lọc, đếm trên tập đã lọc bởi ô tìm,
@@ -11126,7 +11126,8 @@ export interface TonNhomPage {
 }
 
 /** Chip Tình trạng của dòng tồn: `het` · `can_mua` · `vuot` · `se_vuot` · `chua` · null (trong mức). */
-export type TinhTrangTon = "het" | "can_mua" | "vuot" | "se_vuot" | "chua";
+/** `am` = tồn âm (xuất kho âm), đứng trước mọi trạng thái. */
+export type TinhTrangTon = "am" | "het" | "can_mua" | "vuot" | "se_vuot" | "chua";
 
 /** Phán quyết của MỘT dòng tồn. `khoa` = khoá dòng tồn dạng chuỗi (cùng dạng `khoaTon` của màn). */
 export interface TonNhomMuc {
@@ -11137,6 +11138,14 @@ export interface TonNhomMuc {
   kho_rong: number;
   kho_dai: number;
   don_vi_goc?: string;
+  /** Mã, tên, đơn vị hiển thị + số tồn của dòng — dòng âm chưa từng có lô thì màn chỉ có ở đây. */
+  hang_ma?: string | null;
+  hang_ten?: string | null;
+  dvt?: string | null;
+  /** Tồn khả dụng trừ phần xuất âm; âm được. */
+  ton?: number;
+  /** Phần đã xuất quá tồn, chờ hàng về bù. */
+  xuat_am?: number;
   can_mua: boolean;
   /** Đã khai ngưỡng cho dòng này ở kho này. */
   co_nguong: boolean;
@@ -12238,6 +12247,10 @@ export interface StockVoucherLine {
   /** Thành phẩm KCS mà lô CHƯA CÓ giá gốc ⇒ 0 ở hai số trên là "chưa biết" — ghi "Chưa có giá gốc".
    *  Luôn false khi thiếu quyền xem giá. */
   chua_gia_goc?: boolean;
+  /** Phiếu xuất đã ghi sổ mà dòng còn phần xuất quá tồn chưa gắn lô. */
+  xuat_am?: boolean;
+  /** Số còn quá tồn (đơn vị của dòng). Nhỏ hơn `so_luong` thì giá chỉ tính phần đã có lô. */
+  sl_xuat_am?: number;
   /** Nguồn hàng (lệnh / đơn / khách, đọc ở lô gốc) — dòng xuất gộp lô nhiều đơn thì nối ", ". */
   lsx_ma?: string | null;
   order_ma?: string | null;
@@ -12551,6 +12564,8 @@ export interface StockAllocation {
   lines: StockAllocationLine[];
   /** > 0 = kho không đủ hàng cho số cần cấp. */
   thieu: number;
+  /** Phần thiếu được ghi thành dòng xuất quá tồn. */
+  duoc_xuat_am?: boolean;
 }
 
 export interface StockThreshold {
@@ -12671,6 +12686,8 @@ export interface NhapXuatRow {
   don_gia: number | null;
   gia_tri: number | null;
   chua_gia_goc: boolean;
+  /** Phần xuất quá tồn chưa gắn lô. */
+  xuat_am?: boolean;
   nguoi: string | null;
 }
 
@@ -18026,9 +18043,12 @@ export const api = {
           body: JSON.stringify(body),
         });
       },
-      /** Ghi sổ — điểm DUY NHẤT tồn kho thay đổi; sau đó phiếu không sửa được nữa. */
-      ghiSo(token: string, id: number): Promise<StockVoucher> {
-        return authed<StockVoucher>(`/api/kho/phieu/${id}/ghi-so`, token, { method: "POST" });
+      /** Ghi sổ — điểm DUY NHẤT tồn kho thay đổi; sau đó phiếu không sửa được nữa. `choAm` = người
+       *  ghi sổ đã đồng ý xuất quá tồn; thiếu nó mà phải xuất âm thì máy chủ trả 409 kèm câu hỏi. */
+      ghiSo(token: string, id: number, choAm = false): Promise<StockVoucher> {
+        return authed<StockVoucher>(`/api/kho/phieu/${id}/ghi-so${choAm ? "?cho_am=true" : ""}`, token, {
+          method: "POST",
+        });
       },
       /** Điều chỉnh phiếu XUẤT đã ghi sổ khi SX dùng ÍT hơn (xuất 10 → 7): trả phần dư về lô nguồn,
        *  giảm 'đã cấp' của yêu cầu. `lines` = các dòng GIẢM (line_id → số lượng mới). */

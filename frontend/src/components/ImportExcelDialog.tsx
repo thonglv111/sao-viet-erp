@@ -51,6 +51,8 @@ export function ImportExcelDialog({
   const [xem, setXem] = useState<ImportExcelOut | null>(null); // kết quả XEM TRƯỚC
   const [xong, setXong] = useState<ImportExcelOut | null>(null); // kết quả đã CHỐT
   const [isDragOver, setIsDragOver] = useState(false);
+  // Đã ghi rồi mà đóng bằng × hay Esc thì vẫn phải nạp lại danh sách như bấm Xong.
+  const dong = xong ? onImported : onClose;
 
   async function chay(f: File, mode: "preview" | "commit") {
     setBusy(true);
@@ -109,7 +111,7 @@ export function ImportExcelDialog({
     return (
       <DetailModal
         title={`Nhập ${ten} từ ${nguon}`}
-        onClose={onClose}
+        onClose={dong}
         footer={
           xong ? (
             <Button variant="accent" onClick={onImported}>Xong</Button>
@@ -275,7 +277,7 @@ export function ImportExcelDialog({
     <DetailModal
       kicker="Nhập Excel"
       title={`Nhập ${ten} từ ${nguon}`}
-      onClose={onClose}
+      onClose={dong}
       footer={
         xong ? (
           <Button variant="primary" onClick={onImported}>

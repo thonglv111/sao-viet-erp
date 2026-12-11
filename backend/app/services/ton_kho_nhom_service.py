@@ -5,8 +5,8 @@ Màn Tồn kho gom lô theo khoá tồn (`kho_giay.khoa_ton_cua`: giấy tách t
 của kho. Giờ:
 
   1. Repo cộng sẵn mỗi khoá thô MỘT dòng (tồn khả dụng, giá trị, hạn sớm nhất) — vài nghìn dòng.
-  2. Service gộp về khoá tồn, gắn mức tồn so với ngưỡng + dự báo, lọc, đếm 5 nhóm, sắp theo tên,
-     cắt trang.
+  2. Service gộp về khoá tồn, gắn mức tồn so với ngưỡng + dự báo, lọc, đếm theo nhóm lọc, sắp theo
+     tên, cắt trang.
   3. Chỉ lô của ĐÚNG trang được nạp, để màn dựng dòng và ngăn chi tiết như cũ.
 
 MỘT nguồn cho phán quyết "Cần mua" và chip Tình trạng: máy chủ tính (bản Python của
@@ -27,6 +27,7 @@ import json
 import math
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Callable
 
 from ..models.stock_lot import STOCK_CRITICAL, STOCK_OUT, STOCK_OVER
@@ -35,7 +36,7 @@ from .can_doi_cache import NGAN_PHU, lay_hoac_tinh
 from .kho_giay import dinh_luong_va_quy_kg, khoa_ton_cua
 from .stock_request_service import stock_level
 
-NHOM_TON = ("all", "can_mua", "du_ton", "chuakhai", "sap_het_han")
+NHOM_TON = ("all", "can_mua", "du_ton", "chuakhai", "sap_het_han", "am")
 #: Ngày tới hạn của nhóm "Sắp hết hạn" tính từ hôm nay.
 SO_NGAY_SAP_HET_HAN = 30
 
@@ -44,6 +45,9 @@ DuBaoFn = Callable[[list[tuple]], list[dict]]
 #: `cho_xuat(kho_id)` → `{khoá 5 phần: [việc xuất]}` như `DuBaoTonService.cho_xuat` — đề nghị xuất còn
 #: treo của kho, tính TƯƠI (ngoài cache dự báo) rồi ghép vào dòng qua `gop_cho_xuat`.
 ChoXuatFn = Callable[[int], dict[tuple, list[dict]]]
+#: `xuat_am(kho_id)` → `{(kho, loại, id, rộng, dài, đơn vị gốc): số đã xuất quá tồn}` như
+#: `StockVoucherRepository.xuat_am_theo_khoa` (cờ tắt ⇒ rỗng).
+XuatAmFn = Callable[[int], dict[tuple, float]]
 
 
 def _khoa5(k: tuple) -> tuple[str, int, int, int, str]:
@@ -152,8 +156,9 @@ class _Nhom:
     khoa: tuple                      # khoá tồn 5 phần (`_khoa5(khoa_ton_cua(...))`)
     hang_loai: str
     hang_id: int
-    tong: float = 0.0
-    gia_tri: float = 0.0
+    tong: float = 0.0                # tồn khả dụng của lô TRỪ phần xuất âm ⇒ có thể âm
+    am: float = 0.0                  # phần đã xuất quá tồn, chưa có lô
+    gia_tri: float = 0.0             # chỉ của lô
     hsd_som: date | None = None
     khoa_tho: set = field(default_factory=set)   # các khoá thô `(loai, id, gốc, rộng, dài)` của nhóm
     ma: str = ""
@@ -162,11 +167,15 @@ class _Nhom:
     co_nguong: bool = False
     la_thanh_pham: bool = False
     can_mua: bool = False
-    tinh_trang: str | None = None
+    tinh_trang: str | None = None    # thêm `am` (tồn âm), đứng trước mọi trạng thái của `tinh_trang_dong`
     dinh_luong: int | None = None    # gsm của danh mục (chỉ giấy)
     quy_kg: float | None = None      # giấy tờ: tồn quy kg; cuộn / hàng khác None
     d: dict | None = None            # kết quả `tinh_du_bao_gon` khi dự báo dùng được
     du_bao_row: dict | None = None   # dòng dự báo thô (lệnh/đơn về) cho ngăn chi tiết
+
+    @property
+    def dang_am(self) -> bool:
+        return self.am > 0 and self.tong < -1e-9
 
     @property
     def khoa_chuoi(self) -> str:
@@ -177,12 +186,13 @@ class _Nhom:
 
 class TonKhoNhomService:
     def __init__(self, lots, thresholds, hang, du_bao: DuBaoFn | None = None,
-                 cho_xuat: ChoXuatFn | None = None) -> None:
+                 cho_xuat: ChoXuatFn | None = None, xuat_am: XuatAmFn | None = None) -> None:
         self.lots = lots
         self.thresholds = thresholds
         self.hang = hang
         self.du_bao = du_bao
         self.cho_xuat = cho_xuat
+        self.xuat_am = xuat_am
 
     def _du_bao_co_cache(self, kho_id: int, khoas: list[tuple]) -> tuple[dict[tuple, dict], bool]:
         """`({khoá 5 phần: dòng dự báo}, dùng_được)`. Cache theo (kho, tập khoá); lỗi dự báo KHÔNG bị cache và
@@ -221,6 +231,16 @@ class TonKhoNhomService:
             h = _ngay(r.hsd_som)
             if h is not None and (n.hsd_som is None or h < n.hsd_som):
                 n.hsd_som = h
+        # Phần xuất âm trừ vào đúng khoá; mã chưa từng có lô vẫn thành một dòng.
+        am = self.xuat_am(kho_id) if self.xuat_am is not None else {}
+        for (_kho, loai, hid, kr, kd, goc), sl in am.items():
+            khoa = _khoa5(khoa_ton_cua(SimpleNamespace(
+                hang_loai=loai, hang_id=hid, don_vi_goc=goc, kho_rong=kr, kho_dai=kd)))
+            n = theo.get(khoa)
+            if n is None:
+                n = theo[khoa] = _Nhom(khoa=khoa, hang_loai=loai, hang_id=hid)
+            n.am += sl
+            n.tong -= sl
         nhom = list(theo.values())
 
         hang = self.hang.map_theo_cap([(n.hang_loai, n.hang_id) for n in nhom])
@@ -240,19 +260,21 @@ class TonKhoNhomService:
                 n.hang_loai, m, n.tong, n.khoa[2], n.khoa[3], n.khoa[4])
             th = nguong.get(n.khoa)
             n.co_nguong = th is not None
-            muc = stock_level(n.tong, th)
+            # Ngưỡng và dự báo coi tồn âm như hết hàng: phần âm là nợ phiếu nhập, không phải số cần mua.
+            ton = max(0.0, n.tong) if n.am else n.tong
+            muc = stock_level(ton, th)
             # Chưa khai ngưỡng thì chỉ biết "hết"; mức còn lại là "chưa biết" chứ không phải "đủ".
             n.muc = muc if (th is not None or muc == STOCK_OUT) else None
             n.du_bao_row = du_bao.get(n.khoa)
             # Luôn tính (dòng không có lệnh/đơn về vẫn có luật: chạm Tối thiểu, hoặc âm khi chưa khai ngưỡng).
-            d = tinh_du_bao_gon(n.tong, n.du_bao_row, th, hom_nay)
+            d = tinh_du_bao_gon(ton, n.du_bao_row, th, hom_nay)
             n.d = d if du_bao_ok else None
             n.can_mua = (
                 n.muc == STOCK_CRITICAL
                 or (n.muc == STOCK_OUT and th is not None)
                 or d["can_mua"]
             )
-            n.tinh_trang = tinh_trang_dong(n.tong, n.muc, n.co_nguong, n.d)
+            n.tinh_trang = "am" if n.dang_am else tinh_trang_dong(ton, n.muc, n.co_nguong, n.d)
         nhom.sort(key=lambda n: (bo_dau(n.ten), n.ten, n.khoa[2], n.khoa[3], n.khoa[4], n.khoa[1]))
         return nhom, du_bao_ok
 
@@ -265,6 +287,8 @@ class TonKhoNhomService:
             if kim not in bo_dau(n.ten) and kim not in bo_dau(n.ma):
                 return False
         if loc.nhom == "can_mua" and not n.can_mua:
+            return False
+        if loc.nhom == "am" and not n.dang_am:
             return False
         if loc.nhom == "du_ton" and n.muc != STOCK_OVER:
             return False
@@ -290,7 +314,7 @@ class TonKhoNhomService:
         `lots` = lô của các nhóm TRONG TRANG (còn hàng + một lô đại diện cho nhóm đã hết), xếp theo thứ
         tự nhóm rồi ngày nhập — màn dựng nhóm từ đó và giữ nguyên thứ tự. `nhom` = phán quyết + số dự
         báo của từng nhóm trong trang. `total` = số nhóm khớp lọc.
-        `dem` = số nhóm theo 5 nhóm lọc, tính trên tập đã lọc bởi ô tìm / kỳ Nhập gần nhất / các khoảng —
+        `dem` = số nhóm theo từng nhóm lọc, tính trên tập đã lọc bởi ô tìm / kỳ Nhập gần nhất / các khoảng —
         chỉ BỎ chính bộ lọc nhóm (đếm chính nó thì mọi nhóm khác đều về 0 hoặc đều bằng tổng)."""
         hom_nay = hom_nay or date.today()
         han = hom_nay + timedelta(days=SO_NGAY_SAP_HET_HAN)
@@ -305,11 +329,21 @@ class TonKhoNhomService:
             "du_ton": sum(1 for n in co_so if n.muc == STOCK_OVER),
             "chuakhai": sum(1 for n in co_so if not n.co_nguong),
             "sap_het_han": sum(1 for n in co_so if n.hsd_som is not None and n.hsd_som <= han),
+            "am": sum(1 for n in co_so if n.dang_am),
         }
         khop = [n for n in nhom if self._khop(n, loc, han, khoa_ngay)]
         size = max(1, size)
         trang = khop[(max(1, page) - 1) * size: max(1, page) * size]
         thu_tu = {n.khoa: i for i, n in enumerate(trang)}
+        # Dòng không có lô nào thì màn dựng dòng từ chính phần này, nên kèm mã, tên, đơn vị.
+        danh_muc_dv = getattr(self.hang, "don_vi", None) if trang else None
+        dv_ten = {x.ma: x.ten for x in danh_muc_dv.all_active()} if danh_muc_dv is not None else {}
+        hang_trang = self.hang.map_theo_cap([(n.hang_loai, n.hang_id) for n in trang]) if trang else {}
+
+        def dvt(n: _Nhom) -> str | None:
+            ma = n.khoa[4] or getattr(hang_trang.get((n.hang_loai, n.hang_id)), "don_vi_gia", None)
+            return dv_ten.get(ma, ma)
+
         lots = []
         if trang:
             for lot in self.lots.list_lots_gon(
@@ -325,6 +359,7 @@ class TonKhoNhomService:
                 {
                     "khoa": n.khoa_chuoi, "hang_loai": n.hang_loai, "hang_id": n.hang_id,
                     "kho_rong": n.khoa[2], "kho_dai": n.khoa[3], "don_vi_goc": n.khoa[4],
+                    "hang_ma": n.ma, "hang_ten": n.ten, "dvt": dvt(n), "ton": n.tong, "xuat_am": n.am,
                     "can_mua": n.can_mua, "co_nguong": n.co_nguong, "tinh_trang": n.tinh_trang,
                     "la_thanh_pham": n.la_thanh_pham,
                     "dinh_luong": n.dinh_luong, "quy_kg": n.quy_kg,

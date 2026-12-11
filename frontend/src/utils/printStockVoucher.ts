@@ -31,6 +31,10 @@ export interface StockVoucherPrintLine {
   thanhTien: number | null;
   /** Thành phẩm KCS chưa có giá gốc — ô Đơn giá ghi "Chưa có giá gốc", Thành tiền để trống. */
   chuaGiaGoc?: boolean;
+  /** Dòng xuất còn phần quá tồn chưa gắn lô. */
+  xuatAm?: boolean;
+  /** Chỉ âm MỘT PHẦN: số quá tồn. Đơn giá và Thành tiền là của phần đã có lô. */
+  slAmMotPhan?: number | null;
   /** "DH003 · LSX26-0006 · khách" — hàng của ai, in nhỏ dưới tên. Không in giá bán: không vào sổ kho. */
   nguon?: string | null;
 }
@@ -115,6 +119,8 @@ export function printStockVoucher(data: StockVoucherPrintData): boolean {
   // Còn dòng chưa có giá gốc ⇒ tổng chưa trọn: để TRỐNG ô Cộng + dòng chữ (như phiếu giấy chưa điền
   // giá) thay vì in "0" / "Không đồng" — kế toán gõ giá gốc xong in lại là đủ.
   const thieuGia = showMoney && data.lines.some((l) => l.chuaGiaGoc);
+  // "Giá gốc" là chữ của thành phẩm; thiếu giá chỉ vì xuất quá tồn thì nói "chưa có giá".
+  const chuThieuGia = data.lines.some((l) => l.chuaGiaGoc && !l.xuatAm) ? "còn hàng chưa có giá gốc" : "còn hàng chưa có giá";
   const words = showMoney && !thieuGia && data.tongTien !== null ? amountInWords(data.tongTien) : "";
 
   const body = data.lines
@@ -122,12 +128,12 @@ export function printStockVoucher(data: StockVoucherPrintData): boolean {
       (l, i) => `<tr>
         <td class="c">${i + 1}</td>
         <td class="c">${escapeHtml(l.materialCode ?? "")}</td>
-        <td>${escapeHtml(l.materialName ?? "")}${l.nguon ? `<div class="nguon">${escapeHtml(l.nguon)}</div>` : ""}</td>
+        <td>${escapeHtml(l.materialName ?? "")}${l.nguon ? `<div class="nguon">${escapeHtml(l.nguon)}</div>` : ""}${l.xuatAm ? `<div class="nguon">Xuất quá tồn${l.slAmMotPhan ? ` ${qty(l.slAmMotPhan)} ${escapeHtml(l.dvt ?? "")}` : ""}</div>` : ""}</td>
         <td class="c">${escapeHtml(l.dvt ?? "")}</td>
         <td class="r">${qty(l.soLuongChungTu)}</td>
         <td class="r">${qty(l.soLuong)}</td>
-        <td class="r">${!showMoney ? "" : l.chuaGiaGoc ? '<i class="chua-gia">Chưa có giá gốc</i>' : money(l.donGia ?? 0)}</td>
-        <td class="r">${showMoney && !l.chuaGiaGoc ? money(l.thanhTien ?? 0) : ""}</td>
+        <td class="r">${!showMoney ? "" : l.chuaGiaGoc && !l.slAmMotPhan ? `<i class="chua-gia">${l.xuatAm ? "Chưa có giá" : "Chưa có giá gốc"}</i>` : money(l.donGia ?? 0)}</td>
+        <td class="r">${!showMoney ? "" : l.slAmMotPhan ? `${money(l.thanhTien ?? 0)}<div class="chua-gia"><i>chưa gồm ${qty(l.slAmMotPhan)} ${escapeHtml(l.dvt ?? "")} chưa có giá</i></div>` : l.chuaGiaGoc ? "" : money(l.thanhTien ?? 0)}</td>
       </tr>`,
     )
     .join("");
@@ -240,7 +246,7 @@ ${data.cancelled ? '<div class="stamp">ĐÃ HỦY</div>' : ""}
     ${totalRow}
   </tbody>
 </table>
-${showMoney ? `<div class="words">Tổng số tiền (viết bằng chữ): ${thieuGia ? `${DOTS} <span class="chua-gia">(còn hàng chưa có giá gốc)</span>` : escapeHtml(words)}</div>` : ""}
+${showMoney ? `<div class="words">Tổng số tiền (viết bằng chữ): ${thieuGia ? `${DOTS} <span class="chua-gia">(${chuThieuGia})</span>` : escapeHtml(words)}</div>` : ""}
 <div class="words">Số chứng từ gốc kèm theo: ................................</div>
 <div class="sign-date">Ngày......tháng.......năm...............</div>
 <div class="signs">${signers}</div>

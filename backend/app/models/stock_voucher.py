@@ -136,8 +136,9 @@ class StockVoucherLine(Base):
     # Mặt hàng gốc — kế thừa từ dòng đề nghị, kho KHÔNG đổi được (mg 0171).
     hang_loai: Mapped[str] = mapped_column(String(8), nullable=False)
     hang_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Phiếu XUẤT: bắt buộc, trỏ vào lô bị trừ. Phiếu NHẬP: null lúc nháp, được gán khi
-    # ghi sổ (lúc đó lô mới được sinh ra).
+    # Phiếu XUẤT: trỏ vào lô bị trừ. Để trống chỉ khi cờ `xuat_kho_am` bật: đó là phần XUẤT QUÁ TỒN
+    # (nháp = người kho xin xuất quá; đã ghi sổ = đang âm, hàng nhập sau gắn lô vào). Phiếu NHẬP: null
+    # lúc nháp, được gán khi ghi sổ (lúc đó lô mới được sinh ra).
     lot_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("stock_lots.id"), index=True, nullable=True
     )

@@ -176,9 +176,11 @@ jobs:
             # Các cờ dưới đây chỉ cho repo Sao Việt Nhật; In Hà Phương nhận file này qua merge nhưng tắt hết.
             # Chấm công ảnh khuôn mặt: bật ở cả staging lẫn production (09/12/2026).
             # Nhãn "Nghi mặt giả": cả staging lẫn production (10/12/2026).
+            # Xuất kho âm: cả staging lẫn production (11/12/2026).
             if [ "${{ github.repository }}" = "thonglv111/sao-viet-erp" ]; then
               export KHUON_MAT=true
               export KHUON_MAT_NHAN_GIA=true
+              export XUAT_KHO_AM=true
             fi
             # App điện thoại: chỉ staging (nhánh dev); production không đặt ⇒ false trong docker-compose.yml.
             if [ "${{ github.ref_name }}" = "dev" ] && [ "${{ github.repository }}" = "thonglv111/sao-viet-erp" ]; then

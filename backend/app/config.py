@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     # Nhãn "Nghi mặt giả" (10/12/2026): Sao Việt Nhật bật ở staging lẫn production. Env riêng `KHUON_MAT_NHAN_GIA=true`, bật phân hệ
     # `nhan_mat_gia` (app/phan_he.py).
     khuon_mat_nhan_gia: bool = False
+    # Xuất kho âm (11/12/2026): Sao Việt Nhật bật ở staging lẫn production. Env riêng `XUAT_KHO_AM=true`, bật phân hệ
+    # `xuat_kho_am` (app/phan_he.py).
+    xuat_kho_am: bool = False
     # Địa chỉ NỘI BỘ của tiến trình so mặt, để so ngay lúc chụp (compose: http://khuon-mat:8001).
     # Rỗng = không so ngay, màn chụp im lặng.
     khuon_mat_url: str = ""

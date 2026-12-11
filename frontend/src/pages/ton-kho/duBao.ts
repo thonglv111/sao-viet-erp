@@ -97,6 +97,9 @@ export function tinhDuBao(
   th: StockThreshold | undefined,
   homNay: string = homNayIso(),
 ): DuBao {
+  // Tồn âm (xuất kho âm) tính như hết hàng, cùng luật máy chủ: phần âm là nợ phiếu nhập, không phải
+  // số cần mua.
+  ton = Math.max(0, ton);
   const lenh = du?.lenh ?? [];
   const ve = du?.ve ?? [];
   // Trộn theo ngày. Cùng ngày thì LĨNH trước, VỀ sau — hàng về chiều không cứu lệnh lĩnh sáng.

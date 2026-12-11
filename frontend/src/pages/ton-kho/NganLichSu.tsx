@@ -435,7 +435,8 @@ function cotTheoTab(tab: TabBang, b: BoiCanh): Cot<never>[] {
       ...(b.canViewCost ? [
         {
           key: "don_gia", label: "Đơn giá", w: 120, n: true,
-          o: (r: NhapXuatRow) => (r.chua_gia_goc ? <NhanChuaGiaGoc /> : b.gia(r.key, r.don_gia)),
+          o: (r: NhapXuatRow) => (r.xuat_am ? <span className="lds-mu3">Chưa có giá</span>
+            : r.chua_gia_goc ? <NhanChuaGiaGoc /> : b.gia(r.key, r.don_gia)),
         },
         { key: "gia_tri", label: "Giá trị", w: 130, n: true, o: (r: NhapXuatRow) => (r.gia_tri != null ? money(r.gia_tri) : tru) },
       ] : []),

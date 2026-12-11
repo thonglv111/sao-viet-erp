@@ -872,6 +872,27 @@ class GiuChoService:
         Xuất KHÔNG gắn lệnh nào (`lsx_id`/`bai_ghep_id` đều trống — lĩnh chung, bù hao, mẫu) thì
         chỉ được ăn phần tự do.
         """
+        tu_do, cua_minh = self._duoc_lay(hang, lsx_id, bai_ghep_id)
+        if so_luong <= tu_do + cua_minh + 1e-9:
+            return None
+        return (
+            f"Chỉ còn {tu_do:g} chưa ai giữ"
+            + (f" (cộng {cua_minh:g} của chính lệnh này)" if cua_minh else "")
+            + f", không đủ để xuất {so_luong:g}. Phần còn lại đang được lệnh khác giữ chỗ — "
+            "vào Kế hoạch vật tư nhả bớt nếu muốn ưu tiên phiếu này."
+        )
+
+    def lan_giu_cho(self, *, hang: Hang, so_luong: float,
+                    lsx_id: int | None = None, bai_ghep_id: int | None = None) -> float:
+        """Xuất `so_luong` (hàng CÓ THẬT trong kho) thì lấn bao nhiêu vào phần lệnh khác đang giữ — cùng
+        phép với `kiem_xuat`, cho kho được xuất âm: không chặn mà hỏi."""
+        if so_luong <= 1e-9:
+            return 0.0
+        tu_do, cua_minh = self._duoc_lay(hang, lsx_id, bai_ghep_id)
+        return max(0.0, round(min(so_luong, so_luong - tu_do - cua_minh), 4))
+
+    def _duoc_lay(self, hang: Hang, lsx_id: int | None, bai_ghep_id: int | None) -> tuple[float, float]:
+        """`(tồn tự do, phần chính chủ thể này đang giữ)`, đã khoá dòng danh mục."""
         self._khoa_nguon([hang])
         tu_do = _f(self.ton_tu_do([hang]).get(hang))
         cua_minh = 0.0
@@ -881,14 +902,7 @@ class GiuChoService:
                     lsx_id=lsx_id, bai_ghep_id=bai_ghep_id)
                 if _k_dong(r) == hang
             )
-        if so_luong <= tu_do + cua_minh + 1e-9:
-            return None
-        return (
-            f"Chỉ còn {tu_do:g} chưa ai giữ"
-            + (f" (cộng {cua_minh:g} của chính lệnh này)" if cua_minh else "")
-            + f", không đủ để xuất {so_luong:g}. Phần còn lại đang được lệnh khác giữ chỗ — "
-            "vào Kế hoạch vật tư nhả bớt nếu muốn ưu tiên phiếu này."
-        )
+        return tu_do, cua_minh
 
     def tieu_thu(self, *, hang: Hang, so_luong: float,
                  lsx_id: int | None = None, bai_ghep_id: int | None = None,

@@ -619,17 +619,21 @@ class KhoNhapTayService:
     def so_voi_kho(self, kho_id: int, k: KeHoach, kq: KetQua) -> None:
         lots = self.lo_cua_dong(kho_id, k.khoa)
         k.lots = lots
-        k.co_dong = bool(lots)
+        am = self._am.get((kho_id, *k.khoa), 0.0)   # phần đã xuất quá tồn, chưa có lô
+        k.co_dong = bool(lots) or am > EPS
         con = [x for x in lots if float(x.sl_con_lai) > EPS]
-        k.sl_hien = sum(float(x.sl_con_lai) for x in con)
+        k.sl_hien = sum(float(x.sl_con_lai) for x in con) - am
         moi_nhat = max(lots, key=lambda x: (x.ngay_nhap, x.id)) if lots else None
         k.vi_tri_hien = moi_nhat.vi_tri if moi_nhat is not None else None
 
     def kiem_sau_so(self, kho_id: int, k: KeHoach, kq: KetQua) -> bool:
         """Luật cần biết dòng đang có: đơn giá bắt buộc với dòng mới, kỳ khoá theo ngày nhập."""
         ok = True
-        if not k.co_dong and k.gia_goc is None and k.sl_goc > EPS:
-            kq.loi.append(LoiDong(k.dong, NHAN["don_gia"], "Dòng mới phải ghi đơn giá."))
+        # Phải tăng mà chưa có lô nào để lấy giá theo — gồm cả đếm ra 0 trên dòng đang âm.
+        if not k.lots and k.gia_goc is None and k.sl_goc > k.sl_hien + EPS:
+            kq.loi.append(LoiDong(k.dong, NHAN["don_gia"], (
+                "Mã chưa nhập lần nào nên phải ghi đơn giá." if k.co_dong
+                else "Dòng mới phải ghi đơn giá.")))
             ok = False
         if k.doi_so:
             chan = self._chan_ky(kho_id, k.ngay)
@@ -799,6 +803,7 @@ class KhoNhapTayService:
                     kq.loi.append(LoiDong(so, NHAN["ma"], (
                         "Mặt hàng này (cùng mã, khổ, ĐVT) nằm ở nhiều dòng: "
                         + ", ".join(str(x) for x in cac_dong) + " — mỗi mặt hàng chỉ ghi một dòng.")))
+        self._am = self.v.vouchers.xuat_am_theo_khoa(kho_id)
         lam: list[KeHoach] = []
         for k in ke_hoach:
             if len(theo_khoa[k.khoa]) > 1:
@@ -871,12 +876,16 @@ class KhoNhapTayService:
         kho = self.kho(kho_id)
         lot_ids: list[int] = []
         ten: list[str] = []
+        am = self.v.vouchers.xuat_am_theo_khoa(kho_id)
         for khoa in khoas:
+            m = self.hang.map_theo_cap([(khoa[0], khoa[1])]).get((khoa[0], khoa[1]))
+            if am.get((kho_id, *khoa), 0.0) > EPS:
+                raise KhoNhapTayError(
+                    f"{getattr(m, 'ma', 'Mặt hàng')} đang xuất âm, nhập tồn đúng số rồi mới xoá được.")
             lots = self.lo_cua_dong(kho_id, khoa)
             if not lots:
                 raise KhoNhapTayError("Dòng cần xoá không còn trong kho — tải lại màn hình.")
             lot_ids.extend(x.id for x in lots)
-            m = self.hang.map_theo_cap([(khoa[0], khoa[1])]).get((khoa[0], khoa[1]))
             ten.append(getattr(m, "ma", "?"))
         if not lot_ids:
             return 0

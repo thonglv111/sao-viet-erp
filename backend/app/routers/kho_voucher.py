@@ -100,6 +100,7 @@ from ..services.stock_voucher_service import (
     MAX_ATTACHMENT_BYTES,
     KhongQuanLyKho,
     StockVoucherError,
+    XuatAmCanXacNhan,
     StockVoucherService,
 )
 from ..tai_len import doc_gioi_han
@@ -206,6 +207,9 @@ def _err(e: StockVoucherError) -> HTTPException:
     # Người không quản lý kho làm phiếu của kho đó (In Hà Phương) là chuyện quyền, không phải dữ liệu sai.
     if isinstance(e, KhongQuanLyKho):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    # Xuất quá tồn: câu lỗi là câu hỏi, giao diện hỏi lại rồi gọi tiếp với `cho_am=true`.
+    if isinstance(e, XuatAmCanXacNhan):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
@@ -350,8 +354,13 @@ def _serialize(v, *, svc: StockVoucherService, db: Session, can_view_cost: bool,
                 ))
                 for ln in grp
             )
-            blended = int(round(raw_cost / qty_goc)) if qty_goc > 0 else 0
-            thanh_tien = int(round(blended * qty_goc))  # tổng thành tiền QUA đơn giá bình quân
+            # Còn phần xuất quá tồn chưa gắn lô ⇒ giá vốn của dòng chưa đủ.
+            am = [ln for ln in grp if ln.lot_id is None] if v.trang_thai == "posted" else []
+            xuat_am = bool(am)
+            # Phần quá tồn chưa có giá: đơn giá chỉ chia trên phần đã có lô.
+            goc_co_gia = qty_goc - sum(float(ln.sl_goc) for ln in am)
+            blended = int(round(raw_cost / goc_co_gia)) if goc_co_gia > 1e-9 else 0
+            thanh_tien = int(round(blended * goc_co_gia)) if blended else 0  # QUA đơn giá bình quân
             gia_von_total += thanh_tien
             ghi_chu = next((ln.ghi_chu for ln in grp if (ln.ghi_chu or "").strip()), None)
             lines.append(StockVoucherLineOut(
@@ -372,7 +381,9 @@ def _serialize(v, *, svc: StockVoucherService, db: Session, can_view_cost: bool,
                 ghi_chu=ghi_chu,
                 don_gia=blended if can_view_cost else None,
                 thanh_tien=thanh_tien if can_view_cost else None,
-                chua_gia_goc=can_view_cost and any(_lo_chua_gia(ln.lot_id) for ln in grp),
+                chua_gia_goc=can_view_cost and (xuat_am or any(_lo_chua_gia(ln.lot_id) for ln in grp)),
+                xuat_am=xuat_am,
+                sl_xuat_am=sum(float(ln.so_luong) for ln in am),
                 **_nguon_dong([nguon_map.get(ln.lot_id) or {} for ln in grp], can_view_cost),
             ))
     kho = kho_map.get(v.kho_id) if kho_map is not None else khos.get(v.kho_id)
@@ -550,10 +561,11 @@ def post_voucher(
     # ĐÃ GỘP quyền (bỏ SoD): người có quyền lập phiếu (create) tự ghi sổ luôn — không tách "thủ kho
     # lập" & "QL/kế toán chốt sổ" nữa (yêu cầu vận hành: tạo phiếu + ghi sổ cùng 1 quyền).
     user: Annotated[User, Depends(require_permission(MODULE, "create"))],
+    cho_am: bool = Query(default=False, description="Đồng ý xuất quá tồn / lấn phần lệnh khác đang giữ"),
 ) -> StockVoucherOut:
     """Ghi sổ — điểm DUY NHẤT tồn kho thay đổi."""
     try:
-        v = svc.post(voucher_id, user)
+        v = svc.post(voucher_id, user, cho_am=cho_am)
     except StockVoucherError as e:
         raise _err(e) from None
     _bao_san_xuat(db, v)
@@ -734,6 +746,7 @@ def suggest_allocation(
             for r in rows
         ],
         thieu=thieu,
+        duoc_xuat_am=svc.duoc_xuat_am(request_id, (hang_loai, hang_id)),
     )
 
 # --- Điều chuyển kho -----------------------------------------------------------
@@ -1125,7 +1138,7 @@ def ton_nhom_trang(
     page: int = Query(default=1, ge=1),
     size: int = Query(default=25, ge=1, le=200),
     q: str | None = Query(default=None, max_length=200, description="Tìm mã / tên vật tư (không phân biệt dấu)"),
-    nhom: str = Query(default="all", pattern="^(all|can_mua|du_ton|chuakhai|sap_het_han)$"),
+    nhom: str = Query(default="all", pattern="^(all|can_mua|du_ton|chuakhai|sap_het_han|am)$"),
     ngay_tu: date | None = Query(default=None, description="Có lô còn hàng nhập từ ngày này"),
     ngay_den: date | None = Query(default=None, description="…đến ngày này"),
     ton_tu: float | None = Query(default=None), ton_den: float | None = Query(default=None),
@@ -1149,6 +1162,7 @@ def ton_nhom_trang(
     du_bao_svc = DuBaoTonService(giu.kh, giu)
     ket_qua = TonKhoNhomService(
         svc.lots, StockThresholdRepository(db), svc.hang, du_bao_svc.du_bao, du_bao_svc.cho_xuat,
+        xuat_am=svc.vouchers.xuat_am_theo_khoa,
     ).trang(
         kho_id,
         LocTon(
@@ -1274,9 +1288,10 @@ def _dong_xuat_lich_su(svc, rows: list[dict], can_view_cost: bool) -> list[Mater
             ngay=r["ngay"], voucher_id=r["voucher_id"], voucher_ma=r["voucher_ma"],
             lot_id=r["lot_id"], ma_lo=r["ma_lo"], so_luong=r["so_luong"],
             sl_de_nghi=r["sl_de_nghi"], dvt_yeu_cau=r["dvt_yeu_cau"],
-            don_gia=r["don_gia"] if can_view_cost else None,
+            don_gia=r["don_gia"] if can_view_cost and r["lot_id"] else None,
             dieu_chuyen=r["dieu_chuyen"], vi_tri=r["vi_tri"], hsd=r["hsd"],
-            chua_gia_goc=bool((nguon.get(r["lot_id"]) or {}).get("tu_kcs")) and not r["don_gia"],
+            chua_gia_goc=r["lot_id"] is None
+            or (bool((nguon.get(r["lot_id"]) or {}).get("tu_kcs")) and not r["don_gia"]),
         )
         for r in rows
     ]
@@ -1354,7 +1369,7 @@ def material_history(
         hang_ma=getattr(m, "ma", None),
         hang_ten=getattr(m, "ten", None),
         dvt=goc or dvt,
-        on_hand=svc.lots.on_hand(khoa, kho_id),
+        on_hand=svc.lots.on_hand(khoa, kho_id) - svc.vouchers.tong_xuat_am(hang, kho_id, **loc),
         nhap=nhap, xuat=xuat,
     )
 
@@ -1438,7 +1453,8 @@ def material_history_page(
     out = MaterialHistoryPage(
         hang_loai=hang_loai, hang_id=hang_id, hang_ma=getattr(m, "ma", None),
         hang_ten=getattr(m, "ten", None), dvt=goc or dvt,
-        on_hand=svc.lots.on_hand(khoa, kho_id), tab=tab, page=page, size=size,
+        on_hand=svc.lots.on_hand(khoa, kho_id) - svc.vouchers.tong_xuat_am(hang, kho_id, **loc_kho),
+        tab=tab, page=page, size=size,
         dem={"lo_ton": dem_lo["lo_ton"], "nhap_xuat": dem_lo["nhap"] + dem_xuat[False],
              "chuyen": dem_dc, "sua": dem_sua},
     )

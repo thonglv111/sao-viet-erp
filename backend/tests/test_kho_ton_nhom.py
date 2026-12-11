@@ -106,7 +106,7 @@ def test_mat_hang_da_het_van_co_dong_voi_lo_dai_dien(client):
 def test_dem_nam_nhom_khong_doi_theo_trang_va_nhom_dang_chon(client):
     kho_id, _ = _dung_kho(client)
     # TK-01, TK-05 (hết), TK-06, TK-07 chưa khai ngưỡng; chỉ TK-02 chạm tối thiểu; chỉ TK-03 vượt tối đa.
-    mong = {"all": 7, "can_mua": 1, "du_ton": 1, "chuakhai": 4, "sap_het_han": 1}
+    mong = {"all": 7, "can_mua": 1, "du_ton": 1, "chuakhai": 4, "sap_het_han": 1, "am": 0}
     # Đổi trang, đổi cỡ trang, đổi NHÓM đang chọn: số đếm vẫn là của cả tập đã lọc (ở đây: không lọc gì).
     for tham_so in ({}, {"size": 2, "page": 2}, {"nhom": "can_mua"}, {"nhom": "chuakhai", "size": 1}):
         assert _get(client, kho_id, **tham_so)["dem"] == mong
@@ -116,19 +116,19 @@ def test_dem_theo_dung_tap_da_loc_chi_bo_nhom(client):
     kho_id, _ = _dung_kho(client)
     # Ô tìm: chỉ còn TK-02 (cần mua) → mọi con số co theo, không còn "Cần mua 1 / Tất cả 7" cạnh 1 dòng.
     assert _get(client, kho_id, q="tk-02")["dem"] == {
-        "all": 1, "can_mua": 1, "du_ton": 0, "chuakhai": 0, "sap_het_han": 0}
+        "all": 1, "can_mua": 1, "du_ton": 0, "chuakhai": 0, "sap_het_han": 0, "am": 0}
     assert _get(client, kho_id, q="TK-06")["dem"] == {
-        "all": 1, "can_mua": 0, "du_ton": 0, "chuakhai": 1, "sap_het_han": 1}
+        "all": 1, "can_mua": 0, "du_ton": 0, "chuakhai": 1, "sap_het_han": 1, "am": 0}
     # Khoảng Đang có 90..800 loại TK-02 (5), TK-04 (50), TK-05 (0), TK-06 (20): còn TK-01, TK-03, TK-07.
     d = _get(client, kho_id, ton_tu=90, ton_den=800)["dem"]
-    assert d == {"all": 3, "can_mua": 0, "du_ton": 1, "chuakhai": 2, "sap_het_han": 0}
+    assert d == {"all": 3, "can_mua": 0, "du_ton": 1, "chuakhai": 2, "sap_het_han": 0, "am": 0}
     # Kỳ Nhập gần nhất 45..30 ngày trước: chỉ TK-01 có lô trong khoảng.
     tu, den = HOM_NAY - timedelta(days=45), HOM_NAY - timedelta(days=30)
     assert _get(client, kho_id, ngay_tu=tu.isoformat(), ngay_den=den.isoformat())["dem"]["all"] == 1
     # Nhóm đang chọn KHÔNG co số đếm của chính nó và các nhóm khác, nhưng ô tìm thì có.
     body = _get(client, kho_id, nhom="can_mua", q="TK-0")
     assert body["total"] == 1 and body["dem"] == {
-        "all": 7, "can_mua": 1, "du_ton": 1, "chuakhai": 4, "sap_het_han": 1}
+        "all": 7, "can_mua": 1, "du_ton": 1, "chuakhai": 4, "sap_het_han": 1, "am": 0}
     body = _get(client, kho_id, nhom="can_mua", q="TK-03")
     assert body["total"] == 0 and body["dem"]["all"] == 1 and body["dem"]["du_ton"] == 1
 

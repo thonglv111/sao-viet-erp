@@ -94,3 +94,12 @@ describe("tinhDuBao", () => {
     expect(ngayCanMua(d, "2026-10-07")).toBe("2026-10-07");
   });
 });
+
+describe("tồn âm", () => {
+  it("tính như hết hàng, không cộng phần âm vào số đề nghị mua", () => {
+    const d = tinhDuBao(-70, undefined, undefined);
+    expect(d.ton).toBe(0);
+    expect(d.canMua).toBe(false);
+    expect(d.deNghi).toBe(0);
+  });
+});

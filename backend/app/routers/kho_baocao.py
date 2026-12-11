@@ -32,6 +32,7 @@ from ..models.stock_voucher import (
     StockVoucherLine,
 )
 from ..models.user import User
+from ..phan_he import XUAT_KHO_AM, tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.don_vi_do_repo import DonViDoRepository
 from ..repositories.kho_hang_repo import KhoHangRepository
@@ -41,7 +42,11 @@ from ..repositories.nguon_phieu_kho_repo import NguonPhieu, NguonPhieuKhoReposit
 from ..repositories.tim_khong_dau import bo_dau
 from ..repositories.user_repo import UserRepository
 from ..repositories.vat_lieu_kho_repo import VatLieuKhoRepository
-from ..services.kho_gia_goc_service import GiaGocError, chan_chot_khi_chua_gia
+from ..services.kho_gia_goc_service import (
+    GiaGocError,
+    chan_chot_khi_chua_gia,
+    chan_chot_khi_xuat_am,
+)
 from ..services.kho_giay import chuan_kho, co_don_vi_goc, co_kho, nhan_kho
 from ..services.rbac_service import AuthorizationService
 from ..services.vat_lieu_kho_service import VatLieuKhoService
@@ -659,6 +664,24 @@ def _kho_nxt(ln) -> tuple[int, int, str]:
     return (0, 0, "")
 
 
+def _cuoi_ky_khi_am(dau_sl: float, dau_gt: int, nhap_sl: float, nhap_gt: float,
+                    xuat_sl: float) -> tuple[float | None, int] | None:
+    """(đơn giá bình quân, giá trị cuối) của khoảng có tồn ÂM ở đầu hoặc cuối (xuất kho âm). None =
+    không âm, hoặc cờ tắt ⇒ dùng phép bình quân thường.
+
+    Đầu kỳ âm thì phần âm không mang tiền, giá lấy riêng từ hàng nhập trong kỳ — chia cho (tồn đầu âm
+    + nhập) là đơn giá phình. Tồn cuối không dương thì giá trị cuối bằng 0."""
+    cuoi_sl = dau_sl + nhap_sl - xuat_sl
+    if tat(XUAT_KHO_AM) or (dau_sl > -1e-9 and cuoi_sl > -1e-9):
+        return None
+    if dau_sl < -1e-9:
+        tien, mau = nhap_gt, nhap_sl
+    else:
+        tien, mau = dau_gt + nhap_gt, dau_sl + nhap_sl
+    bq = tien / mau if mau > 1e-9 else None
+    return bq, (round(bq * cuoi_sl) if bq is not None and cuoi_sl > 1e-9 else 0)
+
+
 def _nxt_compute(
     db: Session, *, tu: date, den: date, kho_ids: list[int] | None,
 ) -> dict[tuple, dict]:
@@ -724,18 +747,26 @@ def _nxt_compute(
             bq_gap = ((carry_gt + a.gap_nhap_gt) / mau_gap) if mau_gap > 0 else 0.0
             dau_sl = carry_sl + a.gap_nhap_sl - a.gap_xuat_sl
             dau_gt = round(carry_gt + a.gap_nhap_gt - bq_gap * a.gap_xuat_sl)
+            am = _cuoi_ky_khi_am(carry_sl, carry_gt, a.gap_nhap_sl, a.gap_nhap_gt, a.gap_xuat_sl)
+            if am is not None:
+                dau_gt = am[1]
         else:
             dau_sl, dau_gt = carry_sl, carry_gt
-        mau = dau_sl + a.nhap_sl
-        bq = ((dau_gt + a.nhap_gt) / mau) if mau > 0 else 0.0
-        xuat_gt = round(bq * a.xuat_sl)
+        am = _cuoi_ky_khi_am(dau_sl, dau_gt, a.nhap_sl, a.nhap_gt, a.xuat_sl)
+        if am is None:
+            mau = dau_sl + a.nhap_sl
+            bq = ((dau_gt + a.nhap_gt) / mau) if mau > 0 else None
+            xuat_gt = round((bq or 0.0) * a.xuat_sl)
+        else:
+            bq, cuoi_gt = am
+            xuat_gt = round(dau_gt + a.nhap_gt - cuoi_gt)
         out[key] = dict(
             dau_sl=dau_sl, dau_gt=dau_gt,
             nhap_sl=a.nhap_sl, nhap_gt=a.nhap_gt,
             xuat_sl=a.xuat_sl, xuat_gt=xuat_gt,
             cuoi_sl=dau_sl + a.nhap_sl - a.xuat_sl,
             cuoi_gt=dau_gt + a.nhap_gt - xuat_gt,
-            don_gia_bq=round(bq, 4) if mau > 0 else None,
+            don_gia_bq=round(bq, 4) if bq is not None else None,
         )
     return out
 
@@ -860,6 +891,7 @@ def tinh_gia_ky(payload: TinhGiaKyIn, db: Db, user: CloseBookUser) -> BaoCaoNXTP
     tu, den = payload.tu, payload.den
     kho_ids = _scope_kho_ids(db, payload.kho_id, tu, den)
     try:
+        chan_chot_khi_xuat_am(db, den_ngay=den, kho_ids=kho_ids, viec="tính giá kỳ")
         chan_chot_khi_chua_gia(db, tu_ngay=tu, den_ngay=den, kho_ids=kho_ids, viec="tính giá kỳ")
     except GiaGocError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from None
@@ -983,10 +1015,11 @@ def set_khoa_so(payload: KhoKhoaSoIn, db: Db, user: CloseBookUser) -> KhoKhoaSoR
             )
     # KHÓA: còn thành phẩm chưa có giá gốc (giá 0) thì chưa chốt được (chủ chốt 12/10/2026).
     if payload.hanh_dong == "khoa":
+        kho_ids = [payload.kho_id] if payload.kho_id is not None else None
         try:
+            chan_chot_khi_xuat_am(db, den_ngay=payload.den_ngay, kho_ids=kho_ids, viec="khoá sổ")
             chan_chot_khi_chua_gia(
-                db, tu_ngay=payload.tu_ngay, den_ngay=payload.den_ngay,
-                kho_ids=[payload.kho_id] if payload.kho_id is not None else None, viec="khoá sổ")
+                db, tu_ngay=payload.tu_ngay, den_ngay=payload.den_ngay, kho_ids=kho_ids, viec="khoá sổ")
         except GiaGocError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from None
     # MỞ: khóa sổ TUẦN TỰ — chỉ mở được phần ĐUÔI vùng khóa, tính từ NGÀY CUỐI đang khóa (cutoff).

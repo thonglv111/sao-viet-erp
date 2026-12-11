@@ -23,6 +23,9 @@ from ..repositories.kho_gia_goc_repo import KhoGiaGocRepository
 from ..repositories.kho_hang_repo import KhoHangRepository
 from ..repositories.kho_khoa_so_repo import KhoKhoaSoRepository
 from ..repositories.stock_lot_repo import StockLotRepository, goc_cua
+from ..repositories.stock_voucher_repo import StockVoucherRepository
+from ..repositories.vat_lieu_kho_repo import VatLieuKhoRepository
+from .vat_lieu_kho_service import VatLieuKhoService
 
 ACTION_SUA_GIA_GOC = "kho_sua_gia_goc"
 
@@ -123,6 +126,26 @@ def chan_chot_khi_chua_gia(db: Session, *, tu_ngay: date, den_ngay: date,
     raise GiaGocError(
         f"Còn {len(con)} lô thành phẩm chưa có giá gốc: {vd}{them}. Kế toán gõ giá ở Báo cáo kho, "
         f"mục Giá gốc thành phẩm, rồi mới {viec} được."
+    )
+
+
+def chan_chot_khi_xuat_am(db: Session, *, den_ngay: date, kho_ids: list[int] | None = None,
+                          viec: str = "chốt kỳ") -> None:
+    """Còn phần xuất quá tồn chưa có lô tính tới hết kỳ thì KHÔNG khoá sổ / tính giá kỳ: giá vốn của
+    phần đó chưa biết, hàng về mới gắn vào. Cờ xuất kho âm tắt ⇒ không có dòng nào."""
+    repo = StockVoucherRepository(db)
+    cap = list(dict.fromkeys(
+        (ln.hang_loai, ln.hang_id)
+        for kid in (kho_ids or [None])
+        for ln in repo.dong_xuat_am(kho_id=kid, den_ngay=den_ngay)
+    ))
+    if not cap:
+        return
+    hang = VatLieuKhoService(VatLieuKhoRepository(db), DonViDoRepository(db)).map_theo_cap(cap)
+    ma = sorted(getattr(hang.get(c), "ma", None) or f"#{c[1]}" for c in cap)
+    them = f" và {len(ma) - 5} mã khác" if len(ma) > 5 else ""
+    raise GiaGocError(
+        f"Còn {len(ma)} mã đang xuất âm: {', '.join(ma[:5])}{them}. Nhập bù hoặc đếm kho rồi {viec}."
     )
 
 
