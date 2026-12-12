@@ -889,6 +889,8 @@ class PayableDeliveryLineOut(BaseModel):
     quantity: float
     #: Đơn giá đã chốt trên phiếu mua (04/09/2026).
     unit_price: int = 0
+    #: "m2" = `unit_price` là giá một mét vuông của sóng đếm tờ (mg 0521).
+    gia_theo: str | None = None
     #: Thành tiền THẬT của dòng này trong đợt — sau chiết khấu/VAT, và CHỈ TÍNH phần không rơi
     #: vào `du`. KHÔNG phải `quantity × unit_price` — nếu có phần dư, phép nhân thô sẽ RA SỐ SAI.
     thanh_tien: int = 0

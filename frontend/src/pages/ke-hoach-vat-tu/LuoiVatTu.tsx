@@ -13,6 +13,7 @@ import {
   type BuocPhieu,
   type CungKhoKhacDonVi,
   type DeNghiMuaXemTruoc,
+  type HangLoai,
   type LuoiDong,
   type LuoiHang,
   type LuoiLenh,
@@ -233,7 +234,7 @@ export function LuoiVatTu({
   const [chon, setChon] = useState<Map<string, LuoiDong>>(new Map());
   const [ban, setBan] = useState<string | null>(null);
   const [ngLenh, setNgLenh] = useState<{ lsx_id: number | null; bai_ghep_id: number | null; hoiNha?: boolean } | null>(null);
-  const [ngHang, setNgHang] = useState<{ hang_loai: "giay" | "vat_tu"; hang_id: number; kho_rong: number; kho_dai: number; don_vi_goc: string } | null>(null);
+  const [ngHang, setNgHang] = useState<{ hang_loai: HangLoai; hang_id: number; kho_rong: number; kho_dai: number; don_vi_goc: string } | null>(null);
   const [nap, setNap] = useState(0);
 
   useEffect(() => {
@@ -945,7 +946,7 @@ function NganLenh({
 function NganHang({
   h, eventTick, coHuy, moPhieu, onMoLenh, onDong, onDoi,
 }: {
-  h: { hang_loai: "giay" | "vat_tu"; hang_id: number; kho_rong: number; kho_dai: number; don_vi_goc: string };
+  h: { hang_loai: HangLoai; hang_id: number; kho_rong: number; kho_dai: number; don_vi_goc: string };
   eventTick: number;
   coHuy: boolean;
   moPhieu: MoPhieu;

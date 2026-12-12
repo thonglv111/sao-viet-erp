@@ -299,6 +299,9 @@ def _serialize(v, *, svc: StockVoucherService, db: Session, can_view_cost: bool,
             lot = lot_map.get(ln.lot_id) if ln.lot_id else None
             unit = int(ln.don_gia or 0)
             thanh_tien = int(round(unit * float(ln.so_luong)))
+            # Đã ghi sổ: tiền thật = giá lô (giữ đủ lẻ, sóng giá m²) × số gốc — đơn giá dòng chỉ là số nguyên làm tròn.
+            if lot is not None and lot.don_gia_nhap is not None and ln.sl_goc:
+                thanh_tien = int(round(float(lot.don_gia_nhap) * float(ln.sl_goc)))
             gia_von_total += thanh_tien
             lines.append(StockVoucherLineOut(
                 id=ln.id,
@@ -927,14 +930,8 @@ def _build_stock_xlsx(rows) -> bytes:
         bottom=Side(style='thin', color='DDDDDD')
     )
 
-    group_map = {
-        "paper": "Giấy",
-        "ink": "Mực",
-        "film": "Màng/Film",
-        "glue": "Keo",
-        "packaging": "Bao bì",
-        "auxiliary": "Phụ trợ/Khác"
-    }
+    # Nhóm hiển thị theo loại mặt hàng của lô (kho không còn bảng Material, mặt hàng nằm ở các danh mục).
+    group_map = {"giay": "Giấy", "vat_tu": "Vật tư", "khuon": "Khuôn", "thanh_pham": "Thành phẩm"}
 
     status_map = {
         "available": "Sẵn sàng",
@@ -945,15 +942,16 @@ def _build_stock_xlsx(rows) -> bytes:
     }
 
     for r_num, row_data in enumerate(rows, 2):
-        lot, mat, kho = row_data
+        lot, mat, kho, thay_gia = row_data
 
-        group_vn = group_map.get(mat.material_group, mat.material_group or "")
+        group_vn = group_map.get(lot.hang_loai, lot.hang_loai or "")
         status_vn = status_map.get(lot.trang_thai, lot.trang_thai or "")
 
         qty_rem = float(lot.sl_con_lai)
         qty_orig = float(lot.sl_ban_dau)
-        price = float(lot.don_gia_nhap or 0)
-        value = int(round(qty_rem * price))
+        # Tiền chỉ ra khi người xuất có ô Xem giá thành của kho này; không thì để trống, không phải 0.
+        price = float(lot.don_gia_nhap or 0) if thay_gia else None
+        value = int(round(qty_rem * price)) if thay_gia else None
 
         hsd_str = lot.hsd.strftime("%d/%m/%Y") if lot.hsd else ""
         ngay_nhap_str = lot.ngay_nhap.strftime("%d/%m/%Y") if lot.ngay_nhap else ""
@@ -961,10 +959,10 @@ def _build_stock_xlsx(rows) -> bytes:
         values = [
             kho.ma,
             kho.ten,
-            mat.code,
-            mat.name,
+            getattr(mat, "ma", None) or "",
+            getattr(mat, "ten", None) or f"{lot.hang_loai}#{lot.hang_id}",
             group_vn,
-            mat.unit,
+            lot.don_vi_goc or getattr(mat, "don_vi_gia", None) or "",
             lot.ma_lo,
             ngay_nhap_str,
             hsd_str,
@@ -1008,32 +1006,26 @@ def _build_stock_xlsx(rows) -> bytes:
 
 @router.get("/lo/export.xlsx")
 def export_stock_xlsx(
-    db: Db,
+    svc: Service, db: Db, authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "export"))],
     kho_id: int | None = Query(default=None),
     con_hang: bool = Query(default=True),
 ) -> Response:
-    from sqlalchemy import select
     from ..models.kho_hang import KhoHang
-    from ..models.material import Material
-    from ..models.stock_lot import StockLot
 
-    stmt = (
-        select(StockLot, Material, KhoHang)
-        .join(Material, StockLot.material_id == Material.id)
-        .join(KhoHang, StockLot.kho_id == KhoHang.id)
-    )
-    if kho_id is not None:
-        stmt = stmt.where(StockLot.kho_id == kho_id)
-    if con_hang:
-        stmt = stmt.where(StockLot.sl_con_lai > 0)
-
-    stmt = stmt.order_by(KhoHang.ten.asc(), Material.name.asc(), StockLot.ngay_nhap.asc())
-    rows = db.execute(stmt).all()
+    # Số tồn và tiền gác như màn Tồn kho: không được xem tồn thì 403, không có ô Xem giá thành của kho
+    # nào thì cột Đơn giá và Thành tiền của kho đó để trống.
+    _chan_neu_khong_xem_ton(db, authz, user, kho_id)
+    gia_kho = gia_lo_theo_man(authz, user, "ton")
+    lots = svc.lots.list_lots(hang=None, kho_id=kho_id, con_hang=con_hang, goc=None, kho_rong=0, kho_dai=0)
+    hang_map = svc.hang.map_theo_cap([(lo.hang_loai, lo.hang_id) for lo in lots])
+    khos = {k.id: k for k in db.query(KhoHang).filter(KhoHang.id.in_({lo.kho_id for lo in lots})).all()} if lots else {}
+    rows = [(lo, hang_map.get((lo.hang_loai, lo.hang_id)), khos[lo.kho_id], gia_kho(lo.kho_id)) for lo in lots]
+    rows.sort(key=lambda r: (r[2].ten or "", getattr(r[1], "ten", None) or "", r[0].ngay_nhap or date.min))
 
     filename = "bao-cao-ton-kho.xlsx"
     if kho_id is not None:
-        kho = db.get(KhoHang, kho_id)
+        kho = khos.get(kho_id) or db.get(KhoHang, kho_id)
         if kho:
             filename = f"bao-cao-ton-kho-{kho.ma}.xlsx"
 
@@ -1144,7 +1136,7 @@ def ton_nhom_trang(
     ton_tu: float | None = Query(default=None), ton_den: float | None = Query(default=None),
     gt_tu: float | None = Query(default=None, description="Giá trị tồn từ — chỉ áp khi thấy giá"),
     gt_den: float | None = Query(default=None, description="Giá trị tồn đến — chỉ áp khi thấy giá"),
-    hang_loai: str | None = Query(default=None, pattern="^(giay|vat_tu)$",
+    hang_loai: str | None = Query(default=None, pattern="^(giay|vat_tu|khuon)$",
                                   description="Chỉ các dòng của MỘT mặt hàng (cùng hang_id)"),
     hang_id: int | None = Query(default=None, gt=0),
 ) -> TonNhomPage:
@@ -1192,7 +1184,7 @@ def ton_nhom_trang(
 def ton_theo_khoa(
     svc: Service, db: Db, authz: Authz,
     user: Annotated[User, Depends(require_xem_kho_nao((MODULE, "read")))],
-    hang_loai: str = Query(..., pattern="^(giay|vat_tu)$"),
+    hang_loai: str = Query(..., pattern="^(giay|vat_tu|khuon)$"),
     hang_id: int = Query(..., gt=0),
 ) -> list[TonKhoaRow]:
     """Tồn TOÀN XƯỞNG của một mặt hàng theo từng khoá đơn vị gốc + khổ — cột Tồn và gợi ý khổ ở form

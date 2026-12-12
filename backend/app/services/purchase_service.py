@@ -93,6 +93,7 @@ from ..storage import get_storage, key_from_url, make_key, url_from_key
 from .danh_gia_ncc import DanhGiaNcc, tu_tong_hop
 from .dinh_dang import so_vn
 from .kho_giay import chuan_kho, co_don_vi_goc, co_kho, don_vi_khai
+from ..repositories.don_vi_do_repo import nhan_don_vi
 from .rbac_service import AuthorizationService
 from .stock_request_service import StockRequestConflict, StockRequestError
 
@@ -206,6 +207,10 @@ _NHAN_PMH_NGAN = {
 }
 
 
+#: Cách tính giá của dòng mua sóng đếm tờ: đơn giá là giá MỘT mét vuông (mg 0521).
+GIA_THEO_M2 = "m2"
+
+
 class PurchaseValidationError(PurchaseError):
     pass
 
@@ -274,10 +279,48 @@ def _doc_kho(get, hang_loai: str | None, *, de_trong: bool = False) -> tuple[int
     return chuan_kho(r, d)
 
 
+def quy_dong_mua_ve_kho(hang, line, so_luong=None, *, obj, info=None, gm=None, ten_dv=None):
+    """`(số, mã đơn vị kho, tên)` mà kho sẽ nhận cho dòng mua `line` (xem `PurchaseService.so_luong_kho`); None
+    khi dòng đã đúng đơn vị kho, thiếu dữ kiện hay chưa có tỷ lệ. Dùng chung với bảng cân đối vật tư để hàng
+    đang mua bù đúng ô."""
+    from .vat_lieu_kho_service import VatLieuKhoError
+
+    loai, hid = line.hang_loai, line.hang_id
+    qty = float(line.quantity if so_luong is None else so_luong)
+    if hang is None or not loai or not hid or qty <= 0 or obj is None:
+        return None
+    ten = ten_dv or (lambda m: m)
+    unit = (line.unit or "").strip().lower()
+    try:
+        if loai == "vat_tu" and hang.can_ty_le(obj, unit, gm):
+            qd = float(line.quy_doi or 0)
+            chinh = (don_vi_khai(obj) or [""])[0]
+            return None if qd <= 0 or not chinh else (qty * qd, chinh, ten(chinh))
+        ra = hang.quy_ve_goc(
+            loai, hid, unit, qty, kho_rong=int(line.kho_rong or 0), kho_dai=int(line.kho_dai or 0),
+            info=info, obj=obj)
+    except VatLieuKhoError:
+        return None
+    if abs(float(ra.get("he_so_ve_goc") or 0) - 1) < 1e-9:
+        return None
+    return float(ra["sl_goc"]), ra["don_vi_goc"], ra.get("don_vi_goc_ten") or ten(ra["don_vi_goc"])
+
+
+def don_gia_theo_dvt(line) -> Decimal:
+    """Đơn giá để NHÂN VỚI SỐ LƯỢNG của dòng mua, chưa làm tròn (mg 0521): dòng sóng đếm tờ giá theo m²
+    thì `giá m² × rộng × dài (mm) / 1.000.000`, còn lại chính đơn giá. NƠI DUY NHẤT đổi đơn giá dòng ra
+    đơn giá theo đơn vị đếm: mọi nơi tính tiền dòng mua đi qua đây, chỉ làm tròn MỘT lần ở tiền hàng của
+    dòng (`_purchase_line_amounts`)."""
+    gia = Decimal(int(line.expected_unit_price or 0))
+    if getattr(line, "gia_theo", None) == GIA_THEO_M2:
+        return gia * Decimal(int(line.kho_rong or 0)) * Decimal(int(line.kho_dai or 0)) / Decimal(1_000_000)
+    return gia
+
+
 def _purchase_line_amounts(
     *,
     quantity: float,
-    unit_price: int,
+    unit_price: "Decimal | int",
     discount_percent: float,
     vat_percent: float,
 ) -> tuple[int, int, int, int]:
@@ -381,7 +424,7 @@ def phan_bo_du_dot(row) -> dict[int, dict]:
     dong_dat = {
         line.id: (
             float(line.quantity),
-            int(line.expected_unit_price),
+            don_gia_theo_dvt(line),
             float(line.discount_percent or 0),
             float(line.vat_percent or 0),
         )
@@ -666,7 +709,7 @@ def purchase_money(row) -> dict:
     total = 0
     received_total = 0
     for line in row.lines:
-        unit_price = int(line.expected_unit_price)
+        unit_price = don_gia_theo_dvt(line)
         discount_percent = float(line.discount_percent or 0)
         vat_percent = float(line.vat_percent or 0)
         _, _, _, line_total = _purchase_line_amounts(
@@ -943,6 +986,7 @@ class PurchaseService:
         rating_min: float | None = None,
         tu_ngay: date | None = None,
         den_ngay: date | None = None,
+        lam_khuon: bool | None = None,
         sort: str = "name",
         page: int = 1,
         size: int = 20,
@@ -959,6 +1003,7 @@ class PurchaseService:
             rating_min=rating_min,
             tu_ngay=tu_ngay,
             den_ngay=den_ngay,
+            lam_khuon=lam_khuon,
             sort=sort,
             page=page,
             size=size,
@@ -1121,6 +1166,7 @@ class PurchaseService:
             "credit_days": so_ngay,
             "debt_cutoff_day": ngay_chot,
             "status": status,
+            "lam_khuon": bool(values.get("lam_khuon")),
             "note": (values.get("note") or "").strip() or None,
             "items": items,
         }
@@ -1966,7 +2012,10 @@ class PurchaseService:
             # đường lùi cho DỮ LIỆU CŨ (phiếu lập trước khi ô chọn danh mục ra đời) và cho client
             # cũ. Giao diện hiện tại luôn gửi kèm cặp `(hang_loai, hang_id)`: ô Vật tư ở màn Yêu
             # cầu mua hàng là combobox tra thẳng danh mục Giấy + Vật tư khác, không gõ tự do.
-            if hang_loai is not None:
+            if hang_loai == "khuon":
+                if not self.suppliers.has_active_item_for_hang(hang_loai, hang_id):
+                    raise PurchaseValidationError("Chưa có nhà cung cấp nào tick Nhà làm khuôn.")
+            elif hang_loai is not None:
                 if not self.suppliers.has_active_item_for_hang(hang_loai, hang_id):
                     raise PurchaseValidationError(
                         "Vật tư chưa được nhà cung cấp nào khai bán. Vui lòng khai mặt hàng "
@@ -2126,6 +2175,7 @@ class PurchaseService:
         đối. Không có dịch vụ mặt hàng (test cũ) ⇒ None — `dung_mach` dùng khoá mặc định."""
         if self.hang is None:
             return None
+        from ..models.purchase import DepartmentPurchaseRequestLine
         from .kho_giay import khoa_ton
 
         caps = {(ln.hang_loai, int(ln.hang_id)) for ln in lines
@@ -2133,7 +2183,7 @@ class PurchaseService:
         objs = self.hang.map_theo_cap(caps) if caps else {}
         gg = self.hang.goc_mat_hang() if caps else None
 
-        def khoa(ln) -> tuple:
+        def rieng(ln) -> tuple:
             loai, hid = ln.hang_loai, int(ln.hang_id)
             goc = ""
             if co_don_vi_goc(loai) and gg is not None:
@@ -2142,6 +2192,23 @@ class PurchaseService:
                 goc = gg.goc(unit, don_vi_khai(obj) if obj is not None else []) or (unit or "").strip().lower()
             return khoa_ton(loai, hid, goc=goc, kho_rong=getattr(ln, "kho_rong", 0) or 0,
                             kho_dai=getattr(ln, "kho_dai", 0) or 0)
+
+        def khoa(ln) -> tuple:
+            # Dòng đơn mua kho nhận theo đơn vị khác bù ô theo đơn vị kho — CÙNG luật `KeHoachVatTuService._khoa_mua`.
+            k = rieng(ln)
+            if not hasattr(ln, "gia_theo") or not co_don_vi_goc(ln.hang_loai):
+                return k
+            ra = quy_dong_mua_ve_kho(self.hang, ln, None, obj=objs.get((ln.hang_loai, int(ln.hang_id))), gm=gg)
+            if ra is None:
+                return k
+            doi = khoa_ton(ln.hang_loai, int(ln.hang_id), goc=ra[1], kho_rong=getattr(ln, "kho_rong", 0) or 0,
+                           kho_dai=getattr(ln, "kho_dai", 0) or 0)
+            nguon = getattr(ln, "department_request_line_id", None)
+            if nguon:
+                src = self.requests.db.get(DepartmentPurchaseRequestLine, nguon)
+                if src is not None and src.hang_loai and src.hang_id and rieng(src) != doi:
+                    return k
+            return doi
 
         return khoa
 
@@ -2282,7 +2349,18 @@ class PurchaseService:
             target=f"department_purchase_request:{row.id}",
             detail=row.code,
         )
+        self._khuon_sau_huy(saved.lines)
         return self._to_department_request_out(saved)
+
+    def _khuon_sau_huy(self, lines) -> None:
+        """Huỷ yêu cầu mua / một dòng có khuôn: khuôn chưa về kho thì ngừng dùng và rời bước lệnh, lệnh
+        không kẹt "Chờ khuôn" (điều dễ sai 5, kế hoạch bốn loại khuôn)."""
+        ids = [ln.hang_id for ln in lines if getattr(ln, "hang_loai", None) == "khuon" and ln.hang_id]
+        if not ids:
+            return
+        from . import khuon_mua
+
+        khuon_mua.sau_huy(self.department_requests.db, ids)
 
     def _chan_khi_co_mon_trong_don(self, row, viec: str) -> None:
         """Yêu cầu còn "Chờ lập đơn" vẫn có thể đã có MỘT PHẦN món nằm trong đơn mua (lập đơn từng
@@ -2389,6 +2467,7 @@ class PurchaseService:
             target=f"department_purchase_request_line:{line.id}",
             detail=f"{row.code} · {line.item_name} · {ly_do}",
         )
+        self._khuon_sau_huy([line])
         return self._to_department_request_out(saved)
 
     # --- purchase requests -------------------------------------------------
@@ -2797,6 +2876,8 @@ class PurchaseService:
             if supplier_id is not None and not self.suppliers.supplier_sells(
                 supplier_id, item_name, hang_loai=hang_loai, hang_id=hang_id
             ):
+                if hang_loai == "khuon":
+                    raise PurchaseValidationError("Nhà cung cấp này không làm khuôn.")
                 raise PurchaseValidationError(
                     f'Nhà cung cấp này không bán "{item_name}". '
                     "Chọn nhà cung cấp khác cho dòng này, hoặc khai mặt hàng đó cho họ trước."
@@ -2819,6 +2900,17 @@ class PurchaseService:
             raw_src = get("department_request_line_id")
             src_line_id = int(raw_src) if raw_src not in (None, "") else None
             kho_rong, kho_dai = _doc_kho(get, hang_loai, de_trong=True)
+            quy_doi = None
+            if get("quy_doi") not in (None, ""):
+                try:
+                    quy_doi = float(get("quy_doi"))
+                except (TypeError, ValueError):
+                    raise PurchaseValidationError("Tỷ lệ quy đổi phải là số.") from None
+                if not quy_doi > 0:
+                    raise PurchaseValidationError("Tỷ lệ quy đổi phải lớn hơn 0.")
+            gia_theo = (get("gia_theo") or "").strip().lower() or None
+            if gia_theo not in (None, GIA_THEO_M2):
+                raise PurchaseValidationError("Cách tính giá không hợp lệ.")
             lines.append(
                 PurchaseRequestLineInput(
                     item_name=item_name,
@@ -2833,9 +2925,92 @@ class PurchaseService:
                     hang_id=hang_id,
                     kho_rong=kho_rong,
                     kho_dai=kho_dai,
+                    quy_doi=quy_doi,
+                    gia_theo=gia_theo,
                 )
             )
         return lines
+
+    def _chot_don_vi_dong(self, lines, actor) -> None:
+        """Sau khi dòng đã đủ khổ (`_chot_noi_dong`): kiểm cách tính giá, bỏ tỷ lệ gửi cho dòng không cần,
+        và vật tư khác mua theo đơn vị chưa khai thì gom đơn vị đó vào Đơn vị thêm của vật tư NGAY TRONG
+        giao dịch lưu đơn — lưu hỏng thì danh mục không đổi (spec 2026-12-12 §1)."""
+        from .vat_lieu_kho_service import VatLieuKhoError
+
+        gm = None
+        for ln in lines:
+            if ln.gia_theo == GIA_THEO_M2:
+                obj = self._hang_cua_dong(ln)
+                if (ln.hang_loai != "giay" or getattr(obj, "loai", None) != "song"
+                        or (ln.unit or "").strip().lower() not in ("to", "to_nguyen")
+                        or not (ln.kho_rong and ln.kho_dai)):
+                    raise PurchaseValidationError(
+                        "Giá theo m² chỉ dùng cho sóng mua theo tờ và phải có khổ hai cạnh.")
+            if ln.hang_loai != "vat_tu" or not ln.hang_id or self.hang is None:
+                ln.quy_doi = None
+                continue
+            try:
+                obj = self.hang.get("vat_tu", ln.hang_id)
+                gm = gm or self.hang.goc_mat_hang()
+                if not self.hang.can_ty_le(obj, ln.unit, gm):
+                    ln.quy_doi = None
+                    continue
+                self.hang.them_don_vi_them(ln.hang_id, ln.unit, actor=getattr(actor, "id", None), commit=False)
+            except VatLieuKhoError as e:
+                raise PurchaseValidationError(str(e)) from None
+
+    def _hang_cua_dong(self, ln):
+        if self.hang is None or not ln.hang_loai or not ln.hang_id:
+            return None
+        from .vat_lieu_kho_service import VatLieuKhoError
+
+        try:
+            return self.hang.get(ln.hang_loai, ln.hang_id)
+        except VatLieuKhoError:
+            return None
+
+    # -- số kho sẽ nhận (spec 2026-12-12 §2, §3) ---------------------------------------------------
+    def so_luong_kho(self, line, so_luong=None, *, hmap=None, info_map=None, gm=None) -> tuple[float, str] | None:
+        """`(số, mã đơn vị kho)` mà kho sẽ nhận cho dòng mua: giấy kg ra tờ theo khổ + gsm, sóng m² ra tờ,
+        vật tư khác theo đơn vị thêm × tỷ lệ (`quy_doi`), tấn ra kg theo bảng quy đổi. None khi dòng đã đúng
+        đơn vị kho, thiếu dữ kiện hay chưa có tỷ lệ — KHÔNG đoán. Nơi DUY NHẤT quy số mua ra số kho."""
+        ra = self._so_kho_chi_tiet(line, so_luong, hmap=hmap, info_map=info_map, gm=gm)
+        return None if ra is None else (ra[0], ra[1])
+
+    def _so_kho_chi_tiet(self, line, so_luong=None, *, hmap=None, info_map=None, gm=None):
+        loai, hid = line.hang_loai, line.hang_id
+        if self.hang is None or not loai or not hid:
+            return None
+        obj = (hmap or {}).get((loai, hid)) if hmap is not None else self._hang_cua_dong(line)
+        if obj is None:
+            return None
+        return quy_dong_mua_ve_kho(self.hang, line, so_luong, obj=obj,
+                                   info=(info_map or {}).get((loai, hid)), gm=gm, ten_dv=self._ten_don_vi)
+
+    def _ten_don_vi(self, ma: str) -> str:
+        if not hasattr(self, "_ten_dv_nap"):
+            self._ten_dv_nap = self.hang.don_vi.ten_theo_ma()
+        return nhan_don_vi(self._ten_dv_nap, ma)
+
+    def _nap_so_kho(self, lines, hmap) -> dict[int, dict]:
+        """`so_luong_kho` + gợi ý tỷ lệ cho cả trang dòng, bảng đơn vị đọc MỘT lần, không N+1."""
+        out: dict[int, dict] = {}
+        if self.hang is None or not hmap:
+            return out
+        cap = {(l.hang_loai, l.hang_id) for l in lines if l.hang_loai and l.hang_id}
+        info_map = self.hang.don_vi_nhieu_mat_hang(cap, san=hmap) if cap else {}
+        gm = self.hang.goc_mat_hang() if cap else None
+        cu = self.requests.ty_le_cac_dong_cu([c for c in cap if c[0] == "vat_tu"])
+        for l in lines:
+            if not (l.hang_loai and l.hang_id):
+                continue
+            ra = self._so_kho_chi_tiet(l, hmap=hmap, info_map=info_map, gm=gm)
+            u = (l.unit or "").strip().lower()
+            goi_y = next((q for (lid, lo, hi, un, q) in cu
+                          if lid < (l.id or 10**12) and (lo, hi, un) == (l.hang_loai, l.hang_id, u)), None)
+            out[l.id] = {"so": None if ra is None else ra[0], "ma": None if ra is None else ra[1],
+                         "ten": None if ra is None else ra[2], "goi_y": goi_y}
+        return out
 
     def _new_purchase_code(self) -> str:
         # Prefix DMH (Đơn mua hàng) — đổi từ PMH 25/08/2026 theo yêu cầu chủ. CHỈ áp cho đơn MỚI;
@@ -2912,6 +3087,7 @@ class PurchaseService:
         nguon = self._resolve_source_requests(source_request_ids)
         self._chot_noi_dong(cleaned_lines, nguon)
         self._chan_mon_da_co_don(cleaned_lines)
+        self._chot_don_vi_dong(cleaned_lines, actor)
         source_requests = self._nguon_cua_don(cleaned_lines, nguon, giu_ids=set())
         row = self.requests.create(
             code=self._new_purchase_code(),
@@ -2992,6 +3168,7 @@ class PurchaseService:
             cleaned_group = self._clean_lines(group, supplier_id=sid)
             self._chot_noi_dong(cleaned_group, source_requests)
             self._chan_mon_da_co_don(cleaned_group)
+            self._chot_don_vi_dong(cleaned_group, actor)
             items.append(dict(
                 code=self._new_purchase_code(),
                 supplier_id=sid,
@@ -3054,6 +3231,7 @@ class PurchaseService:
         nguon = self._resolve_source_requests(source_request_ids)
         self._chot_noi_dong(cleaned_lines, nguon)
         self._chan_mon_da_co_don(cleaned_lines, bo_qua_phieu_id=row.id)
+        self._chot_don_vi_dong(cleaned_lines, actor)
         nguon = self._nguon_cua_don(
             cleaned_lines, nguon, giu_ids={link.department_request_id for link in row.sources}
         )
@@ -3062,7 +3240,7 @@ class PurchaseService:
         tong_moi = sum(
             _purchase_line_amounts(
                 quantity=float(ln.quantity),
-                unit_price=int(ln.expected_unit_price),
+                unit_price=don_gia_theo_dvt(ln),
                 discount_percent=float(ln.discount_percent or 0),
                 vat_percent=float(ln.vat_percent or 0),
             )[3]
@@ -3692,6 +3870,8 @@ class PurchaseService:
             mot = lenh[0] if len(lenh) == 1 else None
             kho = self._kho_nhan_ra(dl, pl)
             ghi_chu = " — ".join(s for s in (pl.item_name, dl.note) if s)
+            dvk = (self.hang.don_vi_kho_cho_mua(pl.hang_loai, int(pl.hang_id), pl.unit)
+                   if self.hang is not None else None)
             out.append({
                 "hang_loai": pl.hang_loai,
                 "hang_id": int(pl.hang_id),
@@ -3699,10 +3879,12 @@ class PurchaseService:
                 "bai_ghep_id": mot["id"] if mot and mot["loai"] == "bai" else None,
                 "dvt": pl.unit,
                 "sl_de_nghi": float(dl.quantity),
-                "don_gia": int(pl.expected_unit_price or 0),
+                "don_gia": int(round(don_gia_theo_dvt(pl))),
                 "ghi_chu": ghi_chu[:500] or None,
                 "kho_rong": kho["kho_rong"],
                 "kho_dai": kho["kho_dai"],
+                # Mua theo đơn vị không đổi được về ĐVT chính: kho đếm theo ĐVT chính, tỷ lệ chép từ dòng mua.
+                **({"don_vi_kho": dvk, "quy_doi": float(pl.quy_doi) if pl.quy_doi else None} if dvk else {}),
             })
         return out
 
@@ -4361,15 +4543,18 @@ class PurchaseService:
             nap["mua_cho"] if nap is not None and "mua_cho" in nap
             else nap_mua_cho(self.requests.db, [l.department_request_line_id for l in row.lines])
         )
+        so_kho = self._nap_so_kho(list(row.lines), _hmap)
         for line in row.lines:
             mc = mua_cho.get(line.department_request_line_id) if line.department_request_line_id else None
+            sk = so_kho.get(line.id) or {}
             qty = float(line.quantity)
             unit_price = int(line.expected_unit_price)
+            don_gia_dvt = don_gia_theo_dvt(line)
             discount_percent = float(line.discount_percent or 0)
             vat_percent = float(line.vat_percent or 0)
             _, discount_amount, vat_amount, line_total = _purchase_line_amounts(
                 quantity=qty,
-                unit_price=unit_price,
+                unit_price=don_gia_dvt,
                 discount_percent=discount_percent,
                 vat_percent=vat_percent,
             )
@@ -4383,6 +4568,7 @@ class PurchaseService:
                         None if line.received_quantity is None else float(line.received_quantity)
                     ),
                     "expected_unit_price": unit_price,
+                    "don_gia_dvt": float(don_gia_dvt),
                     "discount_percent": discount_percent,
                     "discount_amount": discount_amount,
                     "vat_percent": vat_percent,
@@ -4400,6 +4586,12 @@ class PurchaseService:
                     "loai_mua": mc["loai_mua"] if mc else None,
                     "yeu_cau_ma": mc["yeu_cau_ma"] if mc else None,
                     "mua_cho": mc["lenh"] if mc else [],
+                    "quy_doi": None if line.quy_doi is None else float(line.quy_doi),
+                    "gia_theo": line.gia_theo,
+                    "so_luong_kho": sk.get("so"),
+                    "don_vi_kho": sk.get("ma"),
+                    "don_vi_kho_ten": sk.get("ten"),
+                    "ty_le_goi_y": sk.get("goi_y"),
                 }
             )
         loai_mua_cac, mua_cho_don = gop_mua_cho(
@@ -4533,6 +4725,16 @@ class PurchaseService:
                             int(line_by_id[dl.purchase_request_line_id].expected_unit_price or 0)
                             if dl.purchase_request_line_id in line_by_id
                             else 0
+                        ),
+                        "gia_theo": (
+                            line_by_id[dl.purchase_request_line_id].gia_theo
+                            if dl.purchase_request_line_id in line_by_id
+                            else None
+                        ),
+                        "don_gia_dvt": (
+                            float(don_gia_theo_dvt(line_by_id[dl.purchase_request_line_id]))
+                            if dl.purchase_request_line_id in line_by_id
+                            else 0.0
                         ),
                         "thanh_tien": int(
                             chia_dot.get(d.id, {}).get("lines", {}).get(dl.id, {}).get("thanh_tien", 0)

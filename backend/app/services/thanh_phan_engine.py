@@ -34,6 +34,7 @@ from .routing_engine import basis_qty, compute_step_cost
 # TRẠM dòng giấy, KHÔNG phải mã đơn vị: chuỗi bù hao khoá hệ số và đọc mốc số tờ theo trạm, để
 # xưởng khai mã riêng cho một chặng (`to_in` gắn cờ *tờ in*) vẫn khớp. Xem `services/dong_giay.py`.
 from ..models.don_vi_do import TRAM_CAI, TRAM_CON, TRAM_TAY, TRAM_TO, TRAM_TO_NGUYEN
+from ..models.khuon_be import LOAI_KHUON
 from .bien_cong_thuc import MA_TANG_BUOC_TIEN, ma_hop_le, ngu_canh_phieu
 from .bu_hao_engine import chuoi_nguoc_dv, kiem_chuoi_don_vi
 from .dong_giay import dich_chuoi
@@ -731,10 +732,28 @@ def chuan_hoa_cot(result: dict | None) -> dict | None:
 # Loại dụng cụ ĐƯỢC PHÉP mang phí khuôn — dao lưu kho, mua một lần rồi cất kho dùng lại.
 # `kem` (bản kẽm) CỐ Ý ĐỨNG NGOÀI: nó là vật tư tiêu hao, mỗi bài phơi mới, và tiền nó đã nằm
 # trong công thức của bước chế bản (`so_kem × đơn giá`). Cho nó ô phí nữa là tính hai lần.
-TOOLING_CO_PHI = frozenset({"khuon_be"})
+TOOLING_CO_PHI = frozenset(LOAI_KHUON)
 # Nhãn đọc được của loại dao — vào thẳng tên dòng tiền ("Xén 3 mặt · phí khuôn bế"). Khớp
 # `DAO_CO_PHI` bên frontend; lệch thì hai màn gọi cùng một con dao bằng hai tên.
-TOOLING_NHAN = {"khuon_be": "khuôn bế"}
+TOOLING_NHAN = {"khuon_be": "khuôn bế đứt", "khuon_be_noi": "khuôn bế nổi",
+                "khuon_ep": "khuôn ép kim", "fim": "FIM"}
+
+
+def loai_khuon_cua_buoc(cd: dict) -> list[str]:
+    """Loại khuôn bước này cần (chỉ loại có phí). Rỗng = bước không nhận phí khuôn."""
+    if not cd.get("requires_tooling"):
+        return []
+    return [t for t in cd.get("tooling_types") or [] if t in TOOLING_CO_PHI]
+
+
+def _loai_cua_phi_khuon(row: dict, loai_buoc: list[str]) -> str | None:
+    """MỘT loại để gọi tên dòng tiền khuôn, hoặc None nếu nhiều loại. Đọc các dòng làm mới; dòng
+    chưa ghi loại (phiếu cũ) thì theo loại của công đoạn."""
+    loais = {k.get("loai") for k in row.get("khuons") or [] if k.get("nguon") == "lam_moi"}
+    if not loais or loais == {None}:
+        loais = set(loai_buoc)
+    loai = next(iter(loais)) if len(loais) == 1 else None
+    return loai if loai in TOOLING_CO_PHI else None
 
 
 def _canh_bao_khuon(chain: list[dict]) -> list[str]:
@@ -751,11 +770,15 @@ def _canh_bao_khuon(chain: list[dict]) -> list[str]:
     thieu_moi: list[str] = []
     for row in chain:
         cd = row.get("cong_doan") or {}
-        if not cd.get("requires_tooling") or cd.get("tooling_type") not in TOOLING_CO_PHI:
+        if not loai_khuon_cua_buoc(cd):
+            continue
+        ten_b = row.get("ten") or cd.get("ten") or "Công đoạn"
+        if any(k.get("nguon") == "lam_moi" and _f(k.get("chi_phi")) <= 0
+               for k in row.get("khuons") or []):
+            thieu_moi.append(ten_b)
             continue
         if _f(row.get("phi_khuon")) > 0:
             continue
-        ten_b = row.get("ten") or cd.get("ten") or "Công đoạn"
         nguon = row.get("khuon_nguon")
         if nguon == "co_san":
             continue
@@ -1534,13 +1557,15 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     khuon_dong: list[dict] = []
     for row in chain:
         cd = row.get("cong_doan") or {}
-        if not cd.get("requires_tooling") or cd.get("tooling_type") not in TOOLING_CO_PHI:
+        loais = loai_khuon_cua_buoc(cd)
+        if not loais:
             continue
         ten_b = row.get("ten") or cd.get("ten") or "Công đoạn"
         tien = _f(row.get("phi_khuon"))
         if tien > 0:
-            nhan_dao = TOOLING_NHAN.get(cd.get("tooling_type") or "", "khuôn")
-            khuon_dong.append({"ten": ten_b, "loai": cd.get("tooling_type"), "thanh_tien": _r(tien)})
+            loai = _loai_cua_phi_khuon(row, loais)
+            nhan_dao = TOOLING_NHAN.get(loai or "", "khuôn")
+            khuon_dong.append({"ten": ten_b, "loai": loai, "thanh_tien": _r(tien)})
             # Thành DÒNG TIỀN THẬT trong nhóm Công đoạn ⇒ `total` cộng nó vào, kéo theo `gia_von_tp`
             # và đơn giá/sản phẩm. Chủ dự án chọn gộp (15/08/2026) để báo giá chỉ còn MỘT dòng.
             #

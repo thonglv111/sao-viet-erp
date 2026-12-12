@@ -329,3 +329,69 @@
   flex-wrap: wrap;
   gap: 2px 12px;
 }
+
+/* Dạng gọn trong form danh mục (ô Khách hàng của Khuôn): cao và viền như ô nhập bên cạnh, không chữ đậm. */
+.dkh--gon {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border-color: var(--rule);
+  border-radius: 8px;
+}
+.dkh--gon .dkh__o,
+.dkh--gon.dkh--sua button.dkh__o:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.dkh--gon .dkh__chev {
+  flex: none;
+}
+.dkh__ten,
+.dkh__moi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dkh__moi {
+  color: var(--ash);
+}
+.dkh__bo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  border: 0;
+  border-left: 1px solid var(--rule-soft);
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: var(--ash);
+  cursor: pointer;
+}
+.dkh__bo:hover {
+  background: var(--rule-hair);
+  color: var(--ink);
+}
+.dkh__bo:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.dkh--gon .dkh__opt-t,
+.dkh--gon .dkh__tag {
+  font-weight: var(--fw-regular, 400);
+}
+/* Điện thoại: ô nhập cao 44px, chữ 16px. */
+@media (max-width: 768px) {
+  .dkh--gon .dkh__o,
+  .dkh--gon.dkh--sua button.dkh__o:first-child {
+    min-height: 42px;
+    font-size: 16px;
+  }
+  .dkh__bo {
+    width: 44px;
+  }
+}

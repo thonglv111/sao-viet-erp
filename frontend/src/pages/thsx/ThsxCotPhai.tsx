@@ -11,6 +11,7 @@ import type { SxNhanVienChon, SxTepLenhNhom, SxWorkItemChiTiet } from "../../api
 import { NHAN_TT_SUA_CHUA, NHAN_TT_YEU_CAU } from "../../api/kyThuatMay";
 import { Button } from "../../components/Button";
 import { ChipKhuon } from "../../components/ChipBuoc";
+import { chuKichThuoc } from "../../lib/loaiKhuon";
 import { ChipTT } from "../../components/LuoiDs";
 import { Icon } from "../../components/Icons";
 import { gioNgan, num } from "../keHoachSxShared";
@@ -49,7 +50,7 @@ export interface VuongMac {
 
 export function ThsxCotPhai({
   chiTiet, candidates, ungVienHomNay, onMoChonNguoi, busy, canAssign, chuaGiaoChoToi, vuong,
-  onGiao, onRut, onNhanKhuon, onTraKhuon, dinhKemDem, hep = false, napTep, anVuong = false,
+  onGiao, onRut, onNhanKhuon, onTraKhuon, onYeuCauXuatKhuon, dinhKemDem, hep = false, napTep, anVuong = false,
 }: {
   chiTiet: SxWorkItemChiTiet;
   candidates: SxNhanVienChon[];
@@ -63,6 +64,8 @@ export function ThsxCotPhai({
   onRut: (phanCongId: number) => void;
   onNhanKhuon: () => void;
   onTraKhuon: () => void;
+  /** Tổ yêu cầu kho xuất khuôn của việc (chỉ màn có quyền Kho của tổ truyền vào). */
+  onYeuCauXuatKhuon?: () => void;
   dinhKemDem?: Record<number, number>;
   /** Ngăn hẹp (điện thoại): đầu ngăn ẩn tên khách nên thẻ Việc ghi lại. */
   hep?: boolean;
@@ -119,6 +122,11 @@ export function ThsxCotPhai({
   // 1 · Vướng mắc — chỉ khi việc chưa chạy (chờ làm / tạm dừng), như chân ngăn cũ.
   const choLam = !done && tt !== "running";
   const cauVuong: { key: string; noi: ReactNode }[] = [];
+  const maKhuon = cv.khuons.map((k) => k.ma).filter(Boolean).join(" ");
+  // Cùng điều kiện với nút ở dòng Khuôn: khuôn còn trong kho thì phải xin xuất, không có thì tích nhận.
+  const tenNutKhuon = cv.khuons.some((k) => k.trong_kho) && onYeuCauXuatKhuon
+    ? "Yêu cầu xuất khuôn"
+    : cv.khuons.length > 1 ? "Đã nhận đủ khuôn" : "Đã nhận khuôn";
   if (choLam) {
     if (!vuong.coNguoi) {
       cauVuong.push({
@@ -133,9 +141,9 @@ export function ThsxCotPhai({
       cauVuong.push({
         key: "khuon",
         // Gọi đúng tên nút + dòng có nút. Thiếu quyền thì nút không có — nói lý do thay vì bảo đi tìm.
-        noi: <>Chưa nhận khuôn/khung{cv.khuon?.ma ? ` ${cv.khuon.ma}` : ""} —{" "}
+        noi: <>Chưa nhận khuôn{maKhuon ? ` ${maKhuon}` : ""} —{" "}
           {canAssign
-            ? "bấm “Đã nhận khuôn” ở dòng Khuôn bên dưới rồi mới Bắt đầu."
+            ? `bấm “${tenNutKhuon}” ở dòng Khuôn bên dưới rồi mới Bắt đầu.`
             : chuaGiaoChoToi
               ? "việc chưa giao cho bạn, mà quyền của bạn ở tổ này là “Của tôi”."
               : "cần quyền Thực hiện lệnh ở tổ này mới xác nhận được."}</>,
@@ -331,23 +339,36 @@ export function ThsxCotPhai({
             </div>
           </div>
 
-          {cv.khuon && (
+          {cv.khuons.length > 0 && (
             <div className="thsx-b-viec__d">
-              <span className="thsx-b-viec__nh">Khuôn</span>
+              <span className="thsx-b-viec__nh">{cv.khuons.length > 1 ? "Các khuôn" : "Khuôn"}</span>
               <div>
-                <span className="thsx-b-khuon">
-                  <ChipKhuon can_khuon khuon={{ ...cv.khuon, da_nhan: cv.khuon_da_nhan }} />
-                  {cv.khuon.ten && <span>{cv.khuon.ten}</span>}
-                </span>
-                {cv.khuon.so_ke && !cv.khuon_da_nhan && <small>Lấy ở {cv.khuon.so_ke}</small>}
-                {/* Khuôn làm mới chưa về vẫn bấm nhận được: cầm dao trong tay là bằng chứng dao đã về,
-                    máy chủ lật danh mục sang Đang dùng (16/09/2026). Nói ra để tổ khỏi tưởng nút bấm nhầm. */}
-                {!cv.khuon_da_nhan && canAssign && cv.khuon.tinh_trang === "dang_dat_lam" && (
-                  <small>Khuôn làm mới về tới tay thì bấm Đã nhận khuôn, danh mục Khuôn tự đổi sang Đang dùng.</small>
+                {cv.khuons.map((k, i) => (
+                  <span key={k.ma ?? i} className="thsx-b-khuon">
+                    <ChipKhuon can_khuon khuon={{ ma: k.ma, da_nhan: cv.khuon_da_nhan }} />
+                    {k.ten && <span>{k.ten}</span>}
+                    {chuKichThuoc(k.dai_cm, k.rong_cm) && <small>{chuKichThuoc(k.dai_cm, k.rong_cm)}</small>}
+                    {k.dang_o && <small>Đang ở {k.dang_o}</small>}
+                  </span>
+                ))}
+                {cv.khuon_yeu_cau && (
+                  <small>
+                    {cv.khuon_yeu_cau.loai === "XUAT"
+                      ? `Đã gửi yêu cầu xuất khuôn ${cv.khuon_yeu_cau.ma}, chờ kho xuất.`
+                      : `Đã gửi yêu cầu nhập lại khuôn ${cv.khuon_yeu_cau.ma}, chờ kho nhập.`}
+                  </small>
                 )}
-                {!cv.khuon_da_nhan && canAssign && (
+                {!cv.khuon_da_nhan && canAssign && cv.khuon_yeu_cau?.loai !== "XUAT" && (
                   <div className="thsx-b-dd-nut">
-                    <Button variant="secondary" onClick={onNhanKhuon} disabled={busy}>Đã nhận khuôn</Button>
+                    {cv.khuons.some((k) => k.trong_kho) && onYeuCauXuatKhuon ? (
+                      <Button variant="secondary" onClick={onYeuCauXuatKhuon} disabled={busy}>
+                        Yêu cầu xuất khuôn
+                      </Button>
+                    ) : (
+                      <Button variant="secondary" onClick={onNhanKhuon} disabled={busy}>
+                        {cv.khuons.length > 1 ? "Đã nhận đủ khuôn" : "Đã nhận khuôn"}
+                      </Button>
+                    )}
                   </div>
                 )}
                 {/* Thiếu quyền thì nói ra, đừng để dòng trống trơn: người xem tưởng hệ thống không có
@@ -361,10 +382,10 @@ export function ThsxCotPhai({
                 )}
                 {cv.khuon_da_nhan && !cv.khuon_da_tra && done && canAssign && (
                   <div className="thsx-b-dd-nut">
-                    <button type="button" className="thsx-b-lk" onClick={onTraKhuon} disabled={busy}>Trả khuôn về kệ</button>
+                    <button type="button" className="thsx-b-lk" onClick={onTraKhuon} disabled={busy}>Trả khuôn</button>
                   </div>
                 )}
-                {cv.khuon_da_tra && <small>Đã trả về kệ.</small>}
+                {cv.khuon_da_tra && <small>Đã trả khuôn.</small>}
               </div>
             </div>
           )}

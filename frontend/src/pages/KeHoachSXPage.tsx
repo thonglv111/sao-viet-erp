@@ -907,7 +907,7 @@ function OLenh({
                 : conMoGc(l.gia_cong) ? "Ở nhà gia công" : "Đã nhận về"}
             </ChipTT>
           ) : (
-            <ChipTT mau={MAU_TT_LENH[l.trang_thai] ?? "slate"}>{nhanTrangThaiLsx(l.trang_thai)}</ChipTT>
+            <ChipTT mau={MAU_TT_LENH[l.trang_thai] ?? "slate"}>{nhanTrangThaiLsx(l.trang_thai, !!l.cho_khuon)}</ChipTT>
           )}
         </td>
       );

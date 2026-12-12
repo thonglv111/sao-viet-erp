@@ -2,7 +2,7 @@
 // (DaiKhachHang) tách ra để màn khác dùng lại cùng cách bày. Tìm ở MÁY CHỦ, đúng phạm vi Khách hàng
 // của người dùng.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as PhimReact, type ReactNode } from "react";
-import { Building2, Check, ChevronDown, Plus, User } from "lucide-react";
+import { Building2, Check, ChevronDown, Plus, User, X } from "lucide-react";
 import { api, type CustomerContact, type CustomerRow } from "../api/client";
 import { useAuth } from "../auth/useAuth";
 import "./dai-khach-hang.css";
@@ -126,6 +126,8 @@ export function OChonMot({
   value,
   trong,
   khoa,
+  gon,
+  onBo,
   children,
 }: {
   nhan: string;
@@ -133,11 +135,26 @@ export function OChonMot({
   /** Chữ mời khi chưa chọn. */
   trong: string;
   khoa?: boolean;
+  /** Dạng một dòng cho form đã có nhãn riêng bên trên: ô chỉ hiện tên, không lặp nhãn. */
+  gon?: boolean;
+  /** Dạng gọn, ô được để trống: có giá trị thì hiện nút × bỏ chọn. */
+  onBo?: () => void;
   children: (dong: () => void) => ReactNode;
 }) {
   const [mo, setMo] = useState(false);
   const goc = useRef<HTMLDivElement>(null);
   const nut = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+
+  // Dạng gọn nằm trong ngăn cuộn: cuộn cho lộ trọn danh sách, không thì phần dưới lấp sau chân ngăn.
+  // Theo dõi kích thước vì kết quả tìm về sau khi danh sách đã mở.
+  useEffect(() => {
+    const p = pop.current;
+    if (!mo || !gon || !p || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => p.scrollIntoView?.({ block: "nearest" }));
+    ro.observe(p);
+    return () => ro.disconnect();
+  }, [mo, gon]);
 
   useEffect(() => {
     if (!mo) return;
@@ -161,39 +178,64 @@ export function OChonMot({
   }, [mo]);
 
   return (
-    <div className="dkh dkh--sua dkh--mot" ref={goc}>
+    <div className={`dkh dkh--sua dkh--mot${gon ? " dkh--gon" : ""}`} ref={goc}>
       <button
         ref={nut}
         type="button"
         className={`dkh__o${mo ? " is-open" : ""}`}
         disabled={khoa}
         aria-expanded={mo}
+        aria-label={gon ? `${nhan}: ${value?.name ?? trong}` : undefined}
         onClick={() => setMo((v) => !v)}
       >
-        <div className="dkh__k">
-          <Building2 size={13} aria-hidden="true" />
-          {nhan}
-          <ChevronDown size={13} className="dkh__chev" aria-hidden="true" />
-        </div>
-        {value ? (
+        {gon ? (
           <>
-            <div className="dkh__v">{value.name}</div>
-            {(value.code || value.phone) && (
-              <div className="dkh__s dkh__s--manh">
-                {value.code && <span>{value.code}</span>}
-                {value.phone && <span>{value.phone}</span>}
-              </div>
-            )}
+            <span className={value ? "dkh__ten" : "dkh__moi"}>{value?.name ?? trong}</span>
+            <ChevronDown size={14} className="dkh__chev" aria-hidden="true" />
           </>
         ) : (
-          <span className="dkh__empty">
-            <Plus size={13} aria-hidden="true" />
-            {trong}
-          </span>
+          <>
+            <div className="dkh__k">
+              <Building2 size={13} aria-hidden="true" />
+              {nhan}
+              <ChevronDown size={13} className="dkh__chev" aria-hidden="true" />
+            </div>
+            {value ? (
+              <>
+                <div className="dkh__v">{value.name}</div>
+                {(value.code || value.phone) && (
+                  <div className="dkh__s dkh__s--manh">
+                    {value.code && <span>{value.code}</span>}
+                    {value.phone && <span>{value.phone}</span>}
+                  </div>
+                )}
+              </>
+            ) : (
+              <span className="dkh__empty">
+                <Plus size={13} aria-hidden="true" />
+                {trong}
+              </span>
+            )}
+          </>
         )}
       </button>
+      {gon && value && onBo && !khoa && (
+        <button
+          type="button"
+          className="dkh__bo"
+          aria-label={`Bỏ ${nhan.toLowerCase()}`}
+          title={`Bỏ ${nhan.toLowerCase()}`}
+          onClick={() => {
+            setMo(false);
+            onBo();
+            nut.current?.focus();
+          }}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      )}
       {mo && (
-        <div className="dkh__pop dkh__pop--kh">
+        <div ref={pop} className="dkh__pop dkh__pop--kh">
           {children(() => {
             setMo(false);
             nut.current?.focus();
@@ -209,17 +251,22 @@ export function OChonKhach({
   value,
   onChange,
   khoa,
+  gon,
+  onBo,
 }: {
   value: KhachDaChon | null;
   onChange: (k: KhachDaChon) => void;
   khoa?: boolean;
+  gon?: boolean;
+  onBo?: () => void;
 }) {
   return (
-    <OChonMot nhan="Khách hàng" trong="Chọn khách hàng" value={value} khoa={khoa}>
+    <OChonMot nhan="Khách hàng" trong="Chọn khách hàng" value={value} khoa={khoa} gon={gon} onBo={onBo}>
       {(dong) => (
         <DsTimKhach
           chonId={value?.id ?? null}
-          goiY="Gõ tên, số điện thoại hoặc mã số thuế"
+          // Dạng gọn chỉ rộng bằng một cột form: câu dài bị cắt đuôi.
+          goiY={gon ? "Tên, số điện thoại, MST" : "Gõ tên, số điện thoại hoặc mã số thuế"}
           phu={phuSdt}
           onChon={(k) => {
             dong();

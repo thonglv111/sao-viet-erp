@@ -479,6 +479,8 @@ def list_suppliers(
     tu_ngay: date | None = Query(default=None),
     den_ngay: date | None = Query(default=None),
     moc: str = Query(default="tao", pattern="^tao$"),
+    # Nhà làm khuôn: true = chỉ nhà làm khuôn, false = chỉ nhà không làm khuôn, bỏ trống = tất cả.
+    lam_khuon: bool | None = Query(default=None),
     # Mặc định MỚI NHẤT TRƯỚC (chủ chốt 12/08/2026) — NCC vừa khai xong phải thấy ngay,
     # đừng bắt người ta đi tìm chính thứ mình vừa tạo. Đổi ở đây thôi là chưa đủ nếu giao
     # diện tự truyền `sort=name` — đã soi, màn Nhà cung cấp không truyền tham số này.
@@ -494,6 +496,7 @@ def list_suppliers(
         rating_min=rating_min,
         tu_ngay=tu_ngay,
         den_ngay=den_ngay,
+        lam_khuon=lam_khuon,
         sort=sort,
         page=page,
         size=size,

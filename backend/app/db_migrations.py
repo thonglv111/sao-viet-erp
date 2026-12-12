@@ -21406,3 +21406,217 @@ def _migrate_ma_hoa_don(db: Session) -> None:
 
 
 MIGRATIONS.append(("0510_ma_hoa_don", _migrate_ma_hoa_don))
+
+
+def _migrate_go_so_ke_tinh_trang_khuon(db: Session) -> None:
+    """Gỡ `khuon_be.so_ke` và `khuon_be.tinh_trang` — chủ dự án yêu cầu 11/12/2026.
+
+    ⚠️ MẤT DỮ LIỆU, KHÔNG ĐẢO LẠI: chữ đã khai ở hai ô này mất theo cột. Mọi logic đọc chúng đã gỡ
+    (lọc, chip bước, cảnh báo lệch khuôn, tự đổi "Đang đặt làm" sang "Đang dùng" khi tổ nhận khuôn).
+    Ảnh chụp cũ trong `san_xuat_cong_viec.khuon_json` còn hai khoá này: JSON đóng băng, không ai đọc.
+
+    `tinh_trang` là NOT NULL nhưng có DEFAULT, nên bản code cũ còn chạy chen lúc deploy vẫn ghi được
+    cho tới khi cột mất.
+    """
+    insp = inspect(db.get_bind())
+    if "khuon_be" not in set(insp.get_table_names()):
+        return
+    cot = _existing_columns(insp, "khuon_be")
+    for ten in ("so_ke", "tinh_trang"):
+        if ten in cot:
+            db.execute(text(f"ALTER TABLE khuon_be DROP COLUMN {ten}"))
+    db.commit()
+
+
+MIGRATIONS.append(("0511_go_so_ke_tinh_trang_khuon", _migrate_go_so_ke_tinh_trang_khuon))
+
+
+def _migrate_khuon_kich_thuoc_phu_trach(db: Session) -> None:
+    """0512 (12/12/2026) — bốn cột của danh mục Khuôn: dài, rộng (cm), người phụ trách, và lệnh đã
+    làm mới ra khuôn (trống = khuôn khai tay). Dòng cũ để trống cả bốn. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "khuon_be" not in set(insp.get_table_names()):
+        return
+    cot = _existing_columns(insp, "khuon_be")
+    for ten, kieu in (("dai_cm", "NUMERIC(8, 2)"), ("rong_cm", "NUMERIC(8, 2)"),
+                      ("nguoi_phu_trach_id", "INTEGER"), ("lam_moi_lsx_id", "INTEGER")):
+        if ten not in cot:
+            db.execute(text(f"ALTER TABLE khuon_be ADD COLUMN {ten} {kieu}"))
+    db.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_khuon_be_nguoi_phu_trach_id ON khuon_be (nguoi_phu_trach_id)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0512_khuon_kich_thuoc_phu_trach", _migrate_khuon_kich_thuoc_phu_trach))
+
+
+def _migrate_cong_doan_nhieu_loai_khuon(db: Session) -> None:
+    """0513 (12/12/2026) — cột `cong_doan.tooling_types` (JSON `list[str]`): một công đoạn dùng được
+    nhiều loại khuôn. Chép loại đang khai ở `tooling_type` thành danh sách một phần tử; cột cũ GIỮ
+    NGUYÊN (bản code cũ còn phục vụ lúc migration chạy). Idempotent: chỉ điền dòng còn trống."""
+    insp = inspect(db.get_bind())
+    if "cong_doan" not in set(insp.get_table_names()):
+        return
+    cot = _existing_columns(insp, "cong_doan")
+    if "tooling_types" not in cot:
+        db.execute(text("ALTER TABLE cong_doan ADD COLUMN tooling_types JSON"))
+    if "tooling_type" in cot:
+        rows = db.execute(text(
+            "SELECT id, tooling_type FROM cong_doan "
+            "WHERE tooling_types IS NULL AND tooling_type IS NOT NULL AND tooling_type <> ''"
+        )).all()
+        for cd_id, loai in rows:
+            db.execute(text("UPDATE cong_doan SET tooling_types = :v WHERE id = :id"),
+                       {"v": json.dumps([loai]), "id": cd_id})
+    db.commit()
+
+
+MIGRATIONS.append(("0513_cong_doan_nhieu_loai_khuon", _migrate_cong_doan_nhieu_loai_khuon))
+
+
+def _migrate_ptg_dong_khuon(db: Session) -> None:
+    """0514 (12/12/2026) — bảng `phieu_thanh_pham_khuon`: một bước phiếu tính giá nhiều khuôn.
+    Bước cũ có `phi_khuon > 0` thành MỘT dòng làm mới đúng số đó (chưa có loại, kích thước), để mở
+    ra lưu lại tiền không đổi. Bước chỉ ghi "có sẵn" không tạo dòng. Idempotent."""
+    from .models.phieu_tinh_gia import PhieuThanhPhamKhuon
+
+    bind = db.connection()
+    if "phieu_thanh_pham" not in set(inspect(bind).get_table_names()):
+        return
+    PhieuThanhPhamKhuon.__table__.create(bind=bind, checkfirst=True)
+    db.execute(text(
+        "INSERT INTO phieu_thanh_pham_khuon (phieu_thanh_pham_id, thu_tu, nguon, chi_phi) "
+        "SELECT p.id, 0, 'lam_moi', p.phi_khuon FROM phieu_thanh_pham p "
+        "WHERE p.phi_khuon > 0 AND NOT EXISTS "
+        "(SELECT 1 FROM phieu_thanh_pham_khuon k WHERE k.phieu_thanh_pham_id = p.id)"
+    ))
+    db.commit()
+
+
+MIGRATIONS.append(("0514_ptg_dong_khuon", _migrate_ptg_dong_khuon))
+
+
+def _migrate_lsx_nhieu_khuon(db: Session) -> None:
+    """0515 (12/12/2026) — bảng `lsx_cong_doan_khuon` (một bước lệnh nhiều khuôn) và cột
+    `lsx_cong_doan.khuon_du_kien` (JSON: khuôn sale định làm mới, không có tiền). Bước cũ có
+    `khuon_be_id` được chép thành MỘT dòng ở bảng mới; cột cũ GIỮ NGUYÊN làm bản phản chiếu khuôn
+    đầu. Idempotent: chỉ chép bước chưa có dòng nào."""
+    from .models.lsx import LsxCongDoanKhuon
+
+    bind = db.connection()
+    insp = inspect(bind)
+    if "lsx_cong_doan" not in set(insp.get_table_names()):
+        return
+    if "khuon_du_kien" not in _existing_columns(insp, "lsx_cong_doan"):
+        db.execute(text("ALTER TABLE lsx_cong_doan ADD COLUMN khuon_du_kien JSON"))
+    LsxCongDoanKhuon.__table__.create(bind=bind, checkfirst=True)
+    db.execute(text(
+        "INSERT INTO lsx_cong_doan_khuon (buoc_id, khuon_be_id, thu_tu) "
+        "SELECT c.id, c.khuon_be_id, 0 FROM lsx_cong_doan c "
+        "WHERE c.khuon_be_id IS NOT NULL AND NOT EXISTS "
+        "(SELECT 1 FROM lsx_cong_doan_khuon k WHERE k.buoc_id = c.id)"
+    ))
+    db.commit()
+
+
+MIGRATIONS.append(("0515_lsx_nhieu_khuon", _migrate_lsx_nhieu_khuon))
+
+
+def _migrate_khuon_lam_moi_tu_lan_ghi(db: Session) -> None:
+    """0516 (12/12/2026) — "Khuôn mới" của khoán chỉ tính cho khuôn do một lệnh làm mới
+    (`khuon_be.lam_moi_lsx_id`). Khuôn đã có lần ghi sản lượng TRƯỚC nâng cấp mà chưa có cột này thì
+    gán `lam_moi_lsx_id` = lệnh của lần ghi đầu tiên dùng khuôn đó, để lần ghi đã tính "Khuôn mới"
+    vẫn ra "Khuôn mới" và tổng tiền kỳ không đổi. Khuôn chưa từng chạy để trống (khuôn khai tay: giá
+    khuôn cũ). Không đè khuôn đã có giá trị. Idempotent."""
+    insp = inspect(db.get_bind())
+    tables = set(insp.get_table_names())
+    if not {"khuon_be", "san_xuat_batch", "san_xuat_cong_viec", "lsx_cong_doan"} <= tables:
+        return
+    if "lam_moi_lsx_id" not in _existing_columns(insp, "khuon_be"):
+        return
+    dung = "lc.khuon_be_id = khuon_be.id"
+    if "lsx_cong_doan_khuon" in tables:
+        dung = (f"({dung} OR EXISTS (SELECT 1 FROM lsx_cong_doan_khuon k "
+                "WHERE k.buoc_id = lc.id AND k.khuon_be_id = khuon_be.id))")
+    lan_dau = (
+        "SELECT lc.lsx_id FROM san_xuat_batch b "
+        "JOIN san_xuat_cong_viec cv ON cv.id = b.cong_viec_id "
+        "JOIN lsx_cong_doan lc ON lc.id = cv.lsx_cong_doan_id "
+        f"WHERE {dung} ORDER BY b.bat_dau, b.id LIMIT 1"
+    )
+    db.execute(text(
+        f"UPDATE khuon_be SET lam_moi_lsx_id = ({lan_dau}) "
+        f"WHERE lam_moi_lsx_id IS NULL AND ({lan_dau}) IS NOT NULL"
+    ))
+    db.commit()
+
+
+MIGRATIONS.append(("0516_khuon_lam_moi_tu_lan_ghi", _migrate_khuon_lam_moi_tu_lan_ghi))
+
+
+def _migrate_dong_mua_quy_doi(db: Session) -> None:
+    """0521 (12/12/2026) — hai cột NULL trên `purchase_request_lines`: `quy_doi` (1 ĐVT dòng = bao nhiêu
+    ĐVT chính của vật tư khác) và `gia_theo` (NULL = giá theo ĐVT dòng, "m2" = giá một mét vuông của sóng).
+    Dòng cũ để NULL: số tiền và số tồn không đổi. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "purchase_request_lines" not in set(insp.get_table_names()):
+        return
+    cot = _existing_columns(insp, "purchase_request_lines")
+    if "quy_doi" not in cot:
+        db.execute(text("ALTER TABLE purchase_request_lines ADD COLUMN quy_doi NUMERIC(16, 6)"))
+    if "gia_theo" not in cot:
+        db.execute(text("ALTER TABLE purchase_request_lines ADD COLUMN gia_theo VARCHAR(8)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0521_dong_mua_quy_doi", _migrate_dong_mua_quy_doi))
+
+
+def _migrate_nhap_kho_quy_doi(db: Session) -> None:
+    """0522 (12/12/2026) — nhập kho theo số thủ kho gõ: `stock_request_lines.quy_doi` (tỷ lệ khai lúc mua,
+    1 ĐVT dòng = bao nhiêu ĐVT chính), `stock_lots.don_vi_mua` + `quy_doi_mua` (lô nhập theo đơn vị mua nhớ
+    đơn vị và tỷ lệ để màn Tồn kho quy ngược ra thùng). Ba cột NULL, lô và yêu cầu cũ không đổi. Idempotent."""
+    insp = inspect(db.get_bind())
+    bang = set(insp.get_table_names())
+    if "stock_request_lines" in bang and "quy_doi" not in _existing_columns(insp, "stock_request_lines"):
+        db.execute(text("ALTER TABLE stock_request_lines ADD COLUMN quy_doi NUMERIC(16, 6)"))
+    if "stock_lots" in bang:
+        cot = _existing_columns(insp, "stock_lots")
+        if "don_vi_mua" not in cot:
+            db.execute(text("ALTER TABLE stock_lots ADD COLUMN don_vi_mua VARCHAR(16)"))
+        if "quy_doi_mua" not in cot:
+            db.execute(text("ALTER TABLE stock_lots ADD COLUMN quy_doi_mua NUMERIC(18, 6)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0522_nhap_kho_quy_doi", _migrate_nhap_kho_quy_doi))
+
+
+def _migrate_ncc_lam_khuon(db: Session) -> None:
+    """0517 (12/12/2026) — `suppliers.lam_khuon` (tick "Nhà làm khuôn"): khuôn chỉ mua của nhà có cờ này,
+    giấy và vật tư chỉ mua của nhà không tick. Mặc định False, nhà cũ không đổi. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "suppliers" not in set(insp.get_table_names()):
+        return
+    if "lam_khuon" not in _existing_columns(insp, "suppliers"):
+        db.execute(text("ALTER TABLE suppliers ADD COLUMN lam_khuon BOOLEAN NOT NULL DEFAULT FALSE"))
+    db.commit()
+
+
+MIGRATIONS.append(("0517_ncc_lam_khuon", _migrate_ncc_lam_khuon))
+
+
+def _migrate_stock_request_khuon_cong_viec(db: Session) -> None:
+    """0518 (12/12/2026) — `stock_requests.khuon_cong_viec_id` (tổ yêu cầu xuất / trả khuôn) + index.
+    Soft ref, không backfill: trước đó khuôn chưa vào kho nên chưa có yêu cầu nào như vậy. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "stock_requests" not in set(insp.get_table_names()):
+        return
+    if "khuon_cong_viec_id" not in _existing_columns(insp, "stock_requests"):
+        db.execute(text("ALTER TABLE stock_requests ADD COLUMN khuon_cong_viec_id INTEGER"))
+    db.execute(text("CREATE INDEX IF NOT EXISTS ix_stock_requests_khuon_cong_viec_id "
+                    "ON stock_requests (khuon_cong_viec_id)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0518_stock_request_khuon_cong_viec", _migrate_stock_request_khuon_cong_viec))

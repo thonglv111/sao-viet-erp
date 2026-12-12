@@ -264,13 +264,14 @@ def tim_mat_hang(
     # Trần 2000: ô chọn vật tư ở Tồn kho nạp cả danh mục một lần để lọc gần đúng (bỏ dấu) tại chỗ.
     size: int = Query(default=20, ge=1, le=2000),
     chi_co_nha_cung_cap: bool = Query(default=False),
+    gom_khuon: bool = Query(default=False, description="Ô chọn hàng của Kho: gộp cả khuôn"),
 ) -> list[MatHangRow]:
     """Tìm gộp Giấy + Vật tư khác. Thay `GET /api/kho/de-nghi/vat-tu` (đọc bảng `materials` cũ)."""
     san_xuat, thuong_mai = _nhom_hang_duoc_xem(db, user)
     return [
         MatHangRow(**r)
         for r in svc.tim_mat_hang(q=q, size=size, chi_co_nha_cung_cap=chi_co_nha_cung_cap,
-                                  gom_san_xuat=san_xuat, gom_thuong_mai=thuong_mai)
+                                  gom_san_xuat=san_xuat, gom_thuong_mai=thuong_mai, gom_khuon=gom_khuon)
     ]
 
 
@@ -281,6 +282,7 @@ def don_vi_cua_mat_hang(
     hang_id: int,
     svc: Service,
     _: Annotated[User, Depends(_doc_mat_hang)],
+    db: Annotated[Session, Depends(get_db)],
     goc: Annotated[str | None, Query(max_length=16, description=(
         "Giấy: đơn vị gốc của dòng (to ⇒ chỉ họ tờ; đơn vị khác ⇒ họ của nó). Bỏ trống ⇒ gộp họ tờ "
         "+ họ đơn vị giá, mỗi dòng `ds` kèm `goc`/`goc_ten`"))] = None,
@@ -292,10 +294,24 @@ def don_vi_cua_mat_hang(
     kèm `ly_do` để UI khoá ô và chỉ đường về danh mục.
     """
     try:
-        return DonViCuaMatHangOut(**svc.don_vi_cua_mat_hang(
+        ra = DonViCuaMatHangOut(**svc.don_vi_cua_mat_hang(
             hang_loai, hang_id, goc=(goc or "").strip().lower() or None))
     except (VatLieuKhoNotFound, VatLieuKhoValidationError) as e:
         raise loi_http(e) from None
+    _gan_ty_le_cu(db, [ra])
+    return ra
+
+
+def _gan_ty_le_cu(db: Session, ds: list[DonViCuaMatHangOut]) -> None:
+    """Gợi ý tỷ lệ lần mua gần nhất của vật tư khác, MỘT câu hỏi cho cả danh sách."""
+    cap = [(r.hang_loai, r.hang_id) for r in ds if r.hang_loai == "vat_tu"]
+    if not cap:
+        return
+    from ..repositories.purchase_repo import PurchaseRequestRepository
+
+    theo = {(r.hang_loai, r.hang_id): r for r in ds}
+    for _lid, lo, hi, un, q in PurchaseRequestRepository(db).ty_le_cac_dong_cu(cap):   # mới trước cũ sau
+        theo[(lo, hi)].ty_le_cu.setdefault(un, q)
 
 
 @router.get("/mat-hang/don-vi-lo", response_model=DonViNhieuMatHangOut,
@@ -303,6 +319,7 @@ def don_vi_cua_mat_hang(
 def don_vi_nhieu_mat_hang(
     svc: Service,
     _: Annotated[User, Depends(_doc_mat_hang)],
+    db: Annotated[Session, Depends(get_db)],
     cap: str = Query(default="", max_length=8000,
                      description="Các cặp `hang_loai:hang_id` cách nhau dấu phẩy"),
 ) -> DonViNhieuMatHangOut:
@@ -319,9 +336,9 @@ def don_vi_nhieu_mat_hang(
             caps.add((loai, int(so)))
     if len(caps) > 500:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Tối đa 500 mặt hàng một lượt.")
-    return DonViNhieuMatHangOut(
-        items=[DonViCuaMatHangOut(**r) for r in svc.don_vi_nhieu_mat_hang(caps).values()]
-    )
+    items = [DonViCuaMatHangOut(**r) for r in svc.don_vi_nhieu_mat_hang(caps).values()]
+    _gan_ty_le_cu(db, items)
+    return DonViNhieuMatHangOut(items=items)
 
 
 # -- Phiên bản giá giấy (lịch sử) — route custom, KHÔNG theo khuôn danh mục --

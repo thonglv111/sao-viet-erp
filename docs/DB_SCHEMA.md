@@ -2155,6 +2155,7 @@ vật tư/dịch vụ, dùng để chọn vào phiếu yêu cầu mua hàng.
 | `credit_days`    | `Integer` → `INTEGER`                                  | —      | yes  | —              | ĐỊNH MỨC công nợ = số NGÀY cho nợ từ ngày giao; dùng suy hạn trả của đợt giao. `0` = trả ngay · `NULL` = CHƯA đặt hạn (đợt giao không vào cột Quá hạn). Migration 0168. |
 | `debt_cutoff_day` | `Integer` → `INTEGER` | — | yes | — | Cách tính hạn trả của NCC: `NULL` = từ ngày hoá đơn (chưa có thì ngày nhận) + `credit_days`; 1–31 = **chốt công nợ hằng tháng** ngày đó (31 = cuối tháng, tháng ngắn rơi về ngày cuối) ⇒ hạn = mốc chốt gần nhất không sớm hơn ngày hoá đơn + `credit_days`. Điều khoản thuộc NCC, đơn mua không có điều khoản riêng. Sửa chỉ áp cho đợt ghi từ đó — đợt cũ đã chụp hạn vào `purchase_deliveries.due_date`. Migration 0415 dời từ `purchase_requests.debt_cutoff_day`. |
 | `status`         | `String(16)` → `VARCHAR(16)`                           | —      | no   | `"active"`     | Trạng thái `active`/`inactive`.                      |
+| `lam_khuon` | `Boolean` → `BOOLEAN` | — | no | `false` | Nhà làm khuôn (tick ở màn Nhà cung cấp). Dòng khuôn chỉ mua của nhà có cờ này và không đòi bảng giá; giấy, vật tư chỉ mua của nhà không tick. Mg 0517. |
 | `nhom_misa` | `String(255)` → `VARCHAR(255)` | — | yes | — | Cột "Nhóm KH, NCC" của danh sách NCC MISA — chỉ để xuất trả lại; khác `supplier_group` (nhóm của phần mềm). Mg 0491. |
 | `chi_nhanh_misa` | `String(255)` → `VARCHAR(255)` | — | yes | — | Cột "Chi nhánh" của danh sách NCC MISA — chỉ để xuất trả lại. Mg 0491. |
 | `note`           | `Text` → `TEXT`                                        | —      | yes  | —              | Ghi chú.                                             |
@@ -2535,6 +2536,8 @@ cần mua trong phiếu.
 | `discount_percent`    | `Numeric(6,2)` → `NUMERIC(6,2)`       | —                                   | no   | `0`            | Giảm giá theo % trên tiền trước giảm của dòng mua. |
 | `vat_percent`         | `Numeric(6,2)` → `NUMERIC(6,2)`       | —                                   | no   | `0`            | Thuế GTGT theo % trên tiền sau giảm giá.           |
 | `note`                | `Text` → `TEXT`                       | —                                   | yes  | —              | Ghi chú dòng hàng.                                 |
+| `quy_doi` | `Numeric(16,6)` → `NUMERIC(16,6)` | — | yes | — | Quy đổi (mg 0521, 12/12/2026): 1 ĐVT của dòng = bao nhiêu ĐVT CHÍNH của vật tư khác (1 thùng = 15 kg). `NULL` = không cần hoặc chưa biết, thủ kho gõ số nhập kho. |
+| `gia_theo` | `String(8)` → `VARCHAR(8)` | — | yes | — | Cách tính giá (mg 0521): `NULL` = đơn giá theo ĐVT của dòng; `"m2"` = đơn giá là giá MỘT mét vuông của sóng đếm tờ có khổ hai cạnh (tiền = số tờ × rộng × dài × giá m²). |
 
 **Keys & indexes**
 
@@ -3794,7 +3797,9 @@ dùng cho bình bài.
 
 `spoilage_pct` là cột CŨ, chỉ `routing_engine` của hệ tính giá cũ dùng; không có ô nhập và Lệnh SX KHÔNG đọc — hao hụt đi qua bảng bậc `bac_bu_hao` của chính công đoạn (mỗi bậc tự chọn `to`|`pct`).
 
-**Tất cả cột:** `id`, `ma`, `ten`, `ten_hien_thi`, `don_vi_vao`, `don_vi_ra`, `kieu_bu_hao`, `bac_bu_hao`, `nhom`, `nhom_may_cho_phep`, `khoan_ghi_theo`, `allowed_defect_pct`, `allowed_defect_abs`, `che_do_tinh`, `pricing_basis`, `setup_cost`, `setup_time`, `nang_suat`, `run_rate`, `rate_tiers`, `size_tiers`, `first_unit_floor`, `min_charge`, `requires_tooling`, `tooling_type`, `spoilage_pct`, `so_to_bu_hao`, `tru_le_mm`, `inline_flag`, `cong_thuc_gia`, `ghi_chu`, `active`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `ma`, `ten`, `ten_hien_thi`, `don_vi_vao`, `don_vi_ra`, `kieu_bu_hao`, `bac_bu_hao`, `nhom`, `nhom_may_cho_phep`, `khoan_ghi_theo`, `allowed_defect_pct`, `allowed_defect_abs`, `che_do_tinh`, `pricing_basis`, `setup_cost`, `setup_time`, `nang_suat`, `run_rate`, `rate_tiers`, `size_tiers`, `first_unit_floor`, `min_charge`, `requires_tooling`, `tooling_type`, `tooling_types`, `spoilage_pct`, `so_to_bu_hao`, `tru_le_mm`, `inline_flag`, `cong_thuc_gia`, `ghi_chu`, `active`, `created_at`, `updated_at`.
+
+`tooling_types` (JSON `list[str]`, nullable — mg `0513`, 12/12/2026) = các LOẠI KHUÔN bước cần dùng khi `requires_tooling` bật, cùng bộ mã với `khuon_be.loai` (`khuon_be`, `khuon_be_noi`, `khuon_ep`, `fim`). Bật cần khuôn thì phải có ít nhất một loại; tắt thì danh sách rỗng. `tooling_type` (một loại) là cột CŨ: mg `0513` chép sang `tooling_types`, từ đó không code nào đọc hay ghi nó.
 
 `tru_le_mm` (INTEGER nullable, mg `0474`, 12/11/2026) = lề trừ MỖI CHIỀU (mm, 0–50) dùng cho Tề sóng: lệnh mới lấy số này làm lề mặc định, khổ sóng cần = khổ in trừ lề (720 × 1020, lề 5 ⇒ 715 × 1015); lệnh đổi được lề của riêng nó (`lsx.quy_cach_json.song_tru_le_mm`). Migration đặt 5 cho dòng hệ thống `TS` nếu còn trống. NULL = không trừ; công đoạn khác để trống.
 
@@ -4170,23 +4175,28 @@ Kho cố định `KHO-TP` "Kho thành phẩm" (mg 0398, 12/10/2026): dòng hệ 
 
 ### `khuon_be`
 
-**Purpose:** KHO DỤNG CỤ của xưởng — **khuôn bế, khuôn ép nhũ và khung lụa** (nhan đề màn là "Khuôn" từ 18/09/2026 — trước đó "Khuôn & khung" từ 04/09/2026, "Khuôn" từ 16/08/2026; tên bảng + module quyền vẫn `khuon_be`, đổi là mọi vai mất sạch quyền màn này). Mỗi con dao làm riêng cho 1 ấn phẩm; đơn lặp lại thì lôi dao cũ ra dùng. Khai TAY: `ma` (KB-#### sinh ngầm) / `ten` (tên ấn phẩm) / `khach_hang_id` / `loai` / `so_ke` (vị trí lưu — thợ đọc ô này để đi lấy) / `tinh_trang` / `ghi_chu`. Xóa mềm (`active=false`) giữ dấu vết.
+**Purpose:** KHO DỤNG CỤ của xưởng — **khuôn bế, khuôn ép nhũ và khung lụa** (nhan đề màn là "Khuôn" từ 18/09/2026 — trước đó "Khuôn & khung" từ 04/09/2026, "Khuôn" từ 16/08/2026; tên bảng + module quyền vẫn `khuon_be`, đổi là mọi vai mất sạch quyền màn này). Mỗi con dao làm riêng cho 1 ấn phẩm; đơn lặp lại thì lôi dao cũ ra dùng. Khai TAY: `ma` (KB-#### sinh ngầm) / `ten` (tên ấn phẩm) / `khach_hang_id` / `loai` / `ghi_chu`. Xóa mềm (`active=false`) giữ dấu vết.
 
-**ĐƯỢC NỐI từ 16/08/2026 (mg `0205`):** bước của lệnh sản xuất trỏ vào đây qua `lsx_cong_doan.khuon_be_id`. Người cấu hình lệnh chọn *"dùng dao có sẵn"* (ô chọn lọc theo **khách của lệnh + loại của bước**) hoặc *"làm dao mới"* — nhánh sau tạo thẳng một dòng ở đây với `tinh_trang='dang_dat_lam'`. Trước đó danh mục này là sổ đứng một mình, không chỗ nào trỏ tới.
+**ĐƯỢC NỐI từ 16/08/2026 (mg `0205`):** bước của lệnh sản xuất trỏ vào đây qua `lsx_cong_doan.khuon_be_id`. Người cấu hình lệnh chọn *"dùng dao có sẵn"* (ô chọn lọc theo **khách của lệnh + loại của bước**) hoặc *"làm dao mới"* — nhánh sau tạo thẳng một dòng ở đây. Trước đó danh mục này là sổ đứng một mình, không chỗ nào trỏ tới.
 
 `khach_hang` (chuỗi) đã **DROP** (mg `0202`): khai tay không nối danh mục nên là bản chép tên dễ lệch — thay bằng `khach_hang_id` FK ở mg `0205`.
 
-**Tất cả cột:** `id`, `ma`, `ten`, `khach_hang_id`, `loai`, `so_ke`, `tinh_trang`, `ghi_chu`, `active`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `ma`, `ten`, `khach_hang_id`, `loai`, `ghi_chu`, `dai_cm`, `rong_cm`, `nguoi_phu_trach_id`, `lam_moi_lsx_id`, `active`, `created_at`, `updated_at`.
+
+- **Bốn loại khuôn (12/12/2026):** `khuon_be` (Khuôn bế đứt) · `khuon_be_noi` (Khuôn bế nổi) · `khuon_ep` (Khuôn ép kim) · `fim` (FIM), chạy giống hệt nhau. `khung_lua` vẫn là loại đã gỡ.
+- `dai_cm`, `rong_cm` (`Numeric(8,2)`, nullable — mg `0512`) — kích thước khuôn tính cm, không bắt buộc, khai thì phải lớn hơn 0.
+- `nguoi_phu_trach_id` (`Integer`, IX, nullable, soft ref `users.id` — mg `0512`) — người phụ trách khuôn. Khuôn làm mới từ lệnh chép `lsx.nguoi_phu_trach_id`; khuôn khai tay để trống, sửa được ở màn Khuôn. Dùng lại khuôn ở lệnh khác không đổi ô này.
+- `lam_moi_lsx_id` (`Integer`, nullable, soft ref `lsx.id` — mg `0512`) — lệnh đã làm mới ra khuôn này; **trống = khuôn khai tay**. Máy chủ ghi, API danh mục không nhận. Lương khoán chỉ tính "Khuôn mới" ở lần chạy đầu cho khuôn có ô này.
 
 - 🔴 `ngay_lam_khuon` ĐÃ GỠ (mg `0207`, 16/08/2026) — gộp vào `ngay_ve_du_kien`. Với một con dao đã có thì "làm xong lúc nào" và "có trong tay lúc nào" là MỘT câu; hai ô sát nhau chỉ mời người khai điền lệch, rồi màn phải đoán hiển thị ô nào. Đo trước khi gộp: 7 dòng — 6 có `ngay_lam_khuon`, 1 có `ngay_ve_du_kien`, **0 dòng có cả hai** ⇒ chép sang không mất và không đè.
 
-- 🔴 `ngay_ve_du_kien` ("Ngày có khuôn (dự kiến)") **ĐÃ GỠ** (mg `0293`, 10/09/2026) — cùng đường với `ngay_lam_khuon` trên, nay là ô ngày CUỐI CÙNG của kho khuôn ra đi. Không phép tính nào đọc nó: cửa "Sẵn sàng lập kế hoạch" chỉ soi bước cần dao đã CHỌN dao chưa (`lsx_cong_doan.khuon_be_id`), xếp lịch/phát hành không đọc, không đâu trừ lùi lead-time theo nó như `stock_requests.ngay_can`; điểm chặn thật của luật "bế phải có khuôn mới làm" là ô tổ tích ĐÃ NHẬN KHUÔN (`san_xuat_cong_viec.khuon_nhan_luc`, chốt 04/09/2026). Nó chỉ là chữ bày ra — và là một ràng buộc CỨNG (`khuon_be_service._validate` chặn lưu khi `dang_dat_lam` mà bỏ trống), nên ai cũng phải bịa một ngày rồi không quay lại sửa. `tinh_trang='dang_dat_lam'` GIỮ NGUYÊN: đó mới là câu có người chịu trách nhiệm cập nhật.
+- 🔴 `ngay_ve_du_kien` ("Ngày có khuôn (dự kiến)") **ĐÃ GỠ** (mg `0293`, 10/09/2026) — cùng đường với `ngay_lam_khuon` trên, nay là ô ngày CUỐI CÙNG của kho khuôn ra đi. Không phép tính nào đọc nó: cửa "Sẵn sàng lập kế hoạch" chỉ soi bước cần dao đã CHỌN dao chưa (`lsx_cong_doan.khuon_be_id`), xếp lịch/phát hành không đọc, không đâu trừ lùi lead-time theo nó như `stock_requests.ngay_can`; điểm chặn thật của luật "bế phải có khuôn mới làm" là ô tổ tích ĐÃ NHẬN KHUÔN (`san_xuat_cong_viec.khuon_nhan_luc`, chốt 04/09/2026). Nó chỉ là chữ bày ra — và là một ràng buộc CỨNG (`khuon_be_service._validate` chặn lưu khi `dang_dat_lam` mà bỏ trống), nên ai cũng phải bịa một ngày rồi không quay lại sửa.
   ⚠️ Ảnh chụp CŨ trong `san_xuat_cong_viec.khuon_json` còn khoá `ngay_ve_du_kien` — JSON đóng băng lúc phát hành, không phải cột, và không còn code nào đọc.
 
-- `tinh_trang` (mg 0177) nhận thêm giá trị **`dang_dat_lam`** — khuôn CHƯA có trong tay, đang đặt thợ làm. Không phải DDL (`tinh_trang` là VARCHAR tự do, service kiểm giá trị theo hằng `TINH_TRANG`). Từ mg `0293` đây là TOÀN BỘ thông tin "dao chưa sẵn sàng" mà hệ mang xuống bước lệnh — không kèm ngày nào.
+- 🔴 `so_ke` (số kệ / vị trí lưu) và `tinh_trang` (Đang dùng / Đang đặt làm / Hỏng / Thanh lý) **ĐÃ GỠ** (mg `0511`, 11/12/2026, chủ dự án yêu cầu) cùng mọi logic đọc chúng: ô tìm và bộ lọc theo kệ, chip tình trạng trên bước, câu nhắc lệch khuôn, tự đổi "Đang đặt làm" sang "Đang dùng" khi tổ tích nhận khuôn. Ảnh chụp cũ trong `san_xuat_cong_viec.khuon_json` còn hai khoá này, không code nào đọc.
 - `khach_hang_id` (`Integer`, **FK→customers.id**, IX, nullable — mg 0205) — khách đặt con dao này. Là chiều lọc CHÍNH của ô chọn dao ở bước lệnh: kho vài trăm dao mà không lọc theo khách thì người ta tìm không ra, bấm "làm dao mới", rồi đặt lại con dao đã có.
   ⚠️ ĐỪNG quay về kiểu chuỗi: cột `khach_hang` gõ tay đã bị xoá 15/08/2026 vì "Cty An Phát" và "Công ty TNHH An Phát" thành hai khách, lọc ra thiếu.
-- `loai` (`String(16)`, IX, nullable — mg 0205; nhận thêm `khung_lua` 04/09/2026, KHÔNG phải DDL — `loai` là VARCHAR tự do, service kiểm theo hằng `LOAI_KHUON`) — từ 01/10/2026 chỉ `khuon_be` để gán mới (hằng `LOAI_KHUON`); dòng cũ mang `khuon_ep` | `khung_lua` vẫn sửa được (service chỉ chặn GÁN MỚI). **Dùng chung bộ mã với `cong_doan.tooling_type`**: ô chọn lọc bằng phép so thẳng hai giá trị, lệch bộ mã là lọc ra rỗng. Nullable vì các dòng khai trước 0205 chưa ai phân loại; migration chỉ backfill khi TÊN nói rõ ("ép" → `khuon_ep`, "bế" → `khuon_be`), còn lại để trống chứ không đoán bừa.
+- `loai` (`String(16)`, IX, nullable — mg 0205) — một trong bốn mã ở trên (hằng `LOAI_KHUON`); dòng cũ mang `khung_lua` vẫn sửa được (service chỉ chặn GÁN MỚI). Công đoạn khai loại cần dùng bằng cùng bộ mã này, ô chọn khuôn so thẳng hai giá trị. Nullable vì các dòng khai trước 0205 chưa ai phân loại.
 - Nhan đề màn là **"Khuôn"** (chứa cả khuôn ép kim và khung lụa, chip loại trên màn tách ra) nhưng **tên bảng và module quyền vẫn là `khuon_be`** — chuỗi đó đang nằm trong `role_permissions` của DB thật, đổi là mọi vai mất sạch quyền màn này.
 
 ### ~~`bao_tri_phieu` · `bao_tri_hen` · `bao_tri_anh`~~ — MODULE ĐÃ GỠ 12/08/2026
@@ -4401,11 +4411,30 @@ khoá: `bao_tri` → `phieu_bao_tri`, `yeu_cau` → `yeu_cau_sua_chua` **hoặc*
 
 **Tất cả cột:** `id`, `thanh_phan_id`, `thu_tu`, `cong_doan_id`, `ten`, `don_gia`, `so_luong`, `bu_hao`, `so_mat`, `so_vi_tri`, `dien_tich`, `nha_cung_cap`, `ghi_chu`, `phi_khuon`, `khuon_nguon`, `dai_khuon`, `rong_khuon`, `so_khuon`, `created_at`, `updated_at`.
 
+Từ mg `0514` (12/12/2026) một bước có nhiều khuôn ở bảng `phieu_thanh_pham_khuon`: `phi_khuon` là TỔNG `chi_phi` các dòng làm mới và `khuon_nguon` suy từ các dòng, cả hai do máy chủ chốt lúc lưu (client không gửi `khuons` thì giữ hai ô như gửi lên).
+
 `phi_khuon` (NUMERIC(18,2) NOT NULL DEFAULT 0, migration `0202`) = phí làm khuôn của CHÍNH bước đó — khoản **MỘT LẦN**. Chỉ có nghĩa khi công đoạn nguồn bật `requires_tooling` với `tooling_type` là dao/dụng cụ lưu kho (`khuon_be` · `khuon_ep` · `khung_lua`, migration `0240`); `kem` KHÔNG nhận (bản kẽm là vật tư tiêu hao, tiền đã nằm trong công thức chế bản `so_kem × đơn giá` — lấy thêm là tính hai lần). 0 = **dùng lại dao cũ**, không tính tiền: thông lệ ngành in là thu phí dao ở đơn ĐẦU, dao giữ lại kho, đơn tái đặt không thu lại. ⚠️ **CÓ cộng vào `gia_von_tp`** (chốt 15/08/2026 — gộp để báo giá chỉ còn MỘT dòng), nghĩa là tiền dao BỊ CHIA theo sản lượng: cùng con dao 2 triệu, đơn 100 cái đội 20.000 đ/cái còn đơn 5.000 cái chỉ 400 đ/cái — đây là đánh đổi đã biết và đã chọn.
 
-`khuon_nguon` (VARCHAR(10) NULL), migration `0257` (chốt 04/09/2026) = sale trả lời ĐÚNG MỘT CÂU cho bước cần dao: `co_san` (dùng khuôn có sẵn) hay `lam_moi` (làm khuôn mới). Trước đây chỉ có ô `phi_khuon` với quy ước NGẦM "để trống = dùng dao cũ", nên hệ thống không phân biệt được "đã cân nhắc và dùng dao cũ" với "quên nhập" — kế hoạch đọc phiếu không biết sale định thế nào, tới lúc lập lệnh mới lòi ra phải đặt dao mới: mất tiền và mất luôn thời gian chờ dao. **NULL = chưa chọn** (phiếu cũ, hoặc người lập bỏ qua) ⇒ engine giữ nguyên lời nhắc như trước; chọn `co_san` thì engine IM (đó là câu trả lời đúng, không phải chỗ trống bị bỏ quên); chọn `lam_moi` mà `phi_khuon = 0` thì engine nhắc "báo giá đang thiếu khoản này" (`thanh_phan_engine._canh_bao_khuon`). **KHÔNG backfill** ở migration: `phi_khuon = 0` của phiếu cũ là một chỗ trống MƠ HỒ, đoán hộ là ghi một câu trả lời mà không ai từng nói. Ô ngày đi kèm `khuon_ngay_du_kien` (DATE NULL) **ĐÃ GỠ 06/09/2026, migration `0269`**: nó chỉ là DỰ TRÙ, không nơi nào đọc. Ngày dự kiến bên kho khuôn (`khuon_be.ngay_ve_du_kien`) sau đó cũng gỡ nốt (mg `0293`, 10/09/2026) — nay KHÔNG còn mốc "bao giờ có dao" ở đâu trong hệ, chỉ còn `khuon_be.tinh_trang`. Migration `0257` GIỮ NGUYÊN phần thêm cột — id đã phát hành thì không sửa, DB trung gian chạy 0257 rồi 0269 là thêm xong xoá, kết quả bằng DB fresh.
+`khuon_nguon` (VARCHAR(10) NULL), migration `0257` (chốt 04/09/2026) = sale trả lời ĐÚNG MỘT CÂU cho bước cần dao: `co_san` (dùng khuôn có sẵn) hay `lam_moi` (làm khuôn mới). Trước đây chỉ có ô `phi_khuon` với quy ước NGẦM "để trống = dùng dao cũ", nên hệ thống không phân biệt được "đã cân nhắc và dùng dao cũ" với "quên nhập" — kế hoạch đọc phiếu không biết sale định thế nào, tới lúc lập lệnh mới lòi ra phải đặt dao mới: mất tiền và mất luôn thời gian chờ dao. **NULL = chưa chọn** (phiếu cũ, hoặc người lập bỏ qua) ⇒ engine giữ nguyên lời nhắc như trước; chọn `co_san` thì engine IM (đó là câu trả lời đúng, không phải chỗ trống bị bỏ quên); chọn `lam_moi` mà `phi_khuon = 0` thì engine nhắc "báo giá đang thiếu khoản này" (`thanh_phan_engine._canh_bao_khuon`). **KHÔNG backfill** ở migration: `phi_khuon = 0` của phiếu cũ là một chỗ trống MƠ HỒ, đoán hộ là ghi một câu trả lời mà không ai từng nói. Ô ngày đi kèm `khuon_ngay_du_kien` (DATE NULL) **ĐÃ GỠ 06/09/2026, migration `0269`**: nó chỉ là DỰ TRÙ, không nơi nào đọc. Ngày dự kiến bên kho khuôn (`khuon_be.ngay_ve_du_kien`) sau đó cũng gỡ nốt (mg `0293`, 10/09/2026) — nay KHÔNG còn mốc "bao giờ có dao" ở đâu trong hệ (`khuon_be.tinh_trang` cũng gỡ ở mg `0511`). Migration `0257` GIỮ NGUYÊN phần thêm cột — id đã phát hành thì không sửa, DB trung gian chạy 0257 rồi 0269 là thêm xong xoá, kết quả bằng DB fresh.
 
 🔴 **NGƯNG 01/10/2026 (mg `0359`)** — khuôn ép kim đã gỡ: API không còn nhận/trả ba cột này, engine không còn bơm, ba chip công thức `dai_khuon`/`rong_khuon`/`so_khuon` đã bỏ. Cột GIỮ (không drop; có `server_default 0` và mg `0359` đặt `SET DEFAULT 0` trên Postgres) để tra dữ liệu cũ. Mô tả cũ: `dai_khuon`/`rong_khuon` (NUMERIC(10,2) NOT NULL DEFAULT 0) + `so_khuon` (INTEGER NOT NULL DEFAULT 0), migration `0240` = kích thước (mm) và số khuôn dùng ở CHÍNH bước đó. Chỉ có nghĩa khi bước dùng công đoạn `tooling_type = "khuon_ep"` (nhãn màn hình: **Khuôn ép kim**, đổi tên 06/09/2026 — trước là "Khuôn ép nhũ / dập nổi"). TÁCH BIỆT với `phi_khuon`: ba ô này không tự tính phí, chỉ bơm vào công thức của công đoạn (chip `dai_khuon`/`rong_khuon`/`so_khuon`, xem `bien_cong_thuc.py`) để người khai công thức tự quy ra tiền (vd đơn giá/cm² × dài × rộng × số khuôn). **Migration `0268` (06/09/2026)** đổi chủ ba ô này từ bước `khung_lua` sang bước `khuon_ep` và đổi tên cột (`dai_khung_lua`/`rong_khung_lua`/`so_khung_lua` → tên hiện tại), kèm viết lại chuỗi công thức đã lưu ở 8 ô công thức của 5 danh mục. Lý do: khung lụa xưởng trả một cục theo cái khung nên `phi_khuon` là đủ, còn khuôn ép nhũ mới báo giá theo diện tích khắc. Bảng nhật ký `cong_thuc_lich_su` KHÔNG bị viết lại (giữ nguyên chuỗi người dùng đã gõ).
+
+---
+
+### `phieu_thanh_pham_khuon`
+
+**Purpose:** một khuôn của một BƯỚC trong phiếu tính giá (mg `0514`, 12/12/2026) — con của `phieu_thanh_pham`, cascade xoá. Một bước có nhiều dòng, vừa dùng khuôn có sẵn vừa làm khuôn mới được. Migration `0514` đổi mỗi bước cũ có `phi_khuon > 0` thành một dòng làm mới đúng số đó, chưa có loại và kích thước.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `id` | INTEGER PK | |
+| `phieu_thanh_pham_id` | INTEGER NOT NULL, FK `phieu_thanh_pham.id` CASCADE, index | Bước chứa khuôn. |
+| `thu_tu` | INTEGER NOT NULL | Thứ tự trên màn. |
+| `nguon` | VARCHAR(10) NOT NULL | `co_san` (dùng khuôn đã có, không tính tiền) \| `lam_moi`. |
+| `khuon_be_id` | INTEGER NULL | Soft → `khuon_be.id`, chỉ dòng có sẵn; phải là khuôn của khách trên phiếu. |
+| `loai` | VARCHAR(16) NULL | Loại khuôn (cùng bộ mã `khuon_be.loai`); dòng có sẵn chụp từ danh mục. |
+| `dai_cm`, `rong_cm` | NUMERIC(8,2) NULL | Kích thước, cm. |
+| `chi_phi` | NUMERIC(18,2) NOT NULL | Tiền làm khuôn; dòng có sẵn luôn 0. |
 
 ---
 
@@ -4457,7 +4486,7 @@ khoá: `bao_tri` → `phieu_bao_tri`, `yeu_cau` → `yeu_cau_sua_chua` **hoặc*
 
 **Purpose:** Thu mua (PR#8) — nhà cung cấp. One row = 1 NCC (thông tin liên hệ + nhóm + điều khoản thanh toán).
 
-**Tất cả cột:** `id`, `code`, `name`, `tax_code`, `phone`, `email`, `address`, `contact_name`, `supplier_group`, `payment_terms`, `credit_limit`, `credit_days`, `debt_cutoff_day`, `status`, `nhom_misa`, `chi_nhanh_misa`, `note`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `code`, `name`, `tax_code`, `phone`, `email`, `address`, `contact_name`, `supplier_group`, `payment_terms`, `credit_limit`, `credit_days`, `debt_cutoff_day`, `status`, `lam_khuon`, `nhom_misa`, `chi_nhanh_misa`, `note`, `created_at`, `updated_at`.
 
 ---
 
@@ -4481,7 +4510,7 @@ khoá: `bao_tri` → `phieu_bao_tri`, `yeu_cau` → `yeu_cau_sua_chua` **hoặc*
 
 **Purpose:** Thu mua — dòng hàng của PMH (mặt hàng, SL đặt, SL thực nhận, đơn giá, giảm giá %, VAT %). Tiền tính động.
 
-**Tất cả cột:** `id`, `purchase_request_id`, `department_request_line_id`, `kho_rong`, `kho_dai`, `item_name`, `unit`, `quantity`, `received_quantity`, `expected_unit_price`, `discount_percent`, `vat_percent`, `note`.
+**Tất cả cột:** `id`, `purchase_request_id`, `department_request_line_id`, `kho_rong`, `kho_dai`, `item_name`, `unit`, `quantity`, `received_quantity`, `expected_unit_price`, `discount_percent`, `vat_percent`, `note`, `quy_doi`, `gia_theo`.
 
 ---
 
@@ -4700,10 +4729,11 @@ Trả về BA số bằng cách thay `toc_do` bằng `toc_do_max` / `toc_do` / `
 | `nhom` | `String(12)` | — | yes | — | `prepress`/`print`/`finishing` (snapshot). |
 | `department_id` | `Integer` | IX | yes | — | Soft → `departments.id` = tổ nhận việc (snapshot `cong_doan.department_id`). Cũng là "trung tâm sản xuất" — KHÔNG có bảng work_center riêng. |
 | `may_id` | `Integer` | IX | yes | — | Soft → `may_thiet_bi.id` cho bước này. |
-| `khuon_be_id` | `Integer` | IX | yes | — | Soft → `khuon_be.id` — con dao của CHÍNH bước này (mg `0205`). Chỉ hỏi ở bước mà công đoạn nguồn bật `requires_tooling`. Để trống là hợp lệ, KHÔNG chặn phát hành lệnh. **Lịch sử:** cột này từng bị xoá hẳn sáng 16/08 (mg `0203`, 0/14 bước có gán) rồi dựng lại chiều cùng ngày với hình dạng khác — cũ là một select trống không có đường tạo dao mới nên ai cũng bỏ qua; mới là hai nhánh *dùng dao có sẵn* (lọc theo khách của lệnh + loại của bước) / *làm dao mới* (tạo thẳng dòng `khuon_be` ở `dang_dat_lam`). |
+| `khuon_be_id` | `Integer` | IX | yes | — | Soft → `khuon_be.id` — con dao của CHÍNH bước này (mg `0205`). Chỉ hỏi ở bước mà công đoạn nguồn bật `requires_tooling`. Để trống là hợp lệ, KHÔNG chặn phát hành lệnh. **Lịch sử:** cột này từng bị xoá hẳn sáng 16/08 (mg `0203`, 0/14 bước có gán) rồi dựng lại chiều cùng ngày với hình dạng khác — cũ là một select trống không có đường tạo dao mới nên ai cũng bỏ qua; mới là hai nhánh *dùng dao có sẵn* (lọc theo khách của lệnh + loại của bước) / *làm dao mới* (tạo thẳng dòng `khuon_be`). |
 | `loai_buoc` | `String(12)` | — | no | `may` | Snapshot `may|to|thue_ngoai`. |
-| `khuon_nguon` | `String(10)` → `VARCHAR(10)` | — | yes | — | Ý ĐỊNH CỦA SALE về khuôn (`co_san`/`lam_moi`), chép từ `phieu_thanh_pham.khuon_nguon` lúc dựng lệnh (mg `0258`, chốt 04/09/2026). KHÔNG phải quyết định cuối — quyết định cuối là `khuon_be_id`, do kế hoạch chốt. Hai thứ đứng cạnh nhau để **so được**: lệch nhau nghĩa là tiền đã báo cho khách không khớp việc sẽ làm. `lsx_service.canh_bao_lech_khuon` dựng câu nhắc (`khuon_lech` trong dict bước) — NHẮC chứ không chặn, vì máy không biết xưởng sẽ báo lại khách hay tự nuốt chi phí. NULL = phiếu nguồn chưa chọn ⇒ không có gì để so. **Không backfill**: lệnh đã dựng là ảnh chụp của thời điểm dựng, tra ngược phiếu bây giờ có thể lấy nhầm phiên bản phiếu đã sửa sau đó. |
+| `khuon_nguon` | `String(10)` → `VARCHAR(10)` | — | yes | — | Ý ĐỊNH CỦA SALE về khuôn (`co_san`/`lam_moi`), chép từ `phieu_thanh_pham.khuon_nguon` lúc dựng lệnh (mg `0258`, chốt 04/09/2026). KHÔNG phải quyết định cuối — quyết định cuối là `khuon_be_id`, do kế hoạch chốt. Màn lệnh bày nó ("Sale báo: …") cạnh ô chọn dao để người chốt biết. Câu nhắc lệch (`khuon_lech`) đã gỡ cùng `khuon_be.tinh_trang` (mg `0511`). NULL = phiếu nguồn chưa chọn. **Không backfill**: lệnh đã dựng là ảnh chụp của thời điểm dựng, tra ngược phiếu bây giờ có thể lấy nhầm phiên bản phiếu đã sửa sau đó. |
 | `khuon_phi` | `Numeric(18,2)` | — | no | `0` | Tiền làm khuôn sale đã tính ở phiếu (`phieu_thanh_pham.phi_khuon`), mg `0258`. Chỉ để ĐỐI CHIẾU và bày ở drawer bước — KHÔNG cộng vào tiền của lệnh (giá vốn đã chốt ở phiếu tính giá). 0 = dùng dao cũ hoặc phiếu cũ. |
+| `khuon_du_kien` | `JSON` | — | yes | — | Khuôn sale định LÀM MỚI, chép từ `phieu_thanh_pham_khuon` (dòng `lam_moi`) lúc dựng lệnh (mg `0515`): list `{nguon, khuon_be_id:null, loai, dai_cm, rong_cm}`, KHÔNG có tiền. Chỉ để đối chiếu với khuôn kế hoạch đã gán; khuôn có sẵn đi thẳng vào `lsx_cong_doan_khuon`. |
 | `bat_buoc` | `Boolean` → `BOOLEAN` | — | no | `true` | LUÔN `true` từ 07/09/2026 (mg 0275): bước đã khai trong routing thì phải làm. Drawer không còn ô tick, `LsxCongDoanIn` không còn nhận field. |
 | `so_luong_vao` | `Numeric(14,2)` | — | no | `0` | SL đầu vào bước. |
 | `so_luong_ra` | `Numeric(14,2)` | — | no | `0` | SL đầu ra bước. |
@@ -4893,6 +4923,21 @@ Trả về BA số bằng cách thay `toc_do` bằng `toc_do_max` / `toc_do` / `
 | `payment_voucher_id` | `Integer` | FK `payment_vouchers` CASCADE, idx | no | — | |
 | `phieu_nhan_id` | `Integer` | FK `tgc_phieu_nhan` RESTRICT, idx | no | — | |
 | `amount_vnd` | `BigInteger` | — | no | — | Phần tiền của phiếu chi chia cho phiếu nhận này. |
+
+### `lsx_cong_doan_khuon`
+
+**Purpose:** các khuôn gán cho MỘT bước lệnh (mg `0515`, 12/12/2026) — bước có thể dùng nhiều khuôn, thứ tự là thứ tự kế hoạch chọn. Là nguồn chính; cột cũ `lsx_cong_doan.khuon_be_id` giữ làm bản phản chiếu khuôn đầu để khoán, bàn tổ và snapshot chưa đổi vẫn đọc được. Migration chép `khuon_be_id` cũ thành một dòng cho bước chưa có dòng.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` | **PK** | no | auto | |
+| `buoc_id` | `Integer` | FK→`lsx_cong_doan.id` (CASCADE), IX | no | — | Bước chứa khuôn. |
+| `khuon_be_id` | `Integer` | IX | no | — | Soft → `khuon_be.id`. Chặn xoá khuôn đang dùng ở lệnh (`danh_muc_tham_chieu`). |
+| `thu_tu` | `Integer` | — | no | `0` | Thứ tự trong bước. |
+
+Ràng buộc `uq_lsx_buoc_khuon` (`buoc_id`, `khuon_be_id`): một khuôn chỉ gán một lần cho một bước.
+
+**Tất cả cột:** `id`, `buoc_id`, `khuon_be_id`, `thu_tu`.
 
 ### `lsx_cong_doan_vat_tu`
 
@@ -5416,7 +5461,7 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 | `ghi_chu` | `Text` | — | yes | — | DẶN DÒ của kế hoạch (mg `0290`) — ảnh chụp ô "Ghi chú kỹ thuật cho thợ" của bước (`lsx_cong_doan.ghi_chu` / `bai_ghep_cong_doan.ghi_chu`). Trước 10/09/2026 câu này viết cho thợ nhưng dừng ở màn Kế hoạch vì snapshot không chụp. |
 | `quy_cach_json` | `JSON` | — | yes | — | THẺ QUY CÁCH rút gọn của lệnh (mg `0290`): `{giay, dinh_luong, kho_in, kho_tp, so_mat, so_mau, so_kem, so_con, so_luong, ghi_chu_ky_thuat}`. Dựng từ `quy_cach_bien(lsx)` / `quy_cach_bien_bai(bai)` lúc phát hành. CHỤP chứ không tra ngược lệnh: tổ trưởng không có quyền `lsx` nên không mở nổi hồ sơ lệnh, và lệnh còn sửa được sau khi phát hành (§4.2). Chụp CHỌN LỌC — thợ cần 8 dòng để đứng máy, không cần cả `lsx.quy_cach_json`. NULL = lệnh phát hành trước mg `0290` (không backfill: ảnh chụp phải do "Phát hành cập nhật" dựng lại). |
 | `tgc_viec_id` | `Integer` FK→`tgc_viec.id` (SET NULL) | IX | yes | — | Việc thuê gia công của công việc (mg `0479`, thay `gia_cong_ngoai_id`); có ⇒ không vào Việc của tổ, giao nhận qua phiếu giao và phiếu nhận. Cột ảnh chụp `nha_cung_cap` gỡ ở mg `0483`: tên nhà gia công đọc từ đơn còn sống của việc. |
-| `khuon_json` | `JSON` | — | yes | — | ẢNH CHỤP con dao/khung của bước (mg `0259`): `{id, ma, ten, loai, so_ke, tinh_trang}` (ảnh chụp trước mg `0293` còn khoá `ngay_ve_du_kien` — không còn code nào đọc). NULL = bước không trỏ dao — **không phải dict rỗng**, rỗng đọc như "có khuôn mà mất thông tin". Chụp chứ không tra sống: tổ phải thấy đúng con dao đã chốt lúc phát hành, kể cả khi kế hoạch đổi dao sau đó. |
+| `khuon_json` | `JSON` | — | yes | — | ẢNH CHỤP con dao/khung của bước (mg `0259`): `{id, ma, ten, loai}` (ảnh chụp cũ còn khoá `ngay_ve_du_kien`, `so_ke`, `tinh_trang` — không còn code nào đọc). NULL = bước không trỏ dao — **không phải dict rỗng**, rỗng đọc như "có khuôn mà mất thông tin". Chụp chứ không tra sống: tổ phải thấy đúng con dao đã chốt lúc phát hành, kể cả khi kế hoạch đổi dao sau đó. |
 | `khuon_nhan_luc` | `DateTime(tz)` | — | yes | — | Tổ tích **đã nhận khuôn** (mg `0259`) — ĐIỂM CHẶN DUY NHẤT của luật "bế phải có khuôn mới làm được". Không chặn ở xếp lịch: ngày dự kiến có khuôn không đủ tin để chặn ai (chốt 04/09/2026), còn ở đây người đứng máy đang cầm con dao trong tay nên cái tích là sự thật. NULL = chưa nhận ⇒ `thuc_thi.bat_dau` từ chối. |
 | `khuon_nhan_by_id` | `Integer` | — | yes | — | Ai tích nhận (soft → `users.id`), mg `0259`. |
 | `khuon_tra_luc` | `DateTime(tz)` | — | yes | — | Trả dao về kệ (mg `0259`) — KHÔNG chặn gì, chỉ để hệ thống không mất dấu con dao sau khi nó rời kệ. |
@@ -6304,6 +6349,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `tgc_don_dong_id` | `Integer` → `INTEGER` | **IX** | yes | — | Đề nghị NHẬP TRẢ vật tư dư lúc Hoàn tất dòng đơn gia công (mg `0479`). Soft ref. |
 | `luot_xuat_tm_id` | `Integer` → `INTEGER` | **IX** | yes | — | **NGUỒN ĐƠN THƯƠNG MẠI** (mg 0462, chỉ In Hà Phương) — lượt xuất (`luot_xuat_thuong_mai.id`) sinh ra yêu cầu XUẤT này. Soft ref cùng khuôn `delivery_trip_id`; kho không biết gì về cột này, móc ghi sổ / huỷ đọc nó để cập nhật lượt. ⚠ Có trong `_HEADER_FIELDS` của `stock_request_repo`. |
 | `vat_tu_tra_cong_viec_id` | `Integer` → `INTEGER` | **FK→san_xuat_cong_viec.id** (SET NULL), **IX** | yes | — | **NHẬP LẠI VẬT TƯ THỪA** (mg 0361) — công việc của tổ yêu cầu trả vật tư dư về kho. KHÁC `san_xuat_cong_viec_id` (nhập thành phẩm): bảng đối chiếu trừ phần nhập lại khỏi thực xuất. |
+| `khuon_cong_viec_id` | `Integer` → `INTEGER` | **IX** | yes | — | **KHUÔN CỦA TỔ** (mg `0518`, 12/12/2026) — công việc (`san_xuat_cong_viec.id`) của tổ yêu cầu XUẤT khuôn ra bàn hoặc NHẬP khuôn trả về kho. Soft ref, cột RIÊNG: `san_xuat_cong_viec_id` đang đếm thành phẩm, `vat_tu_tra_cong_viec_id` đang đếm vật tư. |
 | `purchase_delivery_id` | `Integer` → `INTEGER` | **IX** | yes | — | NGUỒN: đợt giao đơn mua (`purchase_deliveries.id`) sinh ra yêu cầu NHẬP này (bấm "Nhập kho" ở đợt giao). Soft ref (KHÔNG FK — module Mua hàng migrate độc lập). Dùng CHẶN nhập kho TRÙNG một đợt: đợt đã có yêu cầu (chưa hủy) trỏ vào → nút đổi "Đã nhập kho". NULL = yêu cầu thường. Thêm qua migration `0189`. |
 | `nhap_tay` | `Boolean` → `BOOLEAN` | — | no | `false` | **NHẬP TAY Ở MÀN KHO** (mg `0451`, 28/10/2026) — yêu cầu (và phiếu của nó) do hệ tự sinh khi thủ kho Thêm / Import / cập nhật hàng ngay trên màn Tồn kho của một kho: không có người xin, không qua duyệt, ghi sổ ngay. Danh sách phiếu gắn nhãn "Nhập tay". |
 | `trang_thai` | `String(16)` → `VARCHAR(16)` | **IX** | no | `draft` | Vòng đời: `draft` → `pending` → `approved` → `received` → `preparing` → `partial` → `done`; nhánh `rejected` / `cancelled`. `partial`/`done` do hệ thống tự set khi phiếu ứng số lượng. Người tạo chỉ sửa/hủy được ở `draft`/`pending`; kho chỉ lập phiếu ứng ở `approved`/`received`/`preparing`/`partial`. |
@@ -6325,7 +6371,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 
 - Một đề nghị có nhiều `stock_request_lines` (cascade delete-orphan) và được nhiều `stock_vouchers` ứng vào.
 
-**Tất cả cột:** `id`, `ma`, `loai`, `nguoi_tao_id`, `bo_phan_id`, `kho_id`, `ngay_can`, `can_luc`, `uu_tien`, `ghi_chu`, `loai_kho`, `purchase_delivery_id`, `delivery_trip_id`, `dieu_chuyen`, `nhap_tay`, `kho_nguon_id`, `xuat_voucher_id`, `san_xuat_cong_viec_id`, `tgc_phieu_giao_id`, `tgc_phieu_nhan_id`, `tgc_don_dong_id`, `vat_tu_tra_cong_viec_id`, `luot_xuat_tm_id`, `trang_thai`, `nguoi_duyet_id`, `duyet_luc`, `ly_do_tu_choi`, `ly_do_huy`, `quyet_dinh_xem_luc`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `ma`, `loai`, `nguoi_tao_id`, `bo_phan_id`, `kho_id`, `ngay_can`, `can_luc`, `uu_tien`, `ghi_chu`, `loai_kho`, `purchase_delivery_id`, `delivery_trip_id`, `dieu_chuyen`, `nhap_tay`, `kho_nguon_id`, `xuat_voucher_id`, `san_xuat_cong_viec_id`, `tgc_phieu_giao_id`, `tgc_phieu_nhan_id`, `tgc_don_dong_id`, `vat_tu_tra_cong_viec_id`, `khuon_cong_viec_id`, `luot_xuat_tm_id`, `trang_thai`, `nguoi_duyet_id`, `duyet_luc`, `ly_do_tu_choi`, `ly_do_huy`, `quyet_dinh_xem_luc`, `created_at`, `updated_at`.
 
 `dieu_chuyen`/`kho_nguon_id`/`xuat_voucher_id` (mig 0203) — ĐIỀU CHUYỂN KHO (2 yêu cầu): ấn điều chuyển sinh CẶP yêu cầu — XUẤT ở nguồn (tự lập + ghi sổ ngay, trừ tồn) và NHẬP ở đích (chờ nhận). Cả hai `dieu_chuyen=true`. Yêu cầu NHẬP đích: `kho_nguon_id` = kho nguồn (hiện "Điều chuyển từ …"); `xuat_voucher_id` = phiếu xuất nguồn đã ghi sổ (soft ref); dòng `don_gia` = giá vốn chốt từ nguồn (phiếu nhập đích khoá đơn giá). Phiếu vẫn NHAP/XUAT — không đổi CheckConstraint.
 
@@ -6671,6 +6717,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `kho_rong` | `Integer` → `INTEGER` | — | no | `0` | **Khổ** mm (mg 0349): cạnh NGẮN của tờ, hoặc khổ rộng của cuộn. Chuẩn hoá lúc ghi (`services/kho_giay.chuan_kho`: 780×905 và 905×780 là một khổ). 0 = không có. |
 | `kho_dai` | `Integer` → `INTEGER` | — | no | `0` | **Khổ** mm (mg 0349): cạnh DÀI của tờ; cuộn luôn 0. 0 = không có. |
 | `lo_goc_id` | `Integer` → `INTEGER` | — | yes | — | **Lô gốc của hàng khách trả về** (mg 0401): yêu cầu nhập trả của Giao hàng tách dòng theo lô gốc đã xuất; ghi sổ chép sang `stock_lots.lo_goc_id` ⇒ lô trả về thuộc họ lô gốc, nhận giá gốc kế toán gõ sau. Soft ref `stock_lots.id`. NULL với mọi yêu cầu khác. |
+| `quy_doi` | `Numeric(16,6)` → `NUMERIC(16, 6)` | — | yes | — | **Tỷ lệ quy đổi khai lúc mua** (mg 0522): 1 `dvt` (thùng) = `quy_doi` đơn vị gốc (kg). Chỉ dòng yêu cầu NHẬP sinh từ đợt giao của vật tư khác mua theo đơn vị không đổi được về ĐVT chính; chép từ `purchase_request_lines.quy_doi`. NULL = chưa khai, thủ kho gõ số nhập kho lúc lập phiếu. |
 
 **Keys & indexes**
 
@@ -6682,7 +6729,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 
 - Nhiều dòng thuộc một `stock_requests`; được `stock_voucher_lines.request_line_id` trỏ vào để chặn ứng vượt.
 
-**Tất cả cột:** `id`, `request_id`, `material_id`, `ten_tu_do`, `dvt`, `sl_de_nghi`, `sl_duyet`, `sl_da_ung`, `don_gia`, `don_vi_phu`, `he_so_quy_doi`, `ly_do_thieu`, `ghi_chu`, `don_vi_goc`, `kho_rong`, `kho_dai`, `lo_goc_id`.
+**Tất cả cột:** `id`, `request_id`, `material_id`, `ten_tu_do`, `dvt`, `sl_de_nghi`, `sl_duyet`, `sl_da_ung`, `don_gia`, `don_vi_phu`, `he_so_quy_doi`, `ly_do_thieu`, `ghi_chu`, `don_vi_goc`, `kho_rong`, `kho_dai`, `lo_goc_id`, `quy_doi`.
 
 ---
 
@@ -6825,6 +6872,8 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `sl_ban_dau` | `Numeric(14,4)` → `NUMERIC(14,4)` | — | no | — | Số lượng lúc nhập, theo đơn vị gốc. CHECK `> 0`. Scale 4dp KHỚP `stock_voucher_lines.sl_goc` (migration 0238) — tránh làm tròn khi ghi sổ NHẬP. |
 | `sl_con_lai` | `Numeric(14,4)` → `NUMERIC(14,4)` | — | no | — | Số còn lại của lô, đơn vị gốc. CHECK `>= 0` và `<= sl_ban_dau`. **Tồn của một mã hàng = tổng cột này qua các lô.** Scale 4dp khớp `sl_goc` (migration 0238). |
 | `hsd` | `Date` → `DATE` | — | yes | — | Hạn sử dụng / date in bao bì — nền cho gợi ý FEFO khi xuất. |
+| `don_vi_mua` | `String(16)` → `VARCHAR(16)` | — | yes | — | **Đơn vị mua của lô** (mg 0522): lô nhập theo đơn vị không đổi được về ĐVT chính (thùng của keo tính kg). Tồn vẫn đếm theo `don_vi_goc`; cột này chỉ để màn Tồn kho quy ngược ra thùng. NULL = lô thường. Điều chuyển giữ nguyên của lô nguồn. |
+| `quy_doi_mua` | `Numeric(18,6)` → `NUMERIC(18, 6)` | — | yes | — | **Số đơn vị gốc của MỘT đơn vị mua** lúc nhập (mg 0522) = số nhập kho ÷ số thùng, ví dụ 148 kg ÷ 10 thùng = 14,8. NULL cùng lúc với `don_vi_mua`. |
 | `lo_goc_id` | `Integer` → `INTEGER` | **IX** | yes | — | **LÔ GỐC** (mg 0309): lô sinh ra từ điều chuyển nhớ lô đầu chuỗi (A → B → C đều trỏ A). NULL = chính nó là lô gốc. Nguồn hàng (lệnh / đơn / khách / giá bán) và sửa giá gốc đi theo lô gốc — kho là danh mục động nên không đoán nguồn theo kho. Soft ref. |
 | `don_vi_goc` | `String(16)` → `VARCHAR(16)` | **IX**¹ | no | `''` | **Đơn vị gốc** của lô giấy (mg 0388, thay `dang_giay`): `to` (họ tờ) \| `don_vi_gia` của mã (kg…). Tồn giấy tách theo mã + khổ + đơn vị gốc; tờ và kg không quy đổi. Vật tư khác ''. |
 | `kho_rong` | `Integer` → `INTEGER` | **IX**¹ | no | `0` | **Khổ** mm (mg 0349): cạnh NGẮN của lô tờ, hoặc khổ rộng của cuộn (chỉ để xem — cuộn gom theo mã). 0 = không có. |
@@ -6843,7 +6892,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 
 - Nhiều lô thuộc một `materials` và một `kho_hang`. Sinh ra từ `stock_vouchers` (phiếu nhập); bị `stock_voucher_lines.lot_id` trỏ vào khi xuất.
 
-**Tất cả cột:** `id`, `ma_lo`, `material_id`, `voucher_id`, `kho_id`, `vi_tri`, `ngay_nhap`, `ncc`, `don_gia_nhap`, `sl_ban_dau`, `sl_con_lai`, `hsd`, `lo_goc_id`, `don_vi_goc`, `kho_rong`, `kho_dai`, `trang_thai`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `ma_lo`, `material_id`, `voucher_id`, `kho_id`, `vi_tri`, `ngay_nhap`, `ncc`, `don_gia_nhap`, `sl_ban_dau`, `sl_con_lai`, `hsd`, `lo_goc_id`, `don_vi_mua`, `quy_doi_mua`, `don_vi_goc`, `kho_rong`, `kho_dai`, `trang_thai`, `created_at`, `updated_at`.
 
 ---
 

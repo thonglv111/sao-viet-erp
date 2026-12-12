@@ -216,12 +216,29 @@ class LsxBuocVatTuOut(BaseModel):
     chips: list[dict] = Field(default_factory=list)
 
 
-class KhuonMoiIn(BaseModel):
-    """Nhánh "làm dao mới" ở bước lệnh. KHÔNG có `khach_hang_id` — server lấy từ chính lệnh."""
+class KhuonMuaDongIn(BaseModel):
+    """Một khuôn cần làm mới. KHÔNG có nhà cung cấp, giá, khách — server lấy khách từ chính lệnh."""
 
+    buoc_id: int
+    loai: str
     ten: str = Field(min_length=1, max_length=200)
-    loai: str | None = None
-    # 🔴 `ngay_ve_du_kien` ĐÃ GỠ (mg `0293`) — dao mới vào kho ở `dang_dat_lam`, không kèm ngày.
+    #: Kích thước (cm), không bắt buộc.
+    dai_cm: float | None = Field(default=None, gt=0)
+    rong_cm: float | None = Field(default=None, gt=0)
+    #: Thứ tự dòng trong `khuon_du_kien` của bước (khuôn sale đã định làm mới). None = người lập thêm.
+    du_kien_thu_tu: int | None = Field(default=None, ge=0)
+
+
+class YeuCauMuaKhuonIn(BaseModel):
+    ngay_can: date
+    ghi_chu: str | None = Field(default=None, max_length=1000)
+    khuons: list[KhuonMuaDongIn] = Field(min_length=1)
+
+
+class YeuCauMuaKhuonOut(BaseModel):
+    id: int
+    ma: str
+    khuons: list[dict] = Field(default_factory=list)
 
 
 class PhuThuocOption(BaseModel):
@@ -249,8 +266,9 @@ class LsxCongDoanIn(BaseModel):
     # danh mục Tiêu chí KCS gắn theo công đoạn — xem `docs/design-kcs-theo-cong-doan.md` mục 5.
     department_id: int | None = None
     may_id: int | None = None
-    #: Con dao của bước (`khuon_be.id`). Gửi null = bỏ gán.
-    khuon_be_id: int | None = None
+    #: Các khuôn của bước (`khuon_be.id`), đúng thứ tự kế hoạch chọn. Gửi `[]` = bỏ hết, KHÔNG gửi
+    #: = giữ nguyên.
+    khuon_be_ids: list[int] | None = None
 
     # ⚠️ `piece_rate_id` GỠ 18/09/2026 (mg `0320`): bước lệnh thôi chọn đầu việc khoán. Việc khoán
     #    chọn LÚC GHI MẺ ở bàn tổ, nơi thợ biết mình vừa làm gì.
@@ -296,21 +314,18 @@ class LsxCongDoanOut(BaseModel):
     may_ten: str | None = None
     #: Bước đã có việc chạy ở bàn tổ ⇒ ngăn bước khoá ô tổ/máy (đổi máy ở bàn tổ).
     da_bat_dau: bool = False
-    # Hai CỜ đọc từ danh mục Công đoạn — quyết định bước có hỏi khuôn không, và `tooling_type` là
-    # chiều lọc thứ hai của ô chọn dao. Bốn field `khuon_be_*` là ẢNH CHỤP để bày cho thợ (mã · tên
-    # · SỐ KỆ · tình trạng · ngày về), server ghép sẵn nên màn khỏi tra danh mục Khuôn.
+    # Hai CỜ đọc từ danh mục Công đoạn — quyết định bước có hỏi khuôn không, và `tooling_types` là
+    # chiều lọc thứ hai của ô chọn dao. Các field `khuon_be_*` là ẢNH CHỤP mã và tên để bày cho
+    # thợ, server ghép sẵn nên màn khỏi tra danh mục Khuôn.
     requires_tooling: bool = False
-    tooling_type: str | None = None
-    khuon_be_id: int | None = None
-    khuon_be_ma: str | None = None
-    khuon_be_ten: str | None = None
-    khuon_be_so_ke: str | None = None
-    khuon_be_tinh_trang: str | None = None
-    # Ý ĐỊNH của sale chép từ phiếu tính giá + chỗ lệch với con dao kế hoạch đã chốt. `khuon_lech`
-    # là câu tiếng Việt server dựng sẵn (hoặc None) — mọi màn nói cùng một câu, FE không suy lại.
+    tooling_types: list[str] = []
+    #: Các khuôn đã gán: `[{id, ma, ten, loai, dai_cm, rong_cm}]`, theo thứ tự chọn.
+    khuons: list[dict] = Field(default_factory=list)
+    # Ý ĐỊNH của sale chép từ phiếu tính giá.
     khuon_nguon: str | None = None
     khuon_phi: float = 0
-    khuon_lech: str | None = None
+    #: Khuôn sale định làm mới: `[{nguon, khuon_be_id, loai, dai_cm, rong_cm}]`, không có tiền.
+    khuon_du_kien: list[dict] = Field(default_factory=list)
 
     so_luong_vao: float
     so_luong_ra: float
@@ -388,6 +403,8 @@ class LsxListItem(BaseModel):
     # Gia công ngoài của lệnh (lần chưa huỷ) — None = lệnh không đi gia công. Không khai ở đây là
     # Pydantic nuốt im lặng và bảng lệnh lại không biết lệnh nào đang nằm ở nhà gia công.
     gia_cong: "LsxListGiaCong | None" = None
+    #: Lệnh đang Chờ bổ sung vì khuôn làm mới chưa về kho — danh sách ghi "Chờ khuôn".
+    cho_khuon: bool = False
 
 
 class LsxListGiaCong(BaseModel):
@@ -564,6 +581,8 @@ class LsxOut(BaseModel):
     # `thieu` CHẶN nút "Sẵn sàng lập kế hoạch" (§12). Rổ cảnh báo MỀM §14 (`canh_bao`) đã gỡ
     # 25/08/2026 — server vẫn tính mỗi lần mở lệnh mà không màn nào đọc.
     thieu: list[str] = Field(default_factory=list)
+    #: Đang Chờ bổ sung và có mã thiếu `cho_khuon` (khuôn mới còn ở yêu cầu mua).
+    cho_khuon: bool = False
     # Mã thiếu cấp BƯỚC → id các bước dính (`thieu_bo_phan`, `thieu_khuon`):
     # màn lệnh gọi đích danh bước nào chặn nút Sẵn sàng, khỏi phải mở từng bước ra dò.
     thieu_buoc: dict[str, list[int]] = Field(default_factory=dict)
@@ -806,7 +825,7 @@ class BuocMacDinhOut(BaseModel):
     #: khung lụa gỡ 01/10/2026). Đi kèm vì ô chọn dao lọc theo đúng hai cờ này — thiếu chúng thì
     #: bước vừa đổi sang công đoạn không cần khuôn vẫn bày kho dao cho tới lúc lưu và nạp lại.
     requires_tooling: bool = False
-    tooling_type: str | None = None
+    tooling_types: list[str] = []
     setup_phut: float
     #: GỢI Ý máy cho công đoạn mới — chỉ có số khi công đoạn khai ĐÚNG MỘT máy còn dùng. Không mâu
     #: thuẫn với đoạn "KHÔNG có `may_id`" ở trên: chỗ đó cấm GHI ĐÈ máy người ta đã chọn, còn đây

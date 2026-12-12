@@ -1732,7 +1732,7 @@ def seed_operations(db: Session) -> None:
             quantity_formula_type="print_sheet_qty",
             internal_pricing_method="per_qty",
             has_tooling=True,
-            tooling_type="khuon_be",
+            tooling_types=["khuon_be"],
             has_yield_loss=True,
             default_yield_rate=98.0,
             default_yield_rule="YIELD_DIECUT",

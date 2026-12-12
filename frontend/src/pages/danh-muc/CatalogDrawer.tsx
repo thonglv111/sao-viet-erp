@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useCan, useTat } from "../../auth/permissions";
 import { useAuth } from "../../auth/useAuth";
 import { Button } from "../../components/Button";
+import { OChonKhach } from "../../components/ChonKhachHang";
 import { ChonNgay } from "../../components/ChonNgay";
 import { DiscardChangesDialog } from "../../components/DiscardChangesDialog";
 import { useTre } from "../../lib/useTre";
@@ -21,6 +22,8 @@ import {
   type VatTuChipRow,
 } from "./fields";
 import { goiYMaTiepTheo } from "./maGoiY";
+import { ChonNhieuTick } from "./fields/ChonNhieuTick";
+import { OChonTaiKhoan } from "./fields/OChonTaiKhoan";
 import { ODonViBanGia } from "./ODonViBanGia";
 import { ODonViNhieu } from "./ODonViNhieu";
 import { OGiaBanTheoDvt } from "./OGiaBanTheoDvt";
@@ -36,7 +39,7 @@ import type {
 /** Ô mà GIÁ TRỊ là một MẢNG (bảng con / chọn nhiều) — khởi tạo `[]` và gửi lên nguyên mảng. */
 const KIEU_MANG = new Set<string>([
   "ref-multi", "nhom_may-multi", "bands", "vat-tu-cong-doan", "may-cua-cong-doan",
-  "viec-phat-sinh", "to-multi", "vat-tu-chip", "don-vi-them",
+  "viec-phat-sinh", "to-multi", "vat-tu-chip", "don-vi-them", "tick-nhieu",
 ]);
 
 /** Bỏ mục đã NGỪNG DÙNG khỏi một ô chọn — TRỪ mục bản ghi đang trỏ tới; mục đó ở lại, và mang
@@ -141,6 +144,8 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
       } else {
         init[f.key] = existing ? existing[f.key] ?? "" : f.default ?? "";
       }
+      // Tên khách đi kèm id: khách ngoài phạm vi người xem vẫn hiện đúng tên, khỏi hỏi lại máy chủ.
+      if ((f.type === "khach-hang" || f.type === "tai-khoan") && f.tenKey) init[f.tenKey] = existing?.[f.tenKey] ?? "";
       // Bảng "Đơn vị bán và giá" giữ thêm hai cột không có ô riêng trong `fields` — nạp kèm, không
       // thì mở sửa ra bảng trống và lưu là xoá mất đơn vị.
       if (f.type === "don-vi-ban-gia") {
@@ -312,10 +317,10 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
     const khoa = khoaO(f.key);
     const hint = typeof f.hint === "function" ? f.hint(form) : f.hint;
     const laDonVi = config.prefix.includes("don-vi");
-    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-cong-doan" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "don-vi-ban-gia" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
+    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-cong-doan" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "tick-nhieu" || f.type === "don-vi-ban-gia" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
     // "div" chứ không "label": khối này chứa NHIỀU input, bọc trong <label> là bấm đâu cũng nhảy
     // focus vào ô đầu tiên.
-    const Tag = f.type === "formula" || f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "don-vi-them" || f.type === "gia-ban-dvt" || f.type === "don-vi-ban-gia" ? "div" : "label";
+    const Tag = f.type === "formula" || f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "don-vi-them" || f.type === "gia-ban-dvt" || f.type === "don-vi-ban-gia" || f.type === "khach-hang" || f.type === "tai-khoan" || f.type === "tick-nhieu" ? "div" : "label";
     return (
       <Tag className={`rc-field${f.type === "checkbox" ? " rc-field--check" : ""}${isFullWidth ? " rc-field--full" : ""}${f.type === "don-vi-them" ? " rc-field--dvn" : ""}`} key={f.key}>
         {cleanLabel && <span className="rc-field__label">{cleanLabel}{f.required ? " *" : ""}</span>}
@@ -414,6 +419,28 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
             onChange={(v) => set(f.key, v)}
             donViList={refData[f.refPrefix ?? ""] ?? []}
           />
+        ) : f.type === "khach-hang" ? (
+          <OChonKhach
+            gon
+            value={form[f.key] == null || form[f.key] === "" ? null : {
+              id: Number(form[f.key]),
+              name: String(form[f.tenKey ?? ""] || `Khách #${form[f.key]}`),
+            }}
+            onChange={(k) => setForm((p) => ({ ...p, [f.key]: k.id, ...(f.tenKey ? { [f.tenKey]: k.name } : {}) }))}
+            onBo={() => setForm((p) => ({ ...p, [f.key]: "", ...(f.tenKey ? { [f.tenKey]: "" } : {}) }))}
+          />
+        ) : f.type === "tai-khoan" ? (
+          <OChonTaiKhoan
+            nhan={f.label}
+            prefix={f.refPrefix ?? config.prefix}
+            khoa={khoa}
+            value={form[f.key] == null || form[f.key] === "" ? null : {
+              id: Number(form[f.key]),
+              ten: String(form[f.tenKey ?? ""] || `Tài khoản #${form[f.key]}`),
+            }}
+            onChange={(n) => setForm((p) => ({ ...p, [f.key]: n.id, ...(f.tenKey ? { [f.tenKey]: n.ten } : {}) }))}
+            onBo={() => setForm((p) => ({ ...p, [f.key]: "", ...(f.tenKey ? { [f.tenKey]: "" } : {}) }))}
+          />
         ) : f.type === "ref" ? (
           <div className="rc-input-wrapper">
             <select className="rc-input" value={String(form[f.key] ?? "")} onChange={(e) => setRef(f.key, e.target.value)}>
@@ -478,6 +505,14 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
           <RefMultiField
             value={Array.isArray(form[f.key]) ? (form[f.key] as number[]) : []}
             options={optsRef(f)}
+            onChange={(v) => set(f.key, v)}
+          />
+        ) : f.type === "tick-nhieu" ? (
+          <ChonNhieuTick
+            value={Array.isArray(form[f.key]) ? (form[f.key] as string[]) : []}
+            options={(typeof f.options === "function" ? f.options() : f.options) ?? []}
+            nhanCu={f.nhanCu}
+            khoa={khoa}
             onChange={(v) => set(f.key, v)}
           />
         ) : f.type === "to-multi" ? (
@@ -559,14 +594,15 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
         const kieuChu = !f.type || f.type === "text" || f.type === "date" || f.type === "nhom_may";
         const voonCoGiaTri = isEdit && existing != null && existing[f.key] != null
           && existing[f.key] !== "";
-        const xoaSo = !!f.xoaTrongLaNull && voonCoGiaTri;
+        const xoaSo = (!!f.xoaTrongLaNull || f.type === "khach-hang" || f.type === "tai-khoan") && voonCoGiaTri;
         if (!f.required && !(kieuChu && voonCoGiaTri) && !xoaSo) continue;
         if (xoaSo) v = null;
       }
       // Ô tìm-chọn BẮT BUỘC còn trống: gửi `null`, KHÔNG gửi chuỗi rỗng — "" vào cột số thì pydantic
       // trả 422 tiếng Anh ("valid integer"), còn `null` để máy chủ nói đúng câu "Phải chọn …".
       if (f.type === "ref-search" && v === "") v = null;
-      if ((f.type === "number" || f.type === "ref" || f.type === "ref-search") && v !== "" && v != null) v = Number(v);
+      if ((f.type === "number" || f.type === "ref" || f.type === "ref-search" || f.type === "khach-hang" || f.type === "tai-khoan")
+        && v !== "" && v != null) v = Number(v);
       if (f.jsonKey) {
         const box = (body[f.jsonKey] as Record<string, unknown>) ??
           { ...((existing?.[f.jsonKey] as Record<string, unknown>) ?? {}) };

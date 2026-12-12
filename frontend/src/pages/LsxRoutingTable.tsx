@@ -10,7 +10,7 @@
 // ngược" — số hiển thị chính là kết quả tính ngược. Ô duy nhất gõ được nằm trong drawer bước cuối.
 // Các kiểm tra (chưa gán tổ, thuê ngoài thiếu NCC, đứt đơn vị) chỉ TÔ MÀU, không chặn lưu.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ChipKhuon } from "../components/ChipBuoc";
+import { ChipKhuon, chipKhuonTuDs } from "../components/ChipBuoc";
 import {
   LSX_LOAI_BUOC_LENH,
   type LsxBuocMacDinh,
@@ -163,7 +163,10 @@ export function LsxRoutingTable({
   tenSanPham: string;
   /** Tên khách của lệnh — khối Khuôn của drawer bày ra để nói rõ đang lọc dao theo ai. */
   tenKhach: string;
-  onTaoKhuon: (input: { ten: string; loai: string | null }) => Promise<number>;
+  onTaoKhuon: (input: {
+    buoc_id: number; ngay_can: string; ten: string; loai: string;
+    dai_cm?: number | null; rong_cm?: number | null;
+  }) => Promise<{ khuon: import("../api/client").KhuonChonDuoc; ma: string }>;
   vatTuRefs: RefRow[] | null;
   /** Danh mục GIẤY — NVL chính chọn tay ở bước (08/09/2026). Đi RIÊNG với `vatTuRefs` vì hai
    *  danh mục đánh số độc lập. */
@@ -359,7 +362,6 @@ export function LsxRoutingTable({
       try {
         const m = await onMacDinhBuoc(id);
         const rowCu = rowsRef.current.find((r) => r.key === key);
-        const loaiCu = rowCu?.tooling_type ?? null;
         // Máy GỢI Ý: chỉ điền khi dòng đang TRỐNG máy và không phải bước tổ. Cách đo giờ chạy và
         // tốc độ đều treo ở cặp (công đoạn × máy), nên bước trống máy thì bảng bóc tách thời gian
         // ra "—" mãi. Máy gợi ý là máy mặc định của công đoạn (máy còn dùng đứng đầu danh sách) —
@@ -392,11 +394,10 @@ export function LsxRoutingTable({
           // chỉ thấy dao của bước cũ. `khuon_be_id` PHẢI reset theo: con dao đang gán là của công đoạn cũ,
           // giữ lại là bước mang dao sai loại xuống xưởng.
           requires_tooling: !!m.requires_tooling,
-          tooling_type: m.tooling_type ?? null,
-          ...((m.tooling_type ?? null) === loaiCu ? {} : {
-            khuon_be_id: null, khuon_be_ma: null, khuon_be_ten: null,
-            khuon_be_so_ke: null, khuon_be_tinh_trang: null,
-          }),
+          tooling_types: m.tooling_types ?? [],
+          // Khuôn hợp loại của công đoạn mới ở lại, khuôn sai loại bị gỡ (máy chủ làm y hệt).
+          khuons: (rowCu?.khuons ?? []).filter(
+            (k) => !k.loai || (m.tooling_types ?? []).includes(k.loai)),
           he_so_quy_doi: m.he_so_quy_doi > 1 ? String(m.he_so_quy_doi) : "",
           // VẬT TƯ đi theo công đoạn (tab Vật tư, mg `0316`): dòng MÁY bung của công đoạn CŨ bỏ
           // ngay, bấm Lưu thì server bung lại theo công đoạn MỚI (`replace_routing`). Dòng người tự
@@ -884,11 +885,7 @@ export function LsxRoutingTable({
                       {/* Con dao của bước hiện ngay trên bảng: bước nào chưa chốt khuôn thấy liền. */}
                       <ChipKhuon
                         can_khuon={r.requires_tooling}
-                        khuon={{
-                          ma: r.khuon_be_ma,
-                          so_ke: r.khuon_be_so_ke,
-                          tinh_trang: r.khuon_be_tinh_trang,
-                        }}
+                        khuon={chipKhuonTuDs(r.khuons)}
                       />
                     </button>
                     {r.vat_tus.length > 0 && (

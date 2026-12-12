@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .san_xuat import DaiDuoiOut
 
@@ -212,10 +212,8 @@ class RoutingNodeOut(BaseModel):
     # service trả dict, Pydantic im lặng nuốt mọi field không khai và FE nhận `undefined`.
     can_khuon: bool = False
     khuon_da_nhan: bool = False
-    khuon_be_ma: str | None = None
-    khuon_be_ten: str | None = None
-    khuon_be_so_ke: str | None = None
-    khuon_be_tinh_trang: str | None = None
+    #: Các khuôn đã gán cho bước: `[{id, ma, ten, loai, dai_cm, rong_cm}]`, theo thứ tự chọn.
+    khuons: list[dict] = Field(default_factory=list)
     # Số không đạt KCS ghi trên chính bước này (12/10/2026).
     kcs_khong_dat: float = 0.0
     # Số tốt tổ đã ghi ở bước (13/10/2026) — so với `so_luong_ra` kế hoạch. Bước ghép: số cả ca.

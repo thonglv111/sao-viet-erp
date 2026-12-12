@@ -275,23 +275,26 @@ def _lop_topo(ids: list[int], canh: list[tuple[int, int]]) -> dict[int, int]:
 
 
 def _khuon_buoc(db: Session, buocs: list[LsxCongDoan]) -> dict[int, dict]:
-    """`{khuon_be_id: {mã · tên · số kệ · tình trạng · ngày về}}` — nạp MỘT lô cho cả routing.
+    """`{bước_id: {"khuons": [{id, ma, ten, loai, dai_cm, rong_cm}]}}` — nạp MỘT lô cho cả routing.
 
-    Cùng hình dạng khoá với `lsx_service._khuon_map` (tiền tố `khuon_be_`) để hai đường đọc bày ra
-    cùng một bộ tên; đổi một bên là FE/phiếu giấy bên kia mất chữ mà không ai báo.
+    Cùng hình dạng từng khuôn với `lsx_service._khuon_map` để hai đường đọc bày ra cùng một bộ
+    chữ; đổi một bên là FE/phiếu giấy bên kia mất chữ mà không ai báo. Khuôn theo đúng thứ tự
+    kế hoạch chọn.
     """
-    ids = {b.khuon_be_id for b in buocs if b.khuon_be_id}
+    ids = {i for b in buocs for i in b.khuon_ids}
     if not ids:
         return {}
-    rows = db.execute(select(KhuonBe).where(KhuonBe.id.in_(ids))).scalars()
-    return {
+    kmap = {
         k.id: {
-            "khuon_be_ma": k.ma,
-            "khuon_be_ten": k.ten,
-            "khuon_be_so_ke": k.so_ke,
-            "khuon_be_tinh_trang": k.tinh_trang,
+            "id": k.id, "ma": k.ma, "ten": k.ten, "loai": k.loai,
+            "dai_cm": None if k.dai_cm is None else float(k.dai_cm),
+            "rong_cm": None if k.rong_cm is None else float(k.rong_cm),
         }
-        for k in rows
+        for k in db.execute(select(KhuonBe).where(KhuonBe.id.in_(ids))).scalars()
+    }
+    return {
+        b.id: {"khuons": [kmap[i] for i in b.khuon_ids if i in kmap]}
+        for b in buocs if b.khuon_ids
     }
 
 
@@ -311,7 +314,7 @@ def _buoc_can_khuon(db: Session, buocs: list[LsxCongDoan]) -> set[int]:
     can = {
         cd_id
         for cd_id, co, loai in db.execute(
-            select(CongDoan.id, CongDoan.requires_tooling, CongDoan.tooling_type)
+            select(CongDoan.id, CongDoan.requires_tooling, CongDoan.tooling_types)
             .where(CongDoan.id.in_(ids))
         )
         if can_chot_khuon(co, loai)
@@ -398,7 +401,7 @@ def _routing(bc: BoiCanh, lsx_id: int, buocs: list[LsxCongDoan], ten_to: dict[in
             "so_luong_ra": _f(b.so_luong_ra),
             "don_vi_vao": b.don_vi_vao,
             "don_vi_ra": b.don_vi_ra,
-            # Khuôn/khung của bước — mã · số kệ · tình trạng · ngày về. Ra tới đây vì cả màn hồ sơ
+            # Khuôn/khung của bước — mã · tên. Ra tới đây vì cả màn hồ sơ
             # LẪN phiếu công nghệ giấy đều cần: thợ cầm tờ giấy đi lấy dao chứ không mở màn hình.
             "can_khuon": b.id in can_khuon,
             # Tổ đã tích "đã nhận khuôn" chưa — chip đổi màu theo, hồ sơ nói được dao đang ở đâu
@@ -412,7 +415,7 @@ def _routing(bc: BoiCanh, lsx_id: int, buocs: list[LsxCongDoan], ten_to: dict[in
             # Số TỐT tổ đã ghi ở bước này (13/10/2026) — ngăn so với `so_luong_ra` kế hoạch để thấy
             # bước "xong" ở 250/4.150 tờ. Bước ghép là số của CẢ CA (`la_buoc_ghep` nói rõ).
             "lam_ra": sum(_f(x.tot) for x in bc.batch.get(cv.id, ())) if cv is not None else 0.0,
-            **khuon.get(b.khuon_be_id or 0, {}),
+            **khuon.get(b.id, {}),
         })
     return {"nodes": nodes, "canh": [[a, b] for a, b in sorted(canh)]}
 

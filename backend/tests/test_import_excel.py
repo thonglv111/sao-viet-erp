@@ -191,8 +191,8 @@ def _dung_nen(client, h) -> dict[str, dict]:
     ra["kho_hang"] = _tao(client, h, "kho_hang", {
         "ma": MA["kho_hang"], "ten": "Kho thử", "vi_tri": "Dãy A", "ghi_chu": "ghi chú kho"})
     ra["khuon_be"] = _tao(client, h, "khuon_be", {
-        "ma": MA["khuon_be"], "ten": "Khuôn thử", "loai": "khuon_be", "so_ke": "K1",
-        "tinh_trang": "dang_dung", "ghi_chu": "gc"})
+        "ma": MA["khuon_be"], "ten": "Khuôn thử", "loai": "khuon_be",
+        "ghi_chu": "gc"})
     ra["don_vi_do"] = _tao(client, h, "don_vi_do", {
         "ma": MA["don_vi_do"], "ten": "Đơn vị thử", "ho": "thanh_pham",
         "ghi_chu": "gc", "hieu_luc_tu": "2026-01-01"})
@@ -758,28 +758,26 @@ def test_dat_trang_thai_false_de_ngung_dung(client, seed_credentials):
 
 
 def test_xuat_ghi_nhan_viet_nhap_nhan_ca_ma(client, seed_credentials):
-    """Enum ra file bằng NHÃN Việt (Có/Không, Khuôn bế, Đang đặt làm); nhập nhận cả nhãn lẫn mã gốc."""
+    """Enum ra file bằng NHÃN Việt (Có/Không, Khuôn bế); nhập nhận cả nhãn lẫn mã gốc."""
     h = _login(client, **seed_credentials)
-    _tao(client, h, "khuon_be", {"ma": "KB-NV1", "ten": "Dao một", "loai": "khuon_be",
-                                 "tinh_trang": "dang_dat_lam"})
+    _tao(client, h, "khuon_be", {"ma": "KB-NV1", "ten": "Dao một", "loai": "khuon_be"})
     tieu_de, dong = _chinh(client, h, "khuon_be")
     d = _dong_theo_ma(tieu_de, dong, "KB-NV1")
-    assert d[tieu_de.index("Loại dao")] == "Khuôn bế"
-    assert d[tieu_de.index("Tình trạng")] == "Đang đặt làm"
+    assert d[tieu_de.index("Loại khuôn")] == "Khuôn bế đứt"
+    assert "Tình trạng" not in tieu_de and "Số kệ" not in tieu_de
     assert d[tieu_de.index("Trạng thái")] == "Có"
 
     # nhập lại: nhãn Việt, mã gốc và "Không" đều hiểu
     ws = SPECS["khuon_be"].tieu_de[:31]
-    noi_dung = _wb_tu(["Mã", "Tên", "Loại dao", "Tình trạng", "Trạng thái"],
-                      [["KB-NV1", "Dao một", "khuon_be", "Hỏng", "Không"]],
+    noi_dung = _wb_tu(["Mã", "Tên", "Loại dao", "Trạng thái"],
+                      [["KB-NV1", "Dao một", "khuon_be", "Không"]],
                       ten_sheet=ws, loai="khuon_be")
     kq = _nhap(client, h, PREFIX["khuon_be"], noi_dung, mode="commit").json()
     assert kq["hop_le"] and kq["cap_nhat"] == 1, kq
     tieu_de, dong = _chinh(client, h, "khuon_be")
     # dòng đã ngừng vẫn xuất (Trạng thái = Không)
     d = _dong_theo_ma(tieu_de, dong, "KB-NV1")
-    assert (d[tieu_de.index("Loại dao")], d[tieu_de.index("Tình trạng")],
-            d[tieu_de.index("Trạng thái")]) == ("Khuôn bế", "Hỏng", "Không")
+    assert (d[tieu_de.index("Loại khuôn")], d[tieu_de.index("Trạng thái")]) == ("Khuôn bế đứt", "Không")
 
     xau = _wb_tu(["Mã", "Tên", "Loại dao"], [["KB-NV1", "Dao một", "dao lạ"]],
                  ten_sheet=ws, loai="khuon_be")
@@ -925,10 +923,10 @@ def test_loi_o_dong_cuoi_van_rollback_toan_bo_file(client, seed_credentials):
     """
     h = _login(client, **seed_credentials)
     noi_dung = _wb_tu(
-        ["Mã", "Tên", "Loại dao", "Tình trạng"],
-        [["KB-A", "Khuôn A", "khuon_be", "dang_dung"],
-         ["KB-B", "Khuôn B", "khuon_be", "dang_dung"],
-         ["KB-C", "Khuôn C", "khuon_be", "tinh-trang-khong-ton-tai"]],
+        ["Mã", "Tên", "Loại dao"],
+        [["KB-A", "Khuôn A", "khuon_be"],
+         ["KB-B", "Khuôn B", "khuon_be"],
+         ["KB-C", "Khuôn C", "loai-khong-ton-tai"]],
         ten_sheet=SPECS["khuon_be"].tieu_de[:31], loai="khuon_be")
 
     kq = _nhap(client, h, PREFIX["khuon_be"], noi_dung, mode="commit").json()
@@ -1165,3 +1163,31 @@ def test_vat_tu_dvt_chua_co_thi_tu_them_don_vi(client):
 
     lai = _nhap(client, h, PREFIX["vat_tu"], f, "commit").json()
     assert lai["canh_bao"] == [] and lai["hop_le"] is True, lai
+
+
+def test_khuon_excel_kich_thuoc_phu_trach_va_file_cu(client):
+    """Xuất có Dài, Rộng, Phụ trách (tên đăng nhập). File cũ ghi tiêu đề "Loại dao" với chữ
+    "Khuôn bế" vẫn đọc được. Phụ trách không có thật thì báo đúng dòng."""
+    h = _login(client)
+    _tao(client, h, "khuon_be", {"ma": "KB-KT1", "ten": "Ép một", "loai": "khuon_ep",
+                                 "dai_cm": 5.1, "rong_cm": 9.3})
+    ws = SPECS["khuon_be"].tieu_de[:31]
+    cu = _wb_tu(["Mã", "Tên", "Loại dao"], [["KB-KT1", "Ép một", "Khuôn bế"]],
+                ten_sheet=ws, loai="khuon_be")
+    assert _nhap(client, h, PREFIX["khuon_be"], cu, mode="commit").json()["da_ghi"]
+    tieu_de, dong = _chinh(client, h, "khuon_be")
+    d = _dong_theo_ma(tieu_de, dong, "KB-KT1")
+    assert d[tieu_de.index("Loại khuôn")] == "Khuôn bế đứt"
+    assert (d[tieu_de.index("Dài (cm)")], d[tieu_de.index("Rộng (cm)")]) == (5.1, 9.3)
+
+    moi = _wb_tu(["Mã", "Tên", "Loại khuôn", "Dài (cm)", "Rộng (cm)", "Phụ trách"],
+                 [["KB-KT1", "Ép một", "FIM", 7.2, 11.9, "admin"]], ten_sheet=ws, loai="khuon_be")
+    assert _nhap(client, h, PREFIX["khuon_be"], moi, mode="commit").json()["da_ghi"]
+    sau = client.get("/api/khuon-be?q=KB-KT1", headers=h).json()["items"][0]
+    assert (sau["loai"], sau["dai_cm"], sau["rong_cm"]) == ("fim", 7.2, 11.9)
+    assert sau["nguoi_phu_trach_id"]
+
+    xau = _wb_tu(["Mã", "Tên", "Phụ trách"], [["KB-KT1", "Ép một", "khong.co.ai"]],
+                 ten_sheet=ws, loai="khuon_be")
+    kq = _nhap(client, h, PREFIX["khuon_be"], xau).json()
+    assert not kq["hop_le"] and "khong.co.ai" in str(kq)

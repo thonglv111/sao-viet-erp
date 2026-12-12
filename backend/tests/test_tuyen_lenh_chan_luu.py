@@ -135,7 +135,7 @@ def test_tron_goi_mien_khuon_moi_buoc(sess, orders, lsx_svc, admin, customer):  
     lsx = lenh_chua_phat(sess, orders, lsx_svc, admin, customer)
     buoc = lsx.cong_doans[0]
     cd = sess.get(CongDoan, buoc.cong_doan_id)
-    cd.requires_tooling, cd.tooling_type = True, "khuon_be"
+    cd.requires_tooling, cd.tooling_types = True, ["khuon_be"]
     buoc.khuon_be_id = None
     sess.commit()
     assert "thieu_khuon" in lsx_svc.thieu_cua(lsx_svc.get(lsx.id))

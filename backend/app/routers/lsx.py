@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import get_authorization_service, require_permission
+from ..deps import get_authorization_service, get_purchase_service, require_permission
 from ..models.lsx import Lsx
 from ..models.order import Order
 from ..models.user import User
@@ -50,7 +50,8 @@ from ..schemas.lsx import (
     LsxUpdateIn,
     NguoiLamLenhOut,
     PreviewOut,
-    KhuonMoiIn,
+    YeuCauMuaKhuonIn,
+    YeuCauMuaKhuonOut,
     PhuThuocOption,
     RoutingReplaceIn,
     TaoLsxIn,
@@ -60,7 +61,8 @@ from ..schemas.lsx import (
     XemTruocRoutingIn,
     XemTruocRoutingOut,
 )
-from ..services import lsx_nhat_ky, lsx_tong_quan
+from ..services import khuon_mua, lsx_nhat_ky, lsx_tong_quan
+from ..services.purchase_service import PurchaseError, PurchaseForbidden, PurchaseService
 from ..services.lenh_sx import pham_vi
 from ..services.lsx_dinh_kem import MAX_BYTES as DINH_KEM_MAX_BYTES
 from ..tai_len import doc_gioi_han
@@ -510,9 +512,12 @@ def khuon_chon_duoc(
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
     loai: str | None = None,
-    dang_chon: int | None = None,
+    dang_chon: str | None = None,
 ) -> list[dict]:
-    """Dao chọn được cho một bước — đã lọc theo KHÁCH của lệnh + LOẠI của bước (xem service).
+    """Khuôn chọn được cho một bước — đã lọc theo KHÁCH của lệnh + LOẠI của bước (xem service).
+
+    `loai` và `dang_chon` nhận nhiều giá trị cách nhau dấu phẩy (bước có nhiều loại khuôn, nhiều
+    khuôn đang chọn).
 
     Gác bằng quyền `lenh_san_xuat.read` chứ không phải quyền màn Khuôn: người cấu hình lệnh phải
     chọn được dao mà không cần cấp thêm quyền vào danh mục — đây là danh sách rút gọn của đúng
@@ -524,22 +529,28 @@ def khuon_chon_duoc(
     except Exception as exc:
         raise _map(exc)
     _guard_scope(db, lsx, user, authz)
-    return svc.khuon_chon_duoc(lsx, loai=loai, dang_chon=dang_chon)
+    loais = [x for x in (loai or "").split(",") if x.strip()]
+    try:
+        chon = [int(x) for x in (dang_chon or "").split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="dang_chon chỉ nhận danh sách số, cách nhau dấu phẩy")
+    return svc.khuon_chon_duoc(lsx, loai=loais, dang_chon=chon)
 
 
-@router.post("/{lsx_id}/khuon-moi", status_code=201)
-def tao_khuon_cho_lenh(
+@router.post("/{lsx_id}/khuon/yeu-cau-mua", status_code=201, response_model=YeuCauMuaKhuonOut)
+def yeu_cau_mua_khuon(
     lsx_id: int,
-    payload: KhuonMoiIn,
+    payload: YeuCauMuaKhuonIn,
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
+    thu_mua: Annotated[PurchaseService, Depends(get_purchase_service)],
     user: Annotated[User, Depends(require_permission(MODULE, "update"))],
-) -> dict:
-    """Nhánh "làm dao mới" ở bước — tạo dòng trong danh mục Khuôn, tình trạng `dang_dat_lam`.
+) -> YeuCauMuaKhuonOut:
+    """Người lập lệnh chọn khuôn cần làm mới rồi bấm "Yêu cầu mua khuôn" (thay `/khuon-moi`, 12/12/2026).
 
-    Gác bằng `lenh_san_xuat.update` chứ không phải quyền ghi danh mục Khuôn: người cấu hình lệnh
-    phải đi tiếp được ngay tại chỗ. Bắt họ có thêm quyền vào danh mục là dựng lại đúng ngõ cụt
-    làm ô chọn khuôn đời trước chết — mở ra không có dao, không có đường tạo, đóng lại bỏ qua.
+    Một giao dịch: mã khuôn + khuôn gắn vào bước + MỘT yêu cầu mua Cho lệnh SX. Gác bằng quyền sửa
+    lệnh VÀ quyền Tạo ở Yêu cầu mua hàng (người không có quyền mua không đẻ ra mã khuôn nào).
+    Nhà làm khuôn, giá do người mua khuôn lo ở màn Mua hàng — người lập lệnh không gõ.
     """
     svc = _svc(db)
     try:
@@ -548,11 +559,16 @@ def tao_khuon_cho_lenh(
         raise _map(exc)
     _guard_scope(db, lsx, user, authz)
     try:
-        return svc.tao_khuon_cho_lenh(
-            lsx, ten=payload.ten, loai=payload.loai, actor=user,
-        )
+        ra = khuon_mua.tao_yeu_cau(svc, lsx, payload.model_dump(), user, thu_mua)
+    except PurchaseForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except PurchaseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     except Exception as exc:
         raise _map(exc)
+    xoa_cache_can_doi()
+    hub.gui({"type": "lsx_changed", "order_id": lsx.order_id}, quyen=NGHE_LENH)
+    return YeuCauMuaKhuonOut(**ra)
 
 
 # ⚠️ `GET /{lsx_id}/dau-viec-options` GỠ 18/09/2026 (mg `0320`): drawer bước thôi có ô

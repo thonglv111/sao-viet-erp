@@ -18,7 +18,9 @@ from typing import Any
 
 from sqlalchemy import inspect as sa_inspect
 
+from ..models.khuon_be import NHAN_LOAI_KHUON
 from ..models.may_thiet_bi import ma_don_vi_goc
+from ..models.user import User
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.cong_doan_repo import CongDoanRepository
 from ..repositories.cong_viec_khoan_repo import CongViecKhoanRepository
@@ -115,12 +117,15 @@ NHAN: dict[str, str] = {
     "ty_le": "Tỷ lệ",
     "so_to": "Số tờ",
     # Khuôn bế · kho
-    "so_ke": "Số kệ",
     "vi_tri": "Vị trí",
     "la_kho_thuong_mai": "Kho hàng thương mại",
-    "tinh_trang": "Tình trạng",
     "ngay_lam": "Ngày làm",
     "khach_hang_id": "Khách hàng",
+    "dai_cm": "Dài",
+    "rong_cm": "Rộng",
+    "nguoi_phu_trach": "Phụ trách",
+    "nguoi_phu_trach_id": "Phụ trách",
+    "lam_moi_lsx_id": "Làm mới từ lệnh",
     # ── Bổ sung 15/08/2026: 59 cột danh mục trước đó KHÔNG có nhãn nên nhật ký in ra TÊN CỘT
     # (`he_so_ngoai_dong 1 → 8`). Chữ lấy đúng nhãn đang hiện trên màn (`rebuildCatalogConfigs`),
     # không tự đặt tên mới — đọc nhật ký xong phải tìm ra đúng cái ô đó trên form.
@@ -158,6 +163,7 @@ NHAN: dict[str, str] = {
     "min_charge": "Giá tối thiểu",
     "requires_tooling": "Cần khuôn / kẽm riêng",
     "tooling_type": "Loại dụng cụ",
+    "tooling_types": "Loại khuôn",
     "spoilage_pct": "Tỷ lệ hao",
     "inline_flag": "Chạy nối tuyến (inline)",
     "cong_thuc_gia": "Công thức tính giá",
@@ -249,6 +255,8 @@ NHAN: dict[str, str] = {
 HAU_TO: dict[str, str] = {
     "dinh_luong": "g/m²",
     "kho_rong": "cm",
+    "dai_cm": "cm",
+    "rong_cm": "cm",
     "kho_dai": "cm",
     "kho_toi_da": "cm",
     "kho_toi_thieu": "cm",
@@ -286,16 +294,15 @@ DON_VI_MA = frozenset({"unit", "don_vi_gia", "don_vi_vao", "don_vi_ra", "don_vi_
                        "don_vi_toc_do", "don_vi_them"})
 
 # Ô CHỌN lưu MÃ → chữ đang hiện trong ô chọn trên màn (`rebuildCatalogConfigs.tsx`). Không có bảng
-# này thì tổ bế tích nhận khuôn xong, Nhật ký ra "Tình trạng dang_dat_lam → dang_dung". Khoá theo
+# này thì Nhật ký in thẳng mã ("Loại khuon_ep → khuon_be"). Khoá theo
 # tên trường như `NHAN`: mấy tên này chỉ có ở MỘT danh mục mỗi cái (khuôn · công đoạn). Mã lạ thì
 # giữ nguyên mã. Thêm mã vào bộ hằng của model mà quên ở đây ⇒ `test_nhat_ky_nhan_du` đỏ.
-_DUNG_CU = {"khuon_be": "Khuôn bế", "khuon_ep": "Khuôn ép kim", "khung_lua": "Khung lụa"}
+_DUNG_CU = NHAN_LOAI_KHUON
 GIA_TRI_NHAN: dict[str, dict[str, str]] = {
-    "tinh_trang": {"dang_dung": "Đang dùng", "dang_dat_lam": "Đang đặt làm", "hong": "Hỏng",
-                   "thanh_ly": "Thanh lý"},
     # `loai` của Mục thu chi là thu/chi; của khuôn là loại dụng cụ — hai bộ mã không đụng nhau.
     "loai": {**_DUNG_CU, "thu": "Thu", "chi": "Chi"},
     "tooling_type": _DUNG_CU,
+    "tooling_types": _DUNG_CU,
     "nhom": {"prepress": "Trước In", "print": "In", "finishing": "Gia công sau in",
              "other": "Dịch vụ khác"},
     # `tra_bang` giữ lại để đọc dòng nhật ký CŨ — 22/09/2026 nó đổi thành `theo_bac` và bảng
@@ -475,7 +482,20 @@ def anh_chup(obj: Any) -> dict[str, Any]:
     ra.update(_con_cua_may(obj))
     ra.update(_con_cua_vat_tu(obj))
     ra.update(_con_cua_cong_viec_khoan(obj))
+    if getattr(obj, "__tablename__", "") == "khuon_be":
+        _chup_khuon(obj, ra)
+    if getattr(obj, "__tablename__", "") == "cong_doan":
+        ra.pop("tooling_type", None)
     return ra
+
+
+def _chup_khuon(obj: Any, ra: dict[str, Any]) -> None:
+    """Phụ trách in TÊN người, không in số tài khoản. `lam_moi_lsx_id` là cột máy ghi, bỏ qua."""
+    ra.pop("lam_moi_lsx_id", None)
+    uid = ra.pop("nguoi_phu_trach_id", None)
+    s = sa_inspect(obj).session
+    u = s.get(User, uid) if s is not None and uid else None
+    ra["nguoi_phu_trach"] = (u.name or u.username) if u is not None else None
 
 
 def _con_cua_cong_viec_khoan(obj: Any) -> dict[str, Any]:
@@ -651,10 +671,19 @@ def mo_ta_thay_doi(truoc: dict[str, Any], sau: dict[str, Any], *,
             cu, moi = _ten_don_vi(truong, cu, bang), _ten_don_vi(truong, moi, bang)
         elif truong in GIA_TRI_NHAN:
             nhan_ma = GIA_TRI_NHAN[truong]
-            cu, moi = (nhan_ma.get(v, v) if isinstance(v, str) else v for v in (cu, moi))
+            cu, moi = (_dich_ma(nhan_ma, v) for v in (cu, moi))
         hau = _hau_to(truong, sau, bang)
         dong.append(f"{nhan} {_chu(cu)} → {_chu(moi)}{(' ' + hau) if hau else ''}")
     return dong
+
+
+def _dich_ma(nhan: dict[str, str], v: Any) -> Any:
+    """Mã → chữ; ô chọn NHIỀU (danh sách mã) nối thành một chuỗi chữ."""
+    if isinstance(v, str):
+        return nhan.get(v, v)
+    if isinstance(v, list):
+        return ", ".join(str(nhan.get(x, x)) for x in v) or None
+    return v
 
 
 def _bang_don_vi(obj: Any, truoc: dict[str, Any], sau: dict[str, Any]) -> dict[str, str]:
@@ -667,11 +696,12 @@ def _bang_don_vi(obj: Any, truoc: dict[str, Any], sau: dict[str, Any]) -> dict[s
 
 
 def _ghi(audit: AuditLogRepository | None, *, actor_id: int | None, action: str,
-         loai: str, obj_id: int, detail: str) -> None:
+         loai: str, obj_id: int, detail: str, commit: bool = True) -> None:
     if audit is None:
         return
     audit.create(
         actor_user_id=actor_id, action=action, target=f"{loai}:{obj_id}", detail=detail,
+        commit=commit,
     )
 
 
@@ -681,7 +711,7 @@ def ghi_tao(audit, *, actor_id: int | None, loai: str, obj: Any) -> None:
 
 
 def ghi_sua(audit, *, actor_id: int | None, loai: str, obj: Any,
-            truoc: dict[str, Any]) -> None:
+            truoc: dict[str, Any], commit: bool = True) -> None:
     """Ghi MỘT dòng cho cả lần lưu — sửa 3 trường vẫn là một lần bấm Lưu, tách ra thì nhật ký
     loãng và mất ngữ cảnh. Không đổi gì thì không ghi (bấm Lưu mà giữ nguyên = không phải sự kiện)."""
     sau = anh_chup(obj)
@@ -689,7 +719,7 @@ def ghi_sua(audit, *, actor_id: int | None, loai: str, obj: Any,
     if not dong:
         return
     _ghi(audit, actor_id=actor_id, action=ACTION_SUA, loai=loai, obj_id=obj.id,
-         detail=_gom_dong(dong))
+         detail=_gom_dong(dong), commit=commit)
 
 
 #: Dấu nối các thay đổi của MỘT lần lưu — `NhatKyTab` cắt đúng chuỗi này để vẽ từng dòng.

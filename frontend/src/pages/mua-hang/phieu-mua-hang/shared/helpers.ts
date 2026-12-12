@@ -102,6 +102,8 @@ export function fromRequest(row: PurchaseRequestRow): FormState {
       expected_unit_price: line.expected_unit_price,
       discount_percent: line.discount_percent,
       vat_percent: line.vat_percent,
+      quy_doi: line.quy_doi ?? null,
+      gia_theo: line.gia_theo ?? null,
       note: line.note ?? "",
       // Phiếu đã tồn tại thì mọi dòng đều thuộc NCC của phiếu — không tách nữa.
       supplier_id: row.supplier_id,
@@ -120,23 +122,76 @@ export function fromRequest(row: PurchaseRequestRow): FormState {
   };
 }
 
+/** Đơn giá để nhân số lượng: sóng đếm tờ giá theo m² thì giá m² × rộng × dài (mm) ÷ 1.000.000,
+ *  chưa làm tròn — cùng công thức `don_gia_theo_dvt` ở máy chủ (số tiền cuối do máy chủ chốt). */
+export function donGiaDvt(line: Pick<PurchaseRequestLineInput, "expected_unit_price" | "gia_theo" | "kho_rong" | "kho_dai">): number {
+  const gia = Number(line.expected_unit_price) || 0;
+  if (line.gia_theo !== "m2") return gia;
+  return (gia * (Number(line.kho_rong) || 0) * (Number(line.kho_dai) || 0)) / 1_000_000;
+}
+
+/** Dòng cần tỷ lệ "1 <đơn vị mua> = ? <đơn vị chính>": vật tư khác, đơn vị mua không cùng họ với ĐVT chính. */
+export function canTyLe(
+  line: Pick<FormLine, "hang_loai" | "unit">,
+  ds: DonViDungDuoc[] | undefined,
+  chinh: string | null | undefined,
+): boolean {
+  const u = maDv(line.unit);
+  const c = maDv(chinh);
+  if (line.hang_loai !== "vat_tu" || !u || !c || !ds) return false;
+  return u !== c && traDonVi(ds, u)?.goc !== c;
+}
+
+/** Số kho sẽ nhận của dòng đang gõ, để HIỆN ngay ("= 150 kg", "= 11.926 tờ", "= 1.108,38 m²"); tiền và số ghi sổ do
+ *  máy chủ chốt. null khi chưa đủ dữ kiện hoặc dòng đã đúng đơn vị kho. `tenChinh`: tên ĐVT chính của vật tư. */
+export function soKhoUoc(
+  line: Pick<FormLine, "hang_loai" | "unit" | "quantity" | "quy_doi" | "kho_rong" | "kho_dai" | "dinh_luong">,
+  ds: DonViDungDuoc[] | undefined,
+  chinh: { ma: string; ten: string } | null | undefined,
+): { so: number; ten: string; chu_so: number } | null {
+  const qty = Number(line.quantity) || 0;
+  if (!(qty > 0)) return null;
+  if (line.hang_loai === "vat_tu") {
+    const qd = Number(line.quy_doi) || 0;
+    if (!chinh || !(qd > 0) || !canTyLe(line, ds, chinh.ma)) return null;
+    return { so: qty * qd, ten: chinh.ten, chu_so: 3 };
+  }
+  const kr = Number(line.kho_rong) || 0;
+  const kd = Number(line.kho_dai) || 0;
+  const tra = traDonVi(ds, line.unit);
+  if (line.hang_loai !== "giay" || !kr || !kd || !tra) return null;
+  const tenTo = "tờ";
+  if (tra.goc === "kg" && (Number(line.dinh_luong) || 0) > 0) {       // giấy mua kg ra tờ theo khổ + gsm
+    const gamMotTo = (Number(line.dinh_luong) * kr * kd) / 1_000_000;
+    return { so: (qty * tra.heSo * 1000) / gamMotTo, ten: tenTo, chu_so: 0 };
+  }
+  if (tra.goc === "to" && !(Number(line.dinh_luong) > 0)) {            // sóng đếm tờ ra m²
+    return { so: (qty * kr * kd) / 1_000_000, ten: "m²", chu_so: 2 };
+  }
+  return null;
+}
+
+/** Dòng sóng mua theo tờ có khổ hai cạnh — được chọn giá theo m². */
+export function giaTheoM2DuocChon(line: Pick<FormLine, "hang_loai" | "unit" | "kho_rong" | "kho_dai" | "dinh_luong">,
+                                  ds: DonViDungDuoc[] | undefined): boolean {
+  return line.hang_loai === "giay" && !(Number(line.dinh_luong) > 0) && !!line.kho_rong && !!line.kho_dai
+    && traDonVi(ds, line.unit)?.goc === "to";
+}
+
 export function lineTotal(line: PurchaseRequestLineInput): number {
-  const base =
-    (Number(line.quantity) || 0) * (Number(line.expected_unit_price) || 0);
+  const base = (Number(line.quantity) || 0) * donGiaDvt(line);
   const discount = lineDiscountAmount(line);
   const taxable = Math.max(0, base - discount);
   return Math.round(taxable + lineVatAmount(line));
 }
 
 export function lineDiscountAmount(line: PurchaseRequestLineInput): number {
-  const base =
-    (Number(line.quantity) || 0) * (Number(line.expected_unit_price) || 0);
+  const base = (Number(line.quantity) || 0) * donGiaDvt(line);
   return Math.round((base * (Number(line.discount_percent) || 0)) / 100);
 }
 
 export function lineVatAmount(line: PurchaseRequestLineInput): number {
-  const base =
-    (Number(line.quantity) || 0) * (Number(line.expected_unit_price) || 0);
+  const base = (Number(line.quantity) || 0) * donGiaDvt(line);
   const taxable = Math.max(0, base - lineDiscountAmount(line));
   return Math.round((taxable * (Number(line.vat_percent) || 0)) / 100);
 }
@@ -238,6 +293,61 @@ export function doiDonViDong(
   };
 }
 
+/** Đổi ĐVT trên form mua (mọi trường hợp). Cùng nhóm ⇒ quy số lượng và giá như `doiDonViDong`. Khác nhóm
+ *  (kg → thùng): giữ số đề nghị gốc ở `de_nghi`, xoá ô số lượng, ghi giá theo đơn vị chính vào `gia_chinh` và
+ *  để trống ô giá (chưa có tỷ lệ) nếu người lập chưa tự sửa. Về lại nhóm của số đề nghị ⇒ trả số gốc và giá. */
+export function doiDonViForm(
+  line: FormLine,
+  ds: DonViDungDuoc[] | undefined,
+  ma: string,
+): Partial<FormLine> {
+  const maTrue = ds?.find((x) => maDv(x.ma) === maDv(ma))?.ma ?? ma;
+  const goc = line.de_nghi;
+  const nhomMoi = traDonVi(ds, ma)?.goc;
+  const tGoc = goc ? traDonVi(ds, goc.unit) : null;
+  if (goc && tGoc && nhomMoi && nhomMoi === tGoc.goc) {                       // về lại nhóm số đề nghị
+    const heMoi = traDonVi(ds, ma)!.heSo;
+    const lai: Partial<FormLine> = {
+      unit: maTrue, quy_doi: null, so_tu_dien: false, de_nghi: null,
+      quantity: Math.round((goc.so * tGoc.heSo / heMoi) * 1000) / 1000,
+    };
+    if (!line.gia_tu_sua && (Number(line.gia_chinh) || 0) > 0) lai.expected_unit_price = Math.round(line.gia_chinh! * heMoi);
+    return lai;
+  }
+  const cung = doiDonViDong(line, ds, ma);
+  if (cung) return { ...cung, quy_doi: null };
+  const cu = traDonVi(ds, line.unit);
+  const gia = Number(line.expected_unit_price) || 0;
+  return {
+    unit: maTrue,
+    quy_doi: null,
+    so_tu_dien: false,
+    de_nghi: goc ?? { so: Number(line.quantity) || 0, unit: line.unit },
+    gia_chinh: goc ? line.gia_chinh ?? null : cu && cu.heSo > 0 && gia > 0 ? gia / cu.heSo : null,
+    quantity: 0,
+    expected_unit_price: line.gia_tu_sua ? line.expected_unit_price : 0,
+  };
+}
+
+/** Gõ tỷ lệ "1 <đơn vị mua> = ? <đơn vị chính>": điền sẵn số lượng = số đề nghị ÷ tỷ lệ làm tròn lên (khi ô số
+ *  chưa do người lập gõ) và đơn giá = giá theo đơn vị chính × tỷ lệ (khi người lập chưa tự sửa giá). */
+export function datTyLe(
+  line: FormLine,
+  ds: DonViDungDuoc[] | undefined,
+  chinh: { ma: string } | null | undefined,
+  tyLe: number | null,
+): Partial<FormLine> {
+  const qd = tyLe && tyLe > 0 ? tyLe : null;
+  const out: Partial<FormLine> = { quy_doi: qd };
+  const t = line.de_nghi ? traDonVi(ds, line.de_nghi.unit) : null;
+  if (line.de_nghi && t && chinh && t.goc === maDv(chinh.ma) && (!(Number(line.quantity) > 0) || line.so_tu_dien)) {
+    if (qd) { out.quantity = Math.ceil((line.de_nghi.so * t.heSo) / qd - 1e-9); out.so_tu_dien = true; }
+    else { out.quantity = 0; out.so_tu_dien = false; }
+  }
+  if (!line.gia_tu_sua && (Number(line.gia_chinh) || 0) > 0) out.expected_unit_price = qd ? Math.round(line.gia_chinh! * qd) : 0;
+  return out;
+}
+
 type DongGia = SupplierRow["items"][number];
 
 /** Giá của dòng bảng giá quy về ĐVT `unit` của dòng đơn (cùng họ). Cùng mã ĐVT ⇒ giá NCC báo; khác
@@ -290,6 +400,18 @@ export function chaoGiaChoMatHang(
 ): ChaoGia[] {
   const ten = normalizeItemName(line.item_name);
   if (!ten && !line.hang_id) return [];
+  // KHUÔN (12/12/2026): chỉ nhà có tick "Nhà làm khuôn", không có bảng giá nên không có giá để lấy:
+  // chọn nhà là xong, đơn giá để người lập gõ. Giấy và vật tư thì loại nhà làm khuôn ra.
+  if (line.hang_loai === "khuon") {
+    return suppliers
+      .filter((n) => n.status === "active" && n.lam_khuon)
+      .map((n) => ({
+        supplier_id: n.id, supplier_name: n.name, supplier_item_id: 0,
+        unit_price: 0, vat_percent: 0, unit: line.unit ?? "",
+        gia_quy_doi: null, gia_dong: null, cung_ho: true, dung_kho: true,
+      }));
+  }
+  suppliers = suppliers.filter((n) => !n.lam_khuon);
   // Cùng MÃ: dòng có mặt hàng gốc thì khớp theo cặp (loại, id), dòng cũ chỉ có tên thì khớp tên.
   const cungMa = (i: DongGia) =>
     line.hang_loai && line.hang_id && i.hang_id
@@ -446,6 +568,9 @@ export function tienTheoSoLuong(
     unit: line.unit,
     quantity: qty,
     expected_unit_price: line.expected_unit_price,
+    gia_theo: line.gia_theo ?? null,
+    kho_rong: line.kho_rong,
+    kho_dai: line.kho_dai,
     discount_percent: line.discount_percent,
     vat_percent: line.vat_percent,
   });

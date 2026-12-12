@@ -145,7 +145,6 @@ class CanDoiNhom(BaseModel):
     #: thứ máy không tính nổi thì phải lo nhiều hơn, không phải ít hơn.
     so_dong_khong_ro: int = 0
     #: Chỉ nhóm công cụ mới có — tình trạng khuôn.
-    khuon_tinh_trang: str | None = None
     #: Phiếu đang chạy của mặt hàng, xếp CHẮC → LỎNG (đã duyệt có ngày về đứng đầu). Treo ở nhóm
     #: chứ không ở dòng: phiếu mua không biết lệnh nào, nó chỉ biết mua món gì.
     phieu_mua: list[PhieuMuaTom] = Field(default_factory=list)

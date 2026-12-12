@@ -4,11 +4,14 @@
 // trong drawer có SƠ ĐỒ BÌNH BÀI live. Auto + override giữ nguyên. "Tính giá" = create (lần đầu,
 // khi phiếu còn nháp) hoặc update(pid) — BE replace-all + tính lại + snapshot → refresh từ Out.
 // LƯU = TÍNH, và phiếu KHÔNG vào DB cho tới lần lưu đầu tiên (chống phiếu rỗng bỏ lại).
+import { MA_LOAI_KHUON, chuLoaiKhuon } from "../lib/loaiKhuon";
+import { PtgKhoiKhuon } from "./PtgKhoiKhuon";
+import { boKhuonCoSan, goiKhuon, khuonTuMayChu, type BuocKhuon } from "./ptgKhuon";
 import BuocVatTu, {
   chipsCua, khoaVatTu, soOChipTrong, type BuocVatTuDong, type DinhMuc,
 } from "./BuocVatTu";
 import { OGiaySong } from "./OGiaySong";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   api,
   ApiError,
@@ -19,6 +22,7 @@ import {
   type ThanhPhanIn,
   type ThanhPhanOut,
   type ThanhPhamOut,
+  type KhuonCuaKhach,
   type ChiPhiKhacOut,
   type TaiBanNhan,
   type TinhGiaComponentMeta,
@@ -560,19 +564,9 @@ function humanizeFormula(s: string, tra: TraBien): string {
   });
 }
 
-/** Loại dụng cụ ĐƯỢC PHÉP mang phí khuôn → nhãn hiện cạnh tên bước.
- *
- *  Phải khớp `thanh_phan_engine.TOOLING_CO_PHI` bên backend — lệch là màn hiện ô mà engine bỏ số,
- *  hoặc ngược lại. `kem` (bản kẽm) CỐ Ý VẮNG: nó là vật tư tiêu hao, mỗi bài phơi mới, và tiền nó
- *  đã nằm trong công thức của bước chế bản (`so_kem × đơn giá`) — cho ô nữa là tính hai lần. */
-const DAO_CO_PHI: Record<string, string> = {
-  // 01/10/2026: chỉ còn khuôn bế — ép kim / khung lụa đã gỡ, bước cũ mang hai mã đó không hỏi phí.
-  khuon_be: "khuôn bế",
-};
-
 /** Bước này có cần dao lưu kho không → trả NHÃN loại dao, hoặc `null` nếu không hỏi phí.
  *
- *  Đọc CỜ từ danh mục Công đoạn (`requires_tooling` + `tooling_type`), KHÔNG đoán theo tên bước —
+ *  Đọc CỜ từ danh mục Công đoạn (`requires_tooling` + `tooling_types`), KHÔNG đoán theo tên bước —
  *  tên là chữ người dùng gõ, đổi lúc nào không ai báo. Dòng tự nhập (không gắn danh mục) thì không
  *  có cờ nào để đọc ⇒ không hỏi phí. */
 /** Tên bước để HIỆN. Dòng có gắn danh mục → gọi theo tên SỐNG trong danh mục, nên xưởng đổi tên
@@ -597,15 +591,24 @@ function tinhTrangBuoc(
   return cd.active === false ? "ngung" : null;
 }
 
+/** Loại khuôn bước này cần (rỗng = không hỏi phí). Khớp `thanh_phan_engine.loai_khuon_cua_buoc`. */
+function loaiKhuonCuaBuoc(f: { cong_doan_id: number | null }, congDoans: Row[]): string[] {
+  const cd = f.cong_doan_id == null ? undefined : congDoans.find((x) => x.id === f.cong_doan_id);
+  if (!cd || !cd.requires_tooling) return [];
+  const loais = Array.isArray(cd.tooling_types) ? (cd.tooling_types as string[]) : [];
+  return loais.filter((t) => MA_LOAI_KHUON.includes(t));
+}
+
 function daoCuaBuoc(f: { cong_doan_id: number | null }, congDoans: Row[]): string | null {
   if (f.cong_doan_id == null) return null;
   const cd = congDoans.find((x) => x.id === f.cong_doan_id);
   if (!cd || !cd.requires_tooling) return null;
-  return DAO_CO_PHI[String(cd.tooling_type ?? "")] ?? null;
+  const loais = loaiKhuonCuaBuoc(f, congDoans);
+  return loais.length ? chuLoaiKhuon(loais) : null;
 }
 
 // ------------------------------- Editable model -------------------------------
-interface EditableFinishing {
+interface EditableFinishing extends BuocKhuon {
   uid: string;
   cong_doan_id: number | null;
   ten: string;
@@ -617,13 +620,8 @@ interface EditableFinishing {
   dien_tich: number;
   nha_cung_cap: string;
   ghi_chu: string;
-  /** Phí làm khuôn của CHÍNH bước này — khoản MỘT LẦN, người dùng gõ nguyên số tiền làm dao (không
-   *  nhân SL). Engine CÓ cộng nó vào giá vốn sản phẩm, nên nó vẫn bị chia ra đ/sản phẩm ở dòng
-   *  tổng. 0 = dùng lại dao cũ. Chỉ hỏi ở bước có cờ dụng cụ là dao lưu kho (xem `daoCuaBuoc`). */
-  phi_khuon: number;
-  /** Khuôn có sẵn hay làm mới — MỘT câu hỏi, hai nhánh. `null` = chưa chọn (phiếu cũ hoặc bỏ qua);
-   *  engine nhắc khi chưa chọn, im khi chọn `co_san`. Chọn `lam_moi` mới mở ô tiền. */
-  khuon_nguon: "co_san" | "lam_moi" | null;
+  // Khuôn của bước (`khuons`, `phi_khuon`, `khuon_nguon`…) khai ở `BuocKhuon`. Chỉ hỏi ở bước mà
+  // công đoạn cần khuôn (xem `daoCuaBuoc`).
   /** Vật tư của BƯỚC (01/10/2026): tự chép từ công đoạn lúc thêm, thêm/xoá riêng cho phiếu này. */
   vat_tus: BuocVatTuDong[];
 }
@@ -716,8 +714,7 @@ function blankFinishing(
     dien_tich: 0,
     nha_cung_cap: "",
     ghi_chu: "",
-    phi_khuon: 0,
-    khuon_nguon: null,
+    ...khuonTuMayChu({}),
     vat_tus,
   };
 }
@@ -778,8 +775,7 @@ function fromFinishing(f: ThanhPhamOut): EditableFinishing {
     dien_tich: f.dien_tich ?? 0,
     nha_cung_cap: f.nha_cung_cap ?? "",
     ghi_chu: f.ghi_chu ?? "",
-    phi_khuon: f.phi_khuon ?? 0,
-    khuon_nguon: f.khuon_nguon ?? null,
+    ...khuonTuMayChu(f),
     // Dòng giấy sót ở bước (trước mg 0445) bỏ — giấy/sóng nằm ở sản phẩm.
     vat_tus: (f.vat_tus ?? []).filter((v) => v.hang_loai !== "giay").map((v) => ({
       uid: nextUid(), hang_loai: "vat_tu" as const,
@@ -886,8 +882,7 @@ export function toThanhPhanIn(c: EditableComponent): ThanhPhanIn {
       dien_tich: f.dien_tich,
       nha_cung_cap: f.nha_cung_cap.trim() || null,
       ghi_chu: f.ghi_chu.trim() || null,
-      phi_khuon: f.phi_khuon,
-      khuon_nguon: f.khuon_nguon,
+      ...goiKhuon(f),
       vat_tus: f.vat_tus.map((v, k) => ({
         hang_loai: v.hang_loai, vat_tu_id: v.vat_tu_id, thu_tu: k, gia_tri_chip: v.gia_tri_chip,
       })),
@@ -969,8 +964,7 @@ function fromThanhPhanIn(
       dien_tich: f.dien_tich ?? 0,
       nha_cung_cap: f.nha_cung_cap ?? "",
       ghi_chu: f.ghi_chu ?? "",
-      phi_khuon: f.phi_khuon ?? 0,
-      khuon_nguon: f.khuon_nguon ?? null,
+      ...khuonTuMayChu(f),
       vat_tus: (f.vat_tus ?? []).filter((v) => (v.hang_loai as string) !== "giay").map((v) => ({
         uid: nextUid(), hang_loai: "vat_tu" as const,
         vat_tu_id: v.vat_tu_id, gia_tri_chip: v.gia_tri_chip ?? {},
@@ -1663,7 +1657,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
       // không đổi thì bảng bên phải còn gọi khoản đó bằng tên cũ.
       cpk: c.chi_phi_khacs.map((k) => [k.ten, k.so_tien]),
       cds: c.thanh_phams.map((f) => [
-        f.cong_doan_id, f.phi_khuon, f.khuon_nguon,
+        f.cong_doan_id, JSON.stringify(goiKhuon(f)),
         f.vat_tus.map((v) => [v.hang_loai, v.vat_tu_id, JSON.stringify(v.gia_tri_chip)]),
       ]),
     });
@@ -1736,6 +1730,17 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
     if (oKhach.customer_id !== undefined && oKhach.customer_id !== khach.customer_id) {
       setComps((cs) => (cs.some((c) => c.tai_ban)
         ? cs.map((c) => (c.tai_ban ? { ...c, tai_ban: null } : c)) : cs));
+      // Khuôn có sẵn cũng là của khách cũ (máy chủ gỡ ở phiếu đã lưu).
+      const coKhuonCu = comps.some((c) => c.thanh_phams.some(
+        (f) => f.khuons.some((k) => k.nguon === "co_san")));
+      if (coKhuonCu) {
+        setComps((cs) => cs.map((c) => ({
+          ...c,
+          thanh_phams: c.thanh_phams.map((f) => (f.khuons.some((k) => k.nguon === "co_san")
+            ? { ...f, ...boKhuonCoSan(f) } : f)),
+        })));
+      }
+      setBaoDoiKhuon(coKhuonCu);
     }
     setKhach((k) => ({ ...k, ...oKhach, ...(customer_name !== undefined ? { customer_name } : {}) }));
     if (ghi_chu !== undefined) setGhiChuPhieu(ghi_chu);
@@ -1753,7 +1758,21 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
       })
       .catch((e) => setErr(e instanceof ApiError ? e.message : "Không lưu được khách hàng của phiếu."))
       .finally(() => setLuuKhach(false));
-  }, [token, pid, loadActs, khach.customer_id]);
+  }, [token, pid, loadActs, khach.customer_id, comps]);
+
+  // Khuôn của khách đầu phiếu cho ô "Có sẵn"; tải lại mỗi lần mở một sản phẩm để thấy khuôn vừa khai.
+  const [khuonKhach, setKhuonKhach] = useState<{ cid: number; ds: KhuonCuaKhach[] } | null>(null);
+  const [baoDoiKhuon, setBaoDoiKhuon] = useState(false);
+  useEffect(() => {
+    const cid = khach.customer_id;
+    if (!token || cid == null || editingUid == null) return;
+    let bo = false;
+    api.phieuTinhGia
+      .khuonCuaKhach(token, cid)
+      .then((ds) => { if (!bo) setKhuonKhach({ cid, ds }); })
+      .catch(() => { if (!bo) setKhuonKhach({ cid, ds: [] }); });
+    return () => { bo = true; };
+  }, [token, khach.customer_id, editingUid]);
 
   // #1 — Sửa sản phẩm XONG (đóng modal: Xong / X / bấm ra ngoài) mà CÓ thay đổi → tự tính lại
   // giá ngay, khỏi bấm "Tính giá" riêng. Chụp snapshot lúc mở để so khi đóng (chỉ tính khi dirty).
@@ -2090,6 +2109,12 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
       {err ? (
         <div className="banner banner--error" role="alert" style={{ marginTop: "var(--sp-4)" }}>
           <span>{err}</span>
+        </div>
+      ) : null}
+
+      {baoDoiKhuon ? (
+        <div className="banner banner--warn" role="status" style={{ marginTop: "var(--sp-4)" }}>
+          <span>Đã đổi khách nên bỏ tick khuôn có sẵn của khách cũ. Mở sản phẩm để chọn lại khuôn.</span>
         </div>
       ) : null}
 
@@ -2629,6 +2654,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
           addFin={addFin}
           removeFin={removeFin}
           customerId={khach.customer_id}
+          khuonKhach={khuonKhach && khuonKhach.cid === khach.customer_id ? khuonKhach.ds : null}
           cungNhom={editingCungNhom}
           thayComp={thayComp}
           tachTaiBan={tachTaiBan}
@@ -2668,6 +2694,7 @@ function ComponentModal({
   addFin,
   removeFin,
   customerId,
+  khuonKhach,
   cungNhom,
   thayComp,
   tachTaiBan,
@@ -2692,6 +2719,8 @@ function ComponentModal({
   removeFin: (cuid: string, fuid: string) => void;
   /** Khách đầu phiếu — ô tái bản chỉ liệt kê thành phẩm của khách này. */
   customerId: number | null;
+  /** Khuôn đang dùng của khách đầu phiếu (null = đang tải). */
+  khuonKhach: KhuonCuaKhach[] | null;
   /** Số thẻ KHÁC cùng nhóm gộp — nạp tái bản sẽ thay cả chúng nên phải hỏi trước. */
   cungNhom: number;
   thayComp: (uid: string, moi: EditableComponent[]) => void;
@@ -3175,8 +3204,9 @@ function ComponentModal({
               <div className="rc-sec__title">
                 <span className="tg-step-badge">2</span> Giấy nguyên
               </div>
-              {/* Giấy + Sóng chọn MỘT lần cho sản phẩm (24/10/2026), cùng hàng khổ nguyên. Định lượng
-                  và giá đọc từ danh mục; lệnh sản xuất tự dựng khâu chuẩn bị giấy theo kho. */}
+              {/* Giấy + Sóng chọn MỘT lần cho sản phẩm (24/10/2026). Định lượng và giá đọc từ danh
+                  mục; lệnh sản xuất tự dựng khâu chuẩn bị giấy theo kho. Hai hàng, mỗi hàng hai ô:
+                  bốn ô một hàng thì tên giấy, tên sóng bị cắt. */}
               <div className="tg-grid">
                 <OGiaySong
                   giays={giays}
@@ -3189,7 +3219,7 @@ function ComponentModal({
                     Công ty luôn cấp giấy, và engine đã thôi đọc cờ đó. Để lại ô mà engine không
                     nghe là tệ hơn không có ô: người tính giá tick "Khách cấp", nhìn thấy nó lưu
                     được, rồi phiếu vẫn tính đủ tiền giấy. */}
-                <div className="tg-span-3">
+                <div className="tg-span-6">
                   <NumField
                     label="Dài nguyên"
                     value={c.kho_nguyen_dai}
@@ -3198,7 +3228,7 @@ function ComponentModal({
                     suffix="mm"
                   />
                 </div>
-                <div className="tg-span-3">
+                <div className="tg-span-6">
                   <NumField
                     label="Rộng nguyên"
                     value={c.kho_nguyen_rong}
@@ -3593,6 +3623,7 @@ function ComponentModal({
                   .filter((x) => x.dao !== null);
                 if (daos.length === 0) return null;
                 const tong = daos.reduce((s, x) => s + (Number(x.f.phi_khuon) || 0), 0);
+                const cid = customerId;
                 return (
                   <div className="tg-khuon">
                     <div className="tg-khuon__head">
@@ -3600,73 +3631,16 @@ function ComponentModal({
                       <span className="tg-khuon__note">một lần, không chia theo số lượng</span>
                     </div>
                     {daos.map(({ f, dao }) => (
-                      <Fragment key={f.uid}>
-                        {/* NGUỒN KHUÔN — một câu hỏi, hai nhánh (chốt 04/09/2026). Trước đây chỉ
-                            có ô tiền với quy ước NGẦM "để trống = dùng dao cũ", nên không phân
-                            biệt được "đã cân nhắc, dùng dao cũ" với "quên nhập" — kế hoạch đọc
-                            phiếu không biết sale định thế nào, tới lúc lập lệnh mới lòi ra phải
-                            đặt dao mới: mất tiền và mất luôn thời gian chờ dao. */}
-                        <div className="tg-khuon__row">
-                          <span className="tg-khuon__ten">
-                            {tenBuoc(f, congDoans) || "(công đoạn)"}
-                            <em>{dao}</em>
-                          </span>
-                          <div
-                            className="tg-khuon__nguon"
-                            role="radiogroup"
-                            aria-label={`Nguồn ${dao} của bước ${tenBuoc(f, congDoans) || "công đoạn"}`}
-                          >
-                            <label>
-                              <input
-                                type="radio"
-                                name={`kn-${f.uid}`}
-                                checked={f.khuon_nguon === "co_san"}
-                                onChange={() =>
-                                  /* Chọn "có sẵn" là DỌN luôn tiền: bỏ số cũ nằm lại thì Σ phí
-                                     khuôn vẫn cộng nó, báo giá đội tiền một con dao không làm. */
-                                  patchFin(c.uid, f.uid, { khuon_nguon: "co_san", phi_khuon: 0 })
-                                }
-                              />
-                              Có sẵn
-                            </label>
-                            <label>
-                              <input
-                                type="radio"
-                                name={`kn-${f.uid}`}
-                                checked={f.khuon_nguon === "lam_moi"}
-                                onChange={() => patchFin(c.uid, f.uid, { khuon_nguon: "lam_moi" })}
-                              />
-                              Làm mới
-                            </label>
-                          </div>
-                        </div>
-                        {/* Ô tiền CHỈ mở khi làm dao mới: hỏi tiền cho con dao đã nằm trong kho
-                            là mời người ta gõ nhầm. */}
-                        {f.khuon_nguon === "lam_moi" && (
-                          <div className="tg-khuon__row tg-khuon__row--phu">
-                            <span className="tg-khuon__ten">Phí làm khuôn</span>
-                            <div className="tg-khuon__input">
-                              <input
-                                className="tg-khuon__num"
-                                type="number"
-                                min={0}
-                                step={1000}
-                                /* Ô số trần không có <label> nối vào — trình đọc màn hình chỉ đọc
-                                   "spin button". Ghép tên bước + loại dao thành nhãn. */
-                                aria-label={`Phí ${dao} của bước ${tenBuoc(f, congDoans) || "công đoạn"}`}
-                                value={f.phi_khuon || ""}
-                                placeholder="0"
-                                onChange={(e) =>
-                                  patchFin(c.uid, f.uid, {
-                                    phi_khuon: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                              />
-                              <small>đ</small>
-                            </div>
-                          </div>
-                        )}
-                      </Fragment>
+                      <PtgKhoiKhuon
+                        key={f.uid}
+                        tenBuoc={tenBuoc(f, congDoans) || "công đoạn"}
+                        chuLoai={dao as string}
+                        loais={loaiKhuonCuaBuoc(f, congDoans)}
+                        buoc={f}
+                        coKhach={cid != null}
+                        khuonKhach={khuonKhach}
+                        onSua={(moi) => patchFin(c.uid, f.uid, moi)}
+                      />
                     ))}
                     <div className="tg-khuon__foot">
                       {/* Σ cộng SỐNG theo lúc gõ: hai bước có thể dùng chung một con dao, gõ cả hai
@@ -3675,7 +3649,7 @@ function ComponentModal({
                       <b>{fmt(Math.round(tong))} <small>đ</small></b>
                     </div>
                     <p className="tg-khuon__hint">
-                      Để trống = dùng lại khuôn cũ, không tính tiền.
+                      Khuôn có sẵn không tính tiền. Chỉ khuôn làm mới cộng vào giá vốn.
                     </p>
                   </div>
                 );

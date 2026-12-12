@@ -83,6 +83,7 @@ export function emptySupplier(): SupplierInput {
     credit_limit: 0,
     credit_days: null,
     debt_cutoff_day: null,
+    lam_khuon: false,
     status: "active",
     note: "",
     items: [emptySupplierItem()],
@@ -103,6 +104,7 @@ export function fromSupplier(row: SupplierRow): SupplierInput {
     credit_limit: row.credit_limit ?? 0,
     credit_days: row.credit_days ?? null,
     debt_cutoff_day: row.debt_cutoff_day ?? null,
+    lam_khuon: !!row.lam_khuon,
     status: row.status,
     note: row.note ?? "",
     items: row.items.length
@@ -176,6 +178,7 @@ export function cleanSupplier(input: SupplierInput): SupplierInput {
         ? null
         : Math.max(0, Math.round(Number(input.credit_days) || 0)),
     debt_cutoff_day: input.debt_cutoff_day || null,
+    lam_khuon: !!input.lam_khuon,
     status: input.status ?? "active",
     note: trimOptional(input.note),
     items: cleanSupplierItems(input.items),

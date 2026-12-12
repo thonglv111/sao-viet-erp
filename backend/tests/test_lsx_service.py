@@ -472,7 +472,7 @@ def _ptg_2_san_pham(db, *, sl_hop=20_000, sl_tem=35_000) -> PhieuTinhGia:
     # (công đoạn do người dùng khai lúc chạy, tên gì cũng có thể).
     cd_be = CongDoan(ma="CD-BE-T", ten="Bế", nhom="finishing", cong_thuc_gia="so_luong * don_gia",
                      department_ids=[to_id], setup_time=30, don_vi_vao="to", don_vi_ra="cai",
-                     requires_tooling=True, tooling_type="khuon_be")
+                     requires_tooling=True, tooling_types=["khuon_be"])
     # Dán hộp = bước LÀM TAY: không gắn máy, nên năng suất phải tới từ danh mục công đoạn.
     # `spoilage_pct=2` để nguyên làm bằng chứng NGƯỢC: routing không được kế thừa nó (module Bù hao
     # đã lo phần hao) — xem assert `hao_hut_pct == 0` ở test kế thừa mặc định.
@@ -827,12 +827,11 @@ def _gan_dao_cho_buoc_can(db, lsx):
 
     can = {
         r.id for r in db.query(CongDoan).all()
-        if r.requires_tooling and r.tooling_type == "khuon_be"
+        if r.requires_tooling and "khuon_be" in (r.tooling_types or [])
     }
     if not any(cd.cong_doan_id in can for cd in lsx.cong_doans):
         return
-    dao = KhuonBe(ma=f"KB-TEST-{lsx.id}", ten="Dao test", loai="khuon_be",
-                  tinh_trang="dang_dung")
+    dao = KhuonBe(ma=f"KB-TEST-{lsx.id}", ten="Dao test", loai="khuon_be")
     db.add(dao)
     db.flush()
     for cd in lsx.cong_doans:
@@ -2680,7 +2679,7 @@ def test_mac_dinh_buoc_tra_kem_co_dung_cu(db, orders, lsx_svc, admin, customer):
     ep = CongDoan(ma="CD-BE-TEST9", ten="Bế hộp", nhom="finishing",
                   cong_thuc_gia="so_luong * don_gia", department_ids=[to_id], setup_time=20,
                   don_vi_vao="to", don_vi_ra="to",
-                  requires_tooling=True, tooling_type="khuon_be")
+                  requires_tooling=True, tooling_types=["khuon_be"])
     xen = CongDoan(ma="CD-XEN-D", ten="Xén thành phẩm", nhom="finishing",
                    cong_thuc_gia="so_luong * don_gia", department_ids=[to_id], setup_time=10,
                    don_vi_vao="to", don_vi_ra="to")
@@ -2691,11 +2690,11 @@ def test_mac_dinh_buoc_tra_kem_co_dung_cu(db, orders, lsx_svc, admin, customer):
     hop = lsx_svc.tao(order_id=d.id, order_line_ids=ids[:1], actor=admin)[0]
 
     m = lsx_svc.mac_dinh_buoc(lsx_id=hop.id, cong_doan_id=ep.id)
-    assert m["requires_tooling"] is True and m["tooling_type"] == "khuon_be"
+    assert m["requires_tooling"] is True and m["tooling_types"] == ["khuon_be"]
     BuocMacDinhOut.model_validate(m)
     # Công đoạn KHÔNG cần dụng cụ phải nói ra điều đó, không để client tự đoán bằng cách giữ cờ cũ.
     m2 = lsx_svc.mac_dinh_buoc(lsx_id=hop.id, cong_doan_id=xen.id)
-    assert m2["requires_tooling"] is False and m2["tooling_type"] is None
+    assert m2["requires_tooling"] is False and m2["tooling_types"] == []
 
 
 def test_buoc_khung_lua_o_lenh_la_buoc_binh_thuong(db, orders, lsx_svc, admin, customer):
@@ -2710,12 +2709,12 @@ def test_buoc_khung_lua_o_lenh_la_buoc_binh_thuong(db, orders, lsx_svc, admin, c
     # sót một bước là cửa vẫn đóng vì bước đó chứ không vì khung lụa.
     for buoc in hop.cong_doans:
         cd = db.get(CongDoan, buoc.cong_doan_id)
-        cd.requires_tooling, cd.tooling_type = True, "khung_lua"
+        cd.requires_tooling, cd.tooling_types = True, ["khung_lua"]
     db.commit()
 
     assert "thieu_khuon" not in lsx_svc.thieu_cua(lsx_svc.get(hop.id))
     m = lsx_svc.mac_dinh_buoc(lsx_id=hop.id, cong_doan_id=hop.cong_doans[0].cong_doan_id)
-    assert m["requires_tooling"] is False and m["tooling_type"] == "khung_lua"
+    assert m["requires_tooling"] is False and m["tooling_types"] == ["khung_lua"]
 
 
 def test_replace_routing_ton_trong_loai_buoc_do_khsx_chon(
@@ -3038,7 +3037,7 @@ def test_khuon_dang_chon_LUON_con_trong_danh_sach(db, orders, lsx_svc, admin, cu
     assert [k["ma"] for k in ds] == ["KB-CU"]
 
 
-def test_tao_khuon_moi_lay_khach_TU_LENH_va_vao_kho_o_trang_thai_dang_dat(
+def test_tao_khuon_moi_lay_khach_TU_LENH_va_vao_kho(
     db, orders, lsx_svc, admin, customer,
 ):
     """Nhánh "làm dao mới": khách + loại KHÔNG hỏi lại người dùng, lấy từ lệnh và từ bước.
@@ -3046,13 +3045,13 @@ def test_tao_khuon_moi_lay_khach_TU_LENH_va_vao_kho_o_trang_thai_dang_dat(
     KHÔNG hỏi ngày dự kiến nữa (mg `0293`) — nhánh này chỉ còn TÊN là thứ người dùng phải gõ.
     """
     from app.models.khuon_be import KhuonBe
+    from app.services import khuon_mua
 
     lsx = _lenh_don_gian(db, orders, lsx_svc, admin, customer)
-    ra = lsx_svc.tao_khuon_cho_lenh(
-        lsx, ten="Hộp bánh trung thu 20×20", loai="khuon_be", actor=admin,
-    )
+    k = khuon_mua.tao_khuon(db, lsx, ten="Hộp bánh trung thu 20×20", loai="khuon_be", actor=admin)
+    db.commit()
+    ra = {"id": k.id, "ma": k.ma}
     assert ra["ma"].startswith("KB-")          # mã do danh mục sinh, không phải tự đặt
-    assert ra["tinh_trang"] == "dang_dat_lam"
 
     k = db.get(KhuonBe, ra["id"])
     assert k.khach_hang_id == customer.id      # lấy từ lệnh
@@ -3060,6 +3059,27 @@ def test_tao_khuon_moi_lay_khach_TU_LENH_va_vao_kho_o_trang_thai_dang_dat(
 
     # Và nó xuất hiện ngay trong danh sách chọn của chính lệnh đó.
     assert ra["id"] in {x["id"] for x in lsx_svc.khuon_chon_duoc(lsx, loai="khuon_be", dang_chon=None)}
+
+def test_khuon_moi_nhan_nguoi_phu_trach_va_lenh_lam_ra_no(db, orders, lsx_svc, admin, customer):
+    """Ai phụ trách LỆNH thì phụ trách khuôn (không lấy người bấm tạo, vì có tạo hộ). Dùng lại
+    khuôn đó ở lệnh người khác không đổi gì."""
+    from app.models.khuon_be import KhuonBe
+    from app.services import khuon_mua
+
+    lsx = _lenh_don_gian(db, orders, lsx_svc, admin, customer)
+    lsx.nguoi_phu_trach_id = admin.id + 100
+    db.commit()
+    k = khuon_mua.tao_khuon(db, lsx, ten="Ép logo", loai="khuon_ep", actor=admin)
+    db.commit()
+    k = db.get(KhuonBe, k.id)
+    assert k.nguoi_phu_trach_id == admin.id + 100
+    assert k.lam_moi_lsx_id == lsx.id
+
+    lsx.nguoi_phu_trach_id = admin.id
+    db.commit()
+    lsx_svc.khuon_chon_duoc(lsx, loai="khuon_ep", dang_chon=k.id)
+    db.refresh(k)
+    assert k.nguoi_phu_trach_id == admin.id + 100
 
 
 # ============================ Phân trang + đếm ở MÁY CHỦ ============================
@@ -3133,27 +3153,6 @@ def test_hang_cho_cat_trang(db, orders, lsx_svc, admin, customer):
     assert {d1.id, d2.id} <= thay
 
 
-# --- Lệch ý định khuôn: sale định một đằng, kế hoạch chốt một nẻo (chốt 04/09/2026) -------------
-def test_khuon_lech_sale_bao_co_san_ma_dao_dang_dat_lam():
-    """Máy chỉ NHẮC, không chặn: tiền đã trót báo cho khách nên người phải biết mà quyết."""
-    from app.services.lsx_service import canh_bao_lech_khuon
-    msg = canh_bao_lech_khuon("co_san", 0, "dang_dat_lam")
-    assert msg is not None and "có sẵn" in msg
-
-
-def test_khuon_lech_sale_tinh_tien_ma_dung_dao_cu():
-    from app.services.lsx_service import canh_bao_lech_khuon
-    msg = canh_bao_lech_khuon("lam_moi", 1_200_000, "dang_dung")
-    assert msg is not None and "1.200.000" in msg
-
-
-def test_khuon_khong_lech_thi_im_lang():
-    from app.services.lsx_service import canh_bao_lech_khuon
-    assert canh_bao_lech_khuon("lam_moi", 1_200_000, "dang_dat_lam") is None
-    assert canh_bao_lech_khuon("co_san", 0, "dang_dung") is None
-    assert canh_bao_lech_khuon(None, 0, "dang_dung") is None
-
-
 # --- Cửa "Sẵn sàng lập kế hoạch" đòi đủ khuôn (chốt 04/09/2026) ---------------------------------
 def _buoc_can_dao(db, hop):
     """Biến bước đầu của lệnh thành bước CẦN DAO — bật cờ ở DANH MỤC, không ghi cứng tên bước."""
@@ -3162,7 +3161,7 @@ def _buoc_can_dao(db, hop):
     buoc = hop.cong_doans[0]
     cd = db.get(CongDoan, buoc.cong_doan_id)
     cd.requires_tooling = True
-    cd.tooling_type = "khuon_be"
+    cd.tooling_types = ["khuon_be"]
     db.commit()
     return buoc
 
@@ -3201,7 +3200,7 @@ def test_tro_dao_roi_thi_het_thieu_khuon(db, orders, lsx_svc, admin, customer):
     ids = [l["order_line_id"] for l in lsx_svc.preview(d.id)["lines"]]
     [hop, _tem] = lsx_svc.tao(order_id=d.id, order_line_ids=ids, actor=admin)
     buoc = _buoc_can_dao(db, hop)
-    dao = KhuonBe(ma="KB-9001", ten="Dao bế hộp", loai="khuon_be", tinh_trang="dang_dung")
+    dao = KhuonBe(ma="KB-9001", ten="Dao bế hộp", loai="khuon_be")
     db.add(dao)
     db.flush()
     # Trỏ dao cho MỌI bước của lệnh, không chỉ bước vừa bật cờ: danh mục seed sẵn có công đoạn

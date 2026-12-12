@@ -8,7 +8,7 @@
 // cắt trang theo LỆNH — một lệnh không bị xé qua hai trang.
 import { Icon } from "../components/Icons";
 import type { SxChoXacNhanBanGiao, SxLenhNhom, SxMucVatTu, SxTrangThaiVatTu, SxWorkItem } from "../api/client";
-import { ChipKcs, ChipKhuon, ChipLoaiBuoc } from "../components/ChipBuoc";
+import { ChipKcs, ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "../components/ChipBuoc";
 import {
   ChipTT, CuonLuoi, rongLuoi, soCotGhim, xepCot, apLuoi, type CauHinhLuoi, type CotLuoi, type MauTT,
 } from "../components/LuoiDs";
@@ -255,7 +255,7 @@ function OThsx({ cot, l, w, cho }: { cot: string; l: SxLenhNhom; w: SxWorkItem; 
             <ChipLoaiBuoc loai_buoc={w.loai_buoc} nha_cung_cap={w.nha_cung_cap} />
             {w.la_kcs_cuoi && <span className="thsx-g2__kcs">KCS cuối</span>}
             <ChipKcs so_lan={w.kcs_so_lan} loi={w.kcs_loi} />
-            <ChipKhuon can_khuon={!!w.khuon} khuon={{ ...(w.khuon ?? {}), da_nhan: w.khuon_da_nhan }} />
+            <ChipKhuon can_khuon={w.khuons.length > 0} khuon={chipKhuonTuDs(w.khuons, w.khuon_da_nhan)} />
           </span>
         </td>
       );

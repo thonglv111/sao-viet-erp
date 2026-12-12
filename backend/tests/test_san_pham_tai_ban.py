@@ -14,7 +14,7 @@ from tests.conftest import phien_da_seed
 
 from app.models.customer import Customer
 from app.models.phieu_tinh_gia import (
-    PhieuBuocVatTu, PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhan, PhieuTinhGia,
+    PhieuBuocVatTu, PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhamKhuon, PhieuThanhPhan, PhieuTinhGia,
 )
 from app.models.order import Order
 from app.models.vat_lieu_kho import VatTuInAn
@@ -387,11 +387,16 @@ def test_snapshot_chep_du_moi_o_nhap(db):
     ))
     tp.thanh_phams[0].vat_tus.append(PhieuBuocVatTu(
         thu_tu=0, vat_tu_id=401, gia_tri_chip={"dai_support": 5, "rong_support": 6}))
+    tp.thanh_phams[0].khuons.append(PhieuThanhPhamKhuon(
+        thu_tu=0, nguon="lam_moi", khuon_be_id=501, loai="khuon_be", dai_cm=5.1, rong_cm=9.3,
+        chi_phi=800_000))
     tp.chi_phi_khacs.append(PhieuChiPhiKhac(thanh_phan_id=tp.id, thu_tu=0, ten="làm kẽm", so_tien=800_000))
     db.commit()
     db.refresh(tp)
 
-    from app.schemas.phieu_tinh_gia import BuocVatTuIn, ChiPhiKhacIn, ThanhPhamIn, ThanhPhanIn
+    from app.schemas.phieu_tinh_gia import (
+        BuocVatTuIn, ChiPhiKhacIn, KhuonDongIn, ThanhPhamIn, ThanhPhanIn,
+    )
 
     cfg = san_pham_tai_ban_service.cau_hinh_tu_thanh_phan(tp)
     _so_du_o(cfg, tp, ThanhPhanIn, {
@@ -400,6 +405,8 @@ def test_snapshot_chep_du_moi_o_nhap(db):
     }, "san_pham")
     # `so_luong` của bước/vật tư: "0 = dùng SL đặt" — cùng lẽ SL của đơn cũ, màn Tính giá cũng không
     # có ô nào sửa nó.
-    _so_du_o(cfg["thanh_phams"][0], tp.thanh_phams[0], ThanhPhamIn, {"thu_tu", "so_luong", "vat_tus"}, "cong_doan")
+    _so_du_o(cfg["thanh_phams"][0], tp.thanh_phams[0], ThanhPhamIn,
+             {"thu_tu", "so_luong", "vat_tus", "khuons"}, "cong_doan")
+    _so_du_o(cfg["thanh_phams"][0]["khuons"][0], tp.thanh_phams[0].khuons[0], KhuonDongIn, set(), "khuon")
     _so_du_o(cfg["thanh_phams"][0]["vat_tus"][0], tp.thanh_phams[0].vat_tus[0], BuocVatTuIn, {"thu_tu"}, "vat_tu")
     _so_du_o(cfg["chi_phi_khacs"][0], tp.chi_phi_khacs[0], ChiPhiKhacIn, {"thu_tu"}, "chi_phi_khac")

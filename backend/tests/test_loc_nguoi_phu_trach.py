@@ -246,3 +246,41 @@ def test_chot_don_di_theo_quyen_sua_khong_can_o_rieng(client):
     assert client.get("/api/orders/notify-summary", headers=hs).json()["action_count"] == 1
     ch = client.post(f"/api/orders/{oid}/confirm", headers=hs)
     assert ch.status_code == 200 and ch.json()["status"] == "ordered", ch.text
+
+
+def test_don_cua_khach_chua_gan_de_trong_nguoi_phu_trach(client):
+    """Khách chưa gán ai thì cột "Phụ trách" của đơn để TRỐNG (12/12/2026), dù đơn vẫn ghi người
+    lập báo giá để giữ quyền xem. Hộp lọc NV phụ trách và số tab không tính đơn đó cho họ."""
+    from app.models.customer import Customer
+
+    from .thong_bao_helpers import admin
+
+    s = tao_nguoi("sale_lap_ho", _PERMS)
+    db = SessionLocal()
+    try:
+        vo_chu = Customer(code="KH-TRONG", name="Khách chưa gán")
+        co_chu = Customer(code="KH-CO", name="Khách có chủ", sale_user_id=s)
+        db.add_all([vo_chu, co_chu])
+        db.flush()
+        o1 = Order(order_no="DH-TRONG", customer_id=vo_chu.id, sale_user_id=s, status="draft")
+        o2 = Order(order_no="DH-CO", customer_id=co_chu.id, sale_user_id=s, status="draft")
+        db.add_all([o1, o2])
+        db.commit()
+        id1 = o1.id
+    finally:
+        db.close()
+    ha = admin(client)
+
+    ten = {i["order_no"]: i["sale_name"] for i in client.get("/api/orders", headers=ha).json()["items"]}
+    assert ten == {"DH-TRONG": None, "DH-CO": "sale_lap_ho"}
+    assert client.get(f"/api/orders/{id1}", headers=ha).json()["sale_name"] is None
+
+    loc = client.get(f"/api/orders?nguoi={s}", headers=ha).json()
+    assert [i["order_no"] for i in loc["items"]] == ["DH-CO"]
+    assert client.get(f"/api/orders/stats?nguoi={s}", headers=ha).json()["all"] == 1
+    dem = {o["id"]: o["so_kh"] for o in client.get("/api/orders/nguoi-phu-trach", headers=ha).json()}
+    assert dem[s] == 1
+
+    # Người lập vẫn xem được đơn của mình dù cột để trống.
+    h = dang_nhap(client, "sale_lap_ho")
+    assert client.get(f"/api/orders/{id1}", headers=h).status_code == 200

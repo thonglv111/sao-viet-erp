@@ -17,7 +17,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as SuKienChuot } from "react";
 import type { SxThucTeKhoang, SxWorkItem } from "../api/client";
 import { Icon } from "../components/Icons";
-import { ChipKcs, ChipKhuon, ChipLoaiBuoc } from "../components/ChipBuoc";
+import { ChipKcs, ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "../components/ChipBuoc";
 import { khungLuoi, moc, mocNgay, nhanNgay, ngayGio, soNgayGiua, themNgay } from "./xlShared";
 import { slThucTe, sxSerial, ttMeta } from "./thsxShared";
 import { ChamCho, type SxChoCuaViec } from "./thsxChoXacNhan";
@@ -436,7 +436,7 @@ export function ThsxLichNgay({ tu, soNgay, viec, selectedId, onChon, dangTim = f
                 <div className="thsx-ln__dong thsx-ln__sl">
                   {sl.map((m) => <span key={m} className="thsx-num">{m}</span>)}
                   <ChipLoaiBuoc loai_buoc={w.loai_buoc === "may" ? null : w.loai_buoc} nha_cung_cap={w.nha_cung_cap} />
-                  <ChipKhuon can_khuon={!!w.khuon} khuon={{ ...(w.khuon ?? {}), da_nhan: w.khuon_da_nhan }} />
+                  <ChipKhuon can_khuon={w.khuons.length > 0} khuon={chipKhuonTuDs(w.khuons, w.khuon_da_nhan)} />
                 </div>
               </div>
 

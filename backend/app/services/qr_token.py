@@ -54,7 +54,7 @@ def verify_scan(token: str) -> tuple[int, str, int] | None:
         if not hmac.compare_digest(expected, _b64u_decode(sig_b64)):
             return None
         kho_s, hang_loai, hang_s = payload.decode().split(":", 2)
-        if hang_loai not in ("giay", "vat_tu"):
+        if hang_loai not in ("giay", "vat_tu", "khuon"):
             return None
         return int(kho_s), hang_loai, int(hang_s)
     except (ValueError, TypeError):

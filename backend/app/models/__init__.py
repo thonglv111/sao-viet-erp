@@ -129,9 +129,11 @@ from .stock_lot import StockLot, StockThreshold
 from .stock_voucher import StockVoucher, StockVoucherAttachment, StockVoucherLine
 from .khuon_be import KhuonBe
 from .vat_tu_giu_cho import VatTuGiuCho
-from .phieu_tinh_gia import PhieuTinhGia, PhieuThanhPhan, PhieuThanhPham, SanPhamTaiBan
+from .phieu_tinh_gia import (
+    PhieuTinhGia, PhieuThanhPhan, PhieuThanhPham, PhieuThanhPhamKhuon, SanPhamTaiBan,
+)
 from .nhom_dung_chung import NhomDungChung, NhomDungChungThanhVien
-from .lsx import Lsx, LsxCongDoan, LsxCongDoanVatTu, LsxCongDoanPhuThuoc, LsxDinhKem
+from .lsx import Lsx, LsxCongDoan, LsxCongDoanKhuon, LsxCongDoanVatTu, LsxCongDoanPhuThuoc, LsxDinhKem
 from .bai_ghep import BaiGhep, BaiGhepThanhVien
 from .bai_ghep_cong_doan import BaiGhepCongDoan, BaiGhepCongDoanMap, BaiGhepCongDoanVatTu
 from .xep_lich import XepLichCongDoan
@@ -293,6 +295,7 @@ __all__ = [
     "PhieuTinhGia",
     "PhieuThanhPhan",
     "PhieuThanhPham",
+    "PhieuThanhPhamKhuon",
     "SanPhamTaiBan",
     "KhoHang",
     "MucThuChi",
@@ -320,6 +323,7 @@ __all__ = [
     "KhuonBe",
     "Lsx",
     "LsxCongDoan",
+    "LsxCongDoanKhuon",
     "LsxCongDoanVatTu",
     "LsxCongDoanPhuThuoc",
     "LsxDinhKem",

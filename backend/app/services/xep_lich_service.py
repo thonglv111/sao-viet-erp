@@ -36,7 +36,7 @@ from ..models.to_quan_so import ToQuanSoNgay
 from ..models.lsx import (
     LB_MAY,
     TT_DA_LAP_KE_HOACH as LSX_DA_LAP, TT_DA_PHAT_HANH as LSX_DA_PHAT_HANH,
-    TT_SAN_SANG as LSX_SAN_SANG, Lsx, LsxCongDoan, LsxCongDoanPhuThuoc,
+    TT_SAN_SANG as LSX_SAN_SANG, Lsx, LsxCongDoan, LsxCongDoanKhuon, LsxCongDoanPhuThuoc,
 )
 from ..models.machine_unavailable import (
     KIEU_CHAN,
@@ -80,8 +80,7 @@ CB_KHO_MAY = "kho_may"          # khổ / số màu / định lượng vượt k
 # Dòng KHÔNG dùng khuôn (và mọi lượt chạy chung của bài ghép, vốn không trỏ bước lệnh nào) vẫn
 # phải có đủ 4 khoá: FE đọc `dong.khuon_ma` thẳng, thiếu khoá là `undefined` lẫn với "chưa chốt".
 _KHUON_TRONG = {
-    "requires_tooling": False, "khuon_ma": None, "khuon_so_ke": None,
-    "khuon_tinh_trang": None,
+    "requires_tooling": False, "khuon_ma": None, "khuon_mas": [],
 }
 
 
@@ -978,7 +977,7 @@ class XepLichService:
         return self.db.get(LsxCongDoan, lcd_id) if lcd_id else None
 
     def _khuon_theo_buoc(self, lcd_ids: set[int | None]) -> dict[int, dict]:
-        """`{lsx_cong_doan_id: {requires_tooling · khuon_ma · so_ke · tinh_trang · ngay_ve}}`.
+        """`{lsx_cong_doan_id: {requires_tooling · khuon_ma}}`.
 
         Ba query cho CẢ danh sách (bước → công đoạn → khuôn), không tra lẻ từng dòng: đây là màn
         trả hàng trăm dòng và là đường nóng nhất của điều độ.
@@ -993,27 +992,37 @@ class XepLichService:
             select(LsxCongDoan.id, LsxCongDoan.cong_doan_id, LsxCongDoan.khuon_be_id)
             .where(LsxCongDoan.id.in_(ids))
         ).all()
+        # Các khuôn của bước theo thứ tự chọn (mg 0515); bước chưa chép sang bảng mới dùng cột cũ.
+        ds_khuon: dict[int, list[int]] = {}
+        for b_id, k_id in self.db.execute(
+            select(LsxCongDoanKhuon.buoc_id, LsxCongDoanKhuon.khuon_be_id)
+            .where(LsxCongDoanKhuon.buoc_id.in_(ids))
+            .order_by(LsxCongDoanKhuon.buoc_id, LsxCongDoanKhuon.thu_tu)
+        ).all():
+            ds_khuon.setdefault(int(b_id), []).append(int(k_id))
+        for b in buocs:
+            if int(b[0]) not in ds_khuon and b[2]:
+                ds_khuon[int(b[0])] = [int(b[2])]
         cd_ids = {int(b[1]) for b in buocs if b[1]}
         can_dc = {
             int(r[0]): can_chot_khuon(r[1], r[2])
             for r in self.db.execute(
-                select(CongDoan.id, CongDoan.requires_tooling, CongDoan.tooling_type)
+                select(CongDoan.id, CongDoan.requires_tooling, CongDoan.tooling_types)
                 .where(CongDoan.id.in_(cd_ids))
             ).all()
         } if cd_ids else {}
-        k_ids = {int(b[2]) for b in buocs if b[2]}
+        k_ids = {i for v in ds_khuon.values() for i in v}
         daos = {
             k.id: k
             for k in self.db.execute(select(KhuonBe).where(KhuonBe.id.in_(k_ids))).scalars()
         } if k_ids else {}
         ra: dict[int, dict] = {}
-        for bid, cd_id, k_id in buocs:
-            k = daos.get(k_id)
+        for bid, cd_id, _k_id in buocs:
+            mas = [daos[i].ma for i in ds_khuon.get(int(bid), []) if i in daos]
             ra[int(bid)] = {
                 "requires_tooling": bool(can_dc.get(cd_id, False)),
-                "khuon_ma": k.ma if k else None,
-                "khuon_so_ke": k.so_ke if k else None,
-                "khuon_tinh_trang": k.tinh_trang if k else None,
+                "khuon_ma": mas[0] if mas else None,
+                "khuon_mas": mas,
             }
         return ra
 

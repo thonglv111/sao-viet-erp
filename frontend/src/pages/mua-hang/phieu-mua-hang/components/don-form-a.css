@@ -7,6 +7,8 @@
 .ycf-gi.dfa-gi--nho { width: 108px; height: 30px; }
 .dfa-vat { height: 30px; width: 72px; padding: 0 6px; }
 .dfa-duoi { font-size: var(--fs-xs); color: var(--ash-2); margin-top: 3px; }
+.dfa-tyle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dfa-tyle .dfa-ty-le { width: 52px; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--rule); border-radius: 6px; font: inherit; }
 .dfa-duoi--1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Ô số lượng chờ gõ lại sau khi đổi ĐVT theo NCC. */
 .ycf-gi.dfa-gi--cho { border-color: var(--tt-vang-dot); background: var(--tt-vang-bg); }

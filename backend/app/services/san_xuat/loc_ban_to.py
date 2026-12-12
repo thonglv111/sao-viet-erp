@@ -20,6 +20,7 @@ from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ...repositories.san_xuat_thuc_thi_repo import SanXuatThucThiRepository
 from . import routing_dai
+from .khuon import ds_khuon
 
 TOI = ("toi", "con_1", "con_2_3", "con_4", "qua")
 VUONG = ("chua_giao_tho", "chua_nhan_khuon", "chua_nhan_buoc_truoc", "chua_san_sang_vat_tu")
@@ -138,7 +139,7 @@ def thuoc_tinh(
             v = ra[cv.id]["vuong"]
             if not nguoi.get(cv.id):
                 v.add("chua_giao_tho")
-            if cv.khuon_json and cv.khuon_nhan_luc is None:
+            if ds_khuon(cv) and cv.khuon_nhan_luc is None:
                 v.add("chua_nhan_khuon")
             if thieu_dau_vao(sl, cv):
                 v.add("chua_nhan_buoc_truoc")

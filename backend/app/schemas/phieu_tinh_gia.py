@@ -39,6 +39,42 @@ class BuocVatTuOut(BaseModel):
         return v or {}
 
 
+# ============================ KHUÔN CỦA BƯỚC ============================
+class KhuonDongIn(BaseModel):
+    """Một khuôn của bước. `co_san` chỉ cần `khuon_be_id` (loại, kích thước máy chủ chụp từ danh mục,
+    tiền luôn 0); `lam_moi` gõ loại, kích thước (cm) và chi phí."""
+    nguon: Literal["co_san", "lam_moi"]
+    khuon_be_id: int | None = None
+    loai: str | None = Field(default=None, max_length=16)
+    dai_cm: float | None = Field(default=None, gt=0, lt=1_000_000)
+    rong_cm: float | None = Field(default=None, gt=0, lt=1_000_000)
+    chi_phi: float | None = Field(default=None, ge=0)
+
+
+class KhuonDongOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    thu_tu: int
+    nguon: str
+    khuon_be_id: int | None = None
+    loai: str | None = None
+    dai_cm: float | None = None
+    rong_cm: float | None = None
+    chi_phi: float = 0
+
+
+class KhuonCuaKhachOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ma: str
+    ten: str
+    loai: str
+    dai_cm: float | None = None
+    rong_cm: float | None = None
+
+
 # ============================ THÀNH PHẨM (finishing op) ============================
 class ThanhPhamIn(BaseModel):
     """1 dòng gia công sau in (đầu vào — mọi trường optional)."""
@@ -57,6 +93,9 @@ class ThanhPhamIn(BaseModel):
     phi_khuon: float | None = Field(default=None, ge=0)
     # Khuôn có sẵn hay làm mới (`co_san`/`lam_moi`). None = chưa chọn.
     khuon_nguon: str | None = None
+    # Các khuôn của bước. Có gửi (kể cả rỗng) thì máy chủ tự chốt `phi_khuon` + `khuon_nguon` từ đây;
+    # không gửi thì giữ hai ô trên.
+    khuons: list[KhuonDongIn] | None = None
     # Vật tư của bước. None/vắng = bước không mang vật tư nào.
     vat_tus: list[BuocVatTuIn] | None = None
 
@@ -79,6 +118,7 @@ class ThanhPhamOut(BaseModel):
     ghi_chu: str | None = None
     phi_khuon: float = 0
     khuon_nguon: str | None = None
+    khuons: list[KhuonDongOut] = Field(default_factory=list)
     vat_tus: list[BuocVatTuOut] = Field(default_factory=list)
 
 

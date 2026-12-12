@@ -3271,13 +3271,94 @@ select.tg-input--sm {
 .tg-khuon__nguon input {
   margin: 0;
 }
-/* Hàng phụ thụt vào để thấy ngay nó thuộc về bước ở trên, không phải một bước khác. */
-.tg-khuon__row--phu {
-  padding-left: var(--sp-3);
+/* Mỗi bước một cụm: hàng tên + hai ô tick, dưới là khuôn có sẵn rồi bảng khuôn làm mới. */
+.tg-khuon__buoc + .tg-khuon__buoc {
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--rule-soft);
 }
-.tg-khuon__row--phu .tg-khuon__ten {
+.tg-khuon__cosan,
+.tg-khuon__moi {
+  padding: 2px 0 4px var(--sp-3);
+}
+.tg-khuon__chon {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
   font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tg-khuon__chon input {
+  margin: 0;
+}
+.tg-khuon__ma,
+.tg-khuon__co {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tg-khuon__co {
   color: var(--ash);
+}
+.tg-khuon__chonten {
+  min-width: 0;
+}
+.tg-khuon__chonten em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ash);
+}
+.tg-khuon__dong {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.tg-khuon__moi--mot .tg-khuon__dong {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px;
+}
+.tg-khuon__dong--dau {
+  font-size: 11px;
+  color: var(--ash);
+  text-align: right;
+}
+.tg-khuon__dong .tg-khuon__num,
+.tg-khuon__loai {
+  width: 100%;
+  min-width: 0;
+}
+.tg-khuon__loai {
+  min-height: 28px;
+  font-size: 13px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--paper);
+  color: var(--ink);
+}
+.tg-khuon__xoa {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--ash);
+  font-size: 16px;
+  cursor: pointer;
+}
+.tg-khuon__xoa:hover {
+  color: var(--rust);
+}
+.tg-khuon__them {
+  margin-top: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--rust);
+  font-size: 12.5px;
+  cursor: pointer;
 }
 
 /* Chuỗi công đoạn mục 4 — MASTER–DETAIL (thiết kế B, 04/10/2026). Trái: danh sách bước trần (không

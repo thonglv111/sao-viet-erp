@@ -336,31 +336,24 @@ def lenh_thue_ngoai(sess, orders, lsx_svc, admin, customer) -> int:
     return lsx_id
 
 
-#: Mã + số kệ của con dao gắn vào `lenh_co_khuon` — bài test so ĐÚNG hai chuỗi này trên giấy.
+#: Mã con dao gắn vào `lenh_co_khuon` — bài test so ĐÚNG chuỗi này trên giấy.
 KHUON_MA = "KB-9001"
-KHUON_KE = "Kệ A3"
 
 
 @pytest.fixture
 def lenh_co_khuon(sess, orders, lsx_svc, admin, customer) -> int:
     """Lệnh ĐÃ PHÁT HÀNH có MỘT bước Bế trỏ vào một con dao thật trong kho.
 
-    Cùng lý do với `lenh_thue_ngoai`: `_dung_lenh` không đụng `khuon_be_id`, nên nhánh in mã dao +
-    số kệ của phiếu công nghệ không có bài nào chạy qua. Lật sau phát hành là hợp lệ —
+    Cùng lý do với `lenh_thue_ngoai`: `_dung_lenh` không đụng `khuon_be_id`, nên nhánh in mã dao
+    của phiếu công nghệ không có bài nào chạy qua. Lật sau phát hành là hợp lệ —
     `ho_so._routing` đọc thẳng `lsx_cong_doan`, không đọc snapshot công việc.
-
-    Dao để `dang_dung` + có số kệ: đó là ca THƯỜNG (thợ cầm giấy đi lấy dao ở kệ). Bài nào cần ca
-    "dao chưa về" thì tự lật `tinh_trang` sang `dang_dat_lam` trong chính bài đó.
     """
     _dot_dong_don(sess, 5)
     lsx_id = _phat_hanh_that(
         sess, orders, lsx_svc, admin, customer,
         buoc=[("CTP", 15, 500), ("In", 360, 5000), ("Bế", 60, 5000)],
     )
-    dao = KhuonBe(
-        ma=KHUON_MA, ten="Dao hộp bánh 2 tầng", loai="khuon_be",
-        so_ke=KHUON_KE, tinh_trang="dang_dung",
-    )
+    dao = KhuonBe(ma=KHUON_MA, ten="Dao hộp bánh 2 tầng", loai="khuon_be")
     sess.add(dao)
     sess.flush()
     buoc_be = (

@@ -1700,10 +1700,11 @@ def test_cung_kho_khac_don_vi_chi_bay_canh_khong_tru(db, svc, customer):
     nhom = _nhom(bang, g)
     assert nhom["don_vi_goc"] == "to"
     assert nhom["ton"] == pytest.approx(1_000)
-    assert nhom["dong"][0]["thieu"] == pytest.approx(2_000), "kg không được trừ vào số tờ thiếu"
+    # Từ mg 0521 hàng mua theo kg khổ hai cạnh quy ra tờ theo khổ + gsm rồi bù ô tờ (250 kg ≈ 2.361 tờ).
+    assert nhom["dong"][0]["thieu"] == pytest.approx(0, abs=1)
     assert nhom["cung_kho_khac_don_vi"] == [
         {"don_vi_goc": "kg", "don_vi_goc_ten": nhom["cung_kho_khac_don_vi"][0]["don_vi_goc_ten"],
-         "ton": pytest.approx(600), "dang_ve": pytest.approx(250)}]
+         "ton": pytest.approx(600), "dang_ve": pytest.approx(0)}]
     # Không có nhu cầu kg nên không có nhóm kg.
     assert [x["don_vi_goc"] for x in bang["items"] if x["hang_id"] == g.id] == ["to"]
 

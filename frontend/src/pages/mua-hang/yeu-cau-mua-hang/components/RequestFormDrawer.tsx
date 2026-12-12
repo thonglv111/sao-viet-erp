@@ -11,6 +11,7 @@ import type {
   DepartmentPurchaseRequestInput,
   DepartmentPurchaseRequestRow,
   DepartmentPurchaseRequestLineInput,
+  HangLoai,
   TonKhoaRow,
 } from "../../../../api/client";
 import { api } from "../../../../api/client";
@@ -152,7 +153,7 @@ export function RequestFormDrawer({
     return [...theoKho.values()].map((g) => ({ rong: g.rong, dai: g.dai, ghiChu: `Tồn ${g.chu.join("  ")}` }));
   }
 
-  function themMon(m: { hang_loai: "giay" | "vat_tu"; hang_id: number; ten: string; dinh_luong?: number | null }) {
+  function themMon(m: { hang_loai: HangLoai; hang_id: number; ten: string; dinh_luong?: number | null }) {
     setForm((c) => {
       const dong: DepartmentPurchaseRequestLineInput = {
         ...emptyLine(), hang_loai: m.hang_loai, hang_id: m.hang_id, item_name: m.ten,

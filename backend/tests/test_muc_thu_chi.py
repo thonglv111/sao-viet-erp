@@ -84,3 +84,40 @@ def test_xoa_muc_nhu_danh_muc_chung(client):
     assert r.status_code == 409 and "1 phiếu chi" in r.text and "Ngừng dùng" in r.text
     r = client.patch(f"{URL}/{muc}/active", json={"active": False}, headers=h)
     assert r.status_code == 200 and r.json()["active"] is False
+
+
+def _nguoi_chi_co_quyen(client, username: str, module_key: str | None) -> dict[str, str]:
+    """Một tài khoản chỉ có quyền Xem ở màn `module_key` (None = không quyền nào)."""
+    from app.db import SessionLocal
+    from app.models.role import SCOPE_ALL
+    from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
+    from app.repositories.user_repo import UserRepository
+    from app.security import hash_password
+
+    with SessionLocal() as db:
+        depts, roles, users = DepartmentRepository(db), RoleRepository(db), UserRepository(db)
+        dept = depts.get_by_name("Phòng thử mục") or depts.create(name="Phòng thử mục")
+        role = roles.create(name=f"Vai {username}", department_id=dept.id)
+        if module_key:
+            roles.set_permission(role_id=role.id, module_key=module_key, can_read=True, scope=SCOPE_ALL)
+        u = users.create(username=username, name=username, password_hash=hash_password("pw123456"))
+        users.set_assignment(u, department_id=dept.id, role_id=role.id, is_active=True)
+    r = client.post("/api/auth/login", json={"username": username, "password": "pw123456"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_nguoi_ghi_hoa_don_mua_doc_duoc_danh_sach_muc_de_chon(client):
+    """Form Ghi hóa đơn mua có ô Mục chi của dòng dịch vụ: người chỉ có quyền Hóa đơn mua phải nạp được
+    danh sách mục, không bị 403. Danh mục này không có tiền."""
+    h = _nguoi_chi_co_quyen(client, "t_hdm_muc", "hoa_don_mua")
+    r = client.get(f"{URL}?loai=chi&active=true&size=200", headers=h)
+    assert r.status_code == 200, r.text
+    assert all("so_tien" not in m and "gia" not in m for m in r.json()["items"])
+    # Chỉ ĐỌC: sửa danh mục vẫn là việc của Cấu hình danh mục.
+    assert client.post(URL, json={"ten": "Mục lạ", "loai": "chi"}, headers=h).status_code == 403
+
+
+def test_nguoi_khong_co_quyen_lien_quan_van_bi_403_o_danh_sach_muc(client):
+    h = _nguoi_chi_co_quyen(client, "t_khong_muc", None)
+    assert client.get(f"{URL}?loai=chi", headers=h).status_code == 403

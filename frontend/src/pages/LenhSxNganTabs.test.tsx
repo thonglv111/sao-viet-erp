@@ -20,8 +20,8 @@ function buoc(id: number, ten: string, to: string, trang_thai: string, lam_ra: n
     nha_cung_cap: null, cong_viec_id: id, la_buoc_ghep: false, bai_ghep_ma: null, la_buoc_hien_tai: false,
     trang_thai, may: null, to, nguoi: [], du_kien_bat_dau: null, du_kien_ket_thuc: null, hoan_thanh_luc: null,
     so_luong_vao: 1e9, so_luong_ra: 1e9, don_vi_vao: "to", don_vi_ra: "to", don_vi_ra_ten: "tờ",
-    can_khuon: false, khuon_da_nhan: false, khuon_be_ma: null, khuon_be_ten: null, khuon_be_so_ke: null,
-    khuon_be_tinh_trang: null, kcs_khong_dat: 0, lam_ra,
+    can_khuon: false, khuon_da_nhan: false, khuons: [],
+    kcs_khong_dat: 0, lam_ra,
   } as LenhSxRoutingNode;
 }
 

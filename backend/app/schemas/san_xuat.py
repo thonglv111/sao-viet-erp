@@ -59,10 +59,16 @@ class KhuonChipOut(BaseModel):
     Đọc từ `san_xuat_cong_viec.khuon_json` (chụp lúc phát hành), không tra danh mục sống: tổ phải
     thấy đúng con dao đã chốt, kể cả khi kế hoạch đổi dao sau đó.
     """
+    id: int | None = None
     ma: str | None = None
     ten: str | None = None
-    so_ke: str | None = None
-    tinh_trang: str | None = None
+    loai: str | None = None
+    dai_cm: float | None = None
+    rong_cm: float | None = None
+    #: Khuôn đang ở đâu: "Kho khuôn A1" / tên tổ / trống (chưa từng nhập kho).
+    dang_o: str = ""
+    #: Khuôn còn nằm trong một kho: tổ phải yêu cầu kho xuất.
+    trong_kho: bool = False
 
 
 class MonVatTuOut(BaseModel):
@@ -144,12 +150,14 @@ class WorkItemOut(BaseModel):
     nhan: float | None = None
     nhan_ra: float | None = None
     loi: float | None = None
-    # Nhà gia công + khuôn: ảnh chụp lúc phát hành. `khuon = None` ⇒ bước không dùng dụng cụ, thẻ
-    # việc không vẽ gì; có `khuon` mà `khuon_da_nhan = false` ⇒ nút Bắt đầu bị chặn (§ cổng khuôn).
+    # Nhà gia công + khuôn: ảnh chụp lúc phát hành. `khuons` rỗng ⇒ bước không dùng khuôn, thẻ
+    # việc không vẽ gì; có khuôn mà `khuon_da_nhan = false` ⇒ nút Bắt đầu bị chặn (§ cổng khuôn).
     nha_cung_cap: str | None = None
-    khuon: KhuonChipOut | None = None
+    khuons: list[KhuonChipOut] = Field(default_factory=list)
     khuon_da_nhan: bool = False
     khuon_da_tra: bool = False
+    #: Yêu cầu xuất / trả khuôn đang mở của việc: `{ma, loai, trang_thai}` hoặc None.
+    khuon_yeu_cau: dict | None = None
     # Người xem giữ Thực hiện lệnh trên việc này (máy chủ tính theo dòng quyền tổ) — nút chạy nhanh
     # trên dòng bảng hiện theo cờ này.
     chay_duoc: bool = False

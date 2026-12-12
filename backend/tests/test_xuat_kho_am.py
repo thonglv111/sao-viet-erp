@@ -246,6 +246,28 @@ def test_giay_thieu_kho_phai_ghi_kho_moi_xuat_qua_ton(client, bat_am):
         assert (ln.lot_id, ln.don_vi_goc, ln.kho_rong, ln.kho_dai) == (None, "kg", 1000, 0)
 
 
+def test_giay_ghi_kho_hai_canh_luc_xuat_thi_dem_theo_to_nen_hang_ve_bu_duoc(client, bat_am):
+    """Yêu cầu theo kg, chưa có khổ; người kho ghi khổ tờ trên phiếu. Phần âm phải đếm cùng đơn vị với
+    hàng nhập về (tờ), không thì không bao giờ được bù."""
+    kho_id, _ = _setup(client)
+    _don_vi()
+    g = _giay()
+    req = _de_nghi(client, kho_id, "XUAT", [_dong(g, dvt="kg", sl=30)]).json()
+    v = _lap(client, kho_id, req, [{"so_luong": 30, "kho_rong": 700, "kho_dai": 1000}])
+    r = _ghi_so(client, v["id"], cho_am=True)
+    assert r.status_code == 200, r.text
+    with SessionLocal() as db:
+        (ln,) = db.query(StockVoucherLine).filter(StockVoucherLine.voucher_id == v["id"]).all()
+        assert (ln.don_vi_goc, float(ln.so_luong)) == ("to", 30.0)
+        sl_to = float(ln.sl_goc)
+    assert sl_to == pytest.approx(30 / (0.7 * 1.0 * 0.3), abs=1e-3)
+
+    _nhap_giay(client, kho_id, _dong(g, dvt="kg", sl=100, kr=700, kd=1000, gia=20_000))
+    ((lot_id, con),) = _lo_cua(("giay", g))
+    assert _dong_phieu(v["id"]) == [(lot_id, 30.0, sl_to)]
+    assert _con_am(kho_id) == 0
+
+
 def test_tach_dong_khong_lam_doi_tong_so_luong():
     """Điều dễ sai 2 (phần làm tròn): phần sau = tổng − phần trước; không phần nào về 0."""
     from app.services.stock_voucher_service import chia_so_luong
@@ -451,6 +473,56 @@ def test_dem_kho_500_khi_dang_am_100_thi_ton_dung_500(client, bat_am):
     assert r.status_code == 200 and r.json()["da_ghi"], r.text
     assert _tong_lo(mat) == 500
     assert _con_am(kho_id) == 0
+
+
+def test_nhap_khac_kho_voi_dong_dang_am_thi_nhac(client, bat_am):
+    kho_id, _ = _setup(client)
+    _don_vi()
+    g = _giay()
+    req = _de_nghi(client, kho_id, "XUAT", [_dong(g, dvt="kg", sl=50, kr=1000)]).json()
+    v = _lap(client, kho_id, req, [{"so_luong": 50}])
+    assert _ghi_so(client, v["id"], cho_am=True).status_code == 200
+    h = _kiem_kho(client, kho_id)
+
+    sai = _them(client, kho_id, h, ma="C-300", dvt="kg", so_luong=80, don_gia=20_000, kho_rong=900,
+                xem_truoc=True).json()
+    assert [c["noi_dung"] for c in sai["canh_bao"]] == [
+        "C-300 còn âm 50 kg ở khổ 1000 mm. Dòng này khác khổ nên không bù vào số âm đó."]
+
+    dung = _them(client, kho_id, h, ma="C-300", dvt="kg", so_luong=80, don_gia=20_000, kho_rong=1000,
+                 xem_truoc=True).json()
+    assert dung["hop_le"] and dung["canh_bao"] == []
+
+
+def test_dem_kho_theo_kg_khi_dang_am_so_to_le(client, bat_am):
+    """30 kg giấy 700 × 1000 là 142,857… tờ; đếm lại 100 kg phải ghi được."""
+    kho_id, _ = _setup(client)
+    _don_vi()
+    g = _giay()
+    req = _de_nghi(client, kho_id, "XUAT", [_dong(g, dvt="kg", sl=30, kr=700, kd=1000)]).json()
+    v = _lap(client, kho_id, req, [{"so_luong": 30}])
+    assert _ghi_so(client, v["id"], cho_am=True).status_code == 200
+    h = _kiem_kho(client, kho_id)
+
+    r = _them(client, kho_id, h, ma="C-300", dvt="kg", so_luong=100, don_gia=20_000,
+              kho_rong=700, kho_dai=1000)
+    assert r.status_code == 200 and r.json()["da_ghi"], r.text
+    assert _con_am(kho_id) == 0
+    assert _tong_lo(("giay", g)) == pytest.approx(100 / 0.21, abs=1e-3)
+
+
+def test_dem_giam_khi_ton_la_so_to_le(client, bat_am):
+    kho_id, _ = _setup(client)
+    _don_vi()
+    g = _giay()
+    h = _kiem_kho(client, kho_id)
+    kho_to = {"ma": "C-300", "dvt": "kg", "kho_rong": 700, "kho_dai": 1000}
+    assert _them(client, kho_id, h, so_luong=100, don_gia=20_000, **kho_to).json()["da_ghi"]
+
+    # 476,1905 - 238,0952 = 238,0953 tờ: làm tròn 2 số lẻ thì lên 238,10.
+    r = _them(client, kho_id, h, so_luong=50, **kho_to)
+    assert r.status_code == 200 and r.json()["da_ghi"], r.text
+    assert _tong_lo(("giay", g)) == pytest.approx(50 / 0.21, abs=1e-3)
 
 
 def test_dem_ra_0_khi_dang_am_phai_ghi_don_gia(client, bat_am):

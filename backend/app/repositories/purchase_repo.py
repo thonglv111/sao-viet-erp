@@ -332,6 +332,8 @@ class SupplierRepository:
         # Thanh lọc chung (06/10/2026): kỳ theo Ngày tạo.
         tu_ngay: date | None = None,
         den_ngay: date | None = None,
+        # Chỉ nhà làm khuôn (True) / chỉ nhà không làm khuôn (False) / tất cả (None).
+        lam_khuon: bool | None = None,
         # MỚI NHẤT TRƯỚC (chủ chốt 12/08/2026). Trước đây xếp theo TÊN — NCC vừa khai xong nằm
         # tận trang 3, người khai phải đi tìm chính thứ mình vừa tạo.
         sort: str = "-created_at",
@@ -354,6 +356,8 @@ class SupplierRepository:
             conditions.append(Supplier.status == status)
         if supplier_group:
             conditions.append(Supplier.supplier_group == supplier_group)
+        if lam_khuon is not None:
+            conditions.append(Supplier.lam_khuon.is_(bool(lam_khuon)))
         if rating_min is not None:
             conditions.append(danh_gia.c.sao_tb >= rating_min)
 
@@ -426,6 +430,7 @@ class SupplierRepository:
         credit_days: int | None = None,
         debt_cutoff_day: int | None = None,
         status: str = SUPPLIER_ACTIVE,
+        lam_khuon: bool = False,
         note: str | None = None,
         items: Sequence["SupplierItemInput"] | None = None,
     ) -> Supplier:
@@ -443,6 +448,7 @@ class SupplierRepository:
             credit_days=credit_days,
             debt_cutoff_day=debt_cutoff_day,
             status=status,
+            lam_khuon=bool(lam_khuon),
             note=note,
         )
         row.items = [
@@ -584,7 +590,13 @@ class SupplierRepository:
         )
 
     def has_active_item_for_hang(self, hang_loai: str, hang_id: int) -> bool:
-        """Có NCC đang hoạt động khai bán đúng mặt hàng gốc này không."""
+        """Có NCC đang hoạt động khai bán đúng mặt hàng gốc này không.
+
+        Khuôn không đòi bảng giá: chỉ cần có ít nhất một nhà làm khuôn đang hoạt động."""
+        if hang_loai == "khuon":
+            return self.db.execute(
+                select(Supplier.id).where(Supplier.status == SUPPLIER_ACTIVE, Supplier.lam_khuon.is_(True)).limit(1)
+            ).scalar_one_or_none() is not None
         return (
             self.db.execute(
                 select(SupplierItem.id)
@@ -635,6 +647,11 @@ class SupplierRepository:
         """
         if not supplier_id:
             return False
+        if hang_loai == "khuon":
+            # Khuôn không có bảng giá: nhà có tick "Nhà làm khuôn" là đủ.
+            return self.db.execute(
+                select(Supplier.id).where(Supplier.id == int(supplier_id), Supplier.lam_khuon.is_(True))
+            ).scalar_one_or_none() is not None
         clean_name = (item_name or "").strip().lower()
         khop = func.lower(SupplierItem.item_name) == clean_name if clean_name else None
         if hang_loai and hang_id:
@@ -700,6 +717,8 @@ class PurchaseRequestLineInput:
         hang_id: int | None = None,
         kho_rong: int = 0,
         kho_dai: int = 0,
+        quy_doi: float | None = None,
+        gia_theo: str | None = None,
     ) -> None:
         self.item_name = item_name
         self.unit = unit
@@ -708,6 +727,8 @@ class PurchaseRequestLineInput:
         self.discount_percent = discount_percent
         self.vat_percent = vat_percent
         self.note = note
+        self.quy_doi = quy_doi
+        self.gia_theo = gia_theo
         self.department_request_line_id = department_request_line_id
         # Mặt hàng gốc (mg 0174) — KẾ THỪA từ dòng YCMH, không đoán từ `item_name`.
         self.hang_loai = hang_loai
@@ -1284,6 +1305,22 @@ class PurchaseRequestRepository:
             .where(PurchaseRequest.id == request_id)
         ).scalars().first()
 
+    def ty_le_cac_dong_cu(self, cap: Sequence[tuple[str, int]]) -> list[tuple[int, str, int, str, float]]:
+        """Các dòng mua đã khai tỷ lệ của những mặt hàng `cap`, mới trước cũ sau — MỘT câu hỏi cho cả trang.
+        Trả `(line_id, hang_loai, hang_id, unit_thuong, quy_doi)`."""
+        cap = {(l, int(i)) for l, i in cap if l and i}
+        if not cap:
+            return []
+        rows = self.db.execute(
+            select(PurchaseRequestLine.id, PurchaseRequestLine.hang_loai, PurchaseRequestLine.hang_id,
+                   PurchaseRequestLine.unit, PurchaseRequestLine.quy_doi)
+            .where(PurchaseRequestLine.quy_doi.is_not(None),
+                   PurchaseRequestLine.hang_id.in_({i for _, i in cap}))
+            .order_by(PurchaseRequestLine.id.desc())
+        ).all()
+        return [(r[0], r[1], int(r[2]), (r[3] or "").strip().lower(), float(r[4]))
+                for r in rows if (r[1], int(r[2])) in cap]
+
     def get_by_code(self, code: str) -> PurchaseRequest | None:
         return self.db.execute(
             select(PurchaseRequest).where(PurchaseRequest.code == code)
@@ -1532,7 +1569,13 @@ class PurchaseRequestRepository:
                     func.coalesce(
                         func.sum(
                             PurchaseRequestLine.quantity
-                            * PurchaseRequestLine.expected_unit_price
+                            * case(
+                                (PurchaseRequestLine.gia_theo == "m2",
+                                 PurchaseRequestLine.expected_unit_price
+                                 * PurchaseRequestLine.kho_rong * PurchaseRequestLine.kho_dai
+                                 / 1_000_000.0),
+                                else_=PurchaseRequestLine.expected_unit_price,
+                            )
                             * (100 - func.coalesce(PurchaseRequestLine.discount_percent, 0))
                             * (100 + func.coalesce(PurchaseRequestLine.vat_percent, 0))
                             / 10000
@@ -1824,6 +1867,8 @@ class PurchaseRequestRepository:
                 hang_id=getattr(line, "hang_id", None),
                 kho_rong=int(getattr(line, "kho_rong", 0) or 0),
                 kho_dai=int(getattr(line, "kho_dai", 0) or 0),
+                quy_doi=getattr(line, "quy_doi", None),
+                gia_theo=getattr(line, "gia_theo", None),
             )
             for line in lines
         ]
@@ -1905,6 +1950,8 @@ class PurchaseRequestRepository:
                 hang_id=getattr(line, "hang_id", None),
                 kho_rong=int(getattr(line, "kho_rong", 0) or 0),
                 kho_dai=int(getattr(line, "kho_dai", 0) or 0),
+                quy_doi=getattr(line, "quy_doi", None),
+                gia_theo=getattr(line, "gia_theo", None),
             )
             for line in lines
         ]

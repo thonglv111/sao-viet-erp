@@ -144,7 +144,7 @@ interface MaterialGroup {
   // Số lô khả dụng là thành phẩm KCS CHƯA CÓ giá gốc — `value` đang cộng 0 cho các lô này.
   chuaGiaGoc: number;
   /** Đơn vị xem được của dòng (gốc đứng đầu) + hệ số so với gốc — máy chủ trả, màn chỉ chia. */
-  donViXem: { ma: string; ten: string; he_so: number }[];
+  donViXem: { ma: string; ten: string; he_so: number; ty_le?: number }[];
 }
 
 type TonTab = "ton" | "nhap" | "xuat" | "dc";
@@ -1447,6 +1447,19 @@ export function MaterialRow({
         return (
           <td key={c.key} className="n">
             {g.total < 0 ? <span className="tkh-do">{fmtQty(quy(g.total))}</span> : fmtQty(quy(g.total))}
+            {(() => {
+              // Chia xong làm tròn trước khi lấy phần lẻ: 148 ÷ 14,8 trong số thực ra 9,9999… nên chia dư trực tiếp sẽ ra "14,8 kg lẻ".
+              const tyLe = dvChon?.ty_le;
+              if (!tyLe || g.total <= 0) return null;
+              const thung = Math.floor(g.total / tyLe + 1e-9);
+              const le = Math.round((g.total - thung * tyLe) * 1000) / 1000;
+              if (thung <= 0 || le <= 0) return null;
+              return (
+                <div className="lds-mu3" title="Đơn vị mua của lô, kho vẫn đếm theo đơn vị chính">
+                  {thung.toLocaleString("vi-VN")} {dvChon?.ten} và {le.toLocaleString("vi-VN")} {g.donViXem[0]?.ten} lẻ
+                </div>
+              );
+            })()}
           </td>
         );
       // Phép tính: Đang có − Sắp xuất + Sắp về = Dự kiến còn.
@@ -1544,7 +1557,7 @@ function OPhieu({ cot, v, tab, onMoYeuCau }: {
     case "mathang":
       return <td className="n">{v.lines.length}</td>;
     case "tongsl":
-      return <td className="n">{fmtQty(v.lines.reduce((s, l) => s + l.so_luong, 0))}</td>;
+      return <td className="n">{tongSlPhieu(v.lines)}</td>;
     case "giavon":
       return (
         <td className="n">
@@ -1553,7 +1566,11 @@ function OPhieu({ cot, v, tab, onMoYeuCau }: {
           ) : v.gia_von === 0 && v.lines.some((l) => l.xuat_am) ? (
             <span className="lds-mu3">Chưa có giá</span>
           ) : v.gia_von != null ? (
-            soVN(v.gia_von)
+            <>
+              {/* Còn phần xuất quá tồn chưa gắn lô: số này chưa phải cả phiếu. */}
+              {v.lines.some((l) => l.xuat_am) && <span className="lds-mu3">chưa đủ </span>}
+              {soVN(v.gia_von)}
+            </>
           ) : (
             ""
           )}
@@ -1637,9 +1654,10 @@ function MaterialHistoryDrawer({
   // Ảnh minh hoạ mặt hàng: thêm/đổi/xoá ngay trong Tổng quan. Cho ai LẬP PHIẾU KHO (`kho.create`)
   // hoặc sửa DANH MỤC (`dm_giay`/`dm_vat_tu` update) — khớp guard ở backend.
   const can = useCan();
-  const canEditAnh =
+  // Khuôn không có ảnh minh hoạ ở danh mục kho: ô ảnh chỉ để xem.
+  const canEditAnh = material.hang_loai !== "khuon" && (
     can("kho", "create") ||
-    can(material.hang_loai === "giay" ? "dm_giay" : "dm_vat_tu", "update");
+    can(material.hang_loai === "giay" ? "dm_giay" : "dm_vat_tu", "update"));
   // Điều chuyển kho: quyền lập phiếu kho + phải có kho đích. Bấm là ghi sổ luôn cả cặp phiếu.
   const canCreate = can("kho", "create");
   const [dcOpen, setDcOpen] = useState(false);
@@ -2194,3 +2212,18 @@ function GiaTriTon({ value, chuaGiaGoc }: { value: number; chuaGiaGoc: number })
   );
 }
 
+/** Tổng số kho nhận của phiếu, theo ĐƠN VỊ KHO (`sl_goc`): phiếu có thùng và kg không cộng chung một số.
+ *  Nhiều đơn vị thì mỗi đơn vị một dòng. */
+function tongSlPhieu(lines: StockVoucher["lines"]): import("react").ReactNode {
+  const nhom = new Map<string, number>();
+  for (const l of lines) {
+    const dv = l.don_vi_goc || l.dvt || "";
+    nhom.set(dv, (nhom.get(dv) ?? 0) + (l.sl_goc ?? l.so_luong));
+  }
+  const ds = [...nhom.entries()];
+  if (ds.length === 1) {
+    const [dv, so] = ds[0];
+    return <>{fmtQty(so)}{dv ? <> <span className="kna-dv">{tenDonVi(dv) ?? dv}</span></> : null}</>;
+  }
+  return <>{ds.map(([dv, so]) => <div key={dv}>{fmtQty(so)}{dv ? <> <span className="kna-dv">{tenDonVi(dv) ?? dv}</span></> : null}</div>)}</>;
+}

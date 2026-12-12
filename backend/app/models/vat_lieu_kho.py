@@ -32,7 +32,10 @@ THO = ("canh_dai", "canh_ngan")
 # mọi truy vấn gộp đều phải COALESCE và unique constraint phải tách làm hai.
 HANG_GIAY = "giay"
 HANG_VAT_TU = "vat_tu"
-HANG_LOAI = (HANG_GIAY, HANG_VAT_TU)
+# Khuôn là mặt hàng thứ ba của kho (12/12/2026): trỏ sang bảng `khuon_be`, mỗi khuôn là MỘT cái,
+# không đơn vị quy đổi, không khổ, không xuất âm. Danh mục khuôn vẫn khai ở màn Khuôn.
+HANG_KHUON = "khuon"
+HANG_LOAI = (HANG_GIAY, HANG_VAT_TU, HANG_KHUON)
 # GỠ 2026-08-08: `DON_VI_GIA_GIAY` / `DON_VI_GIA_VAT_TU` — hai danh sách đơn vị CỨNG. Đơn vị giờ
 # lấy từ danh mục `don_vi_do` (nguồn duy nhất, dùng chung cho Kho · NCC · khoán · tính giá); thêm
 # đơn vị là việc khai ở màn Đơn vị & quy đổi, không phải sửa code.

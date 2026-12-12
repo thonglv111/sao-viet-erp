@@ -19,6 +19,7 @@ function mockViec(p: Partial<SxWorkItem>): SxWorkItem {
     don_vi_ra: "kem",
     ngoai_dong: true,
     chay_phut: 13,
+    khuons: [],
     dinh_muc_vat_tu: [{ vat_tu_id: 1, ma: "KM01", ten: "Bản kẽm CTP 1030x790", don_vi: "cai", so_luong: 4 }],
     kcs_so_lan: 0,
     kcs_dat: 0,

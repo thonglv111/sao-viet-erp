@@ -118,6 +118,10 @@ class StockLot(Base):
     # NULL = chính nó là lô gốc. Nguồn hàng (đơn / khách / giá bán) và sửa giá gốc đi theo lô gốc
     # vì kho là danh mục động — không đoán nguồn theo kho được. Soft ref, mg 0309.
     lo_goc_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+    # LÔ NHẬP THEO ĐƠN VỊ MUA (mg 0522): đơn vị mua (thùng) và số đơn vị gốc của MỘT đơn vị mua (kg/thùng) lúc
+    # nhập. Tồn vẫn đếm theo `don_vi_goc`; hai cột này chỉ để màn Tồn kho quy ngược ra thùng. NULL = lô thường.
+    don_vi_mua: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    quy_doi_mua: Mapped[float | None] = mapped_column(Numeric(18, 6, asdecimal=False), nullable=True)
     trang_thai: Mapped[str] = mapped_column(
         String(16), index=True, nullable=False,
         server_default=LOT_AVAILABLE, default=LOT_AVAILABLE,

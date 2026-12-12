@@ -688,7 +688,7 @@ def _buoc_dao(ten: str, loai: str | None, phi: float = 0.0) -> dict:
     """Bước gia công có cờ dụng cụ. `loai=None` = không cần dao."""
     cd = {"ten": ten, "nhom": "finishing", "kieu_bu_hao": "khong",
           "don_vi_vao": "to", "don_vi_ra": "to", "cong_thuc_gia": "to_dau_vao * 10",
-          "requires_tooling": loai is not None, "tooling_type": loai}
+          "requires_tooling": loai is not None, "tooling_types": [loai] if loai else []}
     return {"ten": ten, "cong_doan": cd, "phi_khuon": phi}
 
 
@@ -792,9 +792,9 @@ def test_moi_dong_tien_deu_khep_bang_don_gia_moi_san_pham():
     # Tên dòng mang tiền tố tên thành phần ("Card · …") nên tra theo ĐUÔI.
     moi_dong = [r for g in res["groups"] for r in g["rows"]]
     dong = {ten: next(r for r in moi_dong if r["ten"].endswith(ten))
-            for ten in ("Couche 300", "Màng bóng", "In offset", "Gấp tay", "Đóng gói", "phí khuôn bế")}
+            for ten in ("Couche 300", "Màng bóng", "In offset", "Gấp tay", "Đóng gói", "phí khuôn bế đứt")}
 
-    for ten in ("Couche 300", "Màng bóng", "In offset", "Gấp tay", "phí khuôn bế"):
+    for ten in ("Couche 300", "Màng bóng", "In offset", "Gấp tay", "phí khuôn bế đứt"):
         r = dong[ten]
         assert r["cong_thuc"].endswith("đ/sp"), (ten, r["cong_thuc"])
         # Đuôi phải khớp CHÍNH con số engine tính, không phải một phép chia thứ hai lệch pha.

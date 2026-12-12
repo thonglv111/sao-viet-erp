@@ -45,7 +45,7 @@ from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.kho_khoa_so_repo import KhoKhoaSoRepository
 from ..repositories.kho_ky_ton_repo import KhoKyTonRepository
 from .catalog_excel import PHIEN_BAN, SHEET_META, ExcelSaiMan
-from .kho_giay import DON_VI_TO_KHO, chuan_kho, kg_tu_to, la_kho_to
+from .kho_giay import DON_VI_TO_KHO, chuan_kho, kg_tu_to, la_kho_to, nhan_kho
 from .don_vi_tu_them import TuThemDonVi, khoa_dvt
 from .kho_nhat_ky_ton import gom, target_dong_ton
 from .quy_doi_service import don_vi_dung_duoc, don_vi_map
@@ -313,6 +313,12 @@ def _thay_doi_ton(k: KeHoach, nguon: str) -> list[str]:
     noi = ("Nhập Excel trên màn Tồn kho" if nguon == "excel"
            else "Thêm hàng trên màn Tồn kho" if moi else "Sửa tồn trên màn Tồn kho")
     return [*doi, noi, f"Ghi chú: {k.ghi_chu}" if k.ghi_chu else ""]
+
+
+def _so_phieu(v: float) -> float:
+    """Số trên phiếu và yêu cầu giữ 2 số lẻ (tờ quy từ kg có 4). Hai bên phải làm tròn Y NHƯ NHAU,
+    không thì ghi sổ thấy phiếu vượt yêu cầu. Số gốc ghi vào lô vẫn giữ đủ 4 số lẻ."""
+    return max(round(v, 2), 0.01)
 
 
 def _hien_so(v: float | None) -> str:
@@ -626,6 +632,23 @@ class KhoNhapTayService:
         moi_nhat = max(lots, key=lambda x: (x.ngay_nhap, x.id)) if lots else None
         k.vi_tri_hien = moi_nhat.vi_tri if moi_nhat is not None else None
 
+    def _nhac_am_khac_dong(self, kho_id: int, k: KeHoach, trong_file) -> list[CanhBao]:
+        """Dòng MỚI của một mã đang âm ở khổ / đơn vị khác: hàng này không bù được số âm đó, thường là
+        ghi nhầm khổ. Dòng âm đã có trong cùng file thì thôi nhắc."""
+        ra = []
+        for (kho, loai, hid, kr, kd, goc), am in self._am.items():
+            if (kho, loai, hid) != (kho_id, k.hang_loai, k.hang_id) or am <= EPS:
+                continue
+            if (loai, hid, kr, kd, goc) in trong_file:
+                continue
+            if (kr, kd) != (k.kho_rong, k.kho_dai):
+                khac, o = "khổ", f" ở {nhan_kho(kr, kd)}" if kr else " ở dòng chưa có khổ"
+            else:
+                khac, o = "đơn vị", ""
+            ra.append(CanhBao(k.dong, f"{k.ma} còn âm {_hien_so(am)} {self.ten_dv(goc)}{o}. "
+                                      f"Dòng này khác {khac} nên không bù vào số âm đó."))
+        return ra
+
     def kiem_sau_so(self, kho_id: int, k: KeHoach, kq: KetQua) -> bool:
         """Luật cần biết dòng đang có: đơn giá bắt buộc với dòng mới, kỳ khoá theo ngày nhập."""
         ok = True
@@ -723,11 +746,11 @@ class KhoNhapTayService:
                     continue
                 lay = min(co, giam)
                 giam -= lay
-                dong.append(dict(hang_loai=k.hang_loai, hang_id=k.hang_id, lot_id=lot.id, so_luong=lay,
+                dong.append(dict(hang_loai=k.hang_loai, hang_id=k.hang_id, lot_id=lot.id, so_luong=_so_phieu(lay),
                                  sl_goc=lay, don_gia=int(lot.don_gia_nhap or 0), don_vi_goc=k.goc,
                                  kho_rong=k.kho_rong, kho_dai=k.kho_dai))
             req = self._yeu_cau(user=user, kho_id=kho_id, loai="XUAT", k=k, dvt=k.goc,
-                                sl=k.sl_hien - k.sl_goc, gia=None)
+                                sl=round(sum(d["so_luong"] for d in dong), 2), gia=None)
             v = self._phieu(user=user, kho_id=kho_id, req=req, ngay=k.ngay, dong=dong)
             self._ghi_so(v, req, user)
         if k.doi_vi_tri:
@@ -756,7 +779,7 @@ class KhoNhapTayService:
             if round(sl, 2) > 0 and abs(sl - round(sl, 2)) < 1e-6:
                 return dvt, round(sl, 2), round(gia)
         dvt, he_so, gia = ung_vien[0]
-        return k.goc, tang, round(gia / he_so if he_so else gia)
+        return k.goc, _so_phieu(tang), round(gia / he_so if he_so else gia)
 
     def _ghi_so(self, v: StockVoucher, req: StockRequest, user) -> None:
         from .stock_voucher_service import StockVoucherError
@@ -815,6 +838,8 @@ class KhoNhapTayService:
                 kq.khong_doi += 1
                 continue
             self.ghi_thay_doi(k, kq)
+            if not k.co_dong:
+                kq.canh_bao.extend(self._nhac_am_khac_dong(kho_id, k, theo_khoa))
             if k.co_dong and not k.doi_so and k.don_gia is not None:
                 kq.canh_bao.append(CanhBao(k.dong, "Số lượng không đổi nên đơn giá không được dùng — "
                                            "đơn giá chỉ áp cho phần tăng thêm."))
@@ -1168,7 +1193,37 @@ class KhoNhapTayService:
                     if hs > 0 and d["ma"] not in co:
                         co.add(d["ma"])
                         ds.append({"ma": d["ma"], "ten": d.get("ten") or d["ma"], "he_so": hs})
-            ra[k] = ds
+            ra[k] = ds + self._don_vi_mua_xem(k, lots, {x["ma"] for x in ds})
+        return ra
+
+    def _don_vi_mua_xem(self, k: tuple, lots, da_co: set) -> list[dict]:
+        """Đơn vị MUA của lô (thùng của keo tính kg) làm đơn vị xem: `he_so` = số đơn vị gốc trong 1 đơn vị mua.
+        Mỗi lô giữ tỷ lệ của nó nên nhiều tỷ lệ thì `he_so` là trung bình điều hoà theo số còn lại (14,73 thùng =
+        146 ÷ 15 + 100 ÷ 20); lô chưa có tỷ lệ tính theo tỷ lệ đó. `ty_le` chỉ có khi mọi lô cùng một tỷ lệ, để
+        máy khách hiện "9 thùng và 11 kg lẻ". Không lô nào mang tỷ lệ thì không có đơn vị này."""
+        if k[0] != "vat_tu":
+            return []
+        theo_dv: dict[str, list[tuple[float, float]]] = {}
+        for x in lots:
+            if (x.hang_loai, x.hang_id, int(x.kho_rong or 0), int(x.kho_dai or 0),
+                    (x.don_vi_goc or "").lower()) != k:
+                continue
+            dm = (getattr(x, "don_vi_mua", None) or "").strip().lower()
+            qd = float(getattr(x, "quy_doi_mua", None) or 0)
+            if dm and qd > 0 and dm != k[4]:
+                theo_dv.setdefault(dm, []).append((max(float(getattr(x, "sl_con_lai", 0) or 0), 0.0), qd))
+        ra = []
+        for dm, ds in theo_dv.items():
+            if dm in da_co:
+                continue
+            cong = sum(sl for sl, _ in ds)
+            thung = sum(sl / qd for sl, qd in ds)
+            don = len({round(qd, 6) for _, qd in ds}) == 1
+            he_so = ds[0][1] if don or not (cong > 0 and thung > 0) else cong / thung
+            muc = {"ma": dm, "ten": self.ten_dv(dm) or dm, "he_so": he_so}
+            if don:
+                muc["ty_le"] = ds[0][1]
+            ra.append(muc)
         return ra
 
     def _dv_lan(self, ma: str) -> list[dict]:

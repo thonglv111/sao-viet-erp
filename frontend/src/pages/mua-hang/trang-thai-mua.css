@@ -157,6 +157,8 @@
 .mh-tag { white-space: nowrap; display: inline-block; background: var(--rule-hair); border-radius: 4px; padding: 0 6px; font-size: 12px;
   color: var(--ink-2); margin-left: 6px; }
 .mh-tag--vien { background: #fff; border: 1px solid var(--rule-soft); }
+/* Nhãn dưới số (đ/m², CK): xuống dòng riêng để số không bị cắt ở ngăn hẹp. */
+.mh-tag--duoi { display: block; width: fit-content; margin: 2px 0 0 auto; }
 .mh-tag--canh { background: var(--tt-cam-bg); color: var(--tt-cam-fg); }
 .mh-lk { color: var(--tt-xanh-fg); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .mh-lk:hover { text-decoration: underline; }

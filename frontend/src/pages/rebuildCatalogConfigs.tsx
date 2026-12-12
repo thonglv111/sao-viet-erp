@@ -2,6 +2,7 @@
 // `showIf` (ẩn/hiện theo kiểu), `ref`/`ref-multi` (chọn theo TÊN thay vì gõ id),
 // `default` (prefill khi tạo), `jsonKey` (lưu lồng vào fields_theo_loai).
 // Enum hiển thị bằng thuật ngữ in ấn thuần Việt — dùng chung 1 bảng nhãn cho cả dropdown lẫn cột.
+import { LOAI_KHUON_CHON, LOAI_KHUON_CU, NHAN_LOAI_KHUON } from "../lib/loaiKhuon";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CatalogConfig } from "./RebuildCatalogPage";
 import { nhanTramDai, tenDonVi, tramOptions } from "./tenDonVi";
@@ -36,16 +37,8 @@ const NHOM_CD: Lbls = NHOM_CONG_DOAN;
 // (service chặn giá trị ngoài danh sách). "Bản kẽm" đã gỡ 16/08/2026: kẽm là vật tư tiêu hao,
 // không có dòng nào trong kho khuôn để trỏ tới — xem lý do đầy đủ ở `models/cong_doan.TOOLING_TYPE`.
 //
-// 01/10/2026: CHỈ còn khuôn bế để CHỌN. Ép kim / khung lụa gỡ — dữ liệu cũ còn mang hai mã đó vẫn
-// được hiện đúng nhãn (`TOOLING_TYPE_CU`) và lưu lại không vỡ, chỉ không gán mới được nữa.
-const TOOLING_TYPE: Lbls = {
-  khuon_be: "Khuôn bế",
-};
-const TOOLING_TYPE_CU: Lbls = {
-  khuon_ep: "Khuôn ép kim",
-  khung_lua: "Khung lụa",
-};
-const TOOLING_TYPE_NHAN: Lbls = { ...TOOLING_TYPE, ...TOOLING_TYPE_CU };
+// Bốn loại khuôn (12/12/2026) — nhãn ở `lib/loaiKhuon`. Khung lụa đã gỡ: dữ liệu cũ vẫn hiện đúng
+// chữ (`LOAI_KHUON_CU`) và lưu lại không vỡ, chỉ không gán mới được.
 
 // Chặng `cai` (Thành phẩm) từng ẨN khỏi menu Đơn vị đầu vào/ra (03/10/2026), TRẢ LẠI 11/10/2026:
 // thiếu nó thì sách không có chỗ khai "vào keo: tay sách → thành phẩm", cả chuỗi đếm tay tới cuối
@@ -397,7 +390,7 @@ export const CFG_CONG_DOAN: CatalogConfig = {
         const may = Array.isArray(r.may_lam_duoc) ? r.may_lam_duoc.length : 0;
         return doc([
           <span key="m" className={may ? undefined : "lds-mu"}>{may ? `${may} máy` : "Chưa gán máy"}</span>,
-          r.requires_tooling ? <span key="k" className="lds-tag">Cần khuôn bế</span> : null,
+          r.requires_tooling ? <span key="k" className="lds-tag">Cần khuôn</span> : null,
         ]);
       } },
     { key: "vat_tus", label: "Vật tư", w: 120, render: (r) => <VatTuCongDoanO ds={r.vat_tus} /> },
@@ -428,8 +421,9 @@ export const CFG_CONG_DOAN: CatalogConfig = {
     // ── Nguồn nuôi thẳng thời lượng bước ở Lệnh sản xuất ──────────────────────────────────────
     { key: "requires_tooling", label: "Bước này cần khuôn", type: "checkbox",
       group: "Khuôn & dụng cụ",},
-    { key: "tooling_type", label: "Loại khuôn", type: "select", group: "Khuôn & dụng cụ",
-      options: mapOpt(TOOLING_TYPE), nhanCu: TOOLING_TYPE_CU, showIf: (f) => !!f.requires_tooling },
+    { key: "tooling_types", label: "Loại khuôn", type: "tick-nhieu", group: "Khuôn & dụng cụ",
+      options: mapOpt(LOAI_KHUON_CHON), nhanCu: LOAI_KHUON_CU, showIf: (f) => !!f.requires_tooling,
+      hint: "Tick mọi loại khuôn bước này dùng, vd bế đứt kèm bế nổi." },
     // Bảng "Đầu việc và định mức của tổ" GỠ 18/09/2026 (mg `0320`) — công đoạn là CÔNG NGHỆ, việc
     // của tổ khai ở danh mục Công việc khoán. Vật tư (nền BOM) chuyển sang tab "Vật tư" bên dưới.
     { key: "vat_tus", label: "Vật tư công đoạn tiêu thụ", type: "vat-tu-cong-doan", group: "Vật tư" },
@@ -495,13 +489,10 @@ export const CFG_CONG_DOAN: CatalogConfig = {
       || (Array.isArray(khoan.gia_theo_to) && khoan.gia_theo_to.length > 0)
       || phatSinh.length > 0;
     body.khoan = coCauHinh ? { ...khoan, viec_phat_sinh: phatSinh } : null;
-    // Bỏ tick "cần khuôn" thì ô Loại dụng cụ bị `showIf` ẩn ⇒ không nằm trong body ⇒ backend giữ
-    // giá trị cũ. Xoá thẳng ở đây, không thì công đoạn hiện "không cần khuôn" mà vẫn đeo nhãn
-    // "Khuôn bế" trong dữ liệu.
+    // Bỏ tick "cần khuôn" thì ô Loại khuôn bị `showIf` ẩn ⇒ không nằm trong body ⇒ backend giữ
+    // giá trị cũ. Gửi thẳng danh sách rỗng.
     body.requires_tooling = !!body.requires_tooling;
-    if (!body.requires_tooling) body.tooling_type = null;
-    // Chỉ còn một loại để chọn (khuôn bế) nên tick "cần khuôn" mà để trống ô loại thì hiểu là bế.
-    else if (!body.tooling_type) body.tooling_type = "khuon_be";
+    if (!body.requires_tooling) body.tooling_types = [];
     body.che_do_tinh = "theo_san_luong";
     body.pricing_basis = "per_other";
     body.run_rate = null;
@@ -995,37 +986,12 @@ export const CFG_KHO_HANG: CatalogConfig = {
   dongKhoaMoDuoc: true,
 };
 
-// Tình trạng khuôn — record-only (con người phán, máy chỉ ghi nhận).
-// `dang_dat_lam` (mg 0177): dao CHƯA có trong tay — thuê ngoài chưa về, hoặc xưởng đang tự làm.
-// Đi kèm NGÀY CÓ KHUÔN (dự kiến): bước dùng dao ở Lệnh sản xuất hiện ngày đó để người xếp việc
-// biết chờ tới bao giờ. Không có nó thì "đang đặt làm" chỉ là một chữ.
-// Loại dao — CÙNG bộ mã với `TOOLING_TYPE` của công đoạn (ô chọn dao ở bước lệnh lọc bằng phép so
-// thẳng hai giá trị, lệch bộ mã là lọc ra rỗng). 01/10/2026: chỉ còn khuôn bế để chọn/lọc; nhãn của
-// hai loại đã gỡ giữ ở `TOOLING_TYPE_CU` để dòng cũ trong kho vẫn hiện đúng chữ.
-export const LOAI_KHUON: Lbls = TOOLING_TYPE_NHAN;
-
-export const TINH_TRANG_KHUON: Lbls = {
-  dang_dung: "Đang dùng",
-  dang_dat_lam: "Đang đặt làm",
-  hong: "Hỏng",
-  thanh_ly: "Thanh lý",
-};
-
-// Khai báo KHUÔN BẾ — master data NHẸ, khai TAY. Mỗi khuôn làm riêng cho hình bế của 1
-// ấn phẩm; đơn lặp lại thì lôi khuôn cũ ra dùng. Chỉ đủ để TÌM LẠI: số kệ (vị trí lưu) +
-// tình trạng. Ref ấn phẩm/khách hàng đấu sau. Mã KB-#### tự sinh; xóa mềm giữ dấu vết.
-/** Màu chip Tình trạng khuôn — mỗi tình trạng một sắc. */
-const MAU_TINH_TRANG_KHUON: Record<string, MauTT> = {
-  dang_dung: "la",
-  dang_dat_lam: "vang",
-  hong: "do",
-  thanh_ly: "xam",
-};
-
+// Khai báo KHUÔN (bế đứt, bế nổi, ép kim, FIM) — master data NHẸ. Mỗi khuôn làm riêng cho 1 ấn
+// phẩm; đơn lặp lại thì lôi khuôn cũ ra dùng. Đủ để TÌM LẠI: tên + khách + loại + kích thước.
+// Mã KB-#### tự sinh; xóa mềm giữ dấu vết.
 export const CFG_KHUON_BE: CatalogConfig = {
-  // Nhan đề "Khuôn" (18/09/2026, trước đó "Khuôn & khung" từ 04/09/2026) — màn nay chỉ còn khuôn bế
-  // (ép kim / khung lụa gỡ 01/10/2026; dòng cũ mang hai loại đó vẫn hiện, chỉ không tạo mới được). `prefix`, `nhatKyLoai` và
-  // `moduleQuyen` GIỮ NGUYÊN chuỗi `khuon_be`, xem cảnh báo ngay dưới.
+  // Nhan đề "Khuôn" (18/09/2026). `prefix`, `nhatKyLoai` và `moduleQuyen` GIỮ NGUYÊN chuỗi
+  // `khuon_be`, xem cảnh báo ngay dưới.
   title: "Khuôn",
   // ⚠️ `khuon_be` KHÔNG có tiền tố `dm_` như 9 màn kia — đây là chuỗi ĐANG NẰM TRONG bảng
   // `role_permissions` của DB thật (khớp `components/Sidebar.tsx`). Đổi cho "nhất quán" là mọi vai
@@ -1036,19 +1002,17 @@ export const CFG_KHUON_BE: CatalogConfig = {
   nhatKyLoai: "khuon_be",
   softDelete: true,
   autoCode: true,          // mã KB-#### sinh ngầm ở backend, ẩn ô nhập mã
-  // Thanh lọc (06/10/2026) thay hàng chip LOẠI + bảng "Lọc nâng cao" cũ: Loại · Khách hàng ·
-  // Tình trạng · Số kệ, ghép VÀ, đều lọc + đếm ở máy chủ (`routers/khuon_be.py`: `loc` +
-  // `loc_them` + `dem_them`). Đổi `key` ở đây là phải đổi cả tên tham số bên đó. Số kệ nay CHỌN
-  // trong các số kệ đang có (máy chủ vẫn khớp CHỨA).
+  // Thanh lọc (06/10/2026) thay hàng chip LOẠI + bảng "Lọc nâng cao" cũ: Loại · Khách hàng · Phụ trách,
+  // ghép VÀ, đều lọc + đếm ở máy chủ (`routers/khuon_be.py`: `loc` + `loc_them` + `dem_them`).
+  // Đổi `key` ở đây là phải đổi cả tên tham số bên đó.
   man: "khuon-be",
   dieuKien: [
-    { key: "loai", nhan: "Loại", icon: "dung-cu", giaTri: mapOpt(TOOLING_TYPE), nhanGiaTri: LOAI_KHUON },
+    { key: "loai", nhan: "Loại", icon: "dung-cu", giaTri: mapOpt(LOAI_KHUON_CHON), nhanGiaTri: NHAN_LOAI_KHUON },
     { key: "khach_hang_id", nhan: "Khách hàng", icon: "nguoi" },
-    { key: "tinh_trang", nhan: "Tình trạng", icon: "trang-thai", giaTri: mapOpt(TINH_TRANG_KHUON) },
-    { key: "so_ke", nhan: "Số kệ", icon: "vi-tri" },
+    { key: "nguoi_phu_trach_id", nhan: "Phụ trách", icon: "nguoi" },
   ],
-  // Ô tìm quét cả tên khách + số kệ (`khuon_be_repo._loc_q`) — nói ra, không thì chẳng ai thử.
-  timGoiY: "Tìm mã / tên / khách / số kệ…",
+  // Ô tìm quét cả tên khách (`khuon_be_repo._loc_q`) — nói ra, không thì chẳng ai thử.
+  timGoiY: "Tìm mã / tên / khách…",
   // Bề rộng px của lưới (08/10/2026): khai đủ cho Mã/Tên (`widthMa`/`widthTen`) và mọi cột trừ cột
   // CUỐI (Ghi chú) — cột không khai ăn phần còn lại; chữ dài cắt "…", rê chuột xem đủ.
   widthMa: 120,
@@ -1056,34 +1020,29 @@ export const CFG_KHUON_BE: CatalogConfig = {
   columns: [
     { key: "khach_hang_ten", label: "Khách hàng", w: 230,
       render: (r) => (r.khach_hang_ten ? String(r.khach_hang_ten) : "") },
-    { key: "loai", label: "Loại", w: 130, render: (r) => (r.loai ? lbl(LOAI_KHUON)(r.loai) : "") },
-    { key: "so_ke", label: "Số kệ", w: 110, render: (r) => (r.so_ke ? String(r.so_ke) : "") },
-    // 🔴 Cột "Ngày có khuôn" ĐÃ GỠ (mg `0293`, 10/09/2026) — kho khuôn nay KHÔNG còn ô ngày nào.
-    // Ngày dự kiến không cắm vào phép tính nào (xem `docs/DB_SCHEMA.md` mục `khuon_be`), chỉ bắt
-    // người khai bịa một con số rồi để đó lạc hậu. "Đang đặt làm" ở cột Tình trạng là đủ.
-    // Tình trạng khuôn là trạng thái thật: chip, mỗi tình trạng một sắc.
-    { key: "tinh_trang", label: "Tình trạng", w: 150, render: (r) => {
-        const ma = String(r.tinh_trang ?? "");
-        if (!ma) return "";
-        return <ChipTT mau={MAU_TINH_TRANG_KHUON[ma] ?? "slate"}>{lbl(TINH_TRANG_KHUON)(ma)}</ChipTT>;
-      } },
+    { key: "loai", label: "Loại", w: 130, render: (r) => (r.loai ? lbl(NHAN_LOAI_KHUON)(r.loai) : "") },
+    { key: "dai_cm", label: "Dài (cm)", w: 90,
+      render: (r) => (r.dai_cm != null ? Number(r.dai_cm).toLocaleString("vi-VN") : "") },
+    { key: "rong_cm", label: "Rộng (cm)", w: 100,
+      render: (r) => (r.rong_cm != null ? Number(r.rong_cm).toLocaleString("vi-VN") : "") },
+    { key: "nguoi_phu_trach_ten", label: "Phụ trách", w: 170,
+      render: (r) => (r.nguoi_phu_trach_ten ? String(r.nguoi_phu_trach_ten) : "") },
     { key: "ghi_chu", label: "Ghi chú", render: (r) => (r.ghi_chu ? String(r.ghi_chu) : "") },
   ],
   fields: [
     // Hai ô này là HAI CHIỀU LỌC của ô chọn dao ở bước lệnh sản xuất. Khai đủ thì người cấu hình
     // lệnh mở ra chỉ thấy vài con dao đúng khách, đúng loại; bỏ trống thì họ phải lội cả kho.
-    // `size: 200` = trần của nền danh mục. Mặc định chỉ lấy trang đầu, mà ô chọn khách thiếu dòng
-    // thì người ta tưởng chưa có khách đó rồi bỏ trống — đúng thứ làm chiều lọc này vô dụng.
-    { key: "khach_hang_id", label: "Khách hàng", type: "ref", refPrefix: "/api/customers",
-      refParams: { size: 200 }, group: "Nhận diện" },
+    // Ô khách gõ tìm ở máy chủ: danh bạ hơn nghìn khách, nạp trước một trang thì phần còn lại
+    // không chọn được, người ta tưởng chưa có khách đó rồi bỏ trống, làm chiều lọc này vô dụng.
+    { key: "khach_hang_id", label: "Khách hàng", type: "khach-hang", tenKey: "khach_hang_ten",
+      group: "Nhận diện" },
     { key: "loai", label: "Loại", type: "select", group: "Nhận diện",
-      options: mapOpt(TOOLING_TYPE), nhanCu: TOOLING_TYPE_CU },
-    { key: "so_ke", label: "Số kệ / vị trí lưu", type: "text", group: "Lưu trữ" },
-    // Ô ngày đi kèm ĐÃ GỠ cùng mg `0293`: tình trạng là thứ DUY NHẤT kho khuôn nói về "dao đã có
-    // trong tay chưa", và nó có người chịu trách nhiệm cập nhật — khác hẳn một ngày khai một lần.
-    { key: "tinh_trang", label: "Tình trạng", type: "select", group: "Lưu trữ",
-      options: mapOpt(TINH_TRANG_KHUON), default: "dang_dung"},
-    { key: "ghi_chu", label: "Ghi chú", type: "text", group: "Lưu trữ" },
+      options: mapOpt(LOAI_KHUON_CHON), nhanCu: LOAI_KHUON_CU },
+    { key: "dai_cm", label: "Dài (cm)", type: "number", group: "Nhận diện", xoaTrongLaNull: true },
+    { key: "rong_cm", label: "Rộng (cm)", type: "number", group: "Nhận diện", xoaTrongLaNull: true },
+    { key: "nguoi_phu_trach_id", label: "Phụ trách", type: "tai-khoan", tenKey: "nguoi_phu_trach_ten",
+      refPrefix: "/api/khuon-be", group: "Nhận diện" },
+    { key: "ghi_chu", label: "Ghi chú", type: "text", group: "Nhận diện" },
   ],
 };
 

@@ -628,6 +628,7 @@ export function SuppliersPage({
           cot={mode === "edit" && selected ? (
             <RayThuocTinh o={[
               { nhan: "Nhóm hàng", giaTri: selected.supplier_group || <span className="kt-mo">Chưa khai</span> },
+              ...(selected.lam_khuon ? [{ nhan: "Loại nhà", giaTri: "Nhà làm khuôn" }] : []),
               { nhan: "Liên hệ", giaTri: selected.contact_name || <span className="kt-mo">Chưa khai</span> },
               { nhan: "Điện thoại", giaTri: selected.phone
                   ? <a className="kt-lk" href={`tel:${selected.phone.replace(/\s+/g, "")}`}>{selected.phone}</a>

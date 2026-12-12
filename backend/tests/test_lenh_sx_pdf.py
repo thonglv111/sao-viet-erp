@@ -46,7 +46,6 @@ from app.models.khuon_be import KhuonBe
 from app.services.lenh_sx import phieu_cong_nghe
 
 from tests.lenh_sx_fixtures import (  # noqa: F401
-    KHUON_KE,
     KHUON_MA,
     NHA_GIA_CONG,
     admin,
@@ -339,8 +338,8 @@ def test_giay_in_nha_gia_cong_cua_buoc_thue_ngoai(
     assert giay.o.count("Giao đi") == 1 and giay.o.count("Nhận về") == 1
 
 
-def test_giay_in_ma_dao_va_so_ke(client, seed_credentials, lenh_co_khuon, monkeypatch):
-    """Thợ cầm TỜ GIẤY đi lấy dao chứ không mở màn hình — thiếu số kệ ở đây là đứt chuỗi khuôn dù
+def test_giay_in_ma_dao(client, seed_credentials, lenh_co_khuon, monkeypatch):
+    """Thợ cầm TỜ GIẤY đi lấy dao chứ không mở màn hình — thiếu mã dao ở đây là đứt chuỗi khuôn dù
     phần mềm giữ đủ dữ liệu.
 
     Đi ở dòng phụ của ô Công đoạn: chỉ một phần nhỏ số dòng có dao, thêm hẳn một cột là bỏ trống
@@ -351,27 +350,8 @@ def test_giay_in_ma_dao_va_so_ke(client, seed_credentials, lenh_co_khuon, monkey
     r = client.get(f"/api/lenh-san-xuat/{lenh_co_khuon}/phieu-cong-nghe.pdf", headers=h)
     assert r.status_code == 200, r.text
 
-    assert f"Khuôn {KHUON_MA} ở {KHUON_KE}" in giay.o, giay.o
     khuon = [o for o in giay.o if o.startswith("Khuôn ")]
-    assert len(khuon) == 1, f"bước không dùng dao không được dính mã dao: {khuon}"
-
-
-def test_giay_noi_thang_dao_chua_ve(client, seed_credentials, lenh_co_khuon, sess, monkeypatch):
-    """Dao đang đặt làm thì giấy phải nói "chưa về".
-
-    Im lặng ở ca này là để thợ đi tìm một con dao không tồn tại trong kho — tệ hơn hẳn việc không
-    in gì cả, vì tờ giấy trông vẫn đầy đủ. (Ngày dự kiến đi kèm đã gỡ ở mg `0293`.)
-    """
-    dao = sess.query(KhuonBe).filter(KhuonBe.ma == KHUON_MA).one()
-    dao.tinh_trang = "dang_dat_lam"
-    sess.commit()
-
-    giay = _bat_chu(monkeypatch)
-    h = {"Authorization": f"Bearer {_tok(client, seed_credentials)}"}
-    r = client.get(f"/api/lenh-san-xuat/{lenh_co_khuon}/phieu-cong-nghe.pdf", headers=h)
-    assert r.status_code == 200, r.text
-
-    assert f"Khuôn {KHUON_MA} chưa về" in giay.o, giay.o
+    assert khuon == [f"Khuôn {KHUON_MA}"], f"bước không dùng dao không được dính mã dao: {khuon}"
 
 
 def test_chan_trang_co_moc_in_va_nguoi_in(client, seed_credentials, lenh_that, monkeypatch):

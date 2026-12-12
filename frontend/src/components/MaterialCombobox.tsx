@@ -20,6 +20,8 @@ export function MaterialCombobox({
   placeholder = "Gõ tên vật tư…",
   disabled = false,
   chiCoNhaCungCap = false,
+  /** Ô của Kho: mời cả khuôn (nhập, xuất, trả khuôn). Ô của Yêu cầu mua và NCC không bật. */
+  gomKhuon = false,
   /** Lọc theo tồn: màn đề nghị XUẤT chỉ nên mời mặt hàng đang có hàng. */
   loc,
 }: {
@@ -31,6 +33,7 @@ export function MaterialCombobox({
   disabled?: boolean;
   /** Chỉ mời mặt hàng đã có ít nhất một NCC đang bán. */
   chiCoNhaCungCap?: boolean;
+  gomKhuon?: boolean;
   loc?: (m: MatHangOption) => boolean;
 }) {
   const [text, setText] = useState(hangTen ?? "");
@@ -55,7 +58,7 @@ export function MaterialCombobox({
     setDangTim(true);
     const t = setTimeout(() => {
       api.matHang
-        .tim(token, text.trim() || null, 20, chiCoNhaCungCap)
+        .tim(token, text.trim() || null, 20, chiCoNhaCungCap, gomKhuon)
         .then((r) => {
           if (!cancelled) {
             setOpts(loc ? r.filter(loc) : r);
@@ -71,7 +74,7 @@ export function MaterialCombobox({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [text, open, token, loc, chiCoNhaCungCap]);
+  }, [text, open, token, loc, chiCoNhaCungCap, gomKhuon]);
 
   function reposition() {
     const el = inputRef.current;
@@ -205,6 +208,7 @@ export function DonViChonTheoHang({
   chiDoc = false,
   heSoDaLuu = null,
   gon = false,
+  nhomDangTon,
 }: {
   token: string;
   hangLoai: HangLoai | null;
@@ -236,6 +240,10 @@ export function DonViChonTheoHang({
   /** Ô đơn vị nằm TRONG ô số lượng hẹp (form Yêu cầu nhập xuất): bỏ hậu tố "(gốc)" — chữ đó đè lên
    *  mũi tên, còn người xin kho chỉ cần thấy "tờ", "kg". Danh sách thả xuống vẫn đủ đơn vị. */
   gon?: boolean;
+  /** Xuất kho: vật tư khác chỉ cho chọn đơn vị thêm (thùng…) khi kho còn lô đếm theo nó. Truyền danh
+   *  sách đơn vị gốc của các lô đang tồn; không truyền thì hiện đủ (nhập kho, điều chuyển giữ như cũ).
+   *  Đơn vị đang chọn của dòng cũ vẫn được giữ trong danh sách. */
+  nhomDangTon?: string[];
 }) {
   // Tên đơn vị cho khung hình đầu (trước khi danh sách đơn vị về) — không nạp thì hiện mã "cai".
   useNapTenDonVi();
@@ -291,6 +299,14 @@ export function DonViChonTheoHang({
     ds.find((d) => d.ma === value) ??
     (chuan ? ds.find((d) => (d.ten ?? "").trim().toLowerCase() === chuan) : undefined);
 
+  // Xuất kho vật tư khác: đơn vị thêm chỉ hiện khi kho còn lô đếm theo nó; nhóm của ĐVT chính và
+  // đơn vị dòng đang chọn luôn còn.
+  const dsChon = (() => {
+    if (!nhomDangTon || hangLoai !== "vat_tu") return ds;
+    const chinh = ds.find((d) => d.la_goc)?.goc;
+    return ds.filter((d) => !d.goc || d.goc === chinh || nhomDangTon.includes(d.goc) || d.ma === dangChon?.ma);
+  })();
+
   // Báo hệ số của đơn vị ĐANG chọn mỗi khi danh sách hoặc lựa chọn đổi.
   useEffect(() => {
     if (!quyDoiRef.current) return;
@@ -329,7 +345,7 @@ export function DonViChonTheoHang({
   if (gon) {
     return (
       <DonViMenu
-        ds={ds}
+        ds={dsChon}
         chu={dangChon?.ten || (value ? tenDonVi(value) ?? value : "—")}
         ma={dangChon?.ma ?? value}
         disabled={disabled}
@@ -360,7 +376,7 @@ export function DonViChonTheoHang({
           {value ? `${tenDonVi(value) ?? value}${heSoDaLuu === 1 && !anGoc ? " (gốc)" : ""}` : "—"}
         </option>
       )}
-      {ds.map((d) => (
+      {dsChon.map((d) => (
         <option key={d.ma} value={d.ma}>
           {d.ten}
           {d.la_goc && !anGoc ? " (gốc)" : ""}

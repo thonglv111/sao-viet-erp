@@ -16,6 +16,7 @@ import { RebuildCatalogPage, type CatalogConfig } from "../RebuildCatalogPage";
 import { AuthContext, type AuthState } from "../../auth/AuthContext";
 import type { Row } from "../../api/rebuildCatalog";
 import { NganHangThuongMai } from "./NganHangThuongMai";
+import { CFG_KHUON_BE } from "../rebuildCatalogConfigs";
 
 const AUTH: AuthState = {
   status: "authenticated", user: null, token: "t",
@@ -610,5 +611,104 @@ describe("NganHangThuongMai — ngăn hai cột của Hàng thương mại", () 
     expect(ghi.path).toBe("/api/vat-lieu-kho/hang-thuong-mai/7");
     expect(ghi.body).toMatchObject({ active: false, don_vi_gia: "cai", don_vi_them: ["hop"],
       gia_ban_theo_dvt: { cai: 5000, hop: 90000 } });
+  });
+});
+
+// Khuôn trỏ tới Khách hàng (hơn 1.000 khách) nên không nạp trước được: ô gõ tìm ở máy chủ.
+describe("CatalogDrawer — ô chọn khách hàng của Khuôn", () => {
+  const CU: Row = { id: 7, ma: "KB-0007", ten: "Khuôn hộp trà", khach_hang_id: 1500,
+    khach_hang_ten: "Công ty Trà Xanh", loai: "khuon_be", active: true };
+  const KHACH = [
+    { id: 41, code: "KH-0041", name: "Công ty Minh Long", phone: "0901000041" },
+    { id: 1201, code: "KH-1201", name: "Công ty Phương Nam", phone: "0901001201" },
+  ];
+
+  function moKhuon(rows: Row[] = [CU]) {
+    // `moduleQuyen` bỏ đi để nút "Thêm khuôn" hiện: lưới này không dựng phân quyền.
+    const goi = moMan({ ...CFG_KHUON_BE, moduleQuyen: undefined }, rows);
+    const goc = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const u = new URL(String(url), "http://localhost:8000");
+      if (u.pathname !== "/api/customers") return (goc as typeof fetch)(url, init);
+      goi.push({ method: "GET", path: u.pathname, url: u, body: null });
+      const q = (u.searchParams.get("q") ?? "").toLowerCase();
+      const items = KHACH.filter((k) => k.name.toLowerCase().includes(q));
+      return Promise.resolve(new Response(JSON.stringify({ items, total: items.length, page: 1, size: 20 }),
+        { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
+    return goi;
+  }
+
+  async function moSua(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByText("Khuôn hộp trà"));
+    await screen.findByRole("dialog");
+  }
+  const oKhach = () => drawer().getByRole("button", { name: /^Khách hàng:/ });
+  const luu = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(drawer().getByRole("button", { name: "Lưu thay đổi" }));
+
+  it("mở khuôn cũ: hiện tên khách, không nạp trước danh sách; lưu không đụng thì giữ nguyên", async () => {
+    const user = userEvent.setup();
+    const goi = moKhuon();
+    await moSua(user);
+
+    expect(oKhach()).toHaveTextContent("Công ty Trà Xanh");
+    expect(drawer().getAllByText("Khách hàng")).toHaveLength(1);
+    expect(goi.filter((g) => g.path === "/api/customers")).toHaveLength(0);
+
+    await luu(user);
+    await waitFor(() => expect(soLanGhi(goi)).toBe(1));
+    expect(bodyGhi(goi).body?.khach_hang_id).toBe(1500);
+    expect(bodyGhi(goi).body).not.toHaveProperty("khach_hang_ten");
+  });
+
+  it("gõ tìm rồi chọn khách khác: ô hiện tên mới, gửi đúng id dạng số", async () => {
+    const user = userEvent.setup();
+    const goi = moKhuon();
+    await moSua(user);
+
+    await user.click(oKhach());
+    await user.type(drawer().getByRole("combobox", { name: "Tìm khách hàng" }), "phương");
+    await user.click(await drawer().findByRole("option", { name: /Công ty Phương Nam/ }));
+    expect(oKhach()).toHaveTextContent("Công ty Phương Nam");
+
+    // Sang tab Nhật ký rồi quay lại: tên vừa chọn không rơi mất.
+    await user.click(drawer().getByRole("button", { name: "Nhật ký" }));
+    await user.click(drawer().getByRole("button", { name: "Khai báo thông tin" }));
+    expect(oKhach()).toHaveTextContent("Công ty Phương Nam");
+
+    await luu(user);
+    await waitFor(() => expect(soLanGhi(goi)).toBe(1));
+    expect(bodyGhi(goi).body?.khach_hang_id).toBe(1201);
+  });
+
+  it("bỏ chọn khách rồi lưu: gửi null", async () => {
+    const user = userEvent.setup();
+    const goi = moKhuon();
+    await moSua(user);
+
+    await user.click(drawer().getByRole("button", { name: "Bỏ khách hàng" }));
+    expect(oKhach()).toHaveTextContent("Chọn khách hàng");
+    expect(drawer().queryByRole("button", { name: "Bỏ khách hàng" })).toBeNull();
+
+    await luu(user);
+    await waitFor(() => expect(soLanGhi(goi)).toBe(1));
+    expect(bodyGhi(goi).body?.khach_hang_id).toBeNull();
+  });
+
+  it("thêm khuôn mới có chọn khách: POST mang id khách", async () => {
+    const user = userEvent.setup();
+    const goi = moKhuon();
+    await user.click(await screen.findByRole("button", { name: /Thêm khuôn/ }));
+    await screen.findByRole("dialog");
+
+    await user.type(drawer().getByLabelText(/^Tên/), "Khuôn hộp bánh");
+    await user.click(oKhach());
+    await user.click(await drawer().findByRole("option", { name: /Công ty Minh Long/ }));
+    await user.click(drawer().getByRole("button", { name: "Tạo mới" }));
+
+    await waitFor(() => expect(soLanGhi(goi)).toBe(1));
+    expect(bodyGhi(goi).method).toBe("POST");
+    expect(bodyGhi(goi).body?.khach_hang_id).toBe(41);
   });
 });

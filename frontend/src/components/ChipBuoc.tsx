@@ -60,10 +60,16 @@ export function ChipLoaiBuoc({
 export interface KhuonChip {
   ma?: string | null;
   ten?: string | null;
-  so_ke?: string | null;
-  tinh_trang?: string | null;
   /** Tổ đã tích "đã nhận khuôn" — chỉ có nghĩa ở các màn xưởng. */
   da_nhan?: boolean;
+  /** Số khuôn còn lại ngoài khuôn đầu: bước nhiều khuôn hiện mã đầu kèm `+2`. */
+  them?: number;
+}
+
+/** Các khuôn của bước → chip: mã khuôn đầu, phần còn lại gộp thành số `+N`. */
+export function chipKhuonTuDs(ds?: { ma?: string | null }[] | null, da_nhan = false): KhuonChip {
+  const co = (ds ?? []).filter((k) => k.ma);
+  return { ma: co[0]?.ma ?? null, them: Math.max(0, co.length - 1), da_nhan };
 }
 
 export function ChipKhuon({
@@ -75,8 +81,7 @@ export function ChipKhuon({
 }) {
   if (!can_khuon) return null;
   // Nhãn dựng thành MỘT chuỗi rồi mới render: ghép nhiều mảnh trong JSX đẻ ra nhiều text node, chuỗi
-  // hiện đúng nhưng máy đọc màn hình (và cả test) thấy mảnh rời. Mã và tình trạng nối bằng chữ như
-  // câu nói ("KB-0123 ở Kệ A3"), không nối bằng dấu chấm giữa (05/11/2026).
+  // hiện đúng nhưng máy đọc màn hình (và cả test) thấy mảnh rời.
   let cls = "co";
   let chu: string;
   if (!khuon || !khuon.ma) {
@@ -86,14 +91,9 @@ export function ChipKhuon({
     chu = "chưa chốt khuôn";
   } else if (khuon.da_nhan) {
     cls = "nhan";
-    chu = `${khuon.ma} đã nhận`;
-  } else if (khuon.tinh_trang === "dang_dat_lam") {
-    // Không còn ngày dự kiến (mg `0293` gỡ cột): chip nói ĐÚNG cái hệ biết — dao chưa trong tay.
-    cls = "cho";
-    chu = `${khuon.ma} đang đặt làm`;
+    chu = `${khuon.ma}${khuon.them ? ` +${khuon.them}` : ""} đã nhận`;
   } else {
-    const ke = (khuon.so_ke ?? "").trim();
-    chu = ke ? `${khuon.ma} ở ${ke}` : String(khuon.ma);
+    chu = `${khuon.ma}${khuon.them ? ` +${khuon.them}` : ""}`;
   }
   return (
     <span className={`chip-khuon chip-khuon--${cls}`}>
@@ -108,8 +108,8 @@ export interface NhanBuoc {
   loai_buoc?: string | null;
   nha_cung_cap?: string | null;
   khuon_ma?: string | null;
-  khuon_so_ke?: string | null;
-  khuon_tinh_trang?: string | null;
+  /** Mã mọi khuôn của bước (bước nhiều khuôn). Vắng thì chỉ có `khuon_ma`. */
+  khuon_mas?: string[] | null;
   khuon_da_nhan?: boolean;
 }
 
@@ -118,9 +118,8 @@ export interface NhanBuoc {
 export function nhanKhuon(n?: NhanBuoc | null): KhuonChip {
   return {
     ma: n?.khuon_ma ?? null,
-    so_ke: n?.khuon_so_ke ?? null,
-    tinh_trang: n?.khuon_tinh_trang ?? null,
     da_nhan: n?.khuon_da_nhan ?? false,
+    them: Math.max(0, (n?.khuon_mas?.length ?? 0) - 1),
   };
 }
 
@@ -133,13 +132,7 @@ export function nhanTomTat(n?: NhanBuoc | null): string {
     ra.push(cu ? `Thuê ngoài ${cu}` : "Thuê ngoài");
   }
   if (n?.khuon_ma) {
-    ra.push(
-      n.khuon_da_nhan
-        ? `${n.khuon_ma} đã nhận`
-        : n.khuon_tinh_trang === "dang_dat_lam"
-          ? `${n.khuon_ma} đang đặt làm`
-          : `${n.khuon_ma}${(n.khuon_so_ke ?? "").trim() ? ` ở ${n.khuon_so_ke}` : ""}`,
-    );
+    ra.push(n.khuon_da_nhan ? `${n.khuon_ma} đã nhận` : n.khuon_ma);
   }
   return ra.join("\n");
 }

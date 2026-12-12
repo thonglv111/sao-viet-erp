@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  CFG_CONG_DOAN, CFG_DON_VI, CFG_GIAY, CFG_MAY, CFG_THANH_PHAM, CFG_VAT_TU,
+  CFG_CONG_DOAN, CFG_DON_VI, CFG_GIAY, CFG_KHUON_BE, CFG_MAY, CFG_THANH_PHAM, CFG_VAT_TU,
   REBUILD_CONFIGS,
 } from "./rebuildCatalogConfigs";
 import type { CatalogConfig, FieldDef } from "./RebuildCatalogPage";
@@ -313,5 +313,22 @@ describe("Giấy — ô Công thức tính giá ĐIỀN SẴN khi thêm mới", 
     expect(f.macDinhTheo?.({ don_vi_gia: "to" })).toBe(CT_TO);
     expect(f.macDinhTheo?.({ don_vi_gia: "ram" })).toBe(CT_TO);
     expect(f.macDinhTheo?.({ don_vi_gia: "cai" })).toBe(CT_TO);
+  });
+});
+
+describe("Khuôn — đã bỏ Số kệ và Tình trạng", () => {
+  it("form, bảng, thanh lọc và ô tìm không còn hai thứ đó", () => {
+    const khoa = [
+      ...CFG_KHUON_BE.fields.map((f) => f.key),
+      ...CFG_KHUON_BE.columns.map((c) => c.key),
+      ...(CFG_KHUON_BE.dieuKien ?? []).map((d) => d.key),
+    ];
+    expect(khoa).not.toContain("so_ke");
+    expect(khoa).not.toContain("tinh_trang");
+    // Bốn loại khuôn (12/12/2026) thêm Dài, Rộng ở form; Phụ trách đã có từ trước. Hai ô cũ vẫn không quay lại.
+    expect(CFG_KHUON_BE.fields.map((f) => f.key)).toEqual(
+      expect.arrayContaining(["khach_hang_id", "loai", "ghi_chu"]),
+    );
+    expect(CFG_KHUON_BE.timGoiY).toBe("Tìm mã / tên / khách…");
   });
 });

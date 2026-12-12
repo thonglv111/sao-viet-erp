@@ -230,6 +230,12 @@ def test_be_trung_khuon_khuon_moi_la_chip_may_tu_do(nen, monkeypatch):
     e = nen.nv(to, "E")
     k = nen.khoan2(CT_BE_KHUON, gia_co_dinh=50_000, don_gia=10)
     monkeypatch.setattr(KhoanKyService, "_quy_cach", lambda self, cv, lenh, bai: {})
+    # Khuôn mới chỉ tính cho khuôn do lệnh làm mới (12/12/2026): hai dao này đều có `lam_moi_lsx_id`.
+    from app.models.khuon_be import KhuonBe
+
+    for kid in (501, 502):
+        nen.db.add(KhuonBe(id=kid, ma=f"KB-{kid}", ten="Dao", loai="khuon_be", lam_moi_lsx_id=1))
+    nen.db.flush()
     x = _viec_dao(nen, to, 901, 501)
     a, b, c, d = (_viec_dao(nen, to, 901, 501), _viec_dao(nen, to, 901, 502),
                   _viec_dao(nen, to, 901, None), _viec_dao(nen, to, 901, 502))

@@ -355,13 +355,66 @@ class KeHoachVatTuService:
         ten = f" cho “{obj.ten}”" if obj is not None else ""
         return f"Chưa khai đơn vị “{ten_dv}” ở danh mục {dm}{ten}."
 
-    def _khoa_mua(self, ln) -> tuple:
-        """Khoá tồn của một dòng đơn mua / yêu cầu mua: mã + khổ MUA + đơn vị gốc của `unit` dòng —
-        mua 5 tấn giấy không bù cho nhu cầu tờ cùng khổ. Hàng khác giấy `(…, 0, 0, "")`."""
+    def _khoa_rieng(self, ln) -> tuple:
         loai, hid = ln.hang_loai, int(ln.hang_id)
         return khoa_ton(loai, hid, goc=self._goc_cua(loai, hid, getattr(ln, "unit", None)),
                         kho_rong=getattr(ln, "kho_rong", 0) or 0,
                         kho_dai=getattr(ln, "kho_dai", 0) or 0)
+
+    def _quy_kho(self, ln, so=None):
+        """Số + đơn vị kho sẽ nhận của một dòng ĐƠN MUA (giấy kg ra tờ, sóng m² ra tờ, keo thùng ra kg theo tỷ lệ
+        đã khai); None cho dòng yêu cầu hay khi không quy được. Cùng một cửa với màn Mua hàng."""
+        if not hasattr(ln, "gia_theo"):
+            return None
+        from .purchase_service import quy_dong_mua_ve_kho
+
+        nho = self.__dict__.setdefault("_nho_quy_kho", {})
+        cap = (ln.hang_loai, int(ln.hang_id))
+        if cap not in nho:        # bảng đơn vị đọc MỘT lần cho mọi mặt hàng đã nạp, không theo từng dòng
+            objs = {k: v for k, v in getattr(self, "_objs", {}).items() if v is not None}
+            objs.setdefault(cap, self._obj(cap))
+            try:
+                nho.update(self.hang.don_vi_nhieu_mat_hang(set(objs), san=objs))
+            except Exception:
+                pass
+            nho.setdefault(cap, None)
+        if "gm" not in nho:
+            nho["gm"] = self._goc_giay()
+        return quy_dong_mua_ve_kho(self.hang, ln, so, obj=self._obj(cap), info=nho[cap], gm=nho["gm"])
+
+    def _khoa_mua(self, ln) -> tuple:
+        """Khoá tồn của một dòng đơn mua / yêu cầu mua: mã + khổ MUA + đơn vị gốc của `unit` dòng —
+        mua 5 tấn giấy không bù cho nhu cầu tờ cùng khổ. Hàng khác giấy `(…, 0, 0, "")`.
+
+        Dòng ĐƠN MUA mà kho nhận theo đơn vị khác (giấy mua kg khổ hai cạnh ra tờ, sóng m², keo thùng có
+        tỷ lệ) bù cho ô theo đơn vị kho. Dòng lập từ một ô của chính đơn vị mua (nhu cầu tính kg, lập mua
+        từ ô kg) thì vẫn bù ô đó, không bù thêm ô tờ."""
+        rieng = self._khoa_rieng(ln)
+        ra = self._quy_kho(ln)
+        if ra is None:
+            return rieng
+        doi = khoa_ton(ln.hang_loai, int(ln.hang_id), goc=ra[1],
+                       kho_rong=getattr(ln, "kho_rong", 0) or 0, kho_dai=getattr(ln, "kho_dai", 0) or 0)
+        nguon = getattr(ln, "department_request_line_id", None)
+        if nguon:
+            from ..models.purchase import DepartmentPurchaseRequestLine
+
+            nho_s = self.__dict__.setdefault("_nho_nguon_mua", {})
+            if nguon not in nho_s:
+                nho_s[nguon] = self.db.get(DepartmentPurchaseRequestLine, nguon)
+            s = nho_s[nguon]
+            if s is not None and s.hang_loai and s.hang_id and self._khoa_rieng(s) != doi:
+                return rieng
+        return doi
+
+    def _sl_mua(self, ln, hang: tuple, so: float) -> dict:
+        """`_ve_goc` của số `so` của dòng đơn mua vào ô `hang`: ô theo đơn vị kho thì dùng số đã quy."""
+        if hang != self._khoa_rieng(ln):
+            ra = self._quy_kho(ln, so)
+            if ra is not None:
+                return {"sl": ra[0], "don_vi_goc": ra[1], "don_vi_goc_ten": ra[2],
+                        "hien_thi": f"{_so(ra[0])} {ra[2]}"}
+        return self._ve_goc(hang, ln.unit, so)
 
     def _ve_goc(self, hang: tuple, dvt: str, so_luong: float, *, goc: str | None = None) -> dict:
         """Quy `so_luong` từ `dvt` về ĐƠN VỊ GỐC của dòng. Trả `{sl, don_vi_goc, don_vi_goc_ten,
@@ -677,7 +730,7 @@ class KeHoachVatTuService:
                 con_ve = _f(ln.quantity) - nhan
                 if con_ve <= 0:
                     continue
-                kq = self._ve_goc(hang, ln.unit, con_ve)
+                kq = self._sl_mua(ln, hang, con_ve)
                 if "sl" in kq:
                     ra.setdefault(hang, []).append(
                         (ngay_ve, kq["sl"], getattr(phieu, "code", None), int(ln.id)))

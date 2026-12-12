@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { dvNhan, type RefRow } from "../pages/LsxRoutingTable";
 import { type EditRow, n, tenBuoc } from "../pages/lsxBuoc";
 import { Icon } from "./Icons";
-import { ChipKhuon, ChipLoaiBuoc } from "./ChipBuoc";
+import { ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "./ChipBuoc";
 
 export interface DagNodeCardProps {
   row: EditRow;
@@ -158,11 +158,7 @@ export function DagNodeCard({
             thấy ngay ở đây chứ không phải mở từng drawer. */}
         <ChipKhuon
           can_khuon={row.requires_tooling}
-          khuon={{
-            ma: row.khuon_be_ma,
-            so_ke: row.khuon_be_so_ke,
-            tinh_trang: row.khuon_be_tinh_trang,
-          }}
+          khuon={chipKhuonTuDs(row.khuons)}
         />
 
         {canUpdate && (

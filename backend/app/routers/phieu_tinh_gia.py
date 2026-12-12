@@ -24,6 +24,7 @@ from ..phan_he import CHEP_HANG_KHACH_KHAC, tat
 from ..models.phieu_tinh_gia import (
     PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhan, PhieuTinhGia, PhieuBuocVatTu,
 )
+from ..repositories.khuon_be_repo import KhuonBeRepository
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
 from ..models.user import User
 from ..repositories.audit_repo import AuditLogRepository
@@ -43,6 +44,7 @@ from ..services.ptg_giay_buoc import bang_giay, kiem_giay_song, nhom_va_ma_cong_
 from ..schemas.phieu_tinh_gia import (
     DanhMucDoi,
     DanhMucDoiOut,
+    KhuonCuaKhachOut,
     NhomTongOut,
     PhieuTinhGiaCreate,
     PhieuTinhGiaKhachHangPatch,
@@ -58,7 +60,9 @@ from ..schemas.phieu_tinh_gia import (
     SanPhamTaiBanGoiY,
     ThanhPhanIn,
 )
-from ..services import ptg_khach_hang_service, ptg_nhan_ban_service, san_pham_tai_ban_service
+from ..services import (
+    ptg_khach_hang_service, ptg_khuon, ptg_nhan_ban_service, san_pham_tai_ban_service,
+)
 from ..services.rbac_service import AuthorizationService
 from ..services.thanh_phan_engine import chuan_hoa_cot, cum_san_pham
 from ..services.tinh_gia_service import compute_phieu_snapshot, danh_muc_doi_sau_khi_tinh
@@ -102,6 +106,9 @@ _CAY_PHIEU = (
     selectinload(PhieuTinhGia.thanh_phans)
     .selectinload(PhieuThanhPhan.thanh_phams)
     .selectinload(PhieuThanhPham.vat_tus),
+    selectinload(PhieuTinhGia.thanh_phans)
+    .selectinload(PhieuThanhPhan.thanh_phams)
+    .selectinload(PhieuThanhPham.khuons),
     selectinload(PhieuTinhGia.thanh_phans).selectinload(PhieuThanhPhan.chi_phi_khacs),
 )
 
@@ -172,10 +179,12 @@ def _con_cua_thanh_phan(tp: PhieuThanhPhan, rows_in: list[dict],
     for j, row in enumerate(rows_in):
         rd = dict(row)
         vt_in = rd.pop("vat_tus", None) or []
+        khuon_in = rd.pop("khuons", None)
+        khuons = ptg_khuon.chot_buoc(rd, khuon_in) if khuon_in is not None else []
         rd.setdefault("thu_tu", j)
         # `vat_tus` gán NGAY lúc dựng (kể cả rỗng): collection đã khởi tạo thì engine đọc sau flush
         # không lazy-load — để trống là mỗi bước thêm một câu SELECT vật tư.
-        tp.thanh_phams.append(PhieuThanhPham(**rd, vat_tus=[
+        tp.thanh_phams.append(PhieuThanhPham(**rd, khuons=khuons, vat_tus=[
             PhieuBuocVatTu(**{"thu_tu": k, **dict(vt)}) for k, vt in enumerate(vt_in)
         ]))
     tp.chi_phi_khacs.clear()
@@ -195,6 +204,13 @@ def chan_giay_song(db: Session, thanh_phans: list[ThanhPhanIn] | None) -> None:
         loi = kiem_giay_song(db, t.model_dump(), nhom_ma, bang=bang)
         if loi:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=loi)
+
+
+def _kiem_khuon(db: Session, p: PhieuTinhGia) -> None:
+    try:
+        ptg_khuon.kiem_khuon_cua_khach(db, p)
+    except ptg_khuon.KhuonKhongThuocKhach as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 def _du_lieu_thanh_phan(tp_in: ThanhPhanIn) -> dict:
@@ -555,6 +571,7 @@ def create_item(
     )
     chan_giay_song(db, payload.thanh_phans)
     _ghi_thanh_phans(p, payload.thanh_phans)
+    _kiem_khuon(db, p)
     db.add(p)
     db.flush()
     _chan_neu_chuoi_dut(compute_phieu_snapshot(db, p))
@@ -665,6 +682,21 @@ def san_pham_tai_ban_chi_tiet(
     return row
 
 
+@router.get("/khuon-cua-khach", response_model=list[KhuonCuaKhachOut])
+def khuon_cua_khach(
+    db: Annotated[Session, Depends(get_db)],
+    authz: Authz,
+    user: Annotated[User, Depends(require_permission(MODULE, "read"))],
+    _ruot: RuotGia,
+    customer_id: int | None = Query(default=None),
+) -> list:
+    """Khuôn đang dùng của khách đầu phiếu, để tick "Có sẵn". Chưa chọn khách hoặc khách ngoài phạm
+    vi → rỗng. Đặt TRƯỚC `/{p_id}` cùng lý do với `/stats`."""
+    if customer_id is None or not _khach_trong_pham_vi(db, customer_id, user, authz):
+        return []
+    return KhuonBeRepository(db).cua_khach(customer_id)
+
+
 @router.get("/{p_id}", response_model=None)
 def get_item(
     p_id: int,
@@ -739,6 +771,7 @@ def update_item(
     if "thanh_phans" in data:
         chan_giay_song(db, payload.thanh_phans)
         _ghi_thanh_phans(p, payload.thanh_phans)
+        _kiem_khuon(db, p)
     db.flush()
     _chan_neu_chuoi_dut(compute_phieu_snapshot(db, p))
     # Báo giá NHÁP của phiếu theo ngay số lượng / giá vốn mới (dòng gõ tay giữ giá gõ tay);
@@ -775,6 +808,8 @@ def chon_khach_hang(
     )
     if "ghi_chu" in data:
         p.ghi_chu = data["ghi_chu"]
+    if "customer_id" in data:
+        ptg_khuon.bo_khuon_khach_khac(db, p)
     db.flush()
     ptg_khach_hang_service.dong_bo_bao_gia_nhap(db, p, actor=user)
     AuditLogRepository(db).create(

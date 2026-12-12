@@ -99,18 +99,16 @@ def test_cong_doan_to_can_khuon_va_dem(client):
     assert _dem(body, "can_khuon") == {"true": 1, "false": 2}
 
 
-def test_khuon_khach_tinh_trang_so_ke_co_ten_khach(client):
+def test_khuon_loc_khach_co_ten_khach(client):
     t = _token(client)
     (kh,) = _them(Customer(code="KH-LOC", name="Minh Long lọc"))
-    _them(KhuonBe(ma="KB-L1", ten="Hộp A", khach_hang_id=kh, loai="khuon_be", so_ke="Kệ B3", tinh_trang="dang_dung"),
-          KhuonBe(ma="KB-L2", ten="Hộp B", khach_hang_id=kh, loai="khuon_be", so_ke="Kệ C1", tinh_trang="hong"),
-          KhuonBe(ma="KB-L3", ten="Hộp C", loai="khuon_be", so_ke="Kệ B3", tinh_trang="dang_dung"))
+    _them(KhuonBe(ma="KB-L1", ten="Hộp A", khach_hang_id=kh, loai="khuon_be"),
+          KhuonBe(ma="KB-L2", ten="Hộp B", khach_hang_id=kh, loai="khuon_be"),
+          KhuonBe(ma="KB-L3", ten="Hộp C", loai="khuon_be"))
     body = _ds(client, t, "/api/khuon-be", q="Hộp", khach_hang_id=kh)
     assert sorted(x["ma"] for x in body["items"]) == ["KB-L1", "KB-L2"]
     khach = {d["value"]: d for d in body["dem"]["khach_hang_id"]}
     assert khach[str(kh)]["nhan"] == "Minh Long lọc" and khach[str(kh)]["so"] == 2
-    assert _dem(body, "tinh_trang") == {"dang_dung": 1, "hong": 1}
-    assert _dem(body, "so_ke") == {"Kệ B3": 1, "Kệ C1": 1}
     assert _dem(body, "loai") == {"khuon_be": 2}
 
 

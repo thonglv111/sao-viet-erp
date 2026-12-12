@@ -106,6 +106,7 @@ from .hoa_don_theo_giao import _ngay_vn
 from .muc_thu_chi_service import MucThuChiError, MucThuChiService
 from .purchase_service import (
     _purchase_line_amounts,
+    don_gia_theo_dvt,
     phan_bo_du_dot,
     han_tra_dot,
     phan_bo_tien_dot,
@@ -856,7 +857,7 @@ class AccountingService:
                 if ln is not None and tinh_tien > 0:
                     _, _, _, thanh_tien = _purchase_line_amounts(
                         quantity=tinh_tien,
-                        unit_price=int(ln.expected_unit_price),
+                        unit_price=don_gia_theo_dvt(ln),
                         discount_percent=float(ln.discount_percent or 0),
                         vat_percent=float(ln.vat_percent or 0),
                     )
@@ -865,6 +866,7 @@ class AccountingService:
                     "unit": ln.unit if ln is not None else "",
                     "quantity": float(dl.quantity),
                     "unit_price": int(ln.expected_unit_price) if ln is not None else 0,
+                    "gia_theo": ln.gia_theo if ln is not None else None,
                     "thanh_tien": thanh_tien,
                     # DƯ = phần giao VƯỢT số đặt, tính 0đ (chủ chốt 28/08/2026). Phơi ra ở đúng
                     # dòng đơn — nếu không, người đọc thấy "900 Cái" mà thành tiền lại thấp hơn

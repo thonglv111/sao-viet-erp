@@ -36,6 +36,7 @@ from ..repositories.don_vi_do_repo import DonViDoRepository
 from ..repositories.user_repo import UserRepository
 from ..repositories.vat_lieu_kho_repo import VatLieuKhoRepository
 from ..schemas.stock import (
+    SoNhapKhoOut,
     StockRequestCreate,
     StockRequestLineOut,
     StockRequestOut,
@@ -161,6 +162,23 @@ def _ten_map(db: Session, reqs) -> dict[str, dict[int, str]]:
     }
 
 
+def _so_nhap_kho(hang_svc, req, ln, m) -> SoNhapKhoOut | None:
+    """Ô "Số nhập kho" của dòng nhập từ đợt giao mua theo đơn vị không đổi được về ĐVT chính (thùng của keo
+    tính kg, mg 0522). Dòng khác: None, form không dựng ô."""
+    if (req.loai != REQ_NHAP or not getattr(req, "purchase_delivery_id", None) or ln.hang_loai != "vat_tu"
+            or not ln.don_vi_goc or (ln.dvt or "").strip().lower() == ln.don_vi_goc.strip().lower()):
+        return None
+    if m is None or hang_svc.don_vi_kho_cho_mua("vat_tu", ln.hang_id, ln.dvt, obj=m) is None:
+        return None
+    from ..repositories.don_vi_do_repo import nhan_don_vi
+
+    ty = float(ln.quy_doi) if ln.quy_doi else None
+    return SoNhapKhoOut(
+        so=round(float(ln.sl_de_nghi) * ty, 4) if ty else None, ty_le=ty, don_vi=ln.don_vi_goc,
+        ten=nhan_don_vi(hang_svc.don_vi.ten_theo_ma(), ln.don_vi_goc), bat_buoc=ty is None,
+    )
+
+
 def _tu_kcs(req) -> bool:
     """Yêu cầu NHẬP thành phẩm do KCS gửi — cùng dấu hiệu `nguon_lo()` dùng để gọi là lô "từ KCS"."""
     return req.loai == REQ_NHAP and getattr(req, "san_xuat_cong_viec_id", None) is not None
@@ -232,6 +250,7 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
         # sẽ vào tồn, thay vì bấm Lưu rồi mới biết. Không đổi được thì trả `canh_bao_dv` nguyên
         # văn lý do chứ không im lặng.
         qd, canh_bao, quy_to = None, None, {}
+        so_kho = _so_nhap_kho(hang_svc, req, ln, m)
         try:
             dv = don_vi_map.get(key)
             # Món vắng trong map (không tồn tại / loại sai) đi đường lẻ cũ để giữ ĐÚNG câu lỗi.
@@ -255,6 +274,12 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
                 qd = {**m2, "sl_goc": float(so_to), "don_vi_goc": DON_VI_TO_KHO, "don_vi_goc_ten": "tờ",
                       "he_so_ve_goc": so_to / float(ln.sl_de_nghi)}
                 quy_to = {"m2_moi_dvt": m2["sl_goc"] / float(ln.sl_de_nghi)}
+            elif so_kho is not None:
+                # Dòng mua theo đơn vị không đổi được về ĐVT chính: không có phép quy đổi bằng bảng đơn vị,
+                # số vào kho là tỷ lệ đã khai hay số thủ kho sẽ gõ.
+                qd = ({"sl_goc": so_kho.so, "don_vi_goc": so_kho.don_vi, "don_vi_goc_ten": so_kho.ten,
+                       "dien_giai": f"{float(ln.sl_de_nghi):g} {ln.dvt} = {so_kho.so:g} {so_kho.ten}"}
+                      if so_kho.so is not None else None)
             elif co_don_vi_goc(ln.hang_loai) and ln.don_vi_goc:
                 dvg = don_vi_goc_map.get((ln.hang_loai, ln.hang_id, ln.don_vi_goc))
                 qd = (hang_svc.quy_tu_don_vi(dvg, ln.dvt, float(ln.sl_de_nghi)) if dvg is not None
@@ -266,6 +291,12 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
                                                float(ln.sl_de_nghi)))
         except (VatLieuKhoError, ValueError) as e:
             canh_bao = str(e)
+        if (so_kho is None and req.loai == REQ_NHAP and getattr(req, "purchase_delivery_id", None)
+                and ln.hang_loai == "giay" and (ln.don_vi_goc or "") == DON_VI_TO_KHO
+                and (ln.dvt or "").strip().lower() not in (DON_VI_TO_KHO, "to_nguyen")
+                and qd and qd.get("sl_goc") is not None):
+            # Giấy / sóng mua theo kg hay m² ra tờ: ô "Số nhập kho" là số tờ máy quy theo khổ, thủ kho sửa được.
+            so_kho = SoNhapKhoOut(so=round(float(qd["sl_goc"]), 4), don_vi=DON_VI_TO_KHO, ten="tờ", bat_buoc=False)
         mc = mua_cho_cua_dong(mc_hang, ln.hang_loai, ln.hang_id, ln.kho_rong, ln.kho_dai)
         lines.append(StockRequestLineOut(
             id=ln.id,
@@ -289,6 +320,8 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
             or (((ln.don_vi_goc or None) if co_don_vi_goc(ln.hang_loai) else None)),
             sl_quy_doi=(qd or {}).get("sl_goc"),
             quy_doi_dien_giai=(qd or {}).get("dien_giai"),
+            quy_doi=float(ln.quy_doi) if getattr(ln, "quy_doi", None) else None,
+            so_nhap_kho=so_kho,
             **quy_to,
             canh_bao_dv=canh_bao,
             sl_de_nghi=float(ln.sl_de_nghi),

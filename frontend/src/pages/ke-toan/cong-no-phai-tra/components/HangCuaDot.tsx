@@ -45,7 +45,7 @@ export function HangCuaDot({ item, soCot }: { item: PayableItemRow; soCot: numbe
                     </Cum>
                   </td>
                   <td className="n">{`${vietSo(line.quantity)} ${dv(line.unit)}`}</td>
-                  <td className="n">{vietSo(line.unit_price)}</td>
+                  <td className="n">{vietSo(line.unit_price)}{line.gia_theo === "m2" ? " đ/m²" : ""}</td>
                   <td className="n">{vietSo(line.thanh_tien)}</td>
                 </tr>
               ))}

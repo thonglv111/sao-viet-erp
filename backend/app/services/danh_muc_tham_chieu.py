@@ -158,16 +158,35 @@ def _san_xuat_kcs_tieu_chi(db: Session, obj) -> ThamChieu:
 
 
 def _khuon_be(db: Session, obj) -> ThamChieu:
-    """Kho khuôn nay KHÔNG có ai tham chiếu ⇒ xoá không bị chặn.
+    """Khuôn đang gán ở bước của lệnh sản xuất thì KHÔNG xoá hẳn được, chỉ ngừng dùng.
 
-    Từ 16/08/2026 (mg `0203`) khuôn đã ra khỏi lệnh sản xuất hoàn toàn — cả `lsx_cong_doan
-    .khuon_be_id` lẫn `lsx.khuon_be_id` đều xoá, cùng hai detector xếp lịch và nhóm "Công cụ" của
-    bảng cân đối. Danh mục này giờ là sổ tài sản đứng riêng.
-
-    Giữ hàm (thay vì gỡ khỏi registry) để màn danh mục vẫn đi đúng luồng `kiem-xoa` chung như 9 màn
-    kia — trả rỗng nghĩa là "hỏi rồi, không vướng gì", khác hẳn với 404 vì thiếu hàm.
+    Đếm theo SỐ LỆNH (không theo số bước): một khuôn dùng ở ba bước của cùng một lệnh vẫn là "1 lệnh
+    sản xuất", đúng câu người kế hoạch cần đọc. Bảng `lsx_cong_doan_khuon` là nguồn chính (mg 0515);
+    cột cũ `lsx_cong_doan.khuon_be_id` còn được đếm để dòng chưa chép sang không lọt.
     """
-    return ThamChieu()
+    from ..models.lsx import LsxCongDoan, LsxCongDoanKhuon
+
+    qua_bang = select(LsxCongDoan.lsx_id).join(
+        LsxCongDoanKhuon, LsxCongDoanKhuon.buoc_id == LsxCongDoan.id
+    ).where(LsxCongDoanKhuon.khuon_be_id == obj.id)
+    qua_cot = select(LsxCongDoan.lsx_id).where(LsxCongDoan.khuon_be_id == obj.id)
+    n = int(db.execute(
+        select(func.count()).select_from(qua_bang.union(qua_cot).subquery())
+    ).scalar_one() or 0)
+    from ..models.stock_lot import StockLot
+    from ..models.stock_request import StockRequestLine
+    from ..models.stock_voucher import StockVoucherLine
+
+    # Khuôn còn là mặt hàng của kho (`hang_loai="khuon"`): còn tồn hay đã có phiếu thì chỉ ngừng dùng.
+    return ThamChieu(chan=_gom(
+        _cau(n, "lệnh sản xuất"),
+        _cau(_dem(db, StockLot, StockLot.hang_loai == "khuon", StockLot.hang_id == obj.id,
+                  StockLot.sl_con_lai > 0), "lô còn tồn trong kho"),
+        _cau(_dem(db, StockRequestLine, StockRequestLine.hang_loai == "khuon",
+                  StockRequestLine.hang_id == obj.id), "dòng đề nghị kho"),
+        _cau(_dem(db, StockVoucherLine, StockVoucherLine.hang_loai == "khuon",
+                  StockVoucherLine.hang_id == obj.id), "dòng phiếu kho"),
+    ))
 
 
 def _mat_hang(db: Session, obj, hang_loai: str) -> ThamChieu:

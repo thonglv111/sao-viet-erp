@@ -72,7 +72,7 @@ class MayThietBiRepository(CatalogRepo):
         nói dối. Một câu GROUP BY thay cho cách cũ (màn kéo cả bảng về rồi tự đếm trong JS).
 
         `active` cũng CÓ áp (mg `0202`): đang xem "mục đã ngừng" mà tab vẫn khoe số của máy còn
-        dùng thì bảng một đằng, số trên tab một nẻo — y như `khuon_be_repo.dem_theo_tinh_trang`.
+        dùng thì bảng một đằng, số trên tab một nẻo — y như `khuon_be_repo.dem_theo_loai`.
         """
         stmt = select(MayThietBi.loai_may, func.count()).group_by(MayThietBi.loai_may)
         # 06/10/2026: áp ĐỦ bộ lọc của màn (ô tìm, đang dùng, kỳ Ngày tạo…) — trừ `loai_may`, nơi

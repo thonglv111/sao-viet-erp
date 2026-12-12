@@ -692,13 +692,50 @@ def nhan_khuon(
     return res
 
 
+@router.post("/work-items/{cong_viec_id}/khuon/yeu-cau-xuat", status_code=status.HTTP_201_CREATED,
+             response_model=None)
+def yeu_cau_xuat_khuon(
+    cong_viec_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_quyen_to("warehouse"))],
+) -> dict:
+    """Tổ yêu cầu kho xuất khuôn của việc ra bàn (12/12/2026). Cùng cổng Kho theo tổ với xin vật tư;
+    khuôn nằm hai kho thì hai yêu cầu. Kho ghi sổ đủ thì việc tự ghi đã nhận khuôn."""
+    from ..services.san_xuat import khuon_xuat_tra
+
+    try:
+        return {"yeu_cau": khuon_xuat_tra.yeu_cau_xuat(db, user=user, cong_viec_id=cong_viec_id)}
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except khuon_xuat_tra.KhuonXuatTraError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+def _cong_tra_khuon(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    """Cổng trả khuôn (12/12/2026): người xin xuất được (quyền Kho của tổ) thì trả được; khuôn chưa từng
+    nhập kho vẫn đi đường cũ bằng quyền Thực hiện lệnh. Chỉ chặn sớm người không có cả hai; ĐÚNG TỔ
+    nào do service hỏi."""
+    from ..services.quyen_to import quyen_to_cua
+
+    q = quyen_to_cua(db, user)
+    if q.co_viec("warehouse") or q.co_viec("run_order"):
+        return user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền thực hiện thao tác này")
+
+
 @router.post("/work-items/{cong_viec_id}/tra-khuon", response_model=LenhKetQuaOut)
 def tra_khuon(
     cong_viec_id: int,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_quyen_to("run_order"))],
+    user: Annotated[User, Depends(_cong_tra_khuon)],
 ) -> dict:
-    """Trả dao về kệ — KHÔNG chặn gì, chỉ để hệ thống khỏi mất dấu con dao sau khi nó rời kệ."""
+    """Trả khuôn. Khuôn từng xuất từ kho thì sinh yêu cầu nhập về đúng kho (cùng cổng Kho với xin xuất);
+    khuôn chưa từng nhập kho chỉ ghi đã trả."""
     res = _chay(lambda: thuc_thi.tra_khuon(db, user=user, cong_viec_id=cong_viec_id))
     _phat_sse(res)
     return res

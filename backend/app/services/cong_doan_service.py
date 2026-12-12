@@ -128,6 +128,25 @@ class CongDoanService(CatalogService):
             b.department_id = bp
         return True
 
+    def _kiem_loai_khuon(self, data: dict, obj) -> None:
+        """Cần khuôn thì phải chọn ít nhất một loại; không cần thì danh sách rỗng. Khoá VẮNG =
+        giữ nguyên. Loại ngoài danh sách chỉ giữ được nếu dòng đã mang sẵn."""
+        can = data.get("requires_tooling", getattr(obj, "requires_tooling", False))
+        cu = list(getattr(obj, "tooling_types", None) or [])
+        if not can:
+            if "requires_tooling" in data or "tooling_types" in data:
+                data["tooling_types"] = []
+            return
+        moi = data.get("tooling_types") if "tooling_types" in data else cu
+        moi = list(dict.fromkeys(m for m in (moi or []) if m))
+        if any(m not in TOOLING_TYPE and m not in cu for m in moi):
+            raise CongDoanValidationError("Loại khuôn không hợp lệ.")
+        # Dòng cũ đã "cần khuôn" mà chưa từng có loại thì sửa ô khác không bị chặn.
+        giu_nguyen_trong = obj is not None and obj.requires_tooling and not cu and not moi
+        if not moi and not giu_nguyen_trong:
+            raise CongDoanValidationError("Chọn loại khuôn.")
+        data["tooling_types"] = moi
+
     def _chuan_hoa(self, data: dict) -> dict:
         """Khử trùng danh sách tổ phụ trách, GIỮ thứ tự chọn (tổ đầu là mặc định của bước lệnh).
 
@@ -365,9 +384,7 @@ class CongDoanService(CatalogService):
         # (16/08/2026): công đoạn cũ nào còn mang giá trị đó thì sửa TÊN thôi cũng ăn lỗi
         # "Loại dụng cụ không hợp lệ", trong khi người dùng chẳng đụng vào ô ấy. Đo trên DB dev
         # là 0/13, nhưng prod chưa đếm được nên không đoán.
-        tooling = data.get("tooling_type")
-        if tooling not in (None, "") and tooling not in TOOLING_TYPE                 and tooling != getattr(obj, "tooling_type", None):
-            raise CongDoanValidationError("Loại dụng cụ không hợp lệ.")
+        self._kiem_loai_khuon(data, obj)
         if data.get("kieu_bu_hao", "khong") not in KIEU_BU_HAO:
             raise CongDoanValidationError("Kiểu bù hao không hợp lệ. [E-CD-BUHAO]")
         self._kiem_bac_bu_hao(data)

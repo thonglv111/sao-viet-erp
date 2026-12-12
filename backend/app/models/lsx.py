@@ -252,7 +252,7 @@ class LsxCongDoan(Base):
     # một select trống, mở ra thấy danh sách rỗng (dao chưa ai khai), KHÔNG có đường tạo dao mới,
     # nên ai cũng đóng lại và bỏ qua. Dựng lại chiều tối cùng ngày (mg `0205`) với hình dạng khác:
     # HAI NHÁNH — "dùng dao có sẵn" (ô chọn đã lọc sẵn theo khách của lệnh + loại dao của bước) và
-    # "làm dao mới" (tạo thẳng một dòng trong danh mục Khuôn, tình trạng `dang_dat_lam`).
+    # "làm dao mới" (tạo thẳng một dòng trong danh mục Khuôn).
     #
     # Để trống là hợp lệ, KHÔNG chặn phát hành lệnh — chủ dự án chốt 16/08.
     khuon_be_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
@@ -264,6 +264,10 @@ class LsxCongDoan(Base):
     khuon_phi: Mapped[float] = mapped_column(
         Numeric(18, 2), nullable=False, server_default="0", default=0
     )
+    # Khuôn sale định làm mới (chép từ dòng `lam_moi` của phiếu tính giá lúc dựng lệnh): danh sách
+    # `[{nguon, khuon_be_id, loai, dai_cm, rong_cm}]`, KHÔNG có tiền. Chỉ để kế hoạch so với khuôn
+    # thật đã gán ở `khuons`; khuôn làm mới xong mới thành dòng thật ở `lsx_cong_doan_khuon`.
+    khuon_du_kien: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     # --- Nhận diện bước ---
     loai_buoc: Mapped[str] = mapped_column(
@@ -360,6 +364,53 @@ class LsxCongDoan(Base):
         "LsxCongDoanPhuThuoc", foreign_keys="LsxCongDoanPhuThuoc.buoc_sau_id",
         back_populates="buoc_sau", cascade="all, delete-orphan",
     )
+    # Các khuôn thật của bước (mg 0515), theo thứ tự kế hoạch chọn. Cột cũ `khuon_be_id` chỉ còn là
+    # BẢN PHẢN CHIẾU của khuôn đầu để phần đọc cũ (khoán, bàn tổ) chạy tới khi chuyển hết.
+    khuons: Mapped[list["LsxCongDoanKhuon"]] = relationship(
+        "LsxCongDoanKhuon", back_populates="buoc", order_by="LsxCongDoanKhuon.thu_tu",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def khuon_ids(self) -> list[int]:
+        """Id các khuôn của bước. Dòng cũ chưa chép sang bảng mới thì coi cột cũ là một khuôn."""
+        if self.khuons:
+            return [k.khuon_be_id for k in self.khuons]
+        return [self.khuon_be_id] if self.khuon_be_id else []
+
+    def dat_khuons(self, ids: list[int]) -> None:
+        """Ghi lại danh sách khuôn theo đúng thứ tự `ids` và phản chiếu khuôn đầu vào cột cũ."""
+        if [k.khuon_be_id for k in self.khuons] == list(ids):
+            self.khuon_be_id = ids[0] if ids else None
+            return
+        self.khuons.clear()
+        # DELETE phải chạy trước INSERT: bảng có UNIQUE (buoc_id, khuon_be_id) mà lưu lại với đúng
+        # khuôn cũ là xoá rồi thêm lại chính cặp đó (cùng bẫy của dòng vật tư).
+        from sqlalchemy.orm import object_session
+        if self.id is not None and (ss := object_session(self)) is not None:
+            ss.flush()
+        for i, kid in enumerate(ids):
+            self.khuons.append(LsxCongDoanKhuon(khuon_be_id=kid, thu_tu=i))
+        self.khuon_be_id = ids[0] if ids else None
+
+
+class LsxCongDoanKhuon(Base):
+    """Một khuôn của một bước lệnh. Một bước nhiều khuôn (bế đứt kèm bế nổi, ép kim nhiều mặt)."""
+
+    __tablename__ = "lsx_cong_doan_khuon"
+    __table_args__ = (
+        UniqueConstraint("buoc_id", "khuon_be_id", name="uq_lsx_buoc_khuon"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    buoc_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("lsx_cong_doan.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    # Soft-ref → khuon_be.id (đồng bộ cách các bảng lệnh trỏ vào danh mục).
+    khuon_be_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    buoc: Mapped["LsxCongDoan"] = relationship("LsxCongDoan", back_populates="khuons")
 
 
 class LsxCongDoanVatTu(Base):

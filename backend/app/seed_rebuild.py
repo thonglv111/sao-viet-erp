@@ -357,29 +357,24 @@ def seed_rebuild_catalog(db: Session) -> None:
                      cong_thuc_gia="so_luong * 400"),
             CongDoan(ma="CD-0006", ten="Bế nổi", nhom="finishing", che_do_tinh="theo_san_luong",
                      pricing_basis="per_other", run_rate=20, requires_tooling=True,
-                     tooling_type="khuon_be", kieu_bu_hao="co_dinh", so_to_bu_hao=30,
+                     tooling_types=["khuon_be"], kieu_bu_hao="co_dinh", so_to_bu_hao=30,
                      nhom_may_cho_phep=["Bế"],
                      don_vi_vao="to", don_vi_ra="cai",
                      cong_thuc_gia="so_luong * 20"),
         ])
         db.commit()
 
-    # --- Kho khuôn — khai TAY: tên ấn phẩm · loại · số kệ · tình trạng.
+    # --- Kho khuôn — khai TAY: tên ấn phẩm · loại.
     # `loai` khai sẵn: thiếu nó thì ô chọn dao ở bước lệnh không lọc được, bước Ép nhũ thấy cả dao
     # bế. (Ngày dự kiến có dao đã gỡ ở mg `0293`.)
     if _empty(db, KhuonBe):
         db.add_all([
-            KhuonBe(ma="KB-0001", ten="Khuôn bế hộp bánh Trung thu", loai="khuon_be",
-                    so_ke="Kệ A1 — xưởng sau in", tinh_trang="dang_dung"),
-            KhuonBe(ma="KB-0002", ten="Khuôn bế hộp Ivory 12×8×5", loai="khuon_be",
-                    so_ke="Kệ A2 — xưởng sau in", tinh_trang="dang_dung"),
-            KhuonBe(ma="KB-0003", ten="Khuôn bế tem decal tròn Ø40", loai="khuon_be",
-                    so_ke="Kệ B1 — kho khuôn", tinh_trang="dang_dung"),
+            KhuonBe(ma="KB-0001", ten="Khuôn bế hộp bánh Trung thu", loai="khuon_be"),
+            KhuonBe(ma="KB-0002", ten="Khuôn bế hộp Ivory 12×8×5", loai="khuon_be"),
+            KhuonBe(ma="KB-0003", ten="Khuôn bế tem decal tròn Ø40", loai="khuon_be"),
             KhuonBe(ma="KB-0004", ten="Khuôn bế thùng carton sóng B 40×30×25", loai="khuon_be",
-                    so_ke="Kệ C3 — kho khuôn", tinh_trang="hong",
                     ghi_chu="Dao mòn góc, cần mài lại trước khi tái dùng"),
             KhuonBe(ma="KB-0005", ten="Khuôn bế túi giấy quai xách", loai="khuon_be",
-                    so_ke="Kệ B4 — kho khuôn", tinh_trang="thanh_ly",
                     ghi_chu="Mẫu cũ, khách đã đổi thiết kế"),
         ])
         db.commit()

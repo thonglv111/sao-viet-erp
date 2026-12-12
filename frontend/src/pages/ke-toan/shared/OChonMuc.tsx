@@ -11,6 +11,8 @@ import { OF, idO } from "./KhungFormPhieu";
 
 /** Danh mục ít dòng, đổi hiếm — nhớ theo loại trong phiên trang, form mở lần hai khỏi chờ. */
 const nho = new Map<string, MucThuChi[]>();
+/** Lần gọi đang bay theo loại: hai ô cùng mở một lúc (hoặc React nạp lại hiệu ứng) dùng chung MỘT yêu cầu. */
+const dangGoi = new Map<string, Promise<MucThuChi[]>>();
 
 /** `chiDangDung` false = cả mục đã ngừng (bộ lọc danh sách phiếu). Kèm cả mục cố định (`co_dinh`) —
  *  bộ lọc cần chúng; ô chọn trên phiếu tự loại ra. */
@@ -26,11 +28,17 @@ export function useMucThuChi(
   useEffect(() => {
     if (!token) return;
     let bo = false;
-    api.mucThuChi
-      .list(token, loai, chiDangDung)
-      .then((r) => {
-        nho.set(khoa, r.items);
-        if (!bo) setDs(r.items);
+    let goi = dangGoi.get(khoa);
+    if (!goi) {
+      goi = api.mucThuChi.list(token, loai, chiDangDung).then((r) => r.items);
+      dangGoi.set(khoa, goi);
+      const xong = () => { if (dangGoi.get(khoa) === goi) dangGoi.delete(khoa); };
+      goi.then(xong, xong);
+    }
+    goi
+      .then((items) => {
+        nho.set(khoa, items);
+        if (!bo) setDs(items);
       })
       .catch(() => {
         if (!bo) setLoi("Không tải được danh mục mục thu chi.");

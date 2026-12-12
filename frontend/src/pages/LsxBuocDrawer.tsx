@@ -9,6 +9,9 @@
 // công đoạn" duy nhất ở bảng, nên người dùng không phải nhớ mình đang ở tầng lưu nào.
 //
 // Năng suất là snapshot chỉ đọc từ máy hoặc định mức đầu việc; người dùng chỉ nhập đè thời gian.
+import { MA_LOAI_KHUON, chuKichThuoc, chuLoaiKhuon, nhanLoaiKhuon } from "../lib/loaiKhuon";
+import { OSoLe } from "../components/OSoLe";
+import { ChonNgay } from "../components/ChonNgay";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LSX_LOAI_BUOC_LENH, type LsxLoaiBuoc } from "../api/client";
 import type { TgcTrangThaiViec } from "../api/thueGiaCong";
@@ -135,8 +138,11 @@ export function LsxBuocDrawer({
   tenSanPham: string;
   /** Tên khách của lệnh — để khối Khuôn nói rõ danh sách đang lọc theo ai. */
   tenKhach: string;
-  /** Tạo dao mới cho bước — trả id dao vừa tạo để gán luôn. */
-  onTaoKhuon: (input: { ten: string; loai: string | null }) => Promise<number>;
+  /** Tạo khuôn mới cho bước — trả khuôn vừa tạo để thêm vào danh sách của bước. */
+  onTaoKhuon: (input: {
+    buoc_id: number; ngay_can: string; ten: string; loai: string;
+    dai_cm?: number | null; rong_cm?: number | null;
+  }) => Promise<{ khuon: import("../api/client").KhuonChonDuoc; ma: string }>;
   /** Lượng gợi ý từng món cho bước đã lưu (`row.id`) — hỏi khi mở ngăn, không đi kèm chi tiết lệnh. */
   napGoiY?: (buocId: number) => Promise<EditRow["vat_tu_goi_y"]>;
   vatTuRefs: RefRow[] | null;
@@ -796,21 +802,8 @@ export function LsxBuocDrawer({
                   tenKhach={tenKhach}
                   khuonRefs={khuonRefs}
                   canUpdate={canUpdate}
-                  onChon={(id) => {
-                    // Gán ĐỦ bộ trường của dao, không chỉ id: thẻ DAG / bảng công đoạn đọc
-                    // `khuon_be_ma` + tình trạng, mà mấy trường đó trước chỉ có sau khi Lưu ⇒
-                    // chọn xong thẻ vẫn kêu "chưa chốt khuôn". Bỏ chọn thì xoá sạch, kẻo thẻ
-                    // còn giữ mã cũ. Dao vừa tạo chưa kịp vào danh sách ⇒ chỉ có id, Lưu xong
-                    // máy chủ trả đủ.
-                    const dao = id == null ? null : (khuonRefs ?? []).find((k) => k.id === id);
-                    onPatch({
-                      khuon_be_id: id,
-                      khuon_be_ma: dao?.ma ?? null,
-                      khuon_be_ten: dao?.ten ?? null,
-                      khuon_be_so_ke: dao?.so_ke ?? null,
-                      khuon_be_tinh_trang: dao?.tinh_trang ?? null,
-                    });
-                  }}
+                  onThem={(k) => onPatch({ khuons: [...row.khuons.filter((x) => x.id !== k.id), k] })}
+                  onBo={(id) => onPatch({ khuons: row.khuons.filter((x) => x.id !== id) })}
                   onTaoMoi={onTaoKhuon}
                 />
               )}
@@ -1177,113 +1170,80 @@ export function LsxBuocDrawer({
   );
 }
 
-/** Nhãn loại dụng cụ — khớp `khuon_be.LOAI_KHUON`. 01/10/2026: chỉ còn khuôn bế (ép kim / khung
- *  lụa đã gỡ; máy chủ không bật cờ "phải chốt khuôn" cho hai loại đó nên thẻ này không mở ra với
- *  chúng). Dòng chưa phân loại (`loai = null`) rơi về chữ chung. */
-const NHAN_TOOLING: Record<string, string> = {
-  khuon_be: "khuôn bế",
-};
-
-/** Tình trạng khuôn rút thành CHỮ NGẮN đứng cạnh tên trong ô chọn — chỉ hiện khi KHÔNG bình
- *  thường. Dao sẵn sàng thì để trống cho danh sách đỡ rối; đã chọn rồi mới xem câu đầy đủ ở
- *  `moTaTinhTrang`. */
-function nhanTinhTrangNgan(tt: string | null | undefined): string | undefined {
-  switch (tt) {
-    case "dang_dat_lam": return "ĐANG LÀM";
-    case "hong": return "HỎNG";
-    case "thanh_ly": return "ĐÃ THANH LÝ";
-    default: return undefined;
-  }
-}
-
-/** Ba MỨC của tình trạng dao */
-function nhomTinhTrang(tt: string | null | undefined): "san" | "cho" | "hong" {
-  if (tt === "hong" || tt === "thanh_ly") return "hong";
-  if (tt === "dang_dat_lam") return "cho";
-  return "san";
-}
-
-/** Một câu trả lời trọn vẹn cho "dao này dùng được chưa, lấy ở đâu". */
-function moTaTinhTrang(dao: { so_ke?: string | null; tinh_trang?: string } | null): string {
-  if (!dao) return "Chưa nạp được thông tin khuôn — bấm Làm mới ở đầu màn.";
-  switch (dao.tinh_trang) {
-    case "dang_dat_lam":
-      // Không kèm ngày dự kiến nữa (mg `0293` gỡ cột): mốc đó chưa ai cập nhật bao giờ. Người theo
-      // dõi dao đổi tình trạng khi cầm được nó — đó mới là tin nói ra được.
-      return "Đang đặt làm — chưa có trong tay. Bước này chưa chạy được.";
-    case "hong":
-      return "Khuôn HỎNG — không dùng được. Chọn con khác hoặc làm khuôn mới.";
-    case "thanh_ly":
-      return "Khuôn ĐÃ THANH LÝ — không còn trong kho. Chọn con khác hoặc làm khuôn mới.";
-    default:
-      return dao.so_ke ? `Có sẵn — lấy tại ${dao.so_ke}` : "Có sẵn — chưa khai số kệ";
-  }
-}
-
-/** Khối KHUÔN của một bước */
+/** Khối KHUÔN của một bước: nhiều khuôn, mỗi khuôn một dòng có nút bỏ, thêm từ danh sách của khách. */
 function KhuonCuaBuoc({
   row,
   tenSanPham,
   tenKhach,
   khuonRefs,
   canUpdate,
-  onChon,
+  onThem,
+  onBo,
   onTaoMoi,
 }: {
   row: EditRow;
   tenSanPham: string;
   /** Tên khách của lệnh — CHỈ để nói ra thành lời cái bộ lọc server đã áp. Danh sách chỉ có vài
-   *  dòng nên dễ tưởng kho rỗng; ghi tên khách ra thì người chốt dao biết ngay vì sao ngắn. */
+   *  dòng nên dễ tưởng kho rỗng; ghi tên khách ra thì người chốt khuôn biết ngay vì sao ngắn. */
   tenKhach: string;
   khuonRefs: import("../api/client").KhuonChonDuoc[] | null;
   canUpdate: boolean;
-  onChon: (id: number | null) => void;
-  onTaoMoi: (input: { ten: string; loai: string | null }) => Promise<number>;
+  onThem: (k: import("../api/client").KhuonCuaBuoc) => void;
+  onBo: (id: number) => void;
+  onTaoMoi: (input: {
+    buoc_id: number; ngay_can: string; ten: string; loai: string;
+    dai_cm?: number | null; rong_cm?: number | null;
+  }) => Promise<{ khuon: import("../api/client").KhuonChonDuoc; ma: string }>;
 }) {
   const [moTaoMoi, setMoTaoMoi] = useState(false);
   const [tenMoi, setTenMoi] = useState("");
+  const [loaiMoi, setLoaiMoi] = useState<string>("");
+  const [daiMoi, setDaiMoi] = useState(0);
+  const [rongMoi, setRongMoi] = useState(0);
   const [dangTao, setDangTao] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
+  const [ngayCan, setNgayCan] = useState("");
+  const [daGui, setDaGui] = useState<string | null>(null);
 
-  const nhanLoai = NHAN_TOOLING[row.tooling_type ?? ""] ?? "khuôn / khung";
+  const nhanLoai = chuLoaiKhuon(row.tooling_types);
+  const nhieuLoai = row.tooling_types.length > 1;
+  const daChonId = useMemo(() => new Set(row.khuons.map((k) => k.id)), [row.khuons]);
 
-  const chonDuoc = useMemo(() => {
-    const ds = khuonRefs ?? [];
-    return ds.filter((k) => !row.tooling_type || !k.loai || k.loai === row.tooling_type);
-  }, [khuonRefs, row.tooling_type]);
-
-  // Ô chọn là `<Select>` gõ-lọc (bỏ dấu), không phải `<select>` gốc: kho dao của một khách lặp
-  // lại vẫn tới vài chục con và tên chúng na ná nhau ("hộp bánh 20×20", "hộp bánh 20×25"), cuộn
-  // tay để tìm là chỗ người ta bỏ cuộc rồi bấm "Làm khuôn mới" — đặt lại con dao đang nằm trên kệ.
-  // MÃ + SỐ KỆ xuống dòng phụ chứ không bỏ đi như ô vật tư/máy: ở đây mã là thứ dán trên con dao
-  // và số kệ là chỗ đi lấy nó, hai thứ đều phải đọc được lúc chọn. `khopGanDung` quét cả dòng phụ
-  // nên gõ "kb-0002" hay "b1" vẫn ra.
-  const khuonOpts = useMemo<SelectOption<string>[]>(
-    () => chonDuoc.map((k) => ({
-      value: String(k.id),
-      label: k.ten || k.ma,
-      sub: k.so_ke ? `${k.ma} (${k.so_ke})` : k.ma,
-      hint: nhanTinhTrangNgan(k.tinh_trang),
-    })),
-    [chonDuoc],
+  // Khuôn của khách đúng loại của bước, chưa chọn. Ô chọn là `<Select>` gõ-lọc (bỏ dấu): kho khuôn
+  // của một khách lặp lại vẫn tới vài chục con tên na ná nhau, cuộn tay để tìm là chỗ người ta bỏ
+  // cuộc rồi bấm "Làm khuôn mới" — đặt làm lại cái đã có.
+  const chonDuoc = useMemo(
+    () => (khuonRefs ?? [])
+      .filter((k) => !row.tooling_types.length || !k.loai || row.tooling_types.includes(k.loai))
+      .filter((k) => !daChonId.has(k.id)),
+    [khuonRefs, row.tooling_types, daChonId],
   );
-
-  const dao = useMemo(() => {
-    if (row.khuon_be_id == null) return null;
-    const trong = (khuonRefs ?? []).find((k) => k.id === row.khuon_be_id);
-    if (trong) return trong;
-    if (!row.khuon_be_ma && !row.khuon_be_ten) return null;
-    return {
-      id: row.khuon_be_id,
-      ma: row.khuon_be_ma ?? `#${row.khuon_be_id}`,
-      ten: row.khuon_be_ten ?? "",
-      loai: row.tooling_type,
-      so_ke: row.khuon_be_so_ke,
-      tinh_trang: row.khuon_be_tinh_trang ?? "",
+  // Nhóm theo loại (thứ tự chuẩn bốn loại) để bước nhiều loại không trộn lẫn khuôn bế với ép kim.
+  const khuonOpts = useMemo<SelectOption<string>[]>(() => {
+    const thuTu = (l: string | null) => {
+      const i = MA_LOAI_KHUON.indexOf(l ?? "");
+      return i < 0 ? 99 : i;
     };
-  }, [row, khuonRefs]);
+    return [...chonDuoc]
+      .sort((a, b) => thuTu(a.loai) - thuTu(b.loai) || a.ma.localeCompare(b.ma))
+      .map((k) => ({
+        value: String(k.id),
+        label: k.ten || k.ma,
+        sub: [k.ma, nhieuLoai ? nhanLoaiKhuon(k.loai) : "", chuKichThuoc(k.dai_cm, k.rong_cm)]
+          .filter(Boolean).join(" "),
+      }));
+  }, [chonDuoc, nhieuLoai]);
 
-  const daChon = row.khuon_be_id != null;
+  // Ý ĐỊNH CỦA SALE chép từ phiếu tính giá, không có tiền. Đọc TRƯỚC khi chọn: không có dòng này
+  // thì kế hoạch chốt khuôn trong bóng tối, tới lúc lệch mới lòi ra ở hoá đơn.
+  const duKien = row.khuon_du_kien ?? [];
+  const saleBao = useMemo(() => {
+    if (duKien.length > 0) return `Sale báo giá làm mới ${duKien.length} khuôn:`;
+    if (row.khuon_nguon === "co_san") return "Sale báo giá dùng khuôn có sẵn";
+    if (row.khuon_nguon === "lam_moi") return "Sale báo giá làm khuôn mới";
+    return "";
+  }, [duKien.length, row.khuon_nguon]);
+  const lechSale = duKien.length > 0 && row.khuons.length === 0;
 
   async function taoMoi() {
     const ten = tenMoi.trim();
@@ -1291,12 +1251,32 @@ function KhuonCuaBuoc({
       setLoi("Cần tên khuôn.");
       return;
     }
+    const loai = loaiMoi || row.tooling_types[0] || "";
+    if (!ngayCan) {
+      setLoi("Cần ngày cần khuôn.");
+      return;
+    }
+    if (row.id == null) {
+      setLoi("Lưu công đoạn trước rồi mới yêu cầu mua khuôn.");
+      return;
+    }
     setDangTao(true);
     setLoi(null);
     try {
-      onChon(await onTaoMoi({ ten, loai: row.tooling_type }));
+      const { khuon: k, ma } = await onTaoMoi({
+        buoc_id: row.id, ngay_can: ngayCan, ten, loai,
+        dai_cm: daiMoi || null, rong_cm: rongMoi || null,
+      });
+      onThem({
+        id: k.id, ma: k.ma, ten: k.ten, loai: k.loai,
+        dai_cm: k.dai_cm ?? null, rong_cm: k.rong_cm ?? null, cho_ve_kho: true,
+      });
+      setDaGui(`Đã gửi yêu cầu mua khuôn ${ma}. Khuôn về kho thì lệnh tự đủ khuôn.`);
+      setNgayCan("");
       setMoTaoMoi(false);
       setTenMoi("");
+      setDaiMoi(0);
+      setRongMoi(0);
     } catch (e) {
       setLoi(e instanceof Error ? e.message : "Không tạo được khuôn.");
     } finally {
@@ -1310,38 +1290,58 @@ function KhuonCuaBuoc({
         <h3 className="khsx-section-card__title">Khuôn của bước ({nhanLoai})</h3>
       </div>
 
-      {/* Ý ĐỊNH CỦA SALE, chép từ phiếu tính giá — đọc TRƯỚC khi chọn dao (chốt 04/09/2026). Không
-          có dòng này thì kế hoạch chốt dao trong bóng tối: tiền khuôn đã báo cho khách rồi mà
-          người chốt không biết, tới lúc lệch mới lòi ra ở hoá đơn. */}
-      {row.khuon_nguon && (
-        <p className="khsx-khuon__y-dinh">
-          Sale báo:{" "}
-          {row.khuon_nguon === "lam_moi"
-            ? `làm khuôn mới${row.khuon_phi ? `, ${row.khuon_phi.toLocaleString("vi-VN")}đ` : ""}`
-            : "dùng khuôn có sẵn"}
+      {saleBao && (
+        <div className="khsx-khuon__y-dinh">
+          <p>{saleBao}</p>
+          {duKien.length > 0 && (
+            <ul>
+              {duKien.map((k, i) => (
+                <li key={i}>
+                  {[k.loai ? nhanLoaiKhuon(k.loai) : "Khuôn", chuKichThuoc(k.dai_cm, k.rong_cm)]
+                    .filter(Boolean).join(" ")}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {lechSale && (
+        <p className="khsx-field__hint">
+          Bước này chưa có khuôn nào. Chọn khuôn có sẵn của khách, hoặc bấm Yêu cầu mua khuôn.
         </p>
       )}
-      {/* NHẮC chứ không chặn: máy không biết xưởng sẽ báo lại khách hay tự nuốt chi phí. */}
-      {row.khuon_lech && <p className="khsx-khuon__lech">{row.khuon_lech}</p>}
 
-      {daChon ? (
-        <div className="khsx-khuon__da-chon">
-          <div className="khsx-khuon__hang1">
-            <span className="khsx-khuon__ma">{dao?.ma ?? `#${row.khuon_be_id}`}</span>
-            <span className="khsx-khuon__ten">{dao?.ten || "—"}</span>
-            {canUpdate && (
-              <button type="button" className="khsx-khuon__bo" onClick={() => onChon(null)}>
-                Bỏ chọn
-              </button>
-            )}
-          </div>
-          <span className={`khsx-khuon__tt khsx-khuon__tt--${nhomTinhTrang(dao?.tinh_trang)}`}>
-            {moTaTinhTrang(dao)}
-          </span>
-        </div>
-      ) : !canUpdate ? (
+      {row.khuons.length > 0 && (
+        <ul className="khsx-khuon__ds">
+          {row.khuons.map((k) => (
+            <li key={k.id} className="khsx-khuon__hang1">
+              <span className="khsx-khuon__ma">{k.ma}</span>
+              <span className="khsx-khuon__ten">{k.ten || "—"}</span>
+              {k.cho_ve_kho && <span className="khsx-khuon__kt">Chờ về kho</span>}
+              {nhieuLoai && k.loai && <span className="khsx-khuon__loai">{nhanLoaiKhuon(k.loai)}</span>}
+              {chuKichThuoc(k.dai_cm, k.rong_cm) && (
+                <span className="khsx-khuon__kt">{chuKichThuoc(k.dai_cm, k.rong_cm)}</span>
+              )}
+              {canUpdate && (
+                <button
+                  type="button"
+                  className="khsx-khuon__bo"
+                  aria-label={`Bỏ khuôn ${k.ma}`}
+                  onClick={() => onBo(k.id)}
+                >
+                  Bỏ
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {row.khuons.length === 0 && !canUpdate && (
         <span className="khsx-val-text">Chưa gán khuôn</span>
-      ) : moTaoMoi ? (
+      )}
+
+      {daGui && <span className="khsx-field__hint" role="status">{daGui}</span>}
+      {canUpdate && (moTaoMoi ? (
         <div className="khsx-khuon__form">
           <label className="khsx-field">
             <span className="khsx-field__label">Tên khuôn</span>
@@ -1353,15 +1353,39 @@ function KhuonCuaBuoc({
               autoFocus
             />
           </label>
+          {nhieuLoai && (
+            <label className="khsx-field">
+              <span className="khsx-field__label">Loại khuôn</span>
+              <select
+                className="khsx-input-std"
+                value={loaiMoi || row.tooling_types[0]}
+                onChange={(e) => setLoaiMoi(e.target.value)}
+              >
+                {row.tooling_types.map((l) => (
+                  <option key={l} value={l}>{nhanLoaiKhuon(l)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="khsx-field">
+            <span className="khsx-field__label">Ngày cần khuôn</span>
+            <ChonNgay className="khsx-input-std" required value={ngayCan} onChange={setNgayCan} />
+          </label>
+          <div className="khsx-khuon__kich-thuoc">
+            <label className="khsx-field">
+              <span className="khsx-field__label">Dài (cm)</span>
+              <OSoLe className="khsx-input-std" toiDaLe={2} value={daiMoi} onChange={setDaiMoi} />
+            </label>
+            <label className="khsx-field">
+              <span className="khsx-field__label">Rộng (cm)</span>
+              <OSoLe className="khsx-input-std" toiDaLe={2} value={rongMoi} onChange={setRongMoi} />
+            </label>
+          </div>
           <div className="khsx-khuon__form-nut">
-            <Button variant="primary" onClick={taoMoi} loading={dangTao}>Tạo khuôn</Button>
+            <Button variant="primary" onClick={taoMoi} loading={dangTao}>Gửi yêu cầu mua</Button>
             <Button variant="ghost" onClick={() => { setMoTaoMoi(false); setLoi(null); }}>Huỷ</Button>
           </div>
           {loi && <div className="khsx-alert" role="alert">{loi}</div>}
-          <span className="khsx-field__hint">
-            Khuôn mới vào kho ở tình trạng <b>đang đặt làm</b>. Có dao trong tay thì vào màn Khuôn
-            đổi tình trạng — mọi lệnh đang chờ nó tự cập nhật.
-          </span>
         </div>
       ) : (
         <>
@@ -1370,29 +1394,39 @@ function KhuonCuaBuoc({
               options={khuonOpts}
               value=""
               placeholder={chonDuoc.length > 0
-                ? `— chọn ${nhanLoai} có sẵn (${chonDuoc.length}) —`
-                : `— khách này chưa có ${nhanLoai} nào —`}
-              ariaLabel={`Chọn ${nhanLoai} có sẵn`}
+                ? `— thêm ${nhanLoai} có sẵn (${chonDuoc.length}) —`
+                : row.khuons.length > 0
+                  ? "— không còn khuôn nào để thêm —"
+                  : `— khách này chưa có ${nhanLoai} nào —`}
+              ariaLabel={`Thêm ${nhanLoai} có sẵn`}
               disabled={chonDuoc.length === 0}
               searchable
-              searchPlaceholder="Gõ tên, mã hoặc số kệ…"
+              searchPlaceholder="Gõ tên hoặc mã…"
               portal
-              onChange={(v) => v && onChon(Number(v))}
+              onChange={(v) => {
+                const k = chonDuoc.find((x) => String(x.id) === v);
+                if (k) {
+                  onThem({
+                    id: k.id, ma: k.ma, ten: k.ten, loai: k.loai,
+                    dai_cm: k.dai_cm ?? null, rong_cm: k.rong_cm ?? null,
+                  });
+                }
+              }}
             />
             <Button variant="secondary" onClick={() => { setMoTaoMoi(true); setTenMoi(tenSanPham); }}>
-              + Làm khuôn mới
+              Yêu cầu mua khuôn
             </Button>
           </div>
           {/* Nói THÀNH LỜI bộ lọc mà server đã áp (`lsx_service.khuon_chon_duoc`: khách của lệnh +
               loại của bước). Không có câu này thì danh sách 1–2 dòng trông y như kho rỗng, và
-              người chốt dao đi làm con dao mới trong khi khách khác đang giữ đúng con đó. */}
+              người chốt khuôn đi làm cái mới trong khi khách khác đang giữ đúng cái đó. */}
           <span className="khsx-field__hint">
-            Chỉ hiện {nhanLoai} của khách <b>{tenKhach || "— chưa có khách"}</b> — dụng cụ là của
-            khách, không dùng chéo. Chưa thấy con cần tìm thì kiểm ở màn Khuôn xem nó
+            Chỉ hiện {nhanLoai} của khách <b>{tenKhach || "— chưa có khách"}</b>, dụng cụ là của
+            khách, không dùng chéo. Chưa thấy khuôn cần tìm thì kiểm ở màn Khuôn xem nó
             đã gắn đúng khách chưa.
           </span>
         </>
-      )}
+      ))}
     </section>
   );
 }

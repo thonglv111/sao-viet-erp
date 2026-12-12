@@ -124,6 +124,7 @@ class LsxRepository:
             select(Lsx).where(Lsx.id == lsx_id).options(
                 selectinload(Lsx.cong_doans).selectinload(LsxCongDoan.vat_tus),
                 selectinload(Lsx.cong_doans).selectinload(LsxCongDoan.phu_thuoc),
+                selectinload(Lsx.cong_doans).selectinload(LsxCongDoan.khuons),
             )
         ).scalar_one_or_none()
 

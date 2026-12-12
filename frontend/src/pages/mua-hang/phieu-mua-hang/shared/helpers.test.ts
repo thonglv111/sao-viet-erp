@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { DonViDungDuoc, SupplierItemRow, SupplierRow } from "../../../../api/client";
 import {
-  chaoGiaChoMatHang, doiDonViDong, donViDoiDuoc, khoNhanThieuCanh, khoNhapTuDongMua, nhanKhoMua, supplierItemForLine,
+  chaoGiaChoMatHang, datTyLe, doiDonViDong, doiDonViForm, donViDoiDuoc, khoNhanThieuCanh, khoNhapTuDongMua,
+  canTyLe, giaTheoM2DuocChon, lineTotal, nhanKhoMua, soKhoUoc, supplierItemForLine,
 } from "./helpers";
 
 describe("nhanKhoMua", () => {
@@ -171,5 +172,85 @@ describe("doiDonViDong", () => {
   });
   it("khác họ ⇒ null", () => {
     expect(doiDonViDong({ unit: "kg", quantity: 30, expected_unit_price: 68_000 }, ds, "to")).toBeNull();
+  });
+});
+
+describe("tiền dòng sóng giá theo m²", () => {
+  it("2.100 tờ 520×1015 giá 4.820 đ/m² ra 5.342.392", () => {
+    const dong = {
+      item_name: "Sóng B", unit: "to", quantity: 2100, expected_unit_price: 4820,
+      discount_percent: 0, vat_percent: 0, gia_theo: "m2" as const, kho_rong: 520, kho_dai: 1015,
+    };
+    expect(lineTotal(dong)).toBe(5342392);
+    expect(lineTotal({ ...dong, gia_theo: null })).toBe(2100 * 4820);
+  });
+});
+
+describe("quy đổi hiện ngay ở form mua", () => {
+  const dv = (ma: string, goc: string, he: number, la = false): DonViDungDuoc =>
+    ({ ma, ten: ma, he_so: he, he_so_ve_goc: he, la_goc: la, dien_giai: "", goc, goc_ten: goc });
+  const kg = [dv("kg", "kg", 1, true), dv("tan", "kg", 1000), dv("thung", "thung", 1, true)];
+
+  it("keo mua thùng cần tỷ lệ, kg thì không; có tỷ lệ ra 150 kg", () => {
+    expect(canTyLe({ hang_loai: "vat_tu", unit: "thung" }, kg, "kg")).toBe(true);
+    expect(canTyLe({ hang_loai: "vat_tu", unit: "tan" }, kg, "kg")).toBe(false);
+    expect(canTyLe({ hang_loai: "giay", unit: "thung" }, kg, "kg")).toBe(false);
+    const d = { hang_loai: "vat_tu" as const, unit: "thung", quantity: 10, quy_doi: 15 };
+    expect(soKhoUoc(d, kg, { ma: "kg", ten: "kg" })?.so).toBe(150);
+    expect(soKhoUoc({ ...d, quy_doi: null }, kg, { ma: "kg", ten: "kg" })).toBeNull();
+  });
+
+  it("giấy 1.000 kg khổ 650 × 860 gsm 150 ra gần 11.926 tờ", () => {
+    const ds = [dv("to", "to", 1, true), dv("kg", "kg", 1)];
+    const r = soKhoUoc({ hang_loai: "giay", unit: "kg", quantity: 1000, kho_rong: 650, kho_dai: 860, dinh_luong: 150 }, ds, null);
+    expect(Math.round(r!.so)).toBe(11926);
+    expect(r!.ten).toBe("tờ");
+  });
+
+  it("sóng đếm tờ ra m² và được chọn giá theo m²; giấy thường thì không", () => {
+    const ds = [dv("to", "to", 1, true)];
+    const song = { hang_loai: "giay" as const, unit: "to", quantity: 2100, kho_rong: 650, kho_dai: 1015, dinh_luong: null };
+    expect(soKhoUoc(song, ds, null)?.so).toBeCloseTo(1385.475, 3);
+    expect(giaTheoM2DuocChon(song, ds)).toBe(true);
+    expect(giaTheoM2DuocChon({ ...song, dinh_luong: 150 }, ds)).toBe(false);
+  });
+});
+
+describe("đổi sang đơn vị khác nhóm trên form mua (keo 150 kg, 40.000 đ/kg)", () => {
+  const dv = (ma: string, goc: string, he: number): DonViDungDuoc =>
+    ({ ma, ten: ma, he_so: he, he_so_ve_goc: he, la_goc: ma === goc, dien_giai: "", goc });
+  const ds = [dv("kg", "kg", 1), dv("tan", "kg", 1000), dv("thung", "thung", 1)];
+  const chinh = { ma: "kg" };
+  const keo: any = { hang_loai: "vat_tu", unit: "kg", quantity: 150, expected_unit_price: 40_000 };
+  const ap = (l: any, p: any) => ({ ...l, ...p });
+
+  it("kg → thùng: giữ số đề nghị, xoá số lượng, để trống giá chờ tỷ lệ", () => {
+    const l = ap(keo, doiDonViForm(keo, ds, "thung"));
+    expect(l).toMatchObject({ unit: "thung", quantity: 0, expected_unit_price: 0, de_nghi: { so: 150, unit: "kg" }, gia_chinh: 40_000 });
+  });
+
+  it("gõ 15 ⇒ số lượng 10, giá 600.000; gõ 14,8 ⇒ làm tròn lên 11", () => {
+    const l = ap(keo, doiDonViForm(keo, ds, "thung"));
+    const a = ap(l, datTyLe(l, ds, chinh, 15));
+    expect(a).toMatchObject({ quy_doi: 15, quantity: 10, expected_unit_price: 600_000, so_tu_dien: true });
+    const b = ap(a, datTyLe(a, ds, chinh, 14.8));
+    expect(b).toMatchObject({ quantity: 11, expected_unit_price: 592_000 });
+  });
+
+  it("người lập đã sửa số lượng hoặc giá thì tỷ lệ không đè", () => {
+    const l = ap(keo, doiDonViForm(keo, ds, "thung"));
+    const sua = { ...l, quantity: 9, so_tu_dien: false, expected_unit_price: 550_000, gia_tu_sua: true };
+    expect(datTyLe(sua, ds, chinh, 15)).toEqual({ quy_doi: 15 });
+  });
+
+  it("đổi về kg trả 150 và 40.000; xoá tỷ lệ để trống lại số và giá", () => {
+    const l = ap(keo, doiDonViForm(keo, ds, "thung"));
+    const a = ap(l, datTyLe(l, ds, chinh, 15));
+    expect(ap(a, doiDonViForm(a, ds, "kg"))).toMatchObject({ unit: "kg", quantity: 150, expected_unit_price: 40_000, de_nghi: null });
+    expect(ap(a, datTyLe(a, ds, chinh, null))).toMatchObject({ quantity: 0, expected_unit_price: 0, quy_doi: null });
+  });
+
+  it("cùng nhóm vẫn quy số và giá: 150 kg ⇒ 0,15 tấn, giá 40.000.000/tấn", () => {
+    expect(doiDonViForm(keo, ds, "tan")).toMatchObject({ unit: "tan", quantity: 0.15, expected_unit_price: 40_000_000 });
   });
 });

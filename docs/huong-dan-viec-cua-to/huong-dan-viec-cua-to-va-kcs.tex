@@ -259,16 +259,17 @@ Bộ lọc \oo{Chưa bắt đầu được vì} ở đầu màn lọc đúng the
 
 \rong[0.85\linewidth]{vtt-25-nhan-khuon.png}
 
-Bước cần khuôn có dòng \oo{Khuôn} ở cột phải: mã khuôn, tên khuôn và tình trạng của khuôn. Lấy khuôn ra máy rồi
-bấm \so{1} \oo{Đã nhận khuôn}. Chip khuôn đổi thành \q{đã nhận}, Bắt đầu hết bị chặn vì khuôn.
-
-Khuôn làm mới còn ghi \q{đang đặt làm} (như ảnh trên) vẫn bấm nhận được: dao về tới tay thì bấm Đã nhận khuôn,
-danh mục Khuôn tự đổi khuôn sang Đang dùng. Dưới nút có dòng nhắc đúng câu này.
+Bước cần khuôn có dòng \oo{Khuôn} ở cột phải: mỗi khuôn một dòng gồm mã, tên và kích thước. Bước
+dùng nhiều khuôn thì dòng đổi tên thành \oo{Các khuôn}, chip ở danh sách ghi mã khuôn đầu kèm số khuôn còn lại
+(ví dụ \q{KB-0001 +2}). Mỗi khuôn ghi đang ở đâu: ở kho nào, vị trí nào, hay ở tổ nào. Khuôn còn nằm trong Kho khuôn thì bấm
+\so{1} \oo{Yêu cầu xuất khuôn}: kho nhận yêu cầu, xuất đủ khuôn của việc thì việc tự ghi đã nhận, tổ được báo ngay. Khuôn nằm hai kho
+thì ra hai yêu cầu. Khuôn chưa từng nhập kho thì lấy ra máy rồi bấm \oo{Đã nhận khuôn}, một lần bấm là nhận cả bộ.
+Khuôn đang ở tổ khác thì phần mềm báo tên tổ đó. Chip khuôn đổi thành \q{đã nhận}, Bắt đầu hết bị chặn vì khuôn.
 
 \rong[0.85\linewidth]{vtt-26-tra-khuon.png}
 
-Làm xong việc, nút \so{1} \oo{Trả khuôn về kệ} mới hiện. Cất khuôn rồi bấm để khuôn về lại kệ, việc khác dùng
-khuôn này mới nhận được.
+Làm xong việc, nút \so{1} \oo{Trả khuôn} mới hiện, bấm một lần. Khuôn từng xuất từ kho thì phần mềm gửi kho một yêu cầu nhập về đúng kho đã xuất, ghi vị trí cũ để thủ kho đặt lại. Phiếu nhập mang đúng giá vốn của lô đã xuất nên giá trị tồn Kho khuôn không đổi sau một vòng xuất, trả. Khuôn chưa từng nhập kho thì chỉ ghi là tổ đã trả.
+Lệnh đã đóng vẫn trả khuôn được. Quyền yêu cầu xuất và trả theo quyền Kho của tổ, giống xin vật tư.
 
 \Needspace*{14\baselineskip}
 \subsection{Đang chạy}\label{dang-chay}
@@ -640,7 +641,8 @@ xuất đúng phần đang lọc.
 \item[Tổ trước nói đã giao mà không thấy hàng?]
 Mở tab Giao và nhận. Dòng Nhận vào còn \q{chờ xác nhận} thì tổ
 trưởng bấm Xác nhận. Không có dòng nào là tổ trước chưa ghi sản lượng hoặc chưa đề xuất giao, hỏi tổ trước. Hàng
-thuê ngoài thì xem dòng hẹn về ở đầu Nhận vào: hàng về rồi thì bấm Nhận hàng gia công (mục ef{nhan-gia-cong}).
+thuê ngoài thì xem dòng hẹn về ở đầu Nhận vào: hàng về rồi thì bấm Nhận hàng gia công (mục 
+ef{nhan-gia-cong}).
 
 \item[Ghi nhầm số?]
 Tổ trưởng mở dòng Lần N ở tab Sản lượng, bấm Sửa số, ghi lý do (mục \ref{sua-so}).
@@ -648,7 +650,7 @@ Tổ trưởng mở dòng Lần N ở tab Sản lượng, bấm Sửa số, ghi 
 \item[Không bấm được Kết thúc?]
 Còn hàng tốt chưa đề xuất giao. Vào tab Giao và nhận bấm Đề xuất giao.
 
-\item[Không thấy nút Trả khuôn về kệ?]
+\item[Không thấy nút Trả khuôn?]
 Nút chỉ hiện sau khi việc đã Kết thúc.
 
 \item[Máy hư giữa ca?]

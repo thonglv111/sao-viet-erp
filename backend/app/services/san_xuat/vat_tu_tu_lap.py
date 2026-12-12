@@ -252,15 +252,16 @@ def huy_khi_thu_hoi(db: Session, *, goi_id: int, actor_id: int | None = None) ->
     audit = AuditLogRepository(db)
     da_huy: list[int] = []
     for cv in SanXuatRepository(db).cong_viec_cua_goi(goi_id):
-        for dn in vt_repo.cac_de_nghi(cv.id):
-            if not dn.stock_request_id:
-                continue
+        # Yêu cầu XUẤT khuôn đang mở của việc (mg 0518) huỷ cùng đợt với yêu cầu vật tư.
+        khuon_req_ids = [r for (r,) in db.query(StockRequest.id).filter(
+            StockRequest.khuon_cong_viec_id == cv.id, StockRequest.loai == "XUAT").all()]
+        for rid in [dn.stock_request_id for dn in vt_repo.cac_de_nghi(cv.id) if dn.stock_request_id] + khuon_req_ids:
             phieus = (db.query(StockVoucher)
-                      .filter(StockVoucher.request_id == dn.stock_request_id)
+                      .filter(StockVoucher.request_id == rid)
                       .order_by(StockVoucher.id)
                       .with_for_update().populate_existing().all())
-            req_repo.lock_for_update(dn.stock_request_id)
-            req = db.get(StockRequest, dn.stock_request_id, populate_existing=True)
+            req_repo.lock_for_update(rid)
+            req = db.get(StockRequest, rid, populate_existing=True)
             if req is None or req.trang_thai in (REQ_CANCELLED, REQ_REJECTED):
                 continue
             if any(v.trang_thai == VOUCHER_POSTED for v in phieus):

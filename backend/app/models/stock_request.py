@@ -148,6 +148,10 @@ class StockRequest(Base):
     vat_tu_tra_cong_viec_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("san_xuat_cong_viec.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    # NGUỒN KHUÔN CỦA TỔ (mg 0518): công việc (`san_xuat_cong_viec.id`) của tổ yêu cầu XUẤT khuôn ra
+    # bàn hoặc NHẬP khuôn trả về kho. Soft ref, cột RIÊNG: hai cột trên đang đếm vật tư và thành phẩm
+    # nên khuôn mà dùng chung là sai số ở bảng đối chiếu vật tư và số thành phẩm đã gửi kho.
+    khuon_cong_viec_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
 
     trang_thai: Mapped[str] = mapped_column(
         String(16), index=True, nullable=False, server_default=REQ_DRAFT, default=REQ_DRAFT
@@ -260,5 +264,9 @@ class StockRequestLine(Base):
     # lô gốc đã xuất ra hàng đó; ghi sổ chép sang lô mới ⇒ lô trả về thuộc họ lô gốc, nhận giá gốc kế
     # toán gõ sau và vẫn thuộc đơn / khách cũ. Soft ref `stock_lots.id`. NULL với mọi yêu cầu khác.
     lo_goc_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # TỶ LỆ QUY ĐỔI khai lúc mua (mg 0522): 1 `dvt` (thùng) = `quy_doi` đơn vị gốc (kg). Chỉ dòng yêu cầu NHẬP
+    # sinh từ đợt giao của vật tư khác mua theo đơn vị không đổi được về ĐVT chính; NULL = chưa khai, thủ kho
+    # gõ số nhập kho khi lập phiếu.
+    quy_doi: Mapped[float | None] = mapped_column(Numeric(16, 6), nullable=True)
 
     request: Mapped[StockRequest] = relationship("StockRequest", back_populates="lines")

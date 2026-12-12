@@ -330,8 +330,8 @@ export const NAV: NavSection[] = [
       // Hàng thương mại (08/11/2026, chỉ In Hà Phương): hàng mua về bán. Bản cài không bật phân hệ
       // `thuong_mai` thì máy chủ không trả module này ⇒ mục tự ẩn.
       { id: "hang-thuong-mai", label: "Hàng thương mại", icon: "store", module: "hang_thuong_mai" },
-      // Khuôn: kho khuôn bế của xưởng — khách · loại · số kệ ·
-      // tình trạng. Bước cần dụng cụ ở Lệnh sản xuất chọn từ đây. Nhan đề đổi 18/09/2026;
+      // Khuôn: kho khuôn bế của xưởng — tên · khách · loại.
+      // Bước cần dụng cụ ở Lệnh sản xuất chọn từ đây. Nhan đề đổi 18/09/2026;
       // `module` GIỮ chuỗi `khuon_be` vì nó nằm trong bảng phân quyền của DB thật.
       { id: "khuon-be", label: "Khuôn", icon: "dieCut", module: "khuon_be" },
       // Khai báo kho: màn CRUD tạo/sửa kho. Kho tạo ở đây tự hiện thành mục dưới SECTION "Kho hàng".

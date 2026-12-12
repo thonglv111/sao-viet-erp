@@ -175,7 +175,7 @@ class CongDoanIn(BaseModel):
     first_unit_floor: float | None = None
     min_charge: float | None = None
     requires_tooling: bool = False
-    tooling_type: str | None = None
+    tooling_types: list[str] | None = None
     spoilage_pct: float = Field(default=0, ge=0, le=100)
     inline_flag: bool = False
     ghi_chu: str | None = None
@@ -220,7 +220,7 @@ class CongDoanRow(BaseModel):
     first_unit_floor: float | None = None
     min_charge: float | None = None
     requires_tooling: bool
-    tooling_type: str | None = None
+    tooling_types: list[str] | None = None
     spoilage_pct: float
     inline_flag: bool
     ghi_chu: str | None = None

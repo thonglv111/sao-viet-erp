@@ -1,7 +1,8 @@
 """Mục thu chi router — CRUD danh mục (thân sinh từ `routers/catalog_base.make_catalog_router`).
 
 MODULE quyền = "dm_muc_thu_chi" (Cấu hình danh mục). ĐỌC mở thêm cho người lập phiếu chi / phiếu
-thu (ô chọn mục trên form) và người xem Báo cáo thu chi (ô Lọc theo mục, Chuyển sang mục…).
+thu (ô chọn mục trên form), người ghi hóa đơn mua (ô Mục chi của dòng dịch vụ) và người xem Báo cáo thu
+chi (ô Lọc theo mục, Chuyển sang mục…). Danh mục chỉ có tên và loại, không có tiền.
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ from .catalog_base import make_catalog_router
 router = APIRouter(prefix="/api/muc-thu-chi", tags=["muc-thu-chi"])
 MODULE = "dm_muc_thu_chi"
 _doc_muc = require_any_permission(
-    (MODULE, "read"), ("phieu_chi", "read"), ("phieu_thu", "read"), ("bao_cao_thu_chi", "read"))
+    (MODULE, "read"), ("phieu_chi", "read"), ("phieu_thu", "read"), ("bao_cao_thu_chi", "read"),
+    ("hoa_don_mua", "read"))
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> MucThuChiService:

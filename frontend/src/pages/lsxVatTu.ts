@@ -123,15 +123,15 @@ export function bangKeVatTu(args: {
       });
     }
 
-    if (c.khuon_be_id != null) {
+    for (const k of c.khuons ?? []) {
       dong.push({
         nhom: "dung_cu",
-        khoa: `khuon:${c.khuon_be_id}`,
-        ma: c.khuon_be_ma ?? null,
-        ten: c.khuon_be_ten ?? `Khuôn #${c.khuon_be_id}`,
+        khoa: `khuon:${k.id}`,
+        ma: k.ma ?? null,
+        ten: k.ten || `Khuôn #${k.id}`,
         so_luong: null,
         don_vi: null,
-        chu_thich: c.khuon_be_tinh_trang ?? null,
+        chu_thich: null,
       });
     }
 
@@ -147,7 +147,7 @@ export function bangKeVatTu(args: {
       sl_ra: soHoac0(c.so_luong_ra),
       dv_ra: nhanChang(c.don_vi_ra),
       dong,
-      thieu_khuon: Boolean(c.requires_tooling) && c.khuon_be_id == null,
+      thieu_khuon: Boolean(c.requires_tooling) && (c.khuons ?? []).length === 0,
     };
   });
 

@@ -331,11 +331,13 @@ class KhoanKyService:
         return ra
 
     def _chip_khuon(self, cap, den: datetime, khoan_map: dict) -> tuple[set[int], set[int]]:
-        """(lần ghi trùng khuôn, lần ghi khuôn mới) — đọc dao của bước lệnh, không ai tick (26/10/2026).
+        """(lần ghi trùng khuôn, lần ghi khuôn mới) — đọc khuôn của bước lệnh, không ai tick (26/10/2026).
 
-        Trùng khuôn: lần liền trước trên cùng máy (không máy ⇒ cùng tổ) dùng CÙNG dao — dao còn nằm
-        trên máy, kể cả qua đêm. Khuôn mới: lần ghi đầu tiên từng dùng con dao đó. Bước không trỏ
-        dao thì cả hai 0 (lên khuôn thường)."""
+        Một bước có thể dùng nhiều khuôn (12/12/2026). Trùng khuôn: lần liền trước trên cùng máy
+        (không máy ⇒ cùng tổ) dùng CÙNG BỘ khuôn — bộ còn nằm trên máy, kể cả qua đêm; giống một phần
+        thì không trùng. Khuôn mới: lần ghi đầu tiên từng dùng ít nhất một khuôn do lệnh làm mới; một
+        lần ghi chỉ ra một chip dù bước có bao nhiêu khuôn. Khuôn khai tay chạy lần đầu và bước không
+        khuôn thì cả hai 0 (lên khuôn thường, giá khuôn cũ)."""
         cap = {int(b.id): (b, cv) for c in ("trung_khuon", "khuon_moi")
                for b, cv in self._cap_dung_chip(cap, khoan_map, c)}
         if not cap:
@@ -344,7 +346,8 @@ class KhoanKyService:
         dao = self.repo.dao_cua_viec({int(cv.id) for _, cv in cap.values()} | {t[0] for t in truoc.values()})
         trung = {bid for bid, (_, cv) in cap.items()
                  if (k := dao.get(int(cv.id))) and bid in truoc and dao.get(truoc[bid][0]) == k}
-        dau = self.repo.lan_dau_cua_dao({dao[int(cv.id)] for _, cv in cap.values() if int(cv.id) in dao})
+        dau = self.repo.lan_dau_cua_dao(
+            {k for _, cv in cap.values() for k in dao.get(int(cv.id), ())})
         return trung, {bid for bid in cap if bid in dau}
 
     # ------------------------------------------------------------------ cả kỳ

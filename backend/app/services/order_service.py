@@ -361,11 +361,13 @@ class OrderService:
 
     def _detail(self, order: Order) -> OrderDetailOut:
         cust_name = None
+        khach_chua_gan = False
         if order.customer_id:
             from ..models.customer import Customer
 
             c = self.db.get(Customer, order.customer_id)
             cust_name = c.name if c else None
+            khach_chua_gan = c is not None and c.sale_user_id is None
         names = self._user_names([order.sale_user_id, order.ordered_by])
         m = self._money(order)
         # V5: danh sách phiếu thu cọc (PaymentReceipt nguồn đơn) — thay bản ghi OrderDeposit cũ.
@@ -411,7 +413,7 @@ class OrderService:
         return OrderDetailOut(
             # Truyền số tiền ĐÃ TÍNH ở trên: để trống thì `_row` gọi `_money` lần nữa ⇒ bốn câu SUM
             # chạy hai lần mỗi lần mở ngăn đơn (13/10/2026).
-            **self._row(order, cust_name, names.get(order.sale_user_id), q_code,
+            **self._row(order, cust_name, None if khach_chua_gan else names.get(order.sale_user_id), q_code,
                         agg={k: m[k] for k in ("total", "total_with_vat", "order_cost")},
                         received=m["deposit_received"], refunded=da_tra_lai,
                         tien_khach=tien_khach).model_dump(),
@@ -538,6 +540,8 @@ class OrderService:
             sort=sort, page=page, size=size, nguoi=nguoi, loc=loc,
         )
         sale_names = self._user_names([r.sale_user_id for r in rows])
+        khach = self.repo.khach_theo_ids({r.customer_id for r in rows if r.customer_id})
+        khach_chua_gan = {i for i, c in khach.items() if c.sale_user_id is None}
         q_codes = self._quote_codes([r.quotation_id for r in rows])
         # Gỡ N+1: 4 tổng tiền của MỌI đơn trên trang lấy bằng 2 câu gộp, thay vì 4 câu mỗi đơn.
         order_ids = [r.id for r in rows]
@@ -561,7 +565,8 @@ class OrderService:
             dang_cho = sx.get(o.id, {}).get("dang_cho", [])
             if tien_khach.get(o.id, (0, 0))[1] > 0:
                 dang_cho = [CHO_TRA_COC]
-            items.append(self._row(o, names.get(o.id), sale_names.get(o.sale_user_id),
+            ten_phu_trach = None if o.customer_id in khach_chua_gan else sale_names.get(o.sale_user_id)
+            items.append(self._row(o, names.get(o.id), ten_phu_trach,
                                    q_codes.get(o.quotation_id),
                                    agg=sums.get(o.id, {}), received=received.get(o.id, 0),
                                    line_sum=line_sums.get(o.id), refunded=tra.get(o.id, 0),

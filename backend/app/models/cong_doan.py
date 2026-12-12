@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base
+from .khuon_be import LOAI_KHUON
 
 # prepress=Trước In · print=In · finishing=Gia công sau in · other=Dịch vụ khác.
 # "other" = dịch vụ không thuộc dòng chế bản/in/sau-in (vd thuê ngoài đặc thù). Engine key theo
@@ -43,11 +44,9 @@ PRICING_BASIS = (
 # Dụng cụ DÙNG CHUNG mà bước phải mượn từ kho khuôn. Bật `requires_tooling` nghĩa là: lệnh PHẢI
 # gán một dòng khuôn có thật, và hai lệnh mượn cùng một khuôn không được xếp trùng giờ.
 #
-# 01/10/2026: CHỈ còn khuôn bế. `khuon_ep` (ép kim) và `khung_lua` đã gỡ khỏi lựa chọn — dữ liệu cũ
-# mang hai mã đó vẫn mở/lưu được (service chỉ chặn GÁN MỚI), nhưng không còn là dụng cụ lưu kho.
-TOOLING_TYPE = ("khuon_be",)
-# Mã đã gỡ — chỉ để hiện nhãn khi gặp dữ liệu cũ, KHÔNG cho chọn.
-TOOLING_TYPE_DA_GO = ("khuon_ep", "khung_lua")
+# 12/12/2026: một công đoạn tick được NHIỀU loại khuôn (`tooling_types`), cùng bộ mã với
+# `khuon_be.loai`. `khung_lua` đã gỡ — dữ liệu cũ vẫn mở/lưu được (service chỉ chặn GÁN MỚI).
+TOOLING_TYPE = LOAI_KHUON
 # Cách công đoạn tính bù hao: không / theo bậc số lượng (bảng bậc khai ngay trên công đoạn →
 # tra bậc theo SL) / cộng cố định `so_to_bu_hao` tờ (ép kim, UV… — không theo bảng).
 # 22/09/2026: `tra_bang` (trỏ 1 mã ở module Bù hao) đổi thành `theo_bac`, module Bù hao đã gỡ.
@@ -157,7 +156,11 @@ class CongDoan(Base):
     min_charge: Mapped[float | None] = mapped_column(Numeric(18, 2), nullable=True)         # sàn cả công đoạn
 
     requires_tooling: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_false(), default=False)
+    # CỘT CŨ, không còn code nào đọc (thay bằng `tooling_types`, mg 0513). Giữ lại vì migration
+    # chạy lúc bản code cũ còn phục vụ.
     tooling_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Loại khuôn bước cần dùng — `list[str]` thuộc `TOOLING_TYPE`. Chỉ có nghĩa khi `requires_tooling`.
+    tooling_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
     spoilage_pct: Mapped[float] = mapped_column(Numeric(6, 2), nullable=False, server_default="0", default=0)  # KHÔNG áp bước in
     inline_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_false(), default=False)
     cong_thuc_gia: Mapped[str | None] = mapped_column(Text, nullable=True)

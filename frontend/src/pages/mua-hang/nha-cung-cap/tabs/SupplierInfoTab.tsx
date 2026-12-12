@@ -146,6 +146,16 @@ export function SupplierInfoTab({
               {nhomGoiY.map((n) => <option key={n} value={n} />)}
             </datalist>
           </Dong>
+          <Dong nhan="Nhà làm khuôn">
+            <label className="ncc-a__tick">
+              <input
+                type="checkbox"
+                checked={!!form.lam_khuon}
+                onChange={(e) => doi({ lam_khuon: e.target.checked })}
+              />
+              <span>Nhà này làm khuôn: khuôn chỉ mua của nhà có tick, giấy và vật tư chỉ mua của nhà không tick.</span>
+            </label>
+          </Dong>
           <Dong nhan="Mã số thuế" batBuoc>
             <input
               className="ncc-a__o ncc-a__so"

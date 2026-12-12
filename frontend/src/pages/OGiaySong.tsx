@@ -40,7 +40,7 @@ export function OGiaySong({ giays, giayId, songId, onGiay, onSong }: Props) {
     [giays, giayId]);
   const songOpts = useMemo(() => luaChon(giays.filter(laSong), songId, "— Không sóng —"), [giays, songId]);
   const o = (nhan: string, opts: SelectOption<string>[], id: number | null, doi: (id: number | null) => void) => (
-    <label className="tg-field tg-span-3">
+    <label className="tg-field tg-span-6">
       <span className="tg-microlabel">{nhan}</span>
       <Select
         options={opts}

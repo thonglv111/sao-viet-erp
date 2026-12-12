@@ -1,4 +1,4 @@
-"""Pydantic schemas — Danh mục Khuôn bế (khai báo nơi lưu trữ)."""
+"""Pydantic schemas — Danh mục Khuôn bế."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -14,8 +14,10 @@ class KhuonBeIn(BaseModel):
     #: Khách đặt con dao + loại dao (mg 0205) — hai chiều lọc của ô chọn khuôn ở bước lệnh.
     khach_hang_id: int | None = None
     loai: str | None = None
-    so_ke: str | None = None
-    tinh_trang: str = "dang_dung"
+    dai_cm: float | None = None
+    rong_cm: float | None = None
+    #: Chọn từ danh sách tài khoản (`GET /api/khuon-be/nguoi-phu-trach`), không gõ tên.
+    nguoi_phu_trach_id: int | None = None
     ghi_chu: str | None = None
     active: bool = True
 
@@ -29,12 +31,19 @@ class KhuonBeRow(BaseModel):
     #: Tên khách — server ghép sẵn để màn khỏi phải tra danh mục Khách hàng cho từng dòng.
     khach_hang_ten: str | None = None
     loai: str | None = None
-    so_ke: str | None = None
-    tinh_trang: str
+    dai_cm: float | None = None
+    rong_cm: float | None = None
+    nguoi_phu_trach_id: int | None = None
+    nguoi_phu_trach_ten: str | None = None
     ghi_chu: str | None = None
     active: bool
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class NguoiPhuTrachRow(BaseModel):
+    id: int
+    ten: str
 
 
 class KhuonBeListOut(BaseModel):

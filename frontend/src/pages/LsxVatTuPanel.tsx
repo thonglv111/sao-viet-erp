@@ -16,14 +16,6 @@ import { nhanDonVi } from "./lsxBuoc";
 import { useNapTenDonVi } from "./tenDonVi";
 import type { BangKeVatTu, BuocKe, NhomVatTu, TongKe } from "./lsxVatTu";
 
-/** Nhãn tình trạng khuôn — cùng bộ mã với danh mục Khuôn. Mã lạ thì hiện mã trần, không nuốt. */
-const TINH_TRANG: Record<string, string> = {
-  dang_dung: "đang dùng",
-  dang_dat_lam: "đang đặt làm",
-  hong: "hỏng",
-  thanh_ly: "đã thanh lý",
-};
-
 const NHOM: { ma: NhomVatTu; nhan: string }[] = [
   { ma: "nvl", nhan: "NVL chính" },
   { ma: "vat_tu", nhan: "Phụ liệu" },
@@ -95,14 +87,12 @@ function OBuoc({ t, buocs }: { t: TongKe; buocs: BuocKe[] }) {
 }
 
 function HangMon({ t, buocs }: { t: TongKe; buocs: BuocKe[] }) {
-  const chu =
-    t.nhom === "dung_cu" && t.chu_thich ? (TINH_TRANG[t.chu_thich] ?? t.chu_thich) : t.chu_thich;
   return (
     <tr>
       <td className="khsx-vtbang__ma">{t.ma || ""}</td>
       <td className="khsx-vtbang__ten">
         <span className="khsx-vtbang__ten-txt">{t.ten}</span>
-        {chu && <span className="khsx-vtbang__sub">{chu}</span>}
+        {t.chu_thich && <span className="khsx-vtbang__sub">{t.chu_thich}</span>}
       </td>
       <td className="khsx-vtbang__sl">{t.so_luong != null ? num(t.so_luong) : "—"}</td>
       <td className="khsx-vtbang__dv">{t.don_vi ? nhanDonVi(t.don_vi) : ""}</td>

@@ -50,8 +50,8 @@ export function printPurchaseRequest(row: PurchaseRequestRow): boolean {
             ${line.note ? `<div class="muted">${html(line.note)}</div>` : ""}
           </td>
           <td class="center">${html(tenDonVi(line.unit) ?? line.unit)}</td>
-          <td class="num">${line.quantity.toLocaleString("vi-VN")}</td>
-          <td class="num">${html(money(line.expected_unit_price))}</td>
+          <td class="num">${line.quantity.toLocaleString("vi-VN")}${line.so_luong_kho != null ? `<div class="muted">= ${html(Math.round(line.so_luong_kho).toLocaleString("vi-VN"))} ${html(line.don_vi_kho_ten ?? line.don_vi_kho ?? "")}</div>` : ""}</td>
+          <td class="num">${html(money(line.expected_unit_price))}${line.gia_theo === "m2" ? " đ/m²" : ""}</td>
           <td class="num">${line.discount_percent}%</td>
           <td class="num">${html(money(line.discount_amount))}</td>
           <td class="num">${line.vat_percent}%</td>

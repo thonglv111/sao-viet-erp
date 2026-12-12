@@ -124,8 +124,8 @@ giá và bảng bù hao. Phiếu tính giá ghép các công đoạn thành chu�
 \kbn{kinh-doanh-tai-chinh}{chính sách tài chính} (hạn mức nợ, rào giá).
 \end{enumerate}
 
-Hai danh mục không cần khai trước. \kbn{danh-muc-khuon}{Khuôn bế}: phiếu tính giá chỉ hỏi có sẵn hay làm mới, khuôn
-cụ thể do Kế hoạch sản xuất chọn khi lên lệnh. \kbn{danh-muc-thanh-pham}{Thành phẩm}: phần mềm tự tạo khi chốt đơn
+Hai danh mục không cần khai trước. \kbn{danh-muc-khuon}{Khuôn}: phiếu tính giá cho chọn khuôn có sẵn của khách và
+gõ phí khuôn làm mới, Kế hoạch sản xuất lấy lại danh sách đó khi lên lệnh. \kbn{danh-muc-thanh-pham}{Thành phẩm}: phần mềm tự tạo khi chốt đơn
 hàng bán.
 
 Một việc không cần cho tính giá nhưng phải xong trước khi đơn đầu tiên xuống xưởng: có người giữ quyền
@@ -173,6 +173,9 @@ không thấy chi tiết giá vốn và công thức, trên phiếu tính giá c
 Báo giá và đơn luôn đứng tên người phụ trách khách, kể cả khi trợ lý lập hộ. Ví dụ ở chương này: Admin lập báo giá
 cho khách CAFÉ KATINAT, nhưng báo giá ghi \oo{NV phụ trách Nguyễn Thị Huyên}, vì chị Huyên phụ trách khách đó.
 Người phụ trách cũng là người hưởng hoa hồng khi tiền về (chương \ref{tien}).
+
+Khách chưa gán người phụ trách thì cột \oo{Phụ trách} của đơn để trống, và lọc theo tên nhân viên không ra đơn đó.
+Hoa hồng của đơn khi ấy vẫn tính cho người lập báo giá, nên gán người phụ trách cho khách trước khi lập báo giá.
 
 Quyền cụ thể từng vai do quản trị phần mềm cài, xem \kb{kinh-doanh-quyen}{Quyền của sáu màn}. Bảng và nút nào bạn không thấy trong tài liệu này là do vai của bạn chưa được bật.
 
@@ -396,16 +399,22 @@ mục Vật tư khác. Chip lạ không hiểu nghĩa thì tra \kb{phu-luc-chip}
 \canh{0.6}{kd-15-sp-3.png}{%
 Bước nào trong danh mục có bật \oo{Bước này cần khuôn} thì hiện khối \oo{Phí khuôn}:
 
-\so{1} \oo{Có sẵn}: xưởng đã có khuôn của hàng này, không tính tiền.
+\so{1} \oo{Có sẵn}: liệt kê khuôn của khách này đúng loại của bước (mã, tên, kích thước), tick khuôn nào dùng.
+Khuôn có sẵn không tính tiền. Chưa chọn khách thì hiện nhắc chọn khách, khách chưa khai khuôn nào cũng có câu báo.
 
-\so{2} \oo{Làm mới}: gõ \oo{Phí làm khuôn}. Phí tính một lần cho cả lô, không nhân theo số lượng.
+\so{2} \oo{Làm mới}: mỗi khuôn một dòng gồm \oo{Loại}, \oo{Dài}, \oo{Rộng}, \oo{Chi phí}. Bấm \oo{+ Thêm khuôn}
+để thêm dòng, bấm dấu × để xoá dòng. Phí tính một lần cho cả lô, không nhân theo số lượng, dòng \oo{Σ phí khuôn}
+cộng các khuôn làm mới.
+
+Có thể tick cả hai ô: vừa dùng khuôn sẵn vừa làm thêm khuôn mới. Đổi khách của phiếu thì phần mềm bỏ tick khuôn có
+sẵn của khách cũ và báo một câu, khuôn làm mới giữ nguyên.
 
 \so{3} \so{4} Khối 5 và 6, mục \ref{tinh-gia-chi-phi}.
 
 \so{5} \oo{Xong} để đóng form.}
 
-Phiếu tính giá chỉ hỏi khuôn có sẵn hay làm mới, không chọn khuôn cụ thể trong kho. Chọn khuôn là việc của Kế hoạch
-sản xuất khi lên lệnh. Kho khuôn khai ở \kb{danh-muc-khuon}{Khuôn}.
+Phiếu tính giá ghi lại khuôn nào có sẵn, khuôn nào làm mới và phí. Kế hoạch sản xuất lấy danh sách này khi lên
+lệnh. Kho khuôn khai ở \kb{danh-muc-khuon}{Khuôn}.
 
 \Needspace*{14\baselineskip}
 \subsection{Khối 5 và 6: giao hàng, chi phí khác}\label{tinh-gia-chi-phi}

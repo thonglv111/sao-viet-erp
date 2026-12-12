@@ -767,7 +767,7 @@ def test_preview_live_tra_nhom_chi_phi_khac(client, auth_headers):
 
 # --- Nguồn khuôn: có sẵn hay làm mới (chốt 04/09/2026) -------------------------------------------
 def _row_khuon(**kw):
-    return {"cong_doan": {"requires_tooling": True, "tooling_type": "khuon_be", "ten": "Bế"},
+    return {"cong_doan": {"requires_tooling": True, "tooling_types": ["khuon_be"], "ten": "Bế"},
             "ten": "Bế", "phi_khuon": 0, **kw}
 
 
@@ -798,7 +798,7 @@ def test_khuon_da_co_tien_thi_im_lang():
 
 def test_buoc_khong_can_dung_cu_thi_khong_xet():
     from app.services import thanh_phan_engine as eng
-    row = {"cong_doan": {"requires_tooling": False, "tooling_type": None, "ten": "In"},
+    row = {"cong_doan": {"requires_tooling": False, "tooling_types": [], "ten": "In"},
            "ten": "In", "phi_khuon": 0}
     assert eng._canh_bao_khuon([row]) == []
 

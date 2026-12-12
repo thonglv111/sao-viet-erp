@@ -169,6 +169,17 @@ def _hoan_tat():
     )
 
 
+def _co_nguoi_phu_trach():
+    """Đơn có người phụ trách để HIỆN và LỌC: khách chưa gán ai thì coi như chưa có (12/12/2026),
+    dù `sale_user_id` vẫn ghi người lập để giữ quyền xem. Đơn không gắn khách thì theo đơn."""
+    khach_chua_gan = select(Customer.id).where(Customer.sale_user_id.is_(None))
+    return or_(Order.customer_id.is_(None), Order.customer_id.not_in(khach_chua_gan))
+
+
+def _nguoi_phu_trach_la(user_id: int):
+    return and_(Order.sale_user_id == user_id, _co_nguoi_phu_trach())
+
+
 @dataclass
 class LocDonHang:
     """Dải kỳ + bảng "Bộ lọc nâng cao" của danh sách Đơn hàng bán (06/10/2026).
@@ -585,7 +596,7 @@ class OrderRepository:
         if order_kind:
             conditions.append(Order.order_kind == order_kind)
         if nguoi is not None:   # hộp lọc NV phụ trách — AND với phạm vi, không vượt được tầm nhìn
-            conditions.append(Order.sale_user_id == nguoi)
+            conditions.append(_nguoi_phu_trach_la(nguoi))
         if loc is None:
             return conditions
         if loc.moc == "chot":
@@ -920,7 +931,7 @@ class OrderRepository:
         """{sale_user_id: số đơn} CHỈ trong tầm nhìn của người xem — nguồn hộp lọc NV phụ trách."""
         stmt = (
             select(Order.sale_user_id, func.count())
-            .where(Order.sale_user_id.is_not(None))
+            .where(Order.sale_user_id.is_not(None), _co_nguoi_phu_trach())
             .group_by(Order.sale_user_id)
         )
         cond = self._scope_condition(scope=scope, actor=actor)
@@ -951,7 +962,7 @@ class OrderRepository:
         if base is not None:
             stmt = stmt.where(base)
         if nguoi is not None:
-            stmt = stmt.where(Order.sale_user_id == nguoi)
+            stmt = stmt.where(_nguoi_phu_trach_la(nguoi))
         out: dict[int, dict] = {}
         for oid, status, pct, so_tien, num in self.db.execute(stmt):
             out[int(oid)] = {"status": status, "deposit_pct": pct, "deposit_amount": so_tien,

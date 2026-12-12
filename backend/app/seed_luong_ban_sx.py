@@ -170,7 +170,8 @@ def _ensure_cong_doan(db: Session) -> dict[str, int]:
             cong_thuc_gia=ct, run_rate=rate, setup_time=setup, nang_suat=ns,
             department_ids=[to_ids[to_ten]] if to_ten in to_ids else [],
             kieu_bu_hao=kieu_bh, so_to_bu_hao=so_to_bh,
-            requires_tooling=tooling, tooling_type=tooling_type, ghi_chu=ghi_chu,
+            requires_tooling=tooling, tooling_types=[tooling_type] if tooling_type else [],
+            ghi_chu=ghi_chu,
         ))
     cd_in = co_san.get("CD-0002")
     if cd_in is not None and not cd_in.setup_time:
@@ -258,7 +259,7 @@ def _ensure_khuon_the(db: Session, khach_ten: str | None) -> int | None:
     if kb is None:
         kb = KhuonBe(
             ma="KB-0006", ten="Khuôn bế thẻ nhân viên 54×86 (góc R3 + lỗ dây)",
-            so_ke="Kệ B2 — kho khuôn", loai="khuon_be", tinh_trang="dang_dung",
+            loai="khuon_be",
             ghi_chu="Bế 99 con/tờ 65×86.",
         )
         db.add(kb)

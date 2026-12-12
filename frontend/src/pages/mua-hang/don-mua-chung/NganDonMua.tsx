@@ -362,9 +362,10 @@ function CotPhai({
   onLoi: (msg: string | null) => void;
 }) {
   const khongDuyet = useTat()("duyet_don_mua");
-  const tienHang = row.lines.reduce((t, l) => t + l.quantity * l.expected_unit_price, 0);
+  const gia = (l: (typeof row.lines)[number]) => l.don_gia_dvt ?? l.expected_unit_price;
+  const tienHang = row.lines.reduce((t, l) => t + l.quantity * gia(l), 0);
   const tienGiam = row.lines.reduce(
-    (t, l) => t + Math.round((l.quantity * l.expected_unit_price * (l.discount_percent || 0)) / 100),
+    (t, l) => t + Math.round((l.quantity * gia(l) * (l.discount_percent || 0)) / 100),
     0,
   );
   const tienVat = Math.max(0, row.total_estimate - (tienHang - tienGiam));
@@ -643,7 +644,12 @@ function TabMatHang({ row, coHangVe, onMoLenh }: { row: PurchaseRequestRow; coHa
                     </td>
                     {coGiay && <td className="n">{l.hang_loai === "giay" ? (l.dinh_luong ?? "–") : ""}</td>}
                     <td>{dv(l.unit)}</td>
-                    <td className="n">{so(l.quantity)}</td>
+                    <td className="n">
+                      {so(l.quantity)}
+                      {l.so_luong_kho != null && (
+                        <div className="mh-mo3" title="Số kho sẽ nhận">= {so(l.so_luong_kho)} {l.don_vi_kho_ten ?? l.don_vi_kho}</div>
+                      )}
+                    </td>
                     {coHangVe && <td className="n">{ve > 0 ? so(ve) : <span className="mh-mo3">0</span>}</td>}
                     {coHangVe && (
                       <td className="n">
@@ -654,7 +660,8 @@ function TabMatHang({ row, coHangVe, onMoLenh }: { row: PurchaseRequestRow; coHa
                     )}
                     <td className="n">
                       {so(l.expected_unit_price)}
-                      {l.discount_percent > 0 && <span className="mh-tag">CK {l.discount_percent}%</span>}
+                      {l.gia_theo === "m2" && <span className="mh-tag mh-tag--duoi">đ/m²</span>}
+                      {l.discount_percent > 0 && <span className="mh-tag mh-tag--duoi">CK {l.discount_percent}%</span>}
                     </td>
                     <td className="n">{l.vat_percent}%</td>
                     <td className="n">{so(l.line_total)}</td>

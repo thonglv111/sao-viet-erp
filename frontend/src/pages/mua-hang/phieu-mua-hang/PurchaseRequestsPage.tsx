@@ -708,6 +708,8 @@ export function PurchaseRequestsPage({
         hang_id: line.hang_id ?? null,
         kho_rong: line.kho_rong ?? null,
         kho_dai: line.kho_dai ?? null,
+        quy_doi: line.quy_doi ?? null,
+        gia_theo: line.gia_theo ?? null,
         chon: dongDuocChon(line),
       })),
     };
@@ -825,6 +827,8 @@ export function PurchaseRequestsPage({
             // TÊN — danh mục đổi tên mà bảng giá NCC giữ tên cũ là báo "không bán" oan (14/10/2026).
             hang_loai: line.hang_loai ?? null,
             hang_id: line.hang_id ?? null,
+            quy_doi: line.quy_doi ?? null,
+            gia_theo: line.gia_theo ?? null,
             // Khổ MUA gửi cho giấy + vật tư (khổ tuỳ chọn, 27/10/2026); hàng khác để server ép 0.
             ...(coKho(line.hang_loai)
               ? { kho_rong: line.kho_rong ?? 0, kho_dai: line.kho_dai ?? 0 }

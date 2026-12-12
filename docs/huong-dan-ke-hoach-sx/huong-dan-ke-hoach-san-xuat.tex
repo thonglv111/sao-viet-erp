@@ -413,8 +413,8 @@ công có Cấu hình \& Số lượng, Nhà gia công, Vật tư, Phụ thuộc
 
 \so{3} Bộ phận nhận, cùng luật với cột Bộ phận làm ở bảng. Ô chọn có chỗ gõ tìm, mỗi dòng ghi số nhóm làm được.
 
-\so{4} Khuôn của bước: lời nhắn của sale về khuôn chép từ phiếu tính giá, ô chọn khuôn có sẵn của khách, hoặc
-\oo{+ Làm khuôn mới}. Chỉ hiện khuôn của đúng khách này.
+\so{4} Khuôn của bước: dòng \textit{Sale báo giá} liệt kê khuôn sale định làm mới (loại, dài, rộng, không có tiền), danh sách khuôn đã gán cho bước (mỗi khuôn một dòng, nút \oo{Bỏ}), ô thêm khuôn có sẵn của khách và nút
+\oo{Yêu cầu mua khuôn} (gõ tên, loại khi bước dùng nhiều loại, ngày cần khuôn, dài, rộng). Bấm \oo{Gửi yêu cầu mua} là một lần ra cả mã khuôn lẫn yêu cầu mua hàng, người lập lệnh không chọn nhà làm khuôn và không gõ giá, người mua khuôn bên Mua hàng lo tiếp. Nội dung yêu cầu mua hàng tự điền \q{Mua khuôn cho lệnh} kèm mã lệnh. Khuôn đang chờ mua ghi \q{Chờ về kho} cạnh mã, lệnh mang nhãn \oo{Chờ khuôn} ở danh sách lệnh sản xuất tới khi khuôn nhập vào Kho khuôn thì lệnh tự đủ khuôn và có thông báo. Huỷ yêu cầu mua thì khuôn đó ngừng dùng và lệnh không bị kẹt. Một bước gán được nhiều khuôn. Sale định làm mới mà bước chưa có khuôn nào thì có một câu nhắc, không chặn. Chỉ hiện khuôn của đúng khách này.
 
 \so{5} Sửa trong ngăn chưa lưu ngay. Bấm Xong để đóng ngăn rồi bấm Lưu công đoạn ở bảng chính.}
 
@@ -472,6 +472,8 @@ lệnh, tên món, mã phiếu mua.
 Cột Đã có cộng ba phần: đã cấp cho xưởng, đang giữ trong kho, đang giữ ở hàng sắp về. Các tình trạng khác:
 \q{Đang mua} (đã có phiếu mua chưa về), \q{Chờ hàng về} (đã giữ phần hàng sắp về), \q{Có trong kho} (đã giữ đủ), \q{Đã
 cấp cho xưởng}, \q{Nên nhả hàng} (lệnh hết việc mà còn giữ hàng), \q{Chưa tính được} (thiếu số để tính nhu cầu).
+Hàng đang mua đặt bằng đơn vị khác với kho (keo đặt thùng, giấy đặt kg) được đổi ra đơn vị kho theo tỷ lệ ghi trên đơn
+mua rồi mới trừ vào đúng ô nhu cầu. Đơn chưa ghi tỷ lệ thì chưa trừ được nên dòng vẫn báo thiếu.
 \oo{Xuất Excel} lấy đúng các dòng đang lọc.
 
 \Needspace*{14\baselineskip}

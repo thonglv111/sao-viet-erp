@@ -60,7 +60,8 @@ interface Props {
   onBatDau: () => void;
   /** Tổ tích "đã nhận khuôn/khung" — cổng DUY NHẤT mở nút Bắt đầu cho bước cần dụng cụ. */
   onNhanKhuon: () => void;
-  /** Tích trả khuôn về kệ sau khi làm xong (không bắt buộc, chỉ để kho biết dao đang ở đâu). */
+  onYeuCauXuatKhuon?: () => void;
+  /** Tích trả khuôn sau khi làm xong (không bắt buộc, chỉ để biết tổ còn giữ dao hay không). */
   onTraKhuon: () => void;
   onTamDung: () => void;
   onKetThuc: () => void;
@@ -170,7 +171,7 @@ function ThanhKeoNgan() {
 
 export function ThsxDrawer({
   chiTiet, loi = false, candidates, hoTroUngVien, ungVienHomNay = null, onMoChonNguoi, mayOptions, exec, busy,
-  onGiao, onRut, onBatDau, onNhanKhuon, onTraKhuon, onTamDung, onKetThuc, onClose, tabDau, dinhKemDem,
+  onGiao, onRut, onBatDau, onNhanKhuon, onYeuCauXuatKhuon, onTraKhuon, onTamDung, onKetThuc, onClose, tabDau, dinhKemDem,
   kcsTick, kcsLoiChoXem, cho, onXemKcs, tenTo, boPhan,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -234,7 +235,7 @@ export function ThsxDrawer({
   // ≥1 người đang giao — công nhật hay khoán đều được (09/10/2026 gỡ luật "≥1 thợ khoán").
   const coNguoi = rosterActive.length > 0;
   const done = tt === "completed";
-  const khuonChoNhan = !!cv?.khuon && !cv?.khuon_da_nhan;
+  const khuonChoNhan = (cv?.khuons?.length ?? 0) > 0 && !cv?.khuon_da_nhan;
   // Cổng routing (`dau_vao.kiem_bat_dau`): công đoạn trước chưa giao sang + mình chưa xác nhận nhận.
   const thieuDauVao = chiTiet?.thieu_dau_vao ?? [];
   // Cổng vật tư (`dau_vao.kiem_bat_dau`): chỉ chặn lần bắt đầu đầu, máy chủ đã tính sẵn câu.
@@ -315,7 +316,7 @@ export function ThsxDrawer({
     <ThsxCotPhai chiTiet={chiTiet} candidates={candidates} ungVienHomNay={ungVienHomNay}
       onMoChonNguoi={onMoChonNguoi} busy={busy} canAssign={canAssign} chuaGiaoChoToi={chuaGiaoChoToi}
       vuong={{ coNguoi, khuonChoNhan, thieuDauVao, vatTu, mayDung }}
-      onGiao={onGiao} onRut={onRut} onNhanKhuon={onNhanKhuon} onTraKhuon={onTraKhuon} dinhKemDem={dinhKemDem} hep={hep}
+      onGiao={onGiao} onRut={onRut} onNhanKhuon={onNhanKhuon} onYeuCauXuatKhuon={onYeuCauXuatKhuon} onTraKhuon={onTraKhuon} dinhKemDem={dinhKemDem} hep={hep}
       napTep={boPhan?.napTep} anVuong={!!boPhan} />
   );
 

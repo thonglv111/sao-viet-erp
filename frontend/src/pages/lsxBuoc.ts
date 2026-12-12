@@ -9,6 +9,8 @@ import type {
   LsxCongDoan,
   LsxCongDoanBody,
   LsxLoaiBuoc,
+  KhuonCuaBuoc,
+  KhuonDuKien,
 } from "../api/client";
 
 /** DANH MỤC chứa món của một dòng vật tư ở bước: `"giay"` = NVL chính (người lập lệnh tự chọn từ
@@ -47,22 +49,17 @@ export interface EditRow {
    *  sẵn hai ô đó (23/10/2026). */
   da_bat_dau: boolean;
   /** Hai cờ dụng cụ đọc từ danh mục Công đoạn — CHỈ ĐỌC, không gửi lên. Chúng quyết định bước có
-   *  hỏi khuôn không, và `tooling_type` là chiều lọc thứ hai của ô chọn dao.
+   *  hỏi khuôn không, và `tooling_types` là chiều lọc thứ hai của ô chọn dao.
    *  `khuon_be_id` là thứ người cấu hình lệnh chọn; bốn field còn lại là ảnh chụp để bày cho thợ. */
   requires_tooling: boolean;
-  tooling_type: string | null;
-  khuon_be_id: number | null;
-  khuon_be_ma: string | null;
-  khuon_be_ten: string | null;
-  khuon_be_so_ke: string | null;
-  khuon_be_tinh_trang: string | null;
+  tooling_types: string[];
+  /** Các khuôn đã gán cho bước, theo thứ tự chọn — thứ người cấu hình lệnh chọn và gửi lên. */
+  khuons: KhuonCuaBuoc[];
   /** Ý ĐỊNH của sale về khuôn, chép từ phiếu tính giá lúc dựng lệnh — CHỈ ĐỌC. Không phải quyết
-   *  định cuối (quyết định cuối là `khuon_be_id` do kế hoạch chốt); đứng cạnh nhau để so được. */
+   *  định cuối (quyết định cuối là `khuons` do kế hoạch chốt); đứng cạnh nhau để so được. */
   khuon_nguon: "co_san" | "lam_moi" | null;
   khuon_phi: number;
-  /** Câu nhắc khi ý định của sale lệch với con dao đã chốt — server dựng sẵn, `null` = không lệch.
-   *  NHẮC chứ không chặn: máy không biết xưởng sẽ báo lại khách hay tự nuốt, nên để người quyết. */
-  khuon_lech: string | null;
+  khuon_du_kien: KhuonDuKien[];
   // số lượng & hao hụt
   so_luong_vao: string;
   so_luong_ra: string;
@@ -184,15 +181,11 @@ export function toEdit(cd: LsxCongDoan): EditRow {
     may_id: cd.may_id,
     da_bat_dau: !!cd.da_bat_dau,
     requires_tooling: !!cd.requires_tooling,
-    tooling_type: cd.tooling_type ?? null,
-    khuon_be_id: cd.khuon_be_id ?? null,
-    khuon_be_ma: cd.khuon_be_ma ?? null,
-    khuon_be_ten: cd.khuon_be_ten ?? null,
-    khuon_be_so_ke: cd.khuon_be_so_ke ?? null,
-    khuon_be_tinh_trang: cd.khuon_be_tinh_trang ?? null,
+    tooling_types: cd.tooling_types ?? [],
+    khuons: cd.khuons ?? [],
     khuon_nguon: cd.khuon_nguon ?? null,
     khuon_phi: Number(cd.khuon_phi) || 0,
-    khuon_lech: cd.khuon_lech ?? null,
+    khuon_du_kien: cd.khuon_du_kien ?? [],
     so_luong_vao: s(cd.so_luong_vao),
     so_luong_ra: s(cd.so_luong_ra),
     // ĐỂ TRỐNG là một CÂU TRẢ LỜI ("bước ngoài dòng giấy" — ghi kẽm, đóng thùng), không phải
@@ -370,9 +363,8 @@ export function emptyRow(): EditRow {
   return {
     key: newKey(), id: null, cong_doan_id: null, ten: "", nhom: null, loai_buoc: "may",
     department_id: null, department_ten: null, bo_phan_chon: [], may_id: null, da_bat_dau: false,
-    requires_tooling: false, tooling_type: null, khuon_be_id: null, khuon_be_ma: null,
-    khuon_be_ten: null, khuon_be_so_ke: null, khuon_be_tinh_trang: null,
-    khuon_nguon: null, khuon_phi: 0, khuon_lech: null,
+    requires_tooling: false, tooling_types: [], khuons: [],
+    khuon_nguon: null, khuon_phi: 0, khuon_du_kien: [],
     so_luong_vao: "", so_luong_ra: "", don_vi_vao: "to", don_vi_ra: "to",
     tren_dong_giay: true, he_so_quy_doi: "",
     hao_hut: "", hao_hut_pct: "", so_luot_chay: "",
@@ -510,7 +502,7 @@ export function toBody(rows: EditRow[]): LsxCongDoanBody[] {
       // Thuê ngoài không tổ, không máy, không vật tư — gửi rỗng để khỏi lệch với server.
       department_id: ngoai ? null : r.department_id,
       may_id: ngoai ? null : r.may_id,
-      khuon_be_id: r.khuon_be_id,
+      khuon_be_ids: r.khuons.map((k) => k.id),
       so_luong_vao: n(r.so_luong_vao),
       so_luong_ra: n(r.so_luong_ra),
       don_vi_vao: r.don_vi_vao,

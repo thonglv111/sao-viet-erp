@@ -173,21 +173,18 @@ def test_tu_dien_khong_co_ma_trung_va_loai_hop_le():
         assert b["nhan"] and b["mo_ta"] and b["don_vi"], f"biến {b['ma']} thiếu nhãn/mô tả/đơn vị"
 
 
-def test_api_tra_dung_bo_loc():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-
-    with TestClient(app) as c:
-        tok = c.post("/api/auth/login",
-                     json={"username": "admin", "password": "admin123"}).json()["access_token"]
-        h = {"Authorization": f"Bearer {tok}"}
-        het = c.get("/api/bien-cong-thuc", headers=h).json()["items"]
-        assert len(het) == len(BIEN)
-        cd = c.get("/api/bien-cong-thuc?loai=cong_doan", headers=h).json()["items"]
-        assert {b["ma"] for b in cd} == ma_hop_le(LOAI_CONG_DOAN)
-        assert {b["ma"] for b in cd} == {b["ma"] for b in bien_cho(LOAI_CONG_DOAN)}
-        assert c.get("/api/bien-cong-thuc?loai=bay_ba", headers=h).status_code == 422
+def test_api_tra_dung_bo_loc(client):
+    # Dùng fixture `client`: nó dán lại ảnh DB đã seed (có tài khoản admin). TestClient tự dựng thì chạy
+    # trên DB trống khi test này đứng riêng, đăng nhập 401 và không có `access_token`.
+    tok = client.post("/api/auth/login",
+                      json={"username": "admin", "password": "admin123"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    het = client.get("/api/bien-cong-thuc", headers=h).json()["items"]
+    assert len(het) == len(BIEN)
+    cd = client.get("/api/bien-cong-thuc?loai=cong_doan", headers=h).json()["items"]
+    assert {b["ma"] for b in cd} == ma_hop_le(LOAI_CONG_DOAN)
+    assert {b["ma"] for b in cd} == {b["ma"] for b in bien_cho(LOAI_CONG_DOAN)}
+    assert client.get("/api/bien-cong-thuc?loai=bay_ba", headers=h).status_code == 422
 
 
 def test_moi_bien_deu_noi_duoc_SO_NAY_O_DAU_RA():

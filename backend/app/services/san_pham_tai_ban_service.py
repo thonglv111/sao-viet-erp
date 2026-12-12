@@ -14,7 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models.phieu_tinh_gia import PhieuThanhPhan
-from ..schemas.phieu_tinh_gia import BuocVatTuIn, ChiPhiKhacIn, ThanhPhamIn, ThanhPhanIn
+from ..schemas.phieu_tinh_gia import (
+    BuocVatTuIn, ChiPhiKhacIn, KhuonDongIn, ThanhPhamIn, ThanhPhanIn,
+)
 from .ptg_giay_buoc import bang_giay, chuyen_giay_buoc_len_san_pham, id_giay_cua_rows
 
 _DAU_MAP = str.maketrans({"đ": "d", "Đ": "D"})
@@ -82,6 +84,14 @@ def cau_hinh_tu_thanh_phan(tp: PhieuThanhPhan) -> dict:
                 # Đi CẶP với `phi_khuon`: thiếu nó thì thẻ nạp lại có tiền dao mà không nút nào được
                 # chọn, còn ô tiền (chỉ mở khi "làm mới") thì ẩn mất.
                 khuon_nguon=cd.khuon_nguon,
+                # Bước không có dòng khuôn nào thì để None: nạp lại giữ nguyên hai ô trên.
+                khuons=[
+                    KhuonDongIn(
+                        nguon=k.nguon, khuon_be_id=k.khuon_be_id, loai=k.loai,
+                        dai_cm=k.dai_cm, rong_cm=k.rong_cm, chi_phi=k.chi_phi,
+                    )
+                    for k in sorted(cd.khuons, key=lambda x: x.thu_tu)
+                ] or None,
                 # Bước chỉ còn vật tư (giấy/sóng ở sản phẩm, mg 0445) — dòng giấy sót lại thì bỏ.
                 vat_tus=[
                     BuocVatTuIn(vat_tu_id=v.vat_tu_id, gia_tri_chip=dict(v.gia_tri_chip or {}))
@@ -185,7 +195,18 @@ def lay_chi_tiet_khach_khac(db: Session, customer_id: int, tp_id: int,
     out = lay_chi_tiet(db, r.customer_id, tp_id)
     if out is not None:
         out["khach_ten"] = kh.name
+        out["thanh_phans"] = [_bo_khuon_co_san(c) for c in out["thanh_phans"]]
     return out
+
+
+def _bo_khuon_co_san(cau_hinh: dict) -> dict:
+    """Khuôn có sẵn là của khách giữ mã: không chép sang phiếu của khách khác."""
+    buocs = []
+    for b in cau_hinh.get("thanh_phams") or []:
+        if b.get("khuons"):
+            b = {**b, "khuons": [k for k in b["khuons"] if k.get("nguon") != "co_san"]}
+        buocs.append(b)
+    return {**cau_hinh, "thanh_phams": buocs}
 
 
 def lay_chi_tiet(db: Session, customer_id: int, tp_id: int) -> dict | None:

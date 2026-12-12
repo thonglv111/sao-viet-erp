@@ -9,7 +9,8 @@ Giá vốn TÍNH LẠI theo danh mục hôm nay (`compute_phieu_snapshot`) — b
 from __future__ import annotations
 
 from ..models.phieu_tinh_gia import (
-    PhieuBuocVatTu, PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhan, PhieuTinhGia,
+    PhieuBuocVatTu, PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhamKhuon, PhieuThanhPhan,
+    PhieuTinhGia,
 )
 
 # Ô đầu phiếu được chép. Ảnh chụp kết quả (`tong_gia_von`, `result_json`…) không chép — tính lại.
@@ -41,6 +42,9 @@ def nhan_ban(nguon: PhieuTinhGia, *, ma: str, actor) -> PhieuTinhGia:
             buoc_moi = _chep(PhieuThanhPham, buoc, bo_them={"thanh_phan_id"})
             for vt in buoc.vat_tus:
                 buoc_moi.vat_tus.append(_chep(PhieuBuocVatTu, vt, bo_them={"thanh_pham_id"}))
+            for k in buoc.khuons:
+                buoc_moi.khuons.append(
+                    _chep(PhieuThanhPhamKhuon, k, bo_them={"phieu_thanh_pham_id"}))
             tp_moi.thanh_phams.append(buoc_moi)
         for cp in tp.chi_phi_khacs:
             tp_moi.chi_phi_khacs.append(_chep(PhieuChiPhiKhac, cp, bo_them={"thanh_phan_id"}))

@@ -37,18 +37,6 @@ class SanXuatThucThiRepository:
             return self.db.get(SanXuatCongViec, cong_viec_id, with_for_update=True, populate_existing=True)
         return self.db.get(SanXuatCongViec, cong_viec_id)
 
-    def cong_viec_mo_theo_khuon(self, khuon_id: int) -> list[SanXuatCongViec]:
-        """Việc CHƯA xong mà ảnh chụp khuôn trỏ con dao `khuon_id` — để lật chữ tình trạng trong
-        ảnh chụp khi dao về. Việc đã xong bỏ qua: nó đã qua cổng nhận khuôn, chip đọc "đã nhận"."""
-        from ..models.san_xuat import CV_HOAN_THANH
-
-        return list(self.db.scalars(
-            select(SanXuatCongViec).where(
-                SanXuatCongViec.khuon_json["id"].as_integer() == khuon_id,
-                SanXuatCongViec.trang_thai != CV_HOAN_THANH,
-            )
-        ))
-
     def cong_doan_cua_viec(self, cv: SanXuatCongViec) -> CongDoan | None:
         """Công đoạn DANH MỤC đứng sau công việc, đi qua bước kế hoạch (bài ghép hoặc lệnh).
 

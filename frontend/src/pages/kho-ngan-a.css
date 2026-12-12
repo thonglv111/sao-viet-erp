@@ -168,6 +168,11 @@ button.kna-hang__anh:hover { border-color: var(--rule); }
 .kna-o-truong { display: block; min-width: 0; }
 .kna-o-truong > span { display: block; font-size: 12.5px; font-weight: 600; color: var(--ash); margin-bottom: 5px; }
 .kna-o-truong > span em { color: var(--tt-do-fg); font-style: normal; }
+/* Ô số kèm đơn vị (Số nhập kho): gọn cỡ ô số lượng, đơn vị liền bên phải — không để ô giãn hết bề ngang hàng phụ. */
+.kna-o-truong--so { width: fit-content; max-width: 100%; text-align: left; justify-self: start; }
+.kna-o-truong__hang { display: flex; align-items: center; gap: 6px; }
+.kna-o-truong__hang .kna-o { width: 110px; flex: 0 0 110px; }
+.kna-o-truong__hang .kna-dv { margin-left: 0; white-space: nowrap; }
 .kna-o-truong__goi { font-size: var(--fs-xs); color: var(--ash-2); margin-top: 4px; }
 .kna-form { display: flex; flex-direction: column; gap: 12px; }
 /* Ô "Cần xuất lúc": ngày giãn, giờ 100px cùng một hàng (mockup ban-to-hop-thoai-B #vat-tu). */
@@ -186,6 +191,8 @@ button.kna-hang__anh:hover { border-color: var(--rule); }
 .kna-sl__lon { font-size: 15px; font-variant-numeric: tabular-nums; }
 
 .kna-phu { display: grid; gap: 8px; padding: 2px 0 8px; white-space: normal; }
+/* Điện thoại: hàng phụ thành thẻ, nội dung trải hết bề ngang và canh trái (không co giữa thẻ). */
+.kna-bang__phu .kna-phu { width: 100%; justify-items: start; text-align: left; }
 .kna-phu__goi { font-size: var(--fs-xs); color: var(--ash-2); }
 .kna-phu__goi--ok { color: var(--tt-la-fg); }
 .kna-phu__goi--sai { color: var(--rust); }

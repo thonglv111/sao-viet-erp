@@ -35,7 +35,7 @@ import { XlKhoangNgay } from "./XlKhoangNgay";
 import { CO_NHIN, NhanKhoang, khoangTheoCo, laCoNhin, soTuan, type CoNhin } from "./xlKhoang";
 import { dauTuan, gioChu, soNgayGiua, themNgay } from "./xlShared";
 import { COT_THSX, ThsxDanhSach } from "./ThsxDanhSach";
-import { ChipKcs, ChipKhuon, ChipLoaiBuoc } from "../components/ChipBuoc";
+import { ChipKcs, ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "../components/ChipBuoc";
 import { ThsxTamDungHop } from "./thsx/ThsxTamDungHop";
 import { ThsxDrawer, type ThsxDrawerTab } from "./ThsxDrawer";
 import { type ThsxExec } from "./ThsxExecPanels";
@@ -660,9 +660,17 @@ export function ThucHienSxPage({
     }
   }, [mutate, token, selectedId]);
 
+  // Khuôn còn trong kho: tổ yêu cầu kho xuất (12/12/2026). Kho ghi sổ đủ thì việc tự ghi đã nhận.
+  const onYeuCauXuatKhuon = useCallback(() => {
+    if (selectedId != null) {
+      void mutate(() => api.sanXuat.yeuCauXuatKhuon(token!, selectedId),
+        "Đã gửi yêu cầu xuất khuôn cho kho.");
+    }
+  }, [mutate, token, selectedId]);
+
   const onTraKhuon = useCallback(() => {
     if (selectedId != null) {
-      void mutate(() => api.sanXuat.traKhuon(token!, selectedId), "Đã trả khuôn về kệ.");
+      void mutate(() => api.sanXuat.traKhuon(token!, selectedId), "Đã trả khuôn.");
     }
   }, [mutate, token, selectedId]);
 
@@ -1015,6 +1023,7 @@ export function ThucHienSxPage({
               onRut={onRut}
               onBatDau={onBatDau}
               onNhanKhuon={onNhanKhuon}
+              onYeuCauXuatKhuon={onYeuCauXuatKhuon}
               onTraKhuon={onTraKhuon}
               onTamDung={onTamDung}
               onKetThuc={onKetThuc}
@@ -1095,7 +1104,7 @@ function ListRow({ w, selected, onPick, cho }: {
         )}
         <ChipKcs so_lan={w.kcs_so_lan} loi={w.kcs_loi} />
         <ChipLoaiBuoc loai_buoc={w.loai_buoc} nha_cung_cap={w.nha_cung_cap} />
-        <ChipKhuon can_khuon={!!w.khuon} khuon={{ ...(w.khuon ?? {}), da_nhan: w.khuon_da_nhan }} />
+        <ChipKhuon can_khuon={w.khuons.length > 0} khuon={chipKhuonTuDs(w.khuons, w.khuon_da_nhan)} />
       </div>
     </button>
   );

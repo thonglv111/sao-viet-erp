@@ -131,6 +131,7 @@ def nhat_ky(db: Session, lsx_id: int) -> list[dict]:
     for r in reqs:
         chieu = "nhập" if r.loai == REQ_NHAP else "xuất"
         qua_audit = (r.san_xuat_cong_viec_id in da_co_audit or r.vat_tu_tra_cong_viec_id in da_co_audit
+                     or r.khuon_cong_viec_id in da_co_audit
                      or r.tgc_phieu_giao_id in tgc["phieu_giao"]
                      or r.tgc_phieu_nhan_id in tgc["phieu_nhan"])
         if not qua_audit:

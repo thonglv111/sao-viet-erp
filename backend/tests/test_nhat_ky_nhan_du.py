@@ -67,19 +67,15 @@ def test_anh_chup_bo_qua_cot_ky_thuat():
 
 
 def test_o_chon_in_nhan_khong_in_ma():
-    """Ô chọn lưu MÃ (`dang_dat_lam`, `khuon_ep`, `theo_bac`). In thẳng thì nhật ký ra
-    "Tình trạng dang_dat_lam → dang_dung" — đúng dòng người ta đọc được sau khi tổ bế tích nhận
-    khuôn. Chữ phải khớp ô chọn trên màn; mã lạ (giá trị cũ còn sót) thì giữ nguyên, không đoán."""
-    assert mo_ta_thay_doi({"tinh_trang": "dang_dat_lam"}, {"tinh_trang": "dang_dung"}) == [
-        "Tình trạng Đang đặt làm → Đang dùng"]
+    """Ô chọn lưu MÃ (`khuon_ep`, `theo_bac`). In thẳng thì nhật ký ra "Loại khuon_ep → khuon_be".
+    Chữ phải khớp ô chọn trên màn; mã lạ (giá trị cũ còn sót) thì giữ nguyên, không đoán."""
     assert mo_ta_thay_doi({"loai": None}, {"loai": "khung_lua"}) == ["Loại — → Khung lụa"]
     assert mo_ta_thay_doi(
         {"nhom": "print", "tooling_type": "khuon_be", "kieu_bu_hao": "khong"},
         {"nhom": "finishing", "tooling_type": "khuon_ep", "kieu_bu_hao": "theo_bac"},
-    ) == ["Nhóm In → Gia công sau in", "Loại dụng cụ Khuôn bế → Khuôn ép kim",
+    ) == ["Nhóm In → Gia công sau in", "Loại dụng cụ Khuôn bế đứt → Khuôn ép kim",
           "Bù hao Không bù hao → Theo bậc số lượng"]
-    assert mo_ta_thay_doi({"tinh_trang": "dang_dung"}, {"tinh_trang": "zz_la"}) == [
-        "Tình trạng Đang dùng → zz_la"]
+    assert mo_ta_thay_doi({"loai": "khuon_be"}, {"loai": "zz_la"}) == ["Loại Khuôn bế đứt → zz_la"]
 
 
 def test_moi_ma_cua_o_chon_deu_co_nhan():
@@ -89,8 +85,8 @@ def test_moi_ma_cua_o_chon_deu_co_nhan():
     from app.services.nhat_ky_danh_muc import GIA_TRI_NHAN
 
     bo = {
-        "tinh_trang": khuon_be.TINH_TRANG, "loai": khuon_be.LOAI_KHUON,
-        "nhom": cong_doan.NHOM, "tooling_type": cong_doan.TOOLING_TYPE,
+        "loai": khuon_be.LOAI_KHUON,
+        "nhom": cong_doan.NHOM, "tooling_types": cong_doan.TOOLING_TYPE,
         "kieu_bu_hao": cong_doan.KIEU_BU_HAO,
     }
     thieu = {truong: sorted(set(ma) - set(GIA_TRI_NHAN.get(truong, {})))

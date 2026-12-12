@@ -18,7 +18,7 @@ function buoc(p: Partial<LsxCongDoan> = {}): LsxCongDoan {
   return {
     id: seq, thu_tu: seq * 10, ten: `Bước ${seq}`,
     department_ten: null, may_ten: null,
-    tren_dong_giay: true, requires_tooling: false, khuon_be_id: null,
+    tren_dong_giay: true, requires_tooling: false, khuons: [],
     so_luong_vao: 0, so_luong_ra: 0, don_vi_vao: "to", don_vi_ra: "to",
     vat_tus: [], ...p,
   } as unknown as LsxCongDoan;
@@ -110,8 +110,10 @@ describe("bangKeVatTu", () => {
 
   it("khuôn dùng ở hai bước vẫn là MỘT con dao — không cộng thành 2", () => {
     seq = 0;
-    const dao = { khuon_be_id: 5, khuon_be_ma: "KB-0005", khuon_be_ten: "Dao bế hộp",
-                  khuon_be_tinh_trang: "dang_dung", requires_tooling: true };
+    const dao = {
+      khuons: [{ id: 5, ma: "KB-0005", ten: "Dao bế hộp", loai: "khuon_be", dai_cm: null, rong_cm: null }],
+      requires_tooling: true,
+    };
     const r = ke([buoc(dao), buoc(dao)]);
     const dc = r.tong.filter((x) => x.nhom === "dung_cu");
     expect(dc).toHaveLength(1);

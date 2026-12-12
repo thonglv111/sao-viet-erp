@@ -104,6 +104,8 @@ class SupplierIn(BaseModel):
     debt_cutoff_day: int | None = Field(default=None, ge=1, le=31)
     status: str = Field(default="active", max_length=16)
     note: str | None = Field(default=None, max_length=2000)
+    #: Nhà làm khuôn: mua khuôn chỉ chọn được nhà có cờ này.
+    lam_khuon: bool = False
     items: list[SupplierItemIn] = Field(default_factory=list)
 
 
@@ -156,6 +158,7 @@ class SupplierRow(BaseModel):
     credit_days: int | None = None
     debt_cutoff_day: int | None = None
     status: str
+    lam_khuon: bool = False
     note: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -249,7 +252,7 @@ class SoGiaOut(BaseModel):
 class PurchaseRequestLineIn(BaseModel):
     # Mặt hàng gốc (mg 0174). Client thường KHÔNG gửi — server tự kế thừa từ dòng YCMH nguồn
     # (`_chot_noi_dong`). Gửi thì thắng, vì thu mua đổi mặt hàng khi lập phiếu là hợp lệ.
-    hang_loai: str | None = Field(default=None, pattern="^(giay|vat_tu)$")
+    hang_loai: str | None = Field(default=None, pattern="^(giay|vat_tu|khuon)$")
     hang_id: int | None = Field(default=None, gt=0)
     item_name: str = Field(min_length=1, max_length=255)
     unit: str = Field(min_length=1, max_length=32)
@@ -264,6 +267,10 @@ class PurchaseRequestLineIn(BaseModel):
     #: Khổ MUA (mm) của giấy tờ. KHÔNG gửi ⇒ server chép khổ cần của dòng YCMH nguồn.
     kho_rong: int | None = Field(default=None, ge=0)
     kho_dai: int | None = Field(default=None, ge=0)
+    #: 1 ĐVT dòng = bao nhiêu ĐVT chính (vật tư khác mua theo đơn vị thêm). Dương; sai thì máy chủ báo lỗi.
+    quy_doi: float | None = None
+    #: None = giá theo ĐVT dòng; "m2" = giá một mét vuông (sóng đếm tờ). Giá trị khác máy chủ báo lỗi.
+    gia_theo: str | None = Field(default=None, max_length=8)
 
     @model_validator(mode="after")
     def _kho(self):
@@ -275,7 +282,7 @@ class DepartmentPurchaseRequestLineIn(BaseModel):
 
     # Mặt hàng gốc (mg 0174) — bảng cân đối vật tư gửi kèm khi bấm "Đề nghị mua", nhờ đó phiếu mua
     # sinh ra sau đó biết mình đang mua đúng lô giấy nào mà không phải ghép bằng tên.
-    hang_loai: str | None = Field(default=None, pattern="^(giay|vat_tu)$")
+    hang_loai: str | None = Field(default=None, pattern="^(giay|vat_tu|khuon)$")
     hang_id: int | None = Field(default=None, gt=0)
     item_name: str = Field(min_length=1, max_length=255)
     unit: str = Field(min_length=1, max_length=32)
@@ -298,7 +305,7 @@ class YeuCauMuaNguonLenhIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    hang_loai: str = Field(pattern="^(giay|vat_tu)$")
+    hang_loai: str = Field(pattern="^(giay|vat_tu|khuon)$")
     hang_id: int = Field(gt=0)
     #: Khổ của dòng giấy (0 · 0 với vật tư khác) — `_khoa_dong` mang khổ từ spec giấy tờ × khổ.
     kho_rong: int = Field(default=0, ge=0)
@@ -418,6 +425,9 @@ class PurchaseRequestLineOut(BaseModel):
     # None = chưa khai lúc nhận hàng ⇒ hiểu là nhận đủ `quantity`.
     received_quantity: float | None = None
     expected_unit_price: int
+    #: Đơn giá theo ĐVT đếm của dòng, CHƯA làm tròn (sóng giá m² thì giá m² × rộng × dài): nơi nào tự nhân
+    #: số lượng thì dùng số này, đừng nhân `expected_unit_price`.
+    don_gia_dvt: float | None = None
     discount_percent: float
     discount_amount: int
     vat_percent: float
@@ -444,6 +454,15 @@ class PurchaseRequestLineOut(BaseModel):
     loai_mua: str | None = None
     yeu_cau_ma: str | None = None
     mua_cho: list[MuaChoLenhOut] = Field(default_factory=list)
+    #: Quy đổi (mg 0521): 1 ĐVT dòng = bao nhiêu ĐVT chính; cách tính giá (None | "m2").
+    quy_doi: float | None = None
+    gia_theo: str | None = None
+    #: Số và đơn vị KHO sẽ nhận (giấy kg ra tờ, sóng m² ra tờ, vật tư × tỷ lệ). None khi không đổi hay chưa biết.
+    so_luong_kho: float | None = None
+    don_vi_kho: str | None = None
+    don_vi_kho_ten: str | None = None
+    #: Tỷ lệ của dòng mua gần nhất cùng vật tư cùng đơn vị — chỉ gợi ý, không tự điền.
+    ty_le_goi_y: float | None = None
 
 
 class LineFulfilmentOut(BaseModel):
@@ -636,6 +655,9 @@ class PurchaseDeliveryLineOut(BaseModel):
     #: Đơn giá chốt trên dòng đơn (chưa CK/VAT) và thành tiền phần tính tiền của dòng (đã CK/VAT) —
     #: đúng số `phan_bo_du_dot` cộng vào giá trị đợt.
     don_gia: int = 0
+    #: "m2" = `don_gia` là giá MỘT mét vuông (sóng đếm tờ); `don_gia_dvt` = đơn giá theo tờ chưa làm tròn.
+    gia_theo: str | None = None
+    don_gia_dvt: float | None = None
     thanh_tien: int = 0
     #: KHỔ THỰC NHẬN (giấy tờ): khổ lưu ở đợt, hoặc khổ đặt khi đợt không ghi. 0 · 0 với hàng khác.
     kho_rong: int = 0

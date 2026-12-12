@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models.customer import Customer
 from ..models.don_vi_do import DonViDo
+from ..models.khuon_be import KhuonBe
 from ..models.order import Order
 from ..models.vat_lieu_kho import NHAN_LOAI_GIAY, GiayGiaVersion, GiayNguyen, VatTuChip, VatTuInAn
 from .catalog_base import CatalogRepo
@@ -145,7 +146,17 @@ class _HangThuongMaiRepo(CatalogRepo):
         obj.la_hang_thuong_mai = True
 
 
+class _KhuonRepo(CatalogRepo):
+    """Khuôn dưới góc nhìn của KHO (tra mặt hàng `hang_loai="khuon"`). Danh mục khuôn khai ở màn Khuôn,
+    repo này chỉ để kho `get` / `by_ids` / `find_by_ma` như hai danh mục kia."""
+
+    model = KhuonBe
+    fields = ("ten", "ghi_chu", "active")
+    commit_on_write = False
+
+
 _REPOS = {
+    "khuon": _KhuonRepo,
     "giay": _GiayRepo,
     "vat_tu": _VatTuRepo,
     "thanh_pham": _ThanhPhamRepo,

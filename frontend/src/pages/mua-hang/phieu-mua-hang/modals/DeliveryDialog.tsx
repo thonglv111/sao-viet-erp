@@ -487,6 +487,12 @@ export function DeliveryDialog({
                             )}
                             {/* PHÉP CHIA HIỆN NGAY DƯỚI Ô GÕ: chỗ duy nhất người khai còn kịp thấy
                                 phần nào tính tiền trước khi số chạy vào công nợ. */}
+                            {/* Hàng mua theo đơn vị khác kho (thùng, kg ra tờ): số kho ước theo tỷ lệ trên đơn, thủ kho gõ số thật lúc nhập. */}
+                            {line.so_luong_kho != null && Number(line.quantity) > 0 && Number(dangGo) > 0 && (
+                              <div className="dfa-duoi" title="Số kho ước theo tỷ lệ ghi trên đơn">
+                                = {so((line.so_luong_kho * Number(dangGo)) / Number(line.quantity))} {line.don_vi_kho_ten ?? line.don_vi_kho}
+                              </div>
+                            )}
                             {chia.du > 0 && (
                               <div className="dfa-duoi">
                                 {so(chia.tinhTien)} tính tiền, <b>{so(chia.du)} dư 0 đ</b>

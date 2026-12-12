@@ -45,6 +45,7 @@ from ..purchase_service import (
     _ky_hieu_hoa_don,
     _money_round,
     _purchase_line_amounts,
+    don_gia_theo_dvt,
     phan_bo_du_dot,
     tinh_han_dot,
     tinh_han_tu_ngay,
@@ -226,7 +227,10 @@ class HoaDonMuaService:
                         "so_nhan": nhan,
                         "da_ghi": q_ghi,
                         "con_lai": con,
-                        "don_gia": int(dat.expected_unit_price or 0) if dat is not None else 0,
+                        "don_gia": int(round(don_gia_theo_dvt(dat))) if dat is not None else 0,
+                        "gia_theo": dat.gia_theo if dat is not None else None,
+                        "don_gia_m2": (int(dat.expected_unit_price or 0)
+                                       if dat is not None and dat.gia_theo else None),
                         "vat_pct": vat,
                         "tien_truoc_thue_goi_y": truoc,
                         "tien_thue_goi_y": thue,
@@ -532,7 +536,7 @@ class HoaDonMuaService:
         truoc, thue = tach_thue(tien, vat)
         return PurchaseInvoiceLine(
             kind=PIL_HANG, purchase_delivery_line_id=dl.id, purchase_request_id=po.id,
-            qty=qty, don_gia=int(dat.expected_unit_price or 0) if dat is not None else 0,
+            qty=qty, don_gia=int(round(don_gia_theo_dvt(dat))) if dat is not None else 0,
             vat_pct=vat, tien_truoc_thue=truoc, tien_thue=thue, thanh_tien=tien,
         )
 

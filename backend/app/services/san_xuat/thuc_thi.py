@@ -49,6 +49,7 @@ from ..may_trang_thai import NHAN as NHAN_TT_MAY
 from ..may_trang_thai import TT_RANH, trang_thai_may
 from ..quyen_to import VIEC_THUC_HIEN, gate_to
 from .dau_vao import bang_dv_viec, kiem_bat_dau
+from .khuon import ds_khuon, ma_khuon
 from .tinh_trang_nguoi import di_lam_nhieu, hom_nay, kiem_di_lam
 
 # Sai số làm tròn cột Numeric(18,3) — dưới ngưỡng này coi như đã giao hết.
@@ -308,10 +309,10 @@ def bat_dau(
     # Đây là ĐIỂM CHẶN DUY NHẤT của luật "bế phải có khuôn mới làm được" — ngày dự kiến có khuôn
     # KHÔNG chặn xếp lịch (chốt 04/09/2026), vì ngày đó thợ tự sửa trong danh mục nên không đủ tin
     # để chặn ai. Ở đây thì khác: người tích là người đang cầm con dao trong tay.
-    if cv.khuon_json and cv.khuon_nhan_luc is None:
-        ma_dao = (cv.khuon_json or {}).get("ma") or "khuôn"
+    if ds_khuon(cv) and cv.khuon_nhan_luc is None:
+        ma_dao = ma_khuon(cv) or "khuôn"
         raise ValueError(
-            f"Chưa nhận khuôn/khung ({ma_dao}) — tích “Đã nhận” trước khi bắt đầu."
+            f"Chưa nhận khuôn ({ma_dao}) — tích “Đã nhận” trước khi bắt đầu."
         )
 
     now = _moc()
@@ -607,10 +608,6 @@ def nhan_khuon(db: Session, *, user, cong_viec_id: int) -> dict:
 
     Tích MỘT LẦN, không gỡ được — gỡ ra thì cái mốc "ai nói dao đã ở đây, lúc mấy giờ" mất nghĩa,
     mà đó đúng là thứ duy nhất mở được cổng Bắt đầu ở trên.
-
-    Cầm được dao trong tay cũng là bằng chứng dao "làm mới" ĐÃ VỀ: danh mục lật `dang_dat_lam` →
-    `dang_dung` (16/09/2026). Không lật thì dao mang chữ "đang đặt làm" mãi, lệnh sau dùng lại vẫn
-    báo chưa về. Chỉ lật đúng `dang_dat_lam` — hỏng / thanh lý là người phán, cú tích không đè.
     """
     repo = SanXuatThucThiRepository(db)
     cv = _lay_cong_viec(repo, cong_viec_id)
@@ -618,63 +615,35 @@ def nhan_khuon(db: Session, *, user, cong_viec_id: int) -> dict:
 
     chan_neu_da_dong(db, cv)
     _gate(db, user, cv)
-    if not cv.khuon_json:
-        raise ValueError("Bước này không dùng khuôn/khung.")
+    if not ds_khuon(cv):
+        raise ValueError("Bước này không dùng khuôn.")
     if cv.khuon_nhan_luc is not None:
         raise ValueError("Khuôn của bước này đã được xác nhận nhận.")
+    # Khuôn còn nằm trong kho thì chưa có trên bàn: phải xin kho xuất (12/12/2026).
+    from .khuon_xuat_tra import chan_nhan_khi_con_trong_kho
+
+    chan_nhan_khi_con_trong_kho(db, cv)
     cv.khuon_nhan_luc = _moc()
     cv.khuon_nhan_by_id = getattr(user, "id", None)
     cv.version += 1
-    _lat_dao_da_ve(db, repo, user, cv)
-    _audit(db, user, "san_xuat_nhan_khuon", cv, detail=(cv.khuon_json or {}).get("ma") or "",
-           commit=False)
+    _audit(db, user, "san_xuat_nhan_khuon", cv, detail=ma_khuon(cv), commit=False)
     db.commit()
     return _ket_qua(cv)
 
 
-def _lat_dao_da_ve(db: Session, repo: SanXuatThucThiRepository, user, cv: SanXuatCongViec) -> None:
-    """`dang_dat_lam` → `dang_dung` ở danh mục + mọi ảnh chụp của việc chưa xong trỏ cùng dao.
-
-    Ảnh chụp giữ để tổ thấy đúng CON DAO đã chốt; chữ tình trạng trong đó không phải thứ cần đóng
-    băng, để nguyên là chip bàn tổ khác nói sai. Không cần bắn SSE riêng cho tổ khác: sự kiện
-    `san_xuat_cong_viec_changed` của router đã làm mọi bàn đang mở tải lại. Nhật ký danh mục ghi
-    cùng khuôn với sửa tay ở màn Khuôn."""
-    from ...models.khuon_be import KhuonBe
-    from ...repositories.khuon_be_repo import KhuonBeRepository
-    from .. import nhat_ky_danh_muc as nk
-
-    kid = (cv.khuon_json or {}).get("id")
-    dao: KhuonBe | None = KhuonBeRepository(db).get(kid) if kid else None
-    if dao is None or dao.tinh_trang != "dang_dat_lam":
-        return
-    truoc = nk.anh_chup(dao)
-    dao.tinh_trang = "dang_dung"
-    AuditLogRepository(db).create(
-        actor_user_id=getattr(user, "id", None),
-        action=nk.ACTION_SUA,
-        target=f"khuon_be:{dao.id}",
-        detail=" · ".join(nk.mo_ta_thay_doi(truoc, nk.anh_chup(dao))),
-        commit=False,
-    )
-    for c in {cv, *repo.cong_viec_mo_theo_khuon(dao.id)}:
-        anh = c.khuon_json or {}
-        if anh.get("tinh_trang") == "dang_dat_lam":
-            # Gán dict MỚI: cột JSON không theo dõi sửa tại chỗ, `anh["tinh_trang"] = ...` không ghi.
-            c.khuon_json = {**anh, "tinh_trang": "dang_dung"}
-
-
 def tra_khuon(db: Session, *, user, cong_viec_id: int) -> dict:
-    """Trả dao về kệ. KHÔNG chặn gì — chỉ để hệ thống khỏi mất dấu con dao sau khi nó rời kệ, đúng
-    việc mà kho dao sinh ra để khỏi phải đi hỏi từng tổ."""
+    """Trả dao, trả MỘT lần. Khuôn từng xuất từ kho thì sinh yêu cầu NHẬP về đúng kho đã xuất; khuôn
+    chưa từng nhập kho chỉ ghi đã trả (đúng việc mà kho dao sinh ra: khỏi phải đi hỏi từng tổ).
+    Lệnh đã đóng vẫn trả được."""
     repo = SanXuatThucThiRepository(db)
     cv = _lay_cong_viec(repo, cong_viec_id)
-    _gate(db, user, cv)
-    if not cv.khuon_json:
-        raise ValueError("Bước này không dùng khuôn/khung.")
-    cv.khuon_tra_luc = _moc()
-    cv.version += 1
-    _audit(db, user, "san_xuat_tra_khuon", cv, detail=(cv.khuon_json or {}).get("ma") or "")
-    db.commit()
+    from .khuon_xuat_tra import KhuonXuatTraError, tra
+
+    try:
+        tra(db, user=user, cong_viec_id=cv.id)
+    except KhuonXuatTraError as e:
+        raise ValueError(str(e)) from None
+    db.refresh(cv)
     return _ket_qua(cv)
 
 

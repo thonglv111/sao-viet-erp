@@ -395,22 +395,28 @@ export function LsxDetailView({
     onChanged();
   }, [onChanged]);
 
-  /** Tạo dao mới cho một bước → dòng mới trong danh mục Khuôn ở tình trạng "đang đặt làm".
+  /** Tạo dao mới cho một bước → dòng mới trong danh mục Khuôn.
    *
    *  Khách + loại lấy từ chính lệnh và bước, không hỏi lại: người cấu hình lệnh không nên phải gõ
    *  lại thứ hệ thống đã biết. Nạp lại danh sách ngay để dao vừa tạo có mặt cho các bước khác. */
   const taoKhuon = useCallback(
-    async (input: { ten: string; loai: string | null }) => {
+    async (input: {
+      buoc_id: number; ngay_can: string; ten: string; loai: string;
+      dai_cm?: number | null; rong_cm?: number | null;
+    }) => {
       if (!token) throw new Error("Chưa đăng nhập.");
-      const row = await api.lsx.taoKhuonChoLenh(token, lsxId, {
-        ten: input.ten, loai: input.loai,
+      const ra = await api.lsx.yeuCauMuaKhuon(token, lsxId, {
+        ngay_can: input.ngay_can,
+        khuons: [{
+          buoc_id: input.buoc_id, loai: input.loai, ten: input.ten,
+          dai_cm: input.dai_cm ?? null, rong_cm: input.rong_cm ?? null,
+        }],
       });
-      // Nhét NGAY dòng vừa tạo vào danh sách, ĐỪNG chỉ đợi `napKhuon()`: nó không await được (chỗ
-      // gọi cần `id` trả về ngay để gán vào bước), nên có một khe mà bước đã trỏ vào dao mới trong
-      // khi danh sách chưa có nó — chip in ra "#7" trống trơn đúng như lỗi vừa gặp.
+      const row = ra.khuons[0];
+      // Nhét NGAY dòng vừa tạo vào danh sách để chip của bước có tên ngay, rồi nạp lại.
       setKhuonRefs((prev) => [...(prev ?? []), row]);
       napKhuon();
-      return row.id;
+      return { khuon: row, ma: ra.ma };
     },
     [token, lsxId, napKhuon],
   );
@@ -754,7 +760,7 @@ export function LsxDetailView({
             <span className="eyebrow">SẢN XUẤT · LỆNH SẢN XUẤT</span>
             <div className="khsx-detail__mabox">
               <h1 className="khsx-detail__ma">{d.ma}</h1>
-              <TrangThaiPill tt={d.trang_thai} lg />
+              <TrangThaiPill tt={d.trang_thai} lg choKhuon={!!d.cho_khuon} />
               {d.is_rush && <ChipGap />}
             </div>
             {d.ten && <p className="khsx-detail__name">{d.ten}</p>}

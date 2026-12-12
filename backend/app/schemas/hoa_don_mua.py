@@ -181,6 +181,9 @@ class DongChuaGhiOut(BaseModel):
     da_ghi: float
     con_lai: float
     don_gia: int
+    #: "m2" ⇒ `don_gia_m2` là giá một mét vuông của dòng sóng đặt (`don_gia` là giá tờ làm tròn để hiện).
+    gia_theo: str | None = None
+    don_gia_m2: int | None = None
     vat_pct: float
     tien_truoc_thue_goi_y: int
     tien_thue_goi_y: int

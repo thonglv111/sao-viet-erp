@@ -29,6 +29,8 @@ from ..models.xe import MucKhoanKm
 from ..repositories.cong_doan_repo import CongDoanRepository
 from ..repositories.don_vi_do_repo import DonViDoRepository
 from ..repositories.kho_hang_repo import KhoHangRepository
+from ..models.khuon_be import NHAN_LOAI_KHUON
+from ..models.user import User
 from ..repositories.khuon_be_repo import KhuonBeRepository
 from ..repositories.may_thiet_bi_repo import MayThietBiRepository
 from ..repositories.xe_repo import XeRepository
@@ -109,6 +111,8 @@ class _Tra:
 
 TRA_TO = _Tra(Department, "code", "tổ/phòng ban", cot_ten="name", man="Phòng ban")
 TRA_KHACH = _Tra(Customer, "code", "khách hàng", cot_ten="name", man="Khách hàng")
+# Người: CHỈ tra theo tên đăng nhập, họ tên trùng nhau được.
+TRA_NGUOI = _Tra(User, "username", "tài khoản")
 # ⚠️ `TRA_DAU_VIEC` GỠ 18/09/2026 (mg `0320`): chỉ sheet "Đầu việc định mức" của Công đoạn tra
 #    theo mã công việc khoán, mà sheet đó đã bay cùng bảng `cong_doan_dau_viec`.
 TRA_MAY = _Tra(MayThietBi, "ma", "mã máy", cot_ten="ten", man="Thiết bị & Máy móc")
@@ -225,18 +229,25 @@ _NHAN_NHOM = {"prepress": "Trước In", "print": "In", "finishing": "Gia công 
               "other": "Dịch vụ khác"}
 _NHAN_BU_HAO = {"khong": "Không bù hao", "theo_bac": "Theo bậc số lượng",
                 "co_dinh": "Cộng cố định (số tờ)"}
-_NHAN_LOAI_KHUON = {"khuon_be": "Khuôn bế", "khuon_ep": "Khuôn ép kim", "khung_lua": "Khung lụa"}
-_NHAN_TINH_TRANG = {"dang_dung": "Đang dùng", "dang_dat_lam": "Đang đặt làm", "hong": "Hỏng",
-                    "thanh_ly": "Thanh lý"}
 
 # Chặng dòng giấy: nhãn xuất = TRAM_NHAN; nhập nhận thêm dạng ngắn ("Tờ in", "tờ nguyên").
 _DOC_TRAM, _GHI_TRAM = _enum_viet(
     TRAM_NHAN, "Đơn vị", bi_danh={v: k for k, v in TRAM_NHAN_NGAN.items()})
 _DOC_NHOM, _GHI_NHOM = _enum_viet(_NHAN_NHOM, "Nhóm", bi_danh={"che ban": "prepress"})
 _DOC_BU_HAO, _GHI_BU_HAO = _enum_viet(_NHAN_BU_HAO, "Kiểu bù hao")
-_DOC_DUNG_CU, _GHI_DUNG_CU = _enum_viet(_NHAN_LOAI_KHUON, "Loại dụng cụ")
-_DOC_LOAI_DAO, _GHI_LOAI_DAO = _enum_viet(_NHAN_LOAI_KHUON, "Loại dao")
-_DOC_TINH_TRANG, _GHI_TINH_TRANG = _enum_viet(_NHAN_TINH_TRANG, "Tình trạng")
+# "Khuôn bế" là chữ cũ của "Khuôn bế đứt": file xuất trước 12/12/2026 vẫn nhập được.
+_BI_DANH_KHUON = {"Khuôn bế": "khuon_be"}
+_DOC_LOAI_KHUON, _GHI_LOAI_KHUON = _enum_viet(NHAN_LOAI_KHUON, "Loại khuôn", bi_danh=_BI_DANH_KHUON)
+
+
+def _doc_nhieu_loai_khuon(gt: Any, ctx: NguCanh) -> list[str] | None:
+    """Ô "Khuôn bế đứt, Khuôn bế nổi" → danh sách mã. Trống ⇒ None (giữ nguyên khi cập nhật)."""
+    manh = [m.strip() for m in str(gt or "").split(",") if m.strip()]
+    return [_DOC_LOAI_KHUON(m, ctx) for m in manh] or None
+
+
+def _ghi_nhieu_loai_khuon(gt: Any, ctx: NguCanh) -> str | None:
+    return ", ".join(_GHI_LOAI_KHUON(m, ctx) for m in gt or []) or None
 
 
 CO_ACTIVE = Cot(NHAN_TRANG_THAI, "active", kieu="bool", rong=12)
@@ -274,12 +285,15 @@ KHUON_BE = CatalogExcelSpec(
         Cot("Tên", "ten", rong=32),
         Cot("Mã khách hàng", "khach_hang_id", doc=TRA_KHACH.doc, ghi=TRA_KHACH.ghi),
         Cot("Tên khách hàng", "khach_hang_id", ghi=TRA_KHACH.ghi_ten, chi_doc=True, rong=30),
-        Cot("Loại dao", "loai", doc=_DOC_LOAI_DAO, ghi=_GHI_LOAI_DAO),
-        Cot("Số kệ", "so_ke", rong=14),
-        Cot("Tình trạng", "tinh_trang", doc=_DOC_TINH_TRANG, ghi=_GHI_TINH_TRANG, rong=16),
+        Cot("Loại khuôn", "loai", doc=_DOC_LOAI_KHUON, ghi=_GHI_LOAI_KHUON, nhan_cu=("Loại dao",)),
+        Cot("Dài (cm)", "dai_cm", kieu="so", rong=12),
+        Cot("Rộng (cm)", "rong_cm", kieu="so", rong=12),
+        Cot("Phụ trách", "nguoi_phu_trach_id", doc=TRA_NGUOI.doc, ghi=TRA_NGUOI.ghi),
         Cot("Ghi chú", "ghi_chu", rong=32),
         CO_ACTIVE,
     ),
+    # Máy ghi lúc lệnh làm khuôn mới (quyết định tiền "Khuôn mới"), không khai bằng file.
+    loai_tru=frozenset({"lam_moi_lsx_id"}),
 )
 
 
@@ -614,7 +628,8 @@ CONG_DOAN = CatalogExcelSpec(
         *_cot_nhieu_to(nhan="Mã tổ phụ trách", nhan_ten="Tên tổ phụ trách",
                        nhan_cu=("Tổ phụ trách",)),
         Cot("Cần dụng cụ", "requires_tooling", kieu="bool", rong=14),
-        Cot("Loại dụng cụ", "tooling_type", doc=_DOC_DUNG_CU, ghi=_GHI_DUNG_CU, rong=16),
+        Cot("Loại khuôn", "tooling_types", doc=_doc_nhieu_loai_khuon, ghi=_ghi_nhieu_loai_khuon,
+            rong=30, nhan_cu=("Loại dụng cụ",)),
         Cot("Ghi chú", "ghi_chu", rong=32),
         CO_ACTIVE,
     ),

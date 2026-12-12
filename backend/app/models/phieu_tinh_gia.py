@@ -297,6 +297,30 @@ class PhieuThanhPham(Base):
         # selectin: nạp vật tư của MỌI bước trong MỘT câu thay vì mỗi bước một câu lazy-load.
         lazy="selectin",
     )
+    # KHUÔN CỦA BƯỚC (12/12/2026): nhiều dòng, mỗi dòng có sẵn hoặc làm mới. `phi_khuon` ở trên là
+    # TỔNG các dòng làm mới, máy chủ chốt lúc lưu (`services/ptg_khuon.py`).
+    khuons: Mapped[list["PhieuThanhPhamKhuon"]] = relationship(
+        "PhieuThanhPhamKhuon", order_by="PhieuThanhPhamKhuon.thu_tu",
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin",
+    )
+
+
+class PhieuThanhPhamKhuon(Base):
+    """Một khuôn của một bước trong phiếu tính giá."""
+
+    __tablename__ = "phieu_thanh_pham_khuon"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    phieu_thanh_pham_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("phieu_thanh_pham.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    nguon: Mapped[str] = mapped_column(String(10), nullable=False)               # co_san|lam_moi
+    khuon_be_id: Mapped[int | None] = mapped_column(Integer, nullable=True)      # → khuon_be.id (soft), chỉ có sẵn
+    loai: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    dai_cm: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rong_cm: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    chi_phi: Mapped[float] = mapped_column(Numeric(18, 2), nullable=False, default=0)
 
 
 class SanPhamTaiBan(Base):

@@ -290,24 +290,25 @@ def _hanh_ly(so: _SoPhatHanh, cd, *, lsx_id: int | None, bai_ghep_id: int | None
     }
 
 
-def _khuon(db, cd) -> dict | None:
-    """Ảnh chụp con dao của bước. `None` khi bước không trỏ dao nào (kể cả bước không cần dụng cụ).
+def _khuon(db, cd) -> list[dict] | None:
+    """Ảnh chụp các khuôn của bước, theo thứ tự kế hoạch chọn. `None` khi bước không trỏ khuôn nào
+    (kể cả bước không cần dụng cụ).
 
     Đọc ĐÍCH DANH cột thay vì trả cả object: ảnh chụp phải là dữ liệu chết, không phải một hàng ORM
     còn sống mà lần đọc sau lại ra giá trị khác. Cùng lý do với `_vat_tu` ngay dưới.
     """
-    kid = getattr(cd, "khuon_be_id", None)
-    if not kid:
-        return None
     from ...models.khuon_be import KhuonBe
 
-    k = db.get(KhuonBe, kid)
-    if k is None:
-        return None
-    return {
-        "id": k.id, "ma": k.ma, "ten": k.ten, "loai": k.loai, "so_ke": k.so_ke,
-        "tinh_trang": k.tinh_trang,
-    }
+    ra: list[dict] = []
+    for kid in getattr(cd, "khuon_ids", None) or []:
+        k = db.get(KhuonBe, kid)
+        if k is None:
+            continue
+        ra.append({
+            "id": k.id, "ma": k.ma, "ten": k.ten, "loai": k.loai,
+            "dai_cm": _num(k.dai_cm), "rong_cm": _num(k.rong_cm),
+        })
+    return ra or None
 
 
 def _vat_tu(cd) -> list[dict]:

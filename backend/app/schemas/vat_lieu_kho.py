@@ -290,6 +290,9 @@ class DonViCuaMatHangOut(BaseModel):
     ds: list[DonViDungDuocRow] = []
     # Vì sao danh sách rỗng — UI hiện nguyên câu này thay vì im lặng khoá ô.
     ly_do: str | None = None
+    # Tỷ lệ của lần mua gần nhất theo từng đơn vị mua (mã thường → 1 đơn vị = bao nhiêu ĐVT chính), cho chữ mờ gợi ý
+    # ở ô "1 thùng = ? kg". Chỉ gợi ý, không tự điền. Chỉ vật tư khác.
+    ty_le_cu: dict[str, float] = {}
 
 
 class DonViNhieuMatHangOut(BaseModel):

@@ -4,14 +4,15 @@ from __future__ import annotations
 from datetime import date, datetime
 from types import SimpleNamespace
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, exists, func, or_, select, union_all
 from sqlalchemy.orm import Bundle, Session, selectinload
 
 from ..db import nho_trong_luot_doc
 from ..models.cong_doan import CongDoanKhoan
 from ..models.department import Department
 from ..models.employee import Employee
-from ..models.lsx import Lsx, LsxCongDoan
+from ..models.khuon_be import KhuonBe
+from ..models.lsx import Lsx, LsxCongDoan, LsxCongDoanKhuon
 from ..models.payroll import (
     KhoanChiTieuNgay, KhoanCongThem, KhoanDongTay, KhoanDungMay, KhoanLanGhiTay, KhoanToTruong,
 )
@@ -143,26 +144,46 @@ class KhoanKyRepository:
                                          .where(lag.c.batch_id.in_(batch_ids)))
                 if r.truoc is not None}
 
-    def dao_cua_viec(self, cv_ids: set[int]) -> dict[int, int]:
-        """`{cong_viec_id: khuon_be_id}` — dao mà bước lệnh của công việc trỏ tới (danh mục Khuôn).
-        Việc không trỏ dao (bài ghép, việc tay, bước không dụng cụ) vắng khỏi dict."""
+    @staticmethod
+    def _khuon_cua_buoc():
+        """Subquery `(buoc_id, khuon_id)`: mỗi khuôn của mỗi bước lệnh. Nguồn chính là bảng
+        `lsx_cong_doan_khuon`; bước chưa có dòng nào (dữ liệu cũ gán thẳng cột `khuon_be_id`) thì
+        lấy cột cũ — cùng luật với `LsxCongDoan.khuon_ids`."""
+        moi = select(LsxCongDoanKhuon.buoc_id.label("buoc_id"),
+                     LsxCongDoanKhuon.khuon_be_id.label("khuon_id"))
+        cu = (select(LsxCongDoan.id.label("buoc_id"), LsxCongDoan.khuon_be_id.label("khuon_id"))
+              .where(LsxCongDoan.khuon_be_id.is_not(None),
+                     ~exists().where(LsxCongDoanKhuon.buoc_id == LsxCongDoan.id)))
+        return union_all(moi, cu).subquery()
+
+    def dao_cua_viec(self, cv_ids: set[int]) -> dict[int, frozenset[int]]:
+        """`{cong_viec_id: {khuon_be_id}}` — bộ khuôn mà bước lệnh của công việc dùng (danh mục
+        Khuôn). Việc không trỏ khuôn (bài ghép, việc tay, bước không khuôn) vắng khỏi dict."""
         if not cv_ids:
             return {}
-        return {int(i): int(k) for i, k in self.db.execute(
-            select(SanXuatCongViec.id, LsxCongDoan.khuon_be_id)
-            .join(LsxCongDoan, LsxCongDoan.id == SanXuatCongViec.lsx_cong_doan_id)
-            .where(SanXuatCongViec.id.in_(cv_ids), LsxCongDoan.khuon_be_id.is_not(None)))}
+        dao = self._khuon_cua_buoc()
+        ra: dict[int, set[int]] = {}
+        for i, k in self.db.execute(
+                select(SanXuatCongViec.id, dao.c.khuon_id)
+                .join(dao, dao.c.buoc_id == SanXuatCongViec.lsx_cong_doan_id)
+                .where(SanXuatCongViec.id.in_(cv_ids))):
+            ra.setdefault(int(i), set()).add(int(k))
+        return {i: frozenset(v) for i, v in ra.items()}
 
     def lan_dau_cua_dao(self, khuon_ids: set[int]) -> set[int]:
-        """batch_id của lần ghi ĐẦU TIÊN từng dùng mỗi dao (xếp `bat_dau`, cùng giờ theo id)."""
+        """batch_id của lần ghi ĐẦU TIÊN từng dùng mỗi khuôn (xếp `bat_dau`, cùng giờ theo id).
+        Chỉ xét khuôn do một lệnh LÀM MỚI (`khuon_be.lam_moi_lsx_id`): khuôn khai tay chạy lần đầu
+        không phải "Khuôn mới" (giá khuôn cũ)."""
         if not khuon_ids:
             return set()
+        dao = self._khuon_cua_buoc()
         hang = (select(SanXuatBatch.id.label("batch_id"),
-                       func.row_number().over(partition_by=LsxCongDoan.khuon_be_id,
+                       func.row_number().over(partition_by=dao.c.khuon_id,
                                               order_by=(SanXuatBatch.bat_dau, SanXuatBatch.id)).label("rn"))
                 .join(SanXuatCongViec, SanXuatCongViec.id == SanXuatBatch.cong_viec_id)
-                .join(LsxCongDoan, LsxCongDoan.id == SanXuatCongViec.lsx_cong_doan_id)
-                .where(LsxCongDoan.khuon_be_id.in_(khuon_ids))
+                .join(dao, dao.c.buoc_id == SanXuatCongViec.lsx_cong_doan_id)
+                .join(KhuonBe, KhuonBe.id == dao.c.khuon_id)
+                .where(dao.c.khuon_id.in_(khuon_ids), KhuonBe.lam_moi_lsx_id.is_not(None))
                 .subquery())
         return {int(i) for i in self.db.scalars(select(hang.c.batch_id).where(hang.c.rn == 1))}
 

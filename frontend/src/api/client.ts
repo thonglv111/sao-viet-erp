@@ -846,7 +846,9 @@ export const LSX_THIEU_LABELS: Record<string, NhanMa> = {
   thieu_bo_phan: "Có công đoạn chưa có bộ phận nhận (khai nhóm làm được ở danh mục Công đoạn)",
   // `thieu_nha_gia_cong` GỠ 13/11/2026: lệnh không chọn nhà gia công nữa (màn Thuê gia công lo).
   // Bước cần dụng cụ lưu kho (khuôn bế) mà chưa trỏ con dao nào — cùng danh sách với thiếu bộ phận.
-  thieu_khuon: "Có công đoạn cần khuôn / khung mà chưa chọn",
+  thieu_khuon: "Có công đoạn cần khuôn mà chưa chọn",
+  // Khuôn đã yêu cầu mua, chưa về kho (12/12/2026): chờ nhập kho khuôn là hết, không ai phải gõ gì.
+  cho_khuon: "Khuôn đang chờ về kho",
   // Bước Máy/Tổ giao cho một tổ chưa khai công việc khoán nào (18/09/2026, spec §5.4): thợ mở bàn
   // tổ ra không có việc nào để ghi mẻ ⇒ cả lệnh đứng ở tổ đó. Thuê ngoài miễn.
   // Hệ số quy đổi nay do server suy, không ai khai — chỉ thiếu NGUỒN của nó mới là lỗi thật.
@@ -1638,9 +1640,11 @@ export interface SxWorkItem {
   nha_cung_cap: string | null;
   /** Con dao/khung của bước — ảnh chụp lúc phát hành. `null` = bước không dùng dụng cụ.
    *  Có khuôn mà `khuon_da_nhan = false` ⇒ nút Bắt đầu bị BE chặn (cổng khuôn, 04/09/2026). */
-  khuon: SxKhuonChip | null;
+  khuons: SxKhuonChip[];
   khuon_da_nhan: boolean;
   khuon_da_tra: boolean;
+  /** Yêu cầu xuất / trả khuôn đang mở của việc, hoặc null. */
+  khuon_yeu_cau?: { ma: string; loai: "XUAT" | "NHAP"; trang_thai: string } | null;
   /** Người xem giữ Thực hiện lệnh trên việc này (máy chủ tính theo dòng quyền tổ, mức "Của tôi" chỉ
    *  bật trên việc đang giao cho mình) — nút chạy nhanh trên dòng bảng hiện theo cờ này. */
   chay_duoc: boolean;
@@ -1692,10 +1696,16 @@ export interface SxQuyCachThe {
 }
 /** Ảnh chụp khuôn đủ để vẽ chip — KHÔNG phải bản sao của danh mục Khuôn & khung. */
 export interface SxKhuonChip {
+  id?: number | null;
+  /** Khuôn đang ở đâu: "Kho khuôn A1" / tên tổ / trống (chưa từng nhập kho). */
+  dang_o?: string;
+  /** Khuôn còn nằm trong một kho — phải yêu cầu xuất mới nhận được (12/12/2026). */
+  trong_kho?: boolean;
   ma: string | null;
   ten: string | null;
-  so_ke: string | null;
-  tinh_trang: string | null;
+  loai?: string | null;
+  dai_cm?: number | null;
+  rong_cm?: number | null;
 }
 /** Một dòng định mức vật tư của bước (đóng băng lúc phát hành). */
 export interface SxVatTuDinhMuc {
@@ -3093,20 +3103,17 @@ export interface LsxCongDoan {
   may_id: number | null; may_ten: string | null;
   /** Bước đã có việc chạy ở bàn tổ ⇒ không đổi tổ/máy ở lệnh nữa (đổi máy ở bàn tổ). */
   da_bat_dau?: boolean;
-  /** Hai CỜ đọc từ danh mục Công đoạn — quyết định bước có hỏi khuôn không; `tooling_type` còn là
-   *  chiều lọc thứ hai của ô chọn dao. Năm field `khuon_be_*` là ẢNH CHỤP server ghép sẵn để bày
-   *  cho thợ (mã · tên · SỐ KỆ · tình trạng · ngày về) — màn khỏi phải tra danh mục Khuôn. */
-  requires_tooling: boolean; tooling_type: string | null;
-  khuon_be_id: number | null;
-  khuon_be_ma: string | null;
-  khuon_be_ten: string | null;
-  khuon_be_so_ke: string | null;
-  khuon_be_tinh_trang: string | null;
-  /** Ý ĐỊNH của sale về khuôn, chép từ phiếu tính giá lúc dựng lệnh + câu nhắc khi nó LỆCH với con
-   *  dao kế hoạch đã chốt (`khuon_lech = null` là không lệch). Nhắc chứ không chặn. */
+  /** Hai CỜ đọc từ danh mục Công đoạn — quyết định bước có hỏi khuôn không; `tooling_types` còn là
+   *  chiều lọc thứ hai của ô chọn dao. Ba field `khuon_be_*` server ghép sẵn (id · mã · tên) —
+   *  màn khỏi phải tra danh mục Khuôn. */
+  requires_tooling: boolean; tooling_types: string[];
+  /** Các khuôn đã gán cho bước (mg 0515), theo thứ tự kế hoạch chọn. */
+  khuons: KhuonCuaBuoc[];
+  /** Ý ĐỊNH của sale về khuôn, chép từ phiếu tính giá lúc dựng lệnh. */
   khuon_nguon: "co_san" | "lam_moi" | null;
   khuon_phi: number;
-  khuon_lech: string | null;
+  /** Khuôn sale định LÀM MỚI (không có tiền) — để so với khuôn kế hoạch đã gán. */
+  khuon_du_kien?: KhuonDuKien[];
   // Đơn vị VÀO ≠ RA là chuyện thường ở bế/xén — hệ số quy đổi nối hai đầu.
   so_luong_vao: number; so_luong_ra: number;
   don_vi_vao: string; don_vi_ra: string; he_so_quy_doi: number;
@@ -3173,8 +3180,8 @@ export interface LsxCongDoanBody {
   /* `bat_buoc` GỠ 07/09/2026 — server không nhận nữa, mọi bước routing đều bắt buộc (mg 0275). */
   loai_buoc?: LsxLoaiBuoc;
   department_id?: number | null; may_id?: number | null;
-  /** Con dao của bước (`khuon_be.id`). null = bỏ gán. */
-  khuon_be_id?: number | null;
+  /** Các khuôn của bước (`khuon_be.id`) theo thứ tự chọn. `[]` = bỏ hết, không gửi = giữ nguyên. */
+  khuon_be_ids?: number[];
   so_luong_vao?: number; so_luong_ra?: number;
   don_vi_vao?: string; don_vi_ra?: string; he_so_quy_doi?: number;
   hao_hut?: number; hao_hut_pct?: number; so_luot_chay?: number;
@@ -3220,11 +3227,11 @@ export interface LsxBuocMacDinh {
   /** Cặp đơn vị trên có nằm trên DÒNG GIẤY không — server quyết theo cờ trạm của danh mục Đơn vị.
    *  Phải áp CÙNG LÚC với hai ô đơn vị: cờ là thuộc tính của cặp đơn vị, không phải của dòng. */
   tren_dong_giay: boolean;
-  /** Cờ DỤNG CỤ của công đoạn mới — ô chọn khuôn của bước lọc kho theo `tooling_type`, mà client
+  /** Cờ DỤNG CỤ của công đoạn mới — ô chọn khuôn của bước lọc kho theo `tooling_types`, mà client
    *  không suy ra được nó từ tên. Áp cùng lúc, nếu không thì bước vừa đổi sang công đoạn không cần
    *  khuôn vẫn bày kho dao (nay chỉ còn khuôn bế; ép kim / khung lụa gỡ 01/10/2026). */
   requires_tooling: boolean;
-  tooling_type: string | null;
+  tooling_types: string[];
   setup_phut: number;
   /** GỢI Ý máy của công đoạn mới — chỉ có số khi công đoạn khai ĐÚNG MỘT máy còn dùng. Client chỉ
    *  áp khi dòng đang TRỐNG máy: máy người dùng đã chọn không bị đổi. */
@@ -3257,6 +3264,8 @@ export interface LsxXemTruocRoutingRow {
 /* `LsxDauViecOption` GỠ 18/09/2026 (mg `0320`) cùng ô "Đầu việc thợ làm" của bước và endpoint
    `dau-viec-options`. */
 export interface LsxListItem {
+  /** Lệnh đang chờ khuôn đã yêu cầu mua về kho (12/12/2026). */
+  cho_khuon?: boolean;
   id: number; ma: string; loai: string; ten: string; trang_thai: LsxTrangThai;
   /** Nhãn nhóm của dòng đơn — cho biết lệnh "Bìa" thuộc "Catalogue A4 - 32 trang". */
   nhom: string | null;
@@ -3398,6 +3407,8 @@ export interface LsxDetail {
   /** Mã CHẶN nút "Sẵn sàng lập kế hoạch" (dịch bằng `LSX_THIEU_LABELS`). Rổ cảnh báo mềm
    *  `canh_bao` đã gỡ cả hai đầu 25/08/2026 — không màn nào hiện nó. */
   thieu: string[];
+  /** Khuôn đã yêu cầu mua, chưa về kho — lệnh đứng ở "Chờ khuôn" (12/12/2026). */
+  cho_khuon?: boolean;
   /** Mã thiếu cấp BƯỚC → id các bước dính — màn lệnh gọi đích danh bước nào chặn nút Sẵn sàng. */
   thieu_buoc?: Record<string, number[]>;
   lead_time: LsxLeadTime | null;
@@ -4818,6 +4829,8 @@ export interface ThanhPhamOut {
   /** Khuôn có sẵn hay làm mới — sale trả lời ở phiếu tính giá (chốt 04/09/2026). `null` = chưa
    *  chọn (phiếu cũ), engine giữ nguyên lời nhắc. Kế hoạch đọc lại để biết ý định của sale. */
   khuon_nguon: "co_san" | "lam_moi" | null;
+  /** Các khuôn của bước (12/12/2026). `phi_khuon` = tổng tiền các dòng làm mới. */
+  khuons?: (KhuonDongIn & { id: number })[];
   /** Vật tư của BƯỚC này (01/10/2026) — số đã nhập cho chip riêng của từng vật tư. */
   vat_tus: BuocVatTuOut[];
 }
@@ -4972,7 +4985,25 @@ export interface ThanhPhamIn {
   ghi_chu?: string | null;
   phi_khuon?: number;
   khuon_nguon?: "co_san" | "lam_moi" | null;
+  khuons?: KhuonDongIn[] | null;
   vat_tus?: BuocVatTuIn[];
+}
+/** Một khuôn của bước: có sẵn thì chỉ đích danh `khuon_be_id`, làm mới thì gõ kích thước và tiền. */
+export interface KhuonDongIn {
+  nguon: "co_san" | "lam_moi";
+  khuon_be_id?: number | null;
+  loai?: string | null;
+  dai_cm?: number | null;
+  rong_cm?: number | null;
+  chi_phi?: number;
+}
+export interface KhuonCuaKhach {
+  id: number;
+  ma: string;
+  ten: string;
+  loai: string;
+  dai_cm: number | null;
+  rong_cm: number | null;
 }
 /** Input 1 thành phần — mọi field optional + list gia công. */
 export interface ThanhPhanIn {
@@ -7796,6 +7827,8 @@ export interface SupplierRow {
   /** ĐỊNH MỨC = số NGÀY cho nợ kể từ ngày giao. `0` = trả ngay · `null` = CHƯA ĐẶT hạn (đợt giao
       của NCC này không vào cột Quá hạn). Hai thứ khác nhau, đừng ép null thành 0. */
   credit_days: number | null;
+  /** Nhà làm khuôn (12/12/2026): khuôn chỉ mua của nhà có cờ này, giấy và vật tư chỉ mua của nhà không tick. */
+  lam_khuon: boolean;
   /** Cách tính hạn trả (16/10/2026, thuộc NCC): `null` = từ ngày hoá đơn · 1–31 = chốt công nợ
    *  hằng tháng ngày đó (31 = cuối tháng). Sửa chỉ áp cho đợt giao ghi từ đó. */
   debt_cutoff_day: number | null;
@@ -7871,6 +7904,7 @@ export interface SupplierInput {
   credit_days?: number | null;
   /** Ngày chốt công nợ hằng tháng 1–31 (31 = cuối tháng) · `null` = tính từ ngày hoá đơn. */
   debt_cutoff_day?: number | null;
+  lam_khuon?: boolean;
   status?: SupplierStatus;
   note?: string | null;
   items?: SupplierItemInput[];
@@ -7970,6 +8004,10 @@ export interface PurchaseRequestLineInput {
   discount_percent: number;
   vat_percent: number;
   note?: string | null;
+  /** Dòng vật tư khác mua theo đơn vị của NCC (thùng…): "1 thùng = [quy_doi] kg". Chỉ gửi khi cần. */
+  quy_doi?: number | null;
+  /** "m2" = `expected_unit_price` là giá MỘT m² (sóng đếm tờ); null = giá một đơn vị đếm. */
+  gia_theo?: "m2" | null;
   /** Dòng YCMH đẻ ra dòng này — nền cho "tình trạng từng sản phẩm" ở chi tiết yêu cầu. */
   department_request_line_id?: number | null;
   /** Khổ MUA (mm) của giấy — hai cạnh hoặc chỉ rộng. Không gửi ⇒ server chép khổ cần của dòng
@@ -8270,6 +8308,8 @@ export interface PayableDeliveryLineRow {
   quantity: number;
   /** Đơn giá đã chốt trên phiếu mua (04/09/2026). */
   unit_price: number;
+  /** "m2" ⇒ `unit_price` là giá một m² của sóng đếm tờ. */
+  gia_theo?: "m2" | null;
   /** Thành tiền THẬT của dòng trong đợt này — sau chiết khấu/VAT, và KHÔNG tính phần rơi vào
    *  `du`. Không phải `quantity × unit_price`. */
   thanh_tien: number;
@@ -8907,6 +8947,16 @@ export interface PurchaseRequestLineOut {
   /** `null` = chưa khai lúc nhận hàng ⇒ hiểu là nhận đủ `quantity`. */
   received_quantity: number | null;
   expected_unit_price: number;
+  /** Đơn giá theo đơn vị đếm, chưa làm tròn (sóng giá m² ⇒ giá m² × rộng × dài). Nhân số lượng bằng số này. */
+  don_gia_dvt?: number | null;
+  quy_doi?: number | null;
+  gia_theo?: "m2" | null;
+  /** Số kho sẽ nhận (giấy kg ra tờ, sóng m² ra tờ, thùng ra kg theo tỷ lệ) + đơn vị; null khi đã đúng đơn vị kho. */
+  so_luong_kho?: number | null;
+  don_vi_kho?: string | null;
+  don_vi_kho_ten?: string | null;
+  /** Tỷ lệ của dòng cũ cùng mặt hàng và đơn vị, gợi ý cho dòng mới. */
+  ty_le_goi_y?: number | null;
   discount_percent: number;
   discount_amount: number;
   vat_percent: number;
@@ -10321,22 +10371,41 @@ export interface KhuonBeRow {
   /** `khuon_be` | `khuon_ep` | `khung_lua` — CÙNG bộ mã với `cong_doan.tooling_type` để lọc bằng
    *  phép so thẳng. */
   loai: string | null;
-  so_ke: string | null;
-  tinh_trang: string;
   active: boolean;
 }
 
 /** 1 con dao chọn được cho bước của một lệnh — server đã lọc theo khách của lệnh. */
+/** Một khuôn đã gán cho bước lệnh. */
+export interface KhuonCuaBuoc {
+  id: number;
+  ma: string;
+  ten: string;
+  loai: string | null;
+  dai_cm: number | null;
+  rong_cm: number | null;
+  /** Đã yêu cầu mua, chưa về kho (12/12/2026). */
+  cho_ve_kho?: boolean;
+}
+
+/** Khuôn sale định làm mới, chép từ phiếu tính giá (không chứa tiền). */
+export interface KhuonDuKien {
+  nguon: "lam_moi" | "co_san";
+  khuon_be_id: number | null;
+  loai: string | null;
+  dai_cm: number | null;
+  rong_cm: number | null;
+}
+
 export interface KhuonChonDuoc {
   id: number;
   ma: string;
   ten: string;
+  dai_cm?: number | null;
+  rong_cm?: number | null;
   /** `khuon_be` | `khuon_ep` | `khung_lua` — CÙNG bộ mã với `cong_doan.tooling_type`.
    *  null = dao khai trước mg 0205, chưa ai phân loại — VẪN hiện ở mọi bước, giấu đi là bắt
    *  người ta đi làm lại con dao đang nằm trên kệ. */
   loai: string | null;
-  so_ke: string | null;
-  tinh_trang: string;
 }
 
 // (`LichChayRow` — 1 lệnh trong bảng lịch chạy Máy × Ngày — đã gỡ 16/08/2026: tàn dư của lớp
@@ -10502,6 +10571,10 @@ export interface StockRequestLine {
   gsm?: number | null;
   /** Sóng khổ hai cạnh khai m² (gốc tờ): m² của một ĐVT — phiếu nhập tự tính lại số tờ theo khổ. */
   m2_moi_dvt?: number | null;
+  /** Tỷ lệ khai lúc mua (1 `dvt` = bao nhiêu `don_vi_goc`) và ô "Số nhập kho" của dòng nhập từ đợt giao mua
+   *  theo đơn vị không đổi được về ĐVT chính, hay giấy mua kg ra tờ. null = dòng thường, không có ô. */
+  quy_doi?: number | null;
+  so_nhap_kho?: SoNhapKho | null;
   canh_bao_dv: string | null;
   sl_de_nghi: number;
   sl_duyet: number;
@@ -10997,7 +11070,7 @@ export interface StockMaterialOption {
 }
 
 /** Loại mặt hàng gốc — hai danh mục, hai dãy id riêng nên luôn đi theo CẶP với `hang_id`. */
-export type HangLoai = "giay" | "vat_tu";
+export type HangLoai = "giay" | "vat_tu" | "khuon";
 
 // --- Kế hoạch vật tư: bảng CÂN ĐỐI -----------------------------------------
 // ⚠️ KHÔNG có trường tiền nào ở đây, và đừng thêm: bảng mở cho vai Kế hoạch SX, còn giá vốn lô
@@ -11206,7 +11279,6 @@ export interface CanDoiNhom {
   so_dong_do: number;
   /** Số dòng KHÔNG đánh giá được. Bộ lọc "chỉ mặt hàng đang thiếu" GIỮ LẠI nhóm có số này > 0. */
   so_dong_khong_ro: number;
-  khuon_tinh_trang: string | null;
   /** Phiếu đang chạy của mặt hàng, xếp CHẮC → LỎNG (đã duyệt có ngày về đứng đầu). Treo ở NHÓM
    *  chứ không ở dòng: phiếu mua không biết lệnh nào, nó chỉ biết mua món gì. */
   phieu_mua: PhieuMuaTom[];
@@ -11751,10 +11823,7 @@ export interface LenhSxRoutingNode {
    *  chính là thế "cần dao mà chưa chốt", thứ đang chặn ở cửa Sẵn sàng lập kế hoạch. */
   can_khuon: boolean;
   khuon_da_nhan: boolean;
-  khuon_be_ma: string | null;
-  khuon_be_ten: string | null;
-  khuon_be_so_ke: string | null;
-  khuon_be_tinh_trang: string | null;
+  khuons: KhuonCuaBuoc[];
   /** Số không đạt KCS ghi trên chính bước này (12/10/2026). */
   kcs_khong_dat?: number;
   /** Số tốt tổ đã ghi ở bước (13/10/2026) — so với `so_luong_ra`. Bước ghép: số cả ca. */
@@ -12220,6 +12289,8 @@ export interface DonViCuaMatHang {
   ds: DonViDungDuoc[];
   /** Vì sao `ds` rỗng — UI hiện nguyên câu này thay vì im lặng khoá ô. */
   ly_do: string | null;
+  /** Vật tư khác: tỷ lệ của lần mua gần nhất theo từng đơn vị mua (mã thường), chữ mờ gợi ý ô tỷ lệ. */
+  ty_le_cu?: Record<string, number>;
 }
 
 export interface StockVoucherLine {
@@ -12325,10 +12396,23 @@ export interface StockVoucherListParams {
   size?: number;
 }
 
+export interface SoNhapKho {
+  /** Số điền sẵn theo số đề nghị (null khi chưa có tỷ lệ). */
+  so: number | null;
+  ty_le: number | null;
+  /** Mã và tên đơn vị kho đếm (ĐVT chính; giấy là tờ). */
+  don_vi: string;
+  ten: string;
+  /** true = thủ kho phải tự gõ số này. */
+  bat_buoc: boolean;
+}
+
 export interface StockVoucherLineInput {
   /** Mặt hàng KẾ THỪA từ dòng đề nghị (kho không đổi được) nên phiếu chỉ gửi `request_line_id`. */
   request_line_id: number;
   so_luong: number;
+  /** Phiếu NHẬP của dòng có ô "Số nhập kho": số thủ kho gõ, theo đơn vị kho đếm. Dòng khác bỏ qua. */
+  sl_goc?: number | null;
   /** Phiếu NHẬP: giá của lô sắp tạo. Phiếu XUẤT: bỏ qua (giá lấy đích danh từ lô). */
   don_gia?: number | null;
   /** Phiếu XUẤT: bắt buộc. Phiếu NHẬP: bỏ qua (lô sinh ra lúc ghi sổ). */
@@ -12469,7 +12553,7 @@ export interface StockLot {
   quy_kg?: number | null;
   /** Đơn vị xem được của DÒNG tồn chứa lô (gốc đứng đầu): `he_so` = số đơn vị gốc trong 1 đơn vị
    *  này (1 ram = 500 tờ ⇒ 500). Chỉ đổi cách hiển thị — số lưu vẫn theo gốc. */
-  don_vi_xem?: { ma: string; ten: string; he_so: number }[] | null;
+  don_vi_xem?: { ma: string; ten: string; he_so: number; ty_le?: number }[] | null;
   hsd: string | null;
   trang_thai: string;
   /** Phiếu NHẬP đã tạo ra lô — hiển thị lô THEO MÃ PHIẾU (link mở phiếu). Null với tồn đầu kỳ. */
@@ -12647,7 +12731,7 @@ export interface ChuyenKhoRow {
   gia_tri: number | null;
   nguoi: string | null;
   /** Đơn vị xem được của dòng (gốc đứng đầu, `he_so` = số đơn vị gốc trong 1 đơn vị) — cột ĐVT. */
-  don_vi_xem?: { ma: string; ten: string; he_so: number }[] | null;
+  don_vi_xem?: { ma: string; ten: string; he_so: number; ty_le?: number }[] | null;
   /** Số kho nhận đã nhập; null = còn chờ nhận (điều chuyển hai bước, In Hà Phương). */
   da_nhan?: number | null;
 }
@@ -15295,6 +15379,10 @@ export const api = {
       if (khachKhac) qs.set("khach_khac", "true");
       return authed<SanPhamTaiBanGoiY[]>(`/api/phieu-tinh-gia/san-pham-tai-ban?${qs.toString()}`, token);
     },
+    /** Khuôn đang dùng của khách — ô "Có sẵn" ở mục Phí khuôn. */
+    khuonCuaKhach(token: string, customerId: number): Promise<KhuonCuaKhach[]> {
+      return authed<KhuonCuaKhach[]>(`/api/phieu-tinh-gia/khuon-cua-khach?customer_id=${customerId}`, token);
+    },
     /** Mã tái bản + cấu hình từng thành phần để nạp vào phiếu. */
     chiTietSanPhamTaiBan(token: string, customerId: number, id: number, khachKhac = false): Promise<SanPhamTaiBanChiTiet> {
       const qs = new URLSearchParams({ customer_id: String(customerId) });
@@ -15415,15 +15503,18 @@ export const api = {
     khuonChonDuoc(token: string, id: number): Promise<KhuonChonDuoc[]> {
       return authed<KhuonChonDuoc[]>(`/api/lsx/${id}/khuon-chon-duoc`, token);
     },
-    /** Nhánh "làm dao mới" — KHÔNG gửi khách: server lấy từ chính lệnh, khỏi lệch. */
-    taoKhuonChoLenh(
+    /** Yêu cầu mua khuôn làm mới (12/12/2026): MỘT giao dịch đẻ mã khuôn + yêu cầu mua, KHÔNG gửi
+     *  khách (server lấy từ chính lệnh), không nhà cung cấp, không giá. Người mua khuôn lo tiếp. */
+    yeuCauMuaKhuon(
       token: string, id: number,
-      body: { ten: string; loai: string | null },
-    ): Promise<KhuonChonDuoc> {
-      return authed<KhuonChonDuoc>(`/api/lsx/${id}/khuon-moi`, token, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
+      body: {
+        ngay_can: string; ghi_chu?: string | null;
+        khuons: { buoc_id: number; loai: string; ten: string; dai_cm?: number | null;
+                  rong_cm?: number | null; du_kien_thu_tu?: number | null }[];
+      },
+    ): Promise<{ id: number; ma: string; khuons: KhuonChonDuoc[] }> {
+      return authed<{ id: number; ma: string; khuons: KhuonChonDuoc[] }>(
+        `/api/lsx/${id}/khuon/yeu-cau-mua`, token, { method: "POST", body: JSON.stringify(body) });
     },
     /** Bộ số đang sửa trên drawer thì bước chạy bao nhiêu phút? CHỈ ĐỌC.
      *
@@ -16139,7 +16230,12 @@ export const api = {
         method: "POST",
       });
     },
-    /** Trả dao về kệ — KHÔNG chặn gì, chỉ để hệ thống khỏi mất dấu con dao sau khi nó rời kệ. */
+    /** Tổ yêu cầu kho xuất khuôn của việc ra bàn (12/12/2026). Kho ghi sổ đủ thì việc tự ghi đã nhận. */
+    yeuCauXuatKhuon(token: string, congViecId: number): Promise<{ yeu_cau: { id: number; ma: string; trang_thai: string }[] }> {
+      return authed<{ yeu_cau: { id: number; ma: string; trang_thai: string }[] }>(
+        `/api/san-xuat/work-items/${congViecId}/khuon/yeu-cau-xuat`, token, { method: "POST" });
+    },
+    /** Trả khuôn: khuôn từng xuất từ kho thì sinh yêu cầu nhập về đúng kho; trả một lần. */
     traKhuon(token: string, congViecId: number): Promise<SxLenhKetQua> {
       return authed<SxLenhKetQua>(`/api/san-xuat/work-items/${congViecId}/tra-khuon`, token, {
         method: "POST",
@@ -16684,6 +16780,8 @@ export const api = {
         supplier_group?: string | null;
         /** Chỉ lấy NCC có sao trung bình ≥ mức này. NCC "Chưa đánh giá" rơi ra khỏi kết quả. */
         rating_min?: number | null;
+        /** Chỉ nhà làm khuôn (`true`) hoặc chỉ nhà không làm khuôn (`false`). */
+        lam_khuon?: boolean | null;
         /** `rating` / `-rating` xếp theo sao — NCC chưa đánh giá luôn nằm CUỐI ở cả hai chiều. */
         sort?: string;
         page?: number;
@@ -16697,6 +16795,7 @@ export const api = {
       if (params.status) qs.set("status", params.status);
       if (params.supplier_group) qs.set("supplier_group", params.supplier_group);
       if (params.rating_min != null) qs.set("rating_min", String(params.rating_min));
+      if (params.lam_khuon != null) qs.set("lam_khuon", String(params.lam_khuon));
       if (params.sort) qs.set("sort", params.sort);
       if (params.page) qs.set("page", String(params.page));
       if (params.size) qs.set("size", String(params.size));
@@ -17849,10 +17948,12 @@ export const api = {
       q?: string | null,
       size = 20,
       chiCoNhaCungCap = false,
+      gomKhuon = false,
     ): Promise<MatHangOption[]> {
       const qs = new URLSearchParams({ size: String(size) });
       if (q) qs.set("q", q);
       if (chiCoNhaCungCap) qs.set("chi_co_nha_cung_cap", "true");
+      if (gomKhuon) qs.set("gom_khuon", "true");
       return authed<MatHangOption[]>(`/api/vat-lieu-kho/mat-hang?${qs.toString()}`, token);
     },
     /** Đơn vị gốc + mọi đơn vị đổi được — danh sách TỰ THÍCH NGHI theo từng mặt hàng. */

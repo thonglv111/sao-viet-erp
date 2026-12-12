@@ -49,6 +49,13 @@ export type FormLine = PurchaseRequestLineInput & {
   /** Chỉ để HIỆN (không gửi): số lượng + ĐVT bộ phận đề nghị, giữ lại khi dòng đổi ĐVT vì chọn
    *  NCC bán khác họ đơn vị — số lượng bị xoá, người lập nhìn số gốc này mà quy đổi. Vắng = chưa đổi. */
   de_nghi?: { so: number; unit: string } | null;
+  /** Chỉ để HIỆN/tính (không gửi): giá theo ĐƠN VỊ CHÍNH của mặt hàng lúc dòng rời đơn vị chính sang
+   *  đơn vị khác nhóm (thùng). Gõ tỷ lệ thì đơn giá = giá này × tỷ lệ, khi người lập chưa tự sửa ô giá. */
+  gia_chinh?: number | null;
+  /** Người lập đã tự gõ ô Đơn giá ⇒ đổi đơn vị / gõ tỷ lệ không đè giá nữa. */
+  gia_tu_sua?: boolean;
+  /** Số lượng do máy điền (làm tròn lên số đề nghị ÷ tỷ lệ) và người lập chưa sửa ⇒ đổi tỷ lệ thì điền lại. */
+  so_tu_dien?: boolean;
 };
 
 /** Dòng có vào đơn đang lập không (vắng cờ = có). */

@@ -173,6 +173,9 @@ class Supplier(Base):
     # `purchase_requests.debt_cutoff_day` sang đây.
     debt_cutoff_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SUPPLIER_ACTIVE)
+    # NHÀ LÀM KHUÔN (mg 0517, 12/12/2026): tick ở màn Nhà cung cấp. Dòng khuôn (bế đứt, bế nổi, ép kim, FIM)
+    # chỉ mua được của nhà có cờ này và không đòi bảng giá; giấy, vật tư chỉ mua của nhà không tick.
+    lam_khuon: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Hai cột chỉ để khớp file danh sách MISA (mg 0491): "Nhóm KH, NCC" và "Chi nhánh". Tách khỏi
     # `supplier_group` (nhóm nội bộ của Thu mua) — giữ nguyên chữ MISA, không dùng vào nghiệp vụ.
     nhom_misa: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -365,6 +368,12 @@ class PurchaseRequestLine(Base):
     discount_percent: Mapped[float] = mapped_column(Numeric(6, 2), nullable=False, default=0)
     vat_percent: Mapped[float] = mapped_column(Numeric(6, 2), nullable=False, default=0)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # QUY ĐỔI (mg 0521, spec 2026-12-12-quy-doi-don-vi-mua-hang): 1 ĐVT của dòng = bao nhiêu ĐVT CHÍNH của
+    # vật tư khác (1 thùng = 15 kg). NULL = không cần hoặc chưa biết (thủ kho gõ số kg lúc nhập).
+    quy_doi: Mapped[float | None] = mapped_column(Numeric(16, 6), nullable=True)
+    # CÁCH TÍNH GIÁ: NULL = đơn giá theo ĐVT của dòng; "m2" = đơn giá là giá MỘT mét vuông của sóng đếm tờ
+    # (tiền = số tờ × rộng × dài × giá m²). Chỉ sóng ĐVT tờ đủ khổ hai cạnh.
+    gia_theo: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     request: Mapped[PurchaseRequest] = relationship("PurchaseRequest", back_populates="lines")
 

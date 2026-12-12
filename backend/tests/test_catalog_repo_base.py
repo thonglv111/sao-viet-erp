@@ -147,26 +147,26 @@ def test_update_giu_nguyen_cot_khong_gui_len():
 
 
 # ── 3. extra_conds: bộ lọc riêng của từng màn ───────────────────────────────────
-def test_extra_conds_loc_theo_tinh_trang_khuon():
+def test_extra_conds_loc_theo_loai_khuon():
     db = _db()
     repo = KhuonBeRepository(db)
-    repo.create({"ma": "KB-0001", "ten": "Khuon hop A", "tinh_trang": "dang_dung"})
-    repo.create({"ma": "KB-0002", "ten": "Khuon hop B", "tinh_trang": "hong"})
+    repo.create({"ma": "KB-0001", "ten": "Khuon hop A", "loai": "khuon_be"})
+    repo.create({"ma": "KB-0002", "ten": "Khuon hop B", "loai": "khuon_ep"})
 
-    rows, total = repo.list(tinh_trang="hong")
+    rows, total = repo.list(loai="khuon_ep")
     assert total == 1 and rows[0].ma == "KB-0002"
-    assert repo.list()[1] == 2, "không truyền `tinh_trang` thì phải thấy cả hai"
+    assert repo.list()[1] == 2, "không truyền `loai` thì phải thấy cả hai"
 
 
 def test_tim_kiem_an_ca_cot_rieng_cua_khuon():
-    """`search_fields` của khuôn bế gồm cả SỐ KỆ và TÊN — người ta nhớ tên ấn phẩm / số kệ."""
+    """`search_fields` của khuôn bế gồm MÃ và TÊN — người ta nhớ tên ấn phẩm."""
     db = _db()
     repo = KhuonBeRepository(db)
-    repo.create({"ma": "KB-0001", "ten": "Khuon hop", "so_ke": "K3-05"})
-    repo.create({"ma": "KB-0002", "ten": "Khuon tui", "so_ke": "K3-08"})
+    repo.create({"ma": "KB-0001", "ten": "Khuon hop"})
+    repo.create({"ma": "KB-0002", "ten": "Khuon tui"})
 
-    assert repo.list(q="k3-05")[1] == 1
-    assert repo.list(q="k3")[1] == 2
+    assert repo.list(q="tui")[1] == 1
+    assert repo.list(q="kb-000")[1] == 2
     assert repo.list(q="khuon")[1] == 2
 
 
@@ -174,14 +174,11 @@ def test_facets_va_bang_dung_chung_mot_bo_loc():
     """Số trên tab và số dòng trong bảng cùng đi qua `_loc_q` — không được nói hai chuyện."""
     db = _db()
     repo = KhuonBeRepository(db)
-    repo.create({"ma": "KB-0001", "ten": "Khuon hop", "so_ke": "K3-05",
-                 "tinh_trang": "dang_dung"})
-    repo.create({"ma": "KB-0002", "ten": "Khuon tui", "so_ke": "K3-08",
-                 "tinh_trang": "hong"})
+    repo.create({"ma": "KB-0001", "ten": "Khuon hop", "loai": "khuon_be"})
+    repo.create({"ma": "KB-0002", "ten": "Khuon tui", "loai": "khuon_ep"})
 
-    assert repo.dem_theo_tinh_trang(q="k3-05") == {"dang_dung": 1}
-    assert sum(repo.dem_theo_tinh_trang().values()) == repo.list()[1]
-
+    assert repo.dem_theo_loai(q="hop") == {"khuon_be": 1}
+    assert sum(repo.dem_theo_loai().values()) == repo.list()[1]
 
 
 # ── 4. Trần size + phân trang ───────────────────────────────────────────────────

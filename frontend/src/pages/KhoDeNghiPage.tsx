@@ -1282,6 +1282,8 @@ export function TaoYeuCauP2({
         hangLoai={l.hang_loai}
         hangId={l.hang_id}
         gon
+        // Xuất: đơn vị thêm chỉ hiện khi kho còn lô đếm theo nó (kho đếm theo ĐVT chính).
+        nhomDangTon={loai === "XUAT" ? (ton[`${l.hang_loai}:${l.hang_id}`] ?? []).map((x) => x.don_vi_goc).filter((g): g is string => !!g) : undefined}
         value={l.dvt}
         // Ô đang trống mà đổi = ô TỰ ĐIỀN đơn vị gốc, không phải người gõ:
         // không tính là đang nhập dở (đóng ngăn khỏi hỏi "Bỏ nội dung…").
@@ -1321,7 +1323,7 @@ export function TaoYeuCauP2({
   /** Dòng trống chưa chọn mặt hàng: ô tìm vật tư. */
   function oChonHang(l: DraftLine) {
     return (
-      <MaterialCombobox token={token} hangTen={l.hang_ten} onPick={(m) => patch(l.key, {
+      <MaterialCombobox token={token} gomKhuon hangTen={l.hang_ten} onPick={(m) => patch(l.key, {
         hang_loai: m.hang_loai, hang_id: m.hang_id, hang_ma: m.ma, hang_ten: m.ten,
         dvt: "", he_so_ve_goc: null, don_vi_goc: null, kho_rong: 0, kho_dai: 0,
       })} />
@@ -1638,6 +1640,7 @@ export function TaoYeuCauP2({
               <MaterialCombobox
                 key={lines.length}
                 token={token}
+                gomKhuon
                 hangTen={null}
                 placeholder="+ Thêm vật tư"
                 onPick={(m) => setKhay(themMon(m))}
@@ -1923,6 +1926,7 @@ export function TaoYeuCauP2({
                   <MaterialCombobox
                     key={lines.length}
                     token={token}
+                    gomKhuon
                     hangTen={null}
                     placeholder="Thêm vật tư: gõ tên hoặc mã…"
                     onPick={(m) => themMon(m)}

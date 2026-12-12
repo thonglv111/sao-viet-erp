@@ -83,7 +83,8 @@ class LsxNhatKyRepository:
         dk = [StockRequest.id.in_(select(StockRequestLine.request_id).where(StockRequestLine.lsx_id == lsx_id))]
         if cong_viec_ids:
             dk += [StockRequest.san_xuat_cong_viec_id.in_(cong_viec_ids),
-                   StockRequest.vat_tu_tra_cong_viec_id.in_(cong_viec_ids)]
+                   StockRequest.vat_tu_tra_cong_viec_id.in_(cong_viec_ids),
+                   StockRequest.khuon_cong_viec_id.in_(cong_viec_ids)]
         tgc = tgc or {}
         if tgc.get("phieu_giao"):
             dk.append(StockRequest.tgc_phieu_giao_id.in_(tgc["phieu_giao"]))
