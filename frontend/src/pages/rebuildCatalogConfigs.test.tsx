@@ -90,9 +90,10 @@ describe("ô ĐVT lấy từ danh mục Đơn vị", () => {
 });
 
 describe("Khoán được hợp nhất vào Công đoạn", () => {
-  it("gỡ màn độc lập và đặt tab Khoán giữa Thông tin với Vật tư", () => {
+  it("gỡ màn độc lập, tab Khoán sau Thông tin, tab Vật tư đã gỡ (12/12/2026)", () => {
     expect(REBUILD_CONFIGS).not.toHaveProperty("cong-viec-khoan");
-    expect(CFG_CONG_DOAN.tabsKhai?.map((t) => t.label)).toEqual(["Thông tin", "Khoán", "Vật tư"]);
+    expect(CFG_CONG_DOAN.tabsKhai?.map((t) => t.label)).toEqual(["Thông tin", "Khoán"]);
+    expect(CFG_CONG_DOAN.fields.some((f) => f.key === "vat_tus")).toBe(false);
     const f = truong(CFG_CONG_DOAN, "khoan");
     expect(f.type).toBe("khoan-cong-doan");
     expect(f.refPrefix).toBe("/api/don-vi");

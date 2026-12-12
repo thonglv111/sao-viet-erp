@@ -110,13 +110,6 @@ class KeHoachVatTuValidationError(KeHoachVatTuError):
     pass
 
 
-def _hen_khoa(v: datetime | None) -> datetime:
-    """Giờ hẹn làm khoá sắp xếp: Postgres trả aware, SQLite trả naive (coi là UTC) — so được với nhau."""
-    if v is None:
-        return datetime.max.replace(tzinfo=timezone.utc)
-    return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
-
-
 def _f(v) -> float:
     try:
         return float(v or 0)
@@ -565,24 +558,6 @@ class KeHoachVatTuService:
     def _khach_cua(self, lsx_id: int | None) -> str | None:
         return getattr(self, "_khach_map", {}).get(lsx_id) if lsx_id else None
 
-    def _hen_cua(self, lsx_ids) -> dict[int, datetime]:
-        """Giờ hẹn đẩy (`xep_lich_lenh.bat_dau_at`) của các lệnh — khoá đầu của thứ tự ăn tồn.
-
-        Nạp lười, nhớ theo request: lệnh thành viên của bài ghép không đi qua `_nap_khach`."""
-        from ..models.xep_lich_lenh import XepLichLenh
-
-        nho: dict[int, datetime | None] = self.__dict__.setdefault("_hen_map", {})
-        thieu = {int(i) for i in lsx_ids if i and int(i) not in nho}
-        if thieu:
-            for i in thieu:
-                nho[i] = None
-            for lid, luc in self.db.execute(
-                select(XepLichLenh.lsx_id, XepLichLenh.bat_dau_at)
-                .where(XepLichLenh.lsx_id.in_(thieu))
-            ).all():
-                nho[int(lid)] = luc
-        return {int(i): nho[int(i)] for i in lsx_ids if i and nho.get(int(i)) is not None}
-
     # ================== CÁC NGUỒN SỐ ĐÃ CÓ ==================
 
     def _da_cap_dang_linh(self) -> tuple[dict, dict]:
@@ -947,8 +922,6 @@ class KeHoachVatTuService:
 
         self._nap_ngay_can(set(lenh_map), {b.id for b in bais})
         self._nap_khach(lenh)
-        # Giờ hẹn đẩy của cả bảng (lệnh lẻ + lệnh thành viên bài) MỘT câu, khỏi hỏi từng thẻ.
-        self._hen_cua(set(lenh_map) | {tv.lsx_id for b in bais for tv in b.thanh_viens})
 
         tho = self._gom_nhu_cau(lenh, lenh_map, bais)
         self._nap_mat_hang(tho)
@@ -1566,8 +1539,6 @@ class KeHoachVatTuService:
             # nhìn một dòng thiếu hàng.
             "khach_ten": self._khach_cua(l.id),
             "han_giao_khach": getattr(l, "han_giao_khach", None),
-            # Thứ tự ăn tồn — xem `_chay_con_tro`. Giờ hẹn là giờ NGƯỜI hẹn, không phải giờ suy.
-            "hen_luc": self._hen_cua([l.id]).get(l.id),
             "dvt": dvt, "sl": sl,
             # Cờ GẤP của lệnh — chỉ để BÀY, máy không xếp ưu tiên hộ (chủ chốt 17/08/2026).
             # Người lập kế hoạch nhìn cờ rồi tự quyết nhả chỗ của lệnh nào.
@@ -1586,8 +1557,6 @@ class KeHoachVatTuService:
 
     def _dong_bai(self, bg: BaiGhep, hang, dvt, sl, buoc) -> dict:
         lsx_map = getattr(self, "_bai_ctx", {}).get(bg.id, {})
-        # Bài chạy chung một lượt ⇒ lĩnh theo giờ hẹn SỚM NHẤT của các thành viên.
-        hens = list(self._hen_cua(list(lsx_map or {})).values())
         return {
             "hang": hang, "loai": "vat_tu", "lsx_id": None, "bai_ghep_id": bg.id,
             # Cùng lý do như `_dong_lenh`. Ở đây `buoc_id` là `bai_ghep_cong_doan.id` — KHÁC không
@@ -1597,10 +1566,9 @@ class KeHoachVatTuService:
             "ma": bg.ma, "ten_viec": getattr(buoc, "ten", None),
             "ten_sp": getattr(bg, "ten", None) or None,
             "ngay_can": self._ngay_can_cua(hang, None, bg.id),
-            "hen_luc": min(hens) if hens else None,
             # Bài gom nhiều lệnh ⇒ có thể nhiều khách. Một tên thì nói tên; nhiều tên thì nói
             # ĐÚNG là "3 khách" chứ không bốc một cái tên làm đại diện — người đọc sẽ tưởng cả
-            # bài của khách đó. Hạn giao lấy SỚM NHẤT, cùng lẽ với giờ hẹn ngay trên.
+            # bài của khách đó. Hạn giao lấy SỚM NHẤT.
             **self._khach_han_bai(lsx_map),
             "dvt": dvt, "sl": sl,
             # Bài GẤP khi có ÍT NHẤT MỘT thành viên gấp — cả bài chạy chung một lượt, không tách được.
@@ -1673,11 +1641,11 @@ class KeHoachVatTuService:
         for hang, ds in theo_hang.items():
             obj = self._obj(hang)
             chua_khai = self._chua_khai(hang)
-            # THỨ TỰ ĂN TỒN (08/11/2026, hạn SX nội bộ đã gỡ): lệnh hẹn đẩy xuống xưởng sớm hơn lĩnh
-            # trước; lệnh chưa hẹn đứng sau mọi lệnh đã hẹn, giữa chúng xếp theo hạn giao khách; chưa
-            # có cả hai thì xuống CUỐI. Ngày cần không vào khoá — nó chỉ có sau khi đã lập yêu cầu mua.
+            # THỨ TỰ ĂN TỒN (12/12/2026, bỏ hẹn giờ): lệnh có hạn giao khách sớm hơn lĩnh trước; chưa
+            # có hạn giao thì xuống CUỐI, cùng hạn thì theo mã. Từ 08/11 đến 12/12/2026 khoá đầu là
+            # giờ hẹn đẩy, nay đã gỡ cùng tính năng hẹn. Ngày cần không vào khoá — nó chỉ có sau khi
+            # đã lập yêu cầu mua.
             ds.sort(key=lambda d: (
-                d.get("hen_luc") is None, _hen_khoa(d.get("hen_luc")),
                 d.get("han_giao_khach") is None, d.get("han_giao_khach") or date.max, d["ma"],
             ))
             # Số dòng của cùng (mặt hàng, chủ thể) — quyết định có phải CHIA phần đã cấp không.

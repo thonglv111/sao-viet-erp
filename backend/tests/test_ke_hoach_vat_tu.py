@@ -1815,27 +1815,19 @@ def test_de_nghi_mua_tao_ycmh_co_kho(client, db, svc, customer):
         (800, 1_090, 2_000)]
 
 
-# --- Thứ tự chia tồn theo GIỜ HẸN ĐẨY rồi HẠN GIAO (08/11/2026) ---------------------------------
-# Hạn hoàn thành SX đã gỡ. Lệnh nào hẹn đẩy xuống xưởng sớm hơn thì lĩnh trước — kể cả khi hạn giao
-# của nó muộn hơn; lệnh chưa hẹn đứng sau mọi lệnh đã hẹn, giữa chúng xếp theo hạn giao.
-def test_chia_ton_theo_gio_hen_roi_han_giao(db, svc, customer):
-    from app.models.xep_lich_lenh import XepLichLenh
-
+# --- Thứ tự chia tồn theo HẠN GIAO KHÁCH (12/12/2026, bỏ hẹn giờ) ------------------------------
+# Giờ hẹn đẩy đã gỡ cùng tính năng hẹn: lệnh có hạn giao sớm hơn lĩnh tồn trước.
+def test_chia_ton_theo_han_giao(db, svc, customer):
     g = _giay(db)
     _ton(db, g, 1_500)                     # mỗi lệnh 1.000 tờ ⇒ tồn chỉ đủ MỘT lệnh
-    c = _lenh(db, customer, ma="LSX-X-CHUA-HEN", giay_id=g.id, so_to_nguyen=1_000,
+    c = _lenh(db, customer, ma="LSX-X-HAN-SOM", giay_id=g.id, so_to_nguyen=1_000,
               han=HOM_NAY + timedelta(days=2))
-    b = _lenh(db, customer, ma="LSX-Y-HEN-MUON", giay_id=g.id, so_to_nguyen=1_000,
+    b = _lenh(db, customer, ma="LSX-Y-HAN-GIUA", giay_id=g.id, so_to_nguyen=1_000,
               han=HOM_NAY + timedelta(days=3))
-    a = _lenh(db, customer, ma="LSX-Z-HEN-SOM", giay_id=g.id, so_to_nguyen=1_000,
+    a = _lenh(db, customer, ma="LSX-Z-HAN-MUON", giay_id=g.id, so_to_nguyen=1_000,
               han=HOM_NAY + timedelta(days=30))
-    gio = datetime.combine(MAI, datetime.min.time(), tzinfo=timezone.utc)
-    db.add_all([
-        XepLichLenh(lsx_id=a.id, bat_dau_at=gio + timedelta(hours=7)),
-        XepLichLenh(lsx_id=b.id, bat_dau_at=gio + timedelta(hours=9)),
-    ])
-    db.commit()
 
     dong = _nhom(svc.can_doi(), g)["dong"]
-    assert [d["ma"] for d in dong] == [a.ma, b.ma, c.ma]
+    assert [d["ma"] for d in dong] == [c.ma, b.ma, a.ma]
     assert [d["trang_thai"] for d in dong] == ["xanh", "do", "do"]
+    assert all("hen_luc" not in d for d in dong)

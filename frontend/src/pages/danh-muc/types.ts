@@ -19,7 +19,7 @@ export interface FieldDef {
   // `refPrefix` là tiền tố API có `/nguoi-phu-trach`, tên người đang chọn đọc ở `tenKey`.
   // `don-vi-them` = mảng MÃ đơn vị khai thêm cạnh ĐVT chính (Giấy · Vật tư khác, `ODonViNhieu`):
   // `refPrefix` trỏ danh mục Đơn vị, `donViChinh` là ô ĐVT chính cùng form.
-  type?: "text" | "number" | "date" | "select" | "checkbox" | "ref" | "ref-multi" | "ref-search" | "ref-search-ma" | "bands" | "nhom_may" | "nhom_may-multi" | "formula" | "vat-tu-cong-doan" | "vat-tu-chip" | "chuan_bi_khoan" | "lich_bao_tri" | "don_vi_toc_do" | "may-cua-cong-doan" | "viec-phat-sinh" | "khoan-cong-doan" | "to-multi" | "don-vi-them" | "gia-ban-dvt" | "don-vi-ban-gia" | "khach-hang" | "tai-khoan" | "tick-nhieu";
+  type?: "text" | "number" | "date" | "select" | "checkbox" | "ref" | "ref-multi" | "ref-search" | "ref-search-ma" | "bands" | "nhom_may" | "nhom_may-multi" | "formula" | "vat-tu-chip" | "chuan_bi_khoan" | "lich_bao_tri" | "don_vi_toc_do" | "may-cua-cong-doan" | "viec-phat-sinh" | "khoan-cong-doan" | "to-multi" | "don-vi-them" | "gia-ban-dvt" | "don-vi-ban-gia" | "khach-hang" | "tai-khoan" | "tick-nhieu";
   /** Ô `select`: danh sách chọn. Nhận cả HÀM (như `hint`/`an`) cho menu mà nhãn đến MUỘN hơn
    *  lúc khai config — 5 chặng dòng giấy nạp từ `/api/don-vi/tram`, mảng dựng sẵn ở tầm module sẽ
    *  đóng băng lúc bảng còn rỗng. Hàm được gọi MỖI lần vẽ, nên vẽ lại là menu tự đầy. */
@@ -359,7 +359,3 @@ export interface MayCongDoanRow {
   cong_thuc_gia?: string | null;
 }
 
-/** Một dòng tab VẬT TƯ của công đoạn (mg `0316`): món nào + CÔNG THỨC ĐỊNH MỨC của riêng món đó.
- *  Mực ăn theo SỐ TỜ còn dung môi rửa máy ăn theo SỐ MÀU — cùng ĐVT kg mà hai cách khác hẳn, nên
- *  công thức treo ở dòng chứ không ở món hàng. Thay `DinhMucRow` (đầu việc định mức, gỡ mg `0320`). */
-export interface VatTuCongDoanRow { vat_tu_id: number }

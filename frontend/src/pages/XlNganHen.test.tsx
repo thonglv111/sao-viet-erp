@@ -8,45 +8,50 @@ import { XlNganHen } from "./XlNganHen";
 function ngan(p: Partial<XlDongBan> = {}): NganData {
   return {
     dau: {
-      lsx_id: 7, ma: "LSX-007", ten: "Hộp giấy", customer_name: "Khách A", trang_thai: "da_lap_ke_hoach",
-      is_rush: false, so_luong_dat: 1000, don_vi_tinh: "cái", han_giao_khach: "2026-11-12", hen_luc: "2026-11-09T07:30:00",
-      nguoi_hen: "Lan", da_day_luc: null, ket_ly_do: null, ket_luc: null, vat_tu: null, vat_tu_ve: null,
-      cum_id: null, updated_at: null, ...p,
+      lsx_id: 7, ma: "LSX-007", is_rush: false, san_pham: "Hộp giấy", khach: "Khách A", so_luong: 1000, don_vi: "cái",
+      han_giao: "2026-12-20", trang_thai: "san_sang", updated_at: null, ...p,
     },
-    vat_tu: [],
+    vat_tu: [{
+      ten: "Couche 200", kho_rong: 790, kho_dai: 1090, don_vi: "tờ", can: 1500, da_giu_kho: 1000, da_giu_dang_ve: 200,
+      tinh_trang: "thieu", chu: "Thiếu", ve: { ngay: "2026-12-15", ma_mua: "MH26-0112" },
+    }],
     cong_doan: [{ buoc: 1, ten: "In offset", bo_phan: "Tổ in", so_luong: 1000, don_vi: "tờ" }],
   };
 }
 
 function ve(n: NganData) {
   return render(
-    <XlNganHen ngan={n} goi={null} dangTai={false} loi={false} duyetDuoc dangGhi={false}
-      lichSu={[{ luc: "2026-11-08T16:20:00", nguoi: "Lan", viec: "Đổi giờ hẹn", chi_tiet: "09/11/2026 07:30 sang 10/11/2026 07:30" }]}
-      onBoHen={vi.fn()} onDoiGio={vi.fn()} onDayNgay={vi.fn()} onThuHoi={vi.fn()} onCapNhat={vi.fn()} onDong={vi.fn()} />,
+    <XlNganHen ngan={n} goi={{ co_goi: true, cho_phep_thu_hoi: true, cho_phep_cap_nhat: true }} dangTai={false} loi={false} duyetDuoc dangGhi={false}
+      lichSu={[{ luc: "2026-12-12T16:20:00", nguoi: "Lan", viec: "Đẩy xuống xưởng", chi_tiet: null }]}
+      onThuHoi={vi.fn()} onCapNhat={vi.fn()} onDong={vi.fn()} />,
   );
 }
 
-describe("ngăn hẹn đẩy", () => {
-  it("tab Lịch sử hẹn có cột Lúc, Người, Việc", async () => {
+describe("ngăn Xếp lịch", () => {
+  it("tab Vật tư tách đã giữ trong kho và đã giữ hàng đang về", () => {
     ve(ngan());
-    await userEvent.click(screen.getByRole("tab", { name: "Lịch sử hẹn" }));
+    expect(screen.getByRole("columnheader", { name: "Đã giữ trong kho" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Đã giữ hàng đang về" })).toBeInTheDocument();
+  });
+
+  it("tab Lịch sử có cột Lúc, Người, Việc", async () => {
+    ve(ngan());
+    await userEvent.click(screen.getByRole("tab", { name: "Lịch sử" }));
     for (const c of ["Lúc", "Người", "Việc"]) expect(screen.getByRole("columnheader", { name: c })).toBeInTheDocument();
-    expect(screen.getByText("Đổi giờ hẹn")).toBeInTheDocument();
+    expect(screen.getByText("Đẩy xuống xưởng")).toBeInTheDocument();
   });
 
   it("tab Công đoạn có cột Bộ phận nhận", async () => {
     ve(ngan());
     await userEvent.click(screen.getByRole("tab", { name: "Công đoạn" }));
-    expect(screen.getByRole("columnheader", { name: "Bộ phận nhận" })).toBeInTheDocument();
     expect(screen.getByText("Tổ in")).toBeInTheDocument();
   });
 
-  it("lệnh chưa đẩy có Bỏ hẹn, lệnh đã đẩy chỉ còn Thu hồi", () => {
+  it("chỉ lệnh đã đẩy mới có Thu hồi", () => {
     const { unmount } = ve(ngan());
-    expect(screen.getByRole("button", { name: "Bỏ hẹn" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
     unmount();
-    ve(ngan({ trang_thai: "da_phat_hanh", da_day_luc: "2026-11-08T07:30:00" }));
+    ve(ngan({ trang_thai: "da_phat_hanh", luc_day: "2026-12-12T07:30:00" }));
     expect(screen.getByRole("button", { name: "Thu hồi" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Bỏ hẹn" })).toBeNull();
   });
 });

@@ -12,7 +12,6 @@ export { NhomMayField, NhomMayMultiField } from "./NhomMay";
 export { RefMultiField, RefSearchField } from "./RefFields";
 export { RowEditor } from "./RowEditor";
 export { ToMultiField } from "./ToMulti";
-export { VatTuCongDoanField } from "./VatTuCongDoan";
 export { VatTuChipsField, chipsThanhBien, maTuTenChip } from "./VatTuChips";
 export type { VatTuChipRow } from "./VatTuChips";
 export { ViecPhatSinhField } from "./ViecPhatSinh";

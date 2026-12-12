@@ -26,7 +26,7 @@ from ..deps import (
 )
 from ..models.purchase import LOAI_MUA
 from ..models.user import User
-from ..doi_tuong_nhan import MAN_KHVT, MAN_MUA_KE_TOAN, hop
+from ..doi_tuong_nhan import MAN_KHVT, MAN_MUA_KE_TOAN, MAN_THEO_LENH, hop
 from ..realtime import hub
 from ..repositories.module_notification_repo import (
     CHANNEL_KE_TOAN,
@@ -123,7 +123,7 @@ def _notify_purchase_changed(
     from ..services.can_doi_cache import xoa_cache_can_doi
 
     xoa_cache_can_doi()
-    quyen = hop(MAN_MUA_KE_TOAN, MAN_KHVT)
+    quyen = hop(MAN_MUA_KE_TOAN, MAN_KHVT, MAN_THEO_LENH)
     hub.gui({
         "type": event_type,
         "code": code,

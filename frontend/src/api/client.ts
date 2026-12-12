@@ -1253,69 +1253,100 @@ export interface XlMayGon {
   ten: string;
 }
 
-// ---------------------------------------------------------------- Xếp lịch hẹn đẩy (08/11/2026)
-export type XlTab = "ket" | "chua_hen" | "da_hen" | "da_day";
+// ---------------------------------------------------------------- Xếp lịch (12/12/2026)
+export type XlTab = "cho_day" | "da_day";
+export type XlLoc = "day_duoc" | "thieu" | "chua_giu" | "cho_cum" | "qua_han";
 
-/** Một lệnh trên bàn hẹn đẩy. Mọi mốc giờ là giờ xưởng, không kèm múi (`YYYY-MM-DDTHH:mm:ss`). */
+export interface XlMonThieu {
+  ten: string;
+  kho_rong: number | null;
+  kho_dai: number | null;
+  so: number;
+  don_vi: string | null;
+}
+
+export interface XlThanhVienCum {
+  id: number;
+  ma: string;
+  trang_thai: string;
+  ten?: string | null;
+  bo_phan_nhan?: string[];
+}
+
+/** Một lệnh trên bàn Xếp lịch. Phần Chờ đẩy và phần Đã đẩy khác nhau nên các trường riêng là tuỳ chọn. */
 export interface XlDongBan {
   lsx_id: number;
   ma: string;
-  ten: string;
-  customer_name: string | null;
+  is_rush: boolean;
+  san_pham: string;
+  khach: string | null;
+  so_luong: number;
+  don_vi: string | null;
+  /** `YYYY-MM-DD`. */
+  han_giao: string | null;
   /** `san_sang` · `da_lap_ke_hoach` (chờ đẩy) · `da_phat_hanh` · `da_dong` (đã đẩy). */
   trang_thai: string;
-  is_rush: boolean;
-  so_luong_dat: number;
-  don_vi_tinh: string | null;
-  han_giao_khach: string | null;
-  hen_luc: string | null;
-  nguoi_hen: string | null;
-  da_day_luc: string | null;
-  ket_ly_do: string | null;
-  ket_luc: string | null;
-  /** Đèn vật tư — chỉ có ở lệnh chưa đẩy. */
-  vat_tu: { muc: "ok" | "vang" | "do"; chu: string } | null;
-  /** Ngày phiếu mua về cho món còn thiếu (YYYY-MM-DD); null ⇒ chưa có ngày về. */
-  vat_tu_ve: string | null;
-  cum_id: number | null;
   updated_at: string | null;
+  qua_han_ngay?: number | null;
+  con_ngay?: number | null;
+  /** `khong_can` · `du` · `thieu` · `chua_giu` · `khong_ro`. */
+  tinh_trang_day?: string;
+  thieu?: XlMonThieu[];
+  ve?: { ngay: string; ma_mua: string | null } | null;
+  can_tick?: boolean;
+  ly_do_khong_tick?: string | null;
+  cum_id?: number | null;
+  cum_lsx?: XlThanhVienCum[];
+  keo_boi?: { id: number; ma: string; ly_do: string }[];
+  bo_phan_nhan?: string[];
+  /** Giờ xưởng `YYYY-MM-DDTHH:mm:ss`, chỉ có ở lệnh đã đẩy. */
+  luc_day?: string | null;
 }
 
 export interface XlBan {
   dong: XlDongBan[];
   tong: number;
   dem_tab: Record<XlTab, number>;
-  dem_loc: { gap: number; thieu_vat_tu: number; sat_han: number };
-  /** `YYYY-MM-DD` → số lệnh hẹn đẩy ngày đó; ngày không có lệnh thì vắng mặt. */
-  dem_ngay: Record<string, number>;
+  dem_loc: Record<XlLoc, number>;
+  /** Khách có lệnh trong tab đang xem, cho ô lọc Khách hàng. */
+  khach_loc?: { id: number; ten: string }[];
 }
 
 export interface XlLocBan {
-  tab: XlTab;
-  tu: string;
-  den: string;
-  tim?: string;
+  khach_id?: number;
   gap?: boolean;
-  thieu_vat_tu?: boolean;
-  sat_han?: boolean;
-}
-
-/** Lọc của bàn kèm khoảng riêng của tab Đã đẩy (lọc theo lúc đẩy); thiếu thì máy chủ dùng tu/den. */
-export interface XlLocBanDu extends XlLocBan {
+  tab: XlTab;
+  tim?: string;
+  han_tu?: string;
+  han_den?: string;
   day_tu?: string;
   day_den?: string;
+  loc?: XlLoc;
 }
 
-export interface XlLichSuHen {
+export interface XlLichSu {
   luc: string;
   nguoi: string | null;
   viec: string;
   chi_tiet: string | null;
 }
 
+export interface XlVatTuNgan {
+  ten: string;
+  kho_rong: number | null;
+  kho_dai: number | null;
+  don_vi: string | null;
+  can: number;
+  da_giu_kho: number;
+  da_giu_dang_ve: number;
+  tinh_trang: string;
+  chu: string;
+  ve: { ngay: string; ma_mua: string | null } | null;
+}
+
 export interface XlNganHen {
   dau: XlDongBan;
-  vat_tu: { ten: string; can: number; da_giu: number; don_vi: string | null; muc: "ok" | "vang" | "do"; chu: string; don_mua: string | null }[];
+  vat_tu: XlVatTuNgan[];
   cong_doan: { buoc: number; ten: string; bo_phan: string | null; so_luong: number; don_vi: string | null }[];
 }
 
@@ -15993,35 +16024,15 @@ export const api = {
   // Ít đường hơn màn 2 đúng một bậc: KHÔNG có "đưa vào nháp", KHÔNG có `xem-truoc` (xem trước
   // chính là thanh trên lưới), KHÔNG có `kiem-phat-hanh` (màn này không chặn gì hết).
   xepLich: {
-    /** Bàn hẹn đẩy: một tab, lọc + sắp xếp + cắt trang ở máy chủ. `tu`/`den` bắt buộc (≤ 92 ngày). */
-    ban(token: string, loc: XlLocBanDu & { trang?: number; moi_trang?: number }): Promise<XlBan> {
+    /** Bàn Xếp lịch: hai tab, lọc + sắp xếp + cắt trang ở máy chủ. */
+    ban(token: string, loc: XlLocBan & { trang?: number; moi_trang?: number }): Promise<XlBan> {
       return authed<XlBan>(`/api/xep-lich/ban${qs({
-        tab: loc.tab, tu: loc.tu, den: loc.den, day_tu: loc.day_tu, day_den: loc.day_den,
-        tim: loc.tim?.trim() || undefined,
-        gap: loc.gap || undefined, thieu_vat_tu: loc.thieu_vat_tu || undefined,
-        sat_han: loc.sat_han || undefined, trang: loc.trang, moi_trang: loc.moi_trang,
+        tab: loc.tab, tim: loc.tim?.trim() || undefined, han_tu: loc.han_tu, han_den: loc.han_den,
+        day_tu: loc.day_tu, day_den: loc.day_den, loc: loc.loc, trang: loc.trang, moi_trang: loc.moi_trang,
+        khach_id: loc.khach_id, gap: loc.gap ? true : undefined,
       })}`, token);
     },
-    /** Hẹn hoặc đổi giờ đẩy. `henLuc` là giờ xưởng `YYYY-MM-DDTHH:mm` — đừng `toISOString()`. */
-    hen(token: string, lsxIds: number[], henLuc: string): Promise<{ ok: boolean; so_lenh: number }> {
-      return authed<{ ok: boolean; so_lenh: number }>("/api/xep-lich/hen", token, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lsx_ids: lsxIds, hen_luc: henLuc }),
-      });
-    },
-    /** "Chọn cả N lệnh theo bộ lọc" rồi hẹn: máy chủ tự tìm lại tập lệnh theo bộ lọc. */
-    henTheoLoc(token: string, loc: XlLocBan, henLuc: string): Promise<{ ok: boolean; so_lenh: number }> {
-      return authed<{ ok: boolean; so_lenh: number }>("/api/xep-lich/hen-theo-loc", token, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...loc, tim: loc.tim?.trim() || null, hen_luc: henLuc }),
-      });
-    },
-    boHen(token: string, lsxId: number): Promise<{ ok: boolean }> {
-      return authed<{ ok: boolean }>(`/api/xep-lich/hen/${lsxId}`, token, { method: "DELETE" });
-    },
-    /** Đẩy ngay. Lệnh lỗi không chặn lệnh khác: `loi` kể từng lệnh không đẩy được kèm lý do. */
+    /** Đẩy nhiều lệnh theo cụm. Cụm bị chặn nằm lại: `loi` kể từng lệnh kèm lý do. */
     dayNgay(token: string, lsxIds: number[]): Promise<{ da_day: string[]; loi: { ma: string; ly_do: string }[]; vat_tu: XlVatTuTuLap }> {
       return authed<{ da_day: string[]; loi: { ma: string; ly_do: string }[]; vat_tu: XlVatTuTuLap }>("/api/xep-lich/day-ngay", token, {
         method: "POST",
@@ -16029,8 +16040,8 @@ export const api = {
         body: JSON.stringify({ lsx_ids: lsxIds }),
       });
     },
-    lichSuHen(token: string, lsxId: number): Promise<XlLichSuHen[]> {
-      return authed<XlLichSuHen[]>(`/api/xep-lich/lenh/${lsxId}/lich-su-hen`, token);
+    lichSu(token: string, lsxId: number): Promise<XlLichSu[]> {
+      return authed<XlLichSu[]>(`/api/xep-lich/lenh/${lsxId}/lich-su`, token);
     },
     ngan(token: string, lsxId: number): Promise<XlNganHen> {
       return authed<XlNganHen>(`/api/xep-lich/lenh/${lsxId}/ngan`, token);

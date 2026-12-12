@@ -12,8 +12,7 @@ import { KhoTabViTriQuanLy } from "./KhoQuanLyPanel";
 import { DON_VI_KHOA } from "./danh-muc/ODonViNhieu";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { NutMisaVatTu } from "../components/NutMisa";
-import { Package } from "lucide-react";
-import { ChipTT, TheDem, type MauTT } from "../components/LuoiDs";
+import { ChipTT, type MauTT } from "../components/LuoiDs";
 import { CodeLink } from "../components/CodeLink";
 import { useCan } from "../auth/permissions";
 import { useAuth } from "../auth/useAuth";
@@ -159,21 +158,6 @@ function useBangTen(prefix: string): Map<number, string> | null {
 const chipCo = (co: boolean, title?: string) =>
   co ? <ChipTT mau="la" title={title}>Có</ChipTT> : <ChipTT mau="xam">Chưa có</ChipTT>;
 const coChu = (v: unknown) => typeof v === "string" && v.trim() !== "";
-
-/** Cột Vật tư của Công đoạn: thẻ "N vật tư", rê chuột liệt kê tên + ĐVT từng món (tên tra danh mục
- *  Vật tư khác — cùng nguồn với ô chọn trong drawer). Chưa về danh mục thì vẫn đếm, tên tạm `#id`. */
-function VatTuCongDoanO({ ds }: { ds: unknown }) {
-  const bang = useBangDong("/api/vat-lieu-kho/vat-tu-in-an");
-  const ids = Array.isArray(ds) ? ds.map((d) => Number((d as { vat_tu_id?: unknown }).vat_tu_id)).filter(Number.isFinite) : [];
-  if (ids.length === 0) return <span className="lds-mu">Chưa có</span>;
-  const dong = ids.map((id) => {
-    const r = bang?.get(id);
-    const dv = r ? String(r.don_vi_ten ?? r.don_vi_gia ?? "") : "";
-    return { ten: r ? String(r.ten) : `#${id}`, phu: dv };
-  });
-  return <TheDem dong={dong} donVi="vật tư" tieuDe="Vật tư công đoạn tiêu thụ"
-    icon={<Package size={13} strokeWidth={1.8} aria-hidden="true" />} />;
-}
 
 /** Hàng chip tên cho một mảng id (tổ phụ trách). Rỗng ⇒ ô trống. Chỉ bày `toiDa`
  *  chip đầu, phần còn lại gom thành "+n" (rê chuột đọc đủ) — một công đoạn 6 tổ mà bày hết thì
@@ -349,12 +333,11 @@ export const CFG_CONG_DOAN: CatalogConfig = {
     { key: "can_khuon", nhan: "Cần khuôn", icon: "dung-cu",
       giaTri: [{ value: "true", label: "Có cần khuôn" }, { value: "false", label: "Không cần khuôn" }] },
   ],
-  // Hai tab khai (18/09/2026): "Thông tin" gom mọi nhóm cũ, "Vật tư" là bảng vật tư + công thức
-  // định mức của từng món (mg `0316`). Nhóm nào không liệt kê thì drawer tự dồn vào tab đầu.
+  // Tab khai: "Thông tin" gom mọi nhóm cũ. Tab "Vật tư" GỠ 12/12/2026: công đoạn thôi có vật tư mặc
+  // định. Nhóm nào không liệt kê thì drawer tự dồn vào tab đầu.
   tabsKhai: [
     { id: "info", label: "Thông tin", groups: ["Thông tin"] },
     { id: "khoan", label: "Khoán", groups: ["Khoán"] },
-    { id: "vat-tu", label: "Vật tư", groups: ["Vật tư"] },
   ],
   // Bề rộng px đo theo chữ dài nhất đang có: Giai đoạn "Gia công sau in" ~100 · Đơn vị "Tờ nguyên
   // → Thành phẩm" ~170 · Bù hao "Theo bậc — chưa khai" ~160 · Tên dài nhất "Cắt thành phẩm" ~110.
@@ -385,7 +368,7 @@ export const CFG_CONG_DOAN: CatalogConfig = {
     { key: "department_ids", label: "Tổ phụ trách", w: 210,
       render: (r) => <ChipTen prefix="/api/cong-doan/phong-ban" ids={r.department_ids} nhanDau="mặc định" /> },
     // Đếm máy thôi, không kể tên: tên máy nằm trong thẻ công đoạn. Đủ để thấy bước nào CHƯA gán máy
-    // (bài ghép không chặn được gán sai). Vật tư tách cột riêng (08/10/2026) — rê chuột xem từng món.
+    // (bài ghép không chặn được gán sai).
     { key: "may_lam_duoc", label: "Máy", w: 170, render: (r) => {
         const may = Array.isArray(r.may_lam_duoc) ? r.may_lam_duoc.length : 0;
         return doc([
@@ -393,7 +376,6 @@ export const CFG_CONG_DOAN: CatalogConfig = {
           r.requires_tooling ? <span key="k" className="lds-tag">Cần khuôn</span> : null,
         ]);
       } },
-    { key: "vat_tus", label: "Vật tư", w: 120, render: (r) => <VatTuCongDoanO ds={r.vat_tus} /> },
     // Có / chưa có công thức (08/10/2026). Giá: công thức chung của công đoạn HOẶC công thức riêng ở
     // máy (ghi đè khi phiếu tính giá chọn đúng máy) — có một trong hai là tính được.
     { key: "ct_gia", label: "CT tính giá", w: 110, render: (r) => {
@@ -425,8 +407,7 @@ export const CFG_CONG_DOAN: CatalogConfig = {
       options: mapOpt(LOAI_KHUON_CHON), nhanCu: LOAI_KHUON_CU, showIf: (f) => !!f.requires_tooling,
       hint: "Tick mọi loại khuôn bước này dùng, vd bế đứt kèm bế nổi." },
     // Bảng "Đầu việc và định mức của tổ" GỠ 18/09/2026 (mg `0320`) — công đoạn là CÔNG NGHỆ, việc
-    // của tổ khai ở danh mục Công việc khoán. Vật tư (nền BOM) chuyển sang tab "Vật tư" bên dưới.
-    { key: "vat_tus", label: "Vật tư công đoạn tiêu thụ", type: "vat-tu-cong-doan", group: "Vật tư" },
+    // của tổ khai ở danh mục Công việc khoán. Tab "Vật tư" (nền BOM) cũng GỠ 12/12/2026.
     // Ô "Máy làm được công đoạn này" (nhóm máy) GỠ 22/10/2026: máy đi theo TỔ đã tick (mg `0435`).
     // Máy CỤ THỂ + công thức của riêng từng cặp (06/09/2026) — bảng tự hiện máy của các tổ đang
     // tick; luật chặn gán máy ở bước đọc DANH SÁCH này.
@@ -477,9 +458,8 @@ export const CFG_CONG_DOAN: CatalogConfig = {
   // thức) để backend không chặn E-CD-BASIS. Dọn run_rate/size_tiers (đơn giá nay nhập per-phiếu).
   transformSubmit: (body) => {
     body.department_ids = Array.isArray(body.department_ids) ? body.department_ids : [];
-    // Vắng khoá = server GIỮ nguyên — nhưng drawer luôn mở với đủ danh sách, nên gửi mảng rỗng là
-    // đúng ý "đã gỡ hết" chứ không phải "không đụng tới".
-    body.vat_tus = body.vat_tus ?? [];
+    // Tab Vật tư gỡ 12/12/2026: không gửi khoá `vat_tus` ⇒ máy chủ giữ nguyên bảng cũ, không xoá.
+    delete body.vat_tus;
     const khoan = body.khoan && typeof body.khoan === "object"
       ? body.khoan as Record<string, unknown> : {};
     const phatSinh = Array.isArray(khoan.viec_phat_sinh) ? khoan.viec_phat_sinh : [];

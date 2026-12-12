@@ -59,11 +59,18 @@ def test_lenh_chua_xep_thi_cau_im_lang(db, lenh):
     assert moc_theo_buoc(db, [lenh.id]) == {}
 
 
-def test_giu_cho_khong_nha_lenh_xep_o_man_3(db, svc3, lenh):
+def test_giu_cho_chi_coi_lenh_da_day_la_da_qua_cua(db, svc3, lenh, admin):
+    """Từ 12/12/2026 "đã qua cửa kế hoạch" = đã ĐẨY. Đặt mốc (không còn đường hẹn) không đổi gì."""
+    from app.models.vat_tu_giu_cho import NGUON_KHO, VatTuGiuCho
     from app.repositories.giu_cho_repo import GiuChoRepository
 
-    assert lenh.id not in GiuChoRepository(db).chu_the_da_xep_lich()[0]
+    db.add(VatTuGiuCho(hang_loai="vat_tu", hang_id=1, kho_rong=0, kho_dai=0, don_vi_goc="kg",
+                       lsx_id=lenh.id, so_luong=1, nguon=NGUON_KHO))
+    db.commit()
     svc3.dat_moc(lenh.id, MOC)
+    assert lenh.id not in GiuChoRepository(db).chu_the_da_xep_lich()[0]
+    lenh.trang_thai = "da_phat_hanh"
+    db.commit()
     assert lenh.id in GiuChoRepository(db).chu_the_da_xep_lich()[0]
 
 

@@ -181,8 +181,9 @@ class CongDoanIn(BaseModel):
     ghi_chu: str | None = None
     cong_thuc_gia: str | None = None
     active: bool = True
-    # Vật tư công đoạn tiêu thụ, đúng thứ tự chọn (§3.1) — `[]` = gỡ hết.
-    vat_tus: list[CongDoanVatTuIn] = Field(default_factory=list)
+    # Vật tư công đoạn tiêu thụ, đúng thứ tự chọn (§3.1) — `[]` = gỡ hết, vắng = giữ nguyên.
+    # 12/12/2026 bỏ tab Vật tư: màn danh mục thôi gửi khoá này và không engine nào còn đọc bảng.
+    vat_tus: list[CongDoanVatTuIn] | None = None
     # Vắng = giữ nguyên khi cập nhật; null/khối rỗng = gỡ cấu hình; object đủ = thay cấu hình.
     khoan: CongDoanKhoanIn | None = None
 

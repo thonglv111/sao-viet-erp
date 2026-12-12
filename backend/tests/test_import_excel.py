@@ -393,7 +393,7 @@ def test_xuat_dich_fk_thanh_ma_nghiep_vu_khong_phai_id(client, seed_credentials)
 
 
 def test_xuat_bang_con_ra_sheet_doc_duoc_khong_phai_json(client, seed_credentials):
-    """Bậc bù hao · bậc đơn giá · vật tư công đoạn · gói bảo trì: mỗi thứ một sheet, một dòng một bậc."""
+    """Bậc bù hao · bậc đơn giá · gói bảo trì: mỗi thứ một sheet, một dòng một bậc."""
     h = _login(client, **seed_credentials)
     nen = _dung_nen(client, h)
 
@@ -405,7 +405,7 @@ def test_xuat_bang_con_ra_sheet_doc_duoc_khong_phai_json(client, seed_credential
     # Bậc đơn giá / Bậc theo khổ KHÔNG có ô nhập trên form (UI ép `size_tiers=[]`) ⇒ không ra file.
     assert "Bậc theo khổ" not in wb.sheetnames and "Bậc đơn giá" not in wb.sheetnames
     assert "Nhóm máy cho phép" not in wb.sheetnames, "máy đi theo tổ từ 22/10/2026 (mg `0435`)"
-    assert [d[2:] for d in _bang(wb["Vật tư công đoạn"])[1]] == [[nen["vat_tu"]["ma"]]]
+    assert "Vật tư công đoạn" not in wb.sheetnames, "tab Vật tư của công đoạn gỡ 12/12/2026"
     assert "Đầu việc định mức" not in wb.sheetnames, "sheet của tầng đã gỡ (mg `0320`)"
 
     wb = _xuat(client, h, PREFIX["may_thiet_bi"])
@@ -1078,7 +1078,7 @@ def test_guard_khong_khai_thua_field_khong_ai_ghi_duoc():
 
 
 def test_excel_cong_doan_may_chi_con_cach_tinh_gia():
-    """Sheet con của công đoạn chở định mức từng vật tư + công thức GIÁ theo máy.
+    """Sheet con của công đoạn chở công thức GIÁ theo máy (sheet vật tư gỡ 12/12/2026).
 
     "Công thức giờ chạy" GỠ 08/11/2026 (bỏ tốc độ máy): máy thôi đo giờ chạy theo công thức.
     """
@@ -1086,7 +1086,7 @@ def test_excel_cong_doan_may_chi_con_cach_tinh_gia():
 
     con = {s.field: [c.field for c in s.cot] for s in SPECS["cong_doan"].sheets_con}
     assert "dau_viec_dinh_muc" not in con, "tầng đầu việc định mức đã gỡ (mg `0320`)"
-    assert con["vat_tus"] == ["vat_tu_id"]
+    assert "vat_tus" not in con, "tab Vật tư của công đoạn gỡ 12/12/2026"
     assert "cong_thuc_gia" in con["may_lam_duoc"]
     assert "cong_thuc_gio" not in con["may_lam_duoc"]
     nhan = [c.nhan for s in SPECS["cong_doan"].sheets_con for c in s.cot]

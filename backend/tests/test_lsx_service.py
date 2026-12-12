@@ -1245,11 +1245,11 @@ def test_buoc_lenh_THOI_mang_dau_viec_kip_va_nang_suat(db, orders, lsx_svc, admi
         assert not hasattr(lsx_svc, ten), ten
 
 
-def test_bung_vat_tu_theo_cong_doan_va_khong_de_len_dong_nguoi_sua(
+def test_bung_vat_tu_tu_phieu_va_khong_de_len_dong_nguoi_sua(
     db, orders, lsx_svc, admin, customer
 ):
-    """BOM (mg 0316): công đoạn khai sẵn vật tư → bước lệnh có sẵn số lượng, và dòng người sửa thì
-    máy chừa ra.
+    """BOM do PHIẾU chốt (công đoạn thôi có vật tư mặc định từ 12/12/2026) → bước lệnh có sẵn số
+    lượng, và dòng người sửa thì máy chừa ra.
 
     Số lượng CHỈ tới từ công thức của DÒNG vật tư của công đoạn. Cồn ở đây đo bằng `kg` và bảng
     cặp CÓ cạnh `cai → kg` — nhưng chưa khai công thức thì máy vẫn KHÔNG bung, chỉ nói thiếu gì.
@@ -1283,7 +1283,9 @@ def test_bung_vat_tu_theo_cong_doan_va_khong_de_len_dong_nguoi_sua(
     buoc = next(c for c in lsx.cong_doans if c.ten == "Dán hộp")
 
     # Keo ra số THẬT = SL vào bước × 0,004; cồn chưa khai công thức ⇒ KHÔNG bung, chỉ cảnh báo.
-    rows, canh_bao = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx))
+    # Danh sách đi từ PHIẾU (`dong_nguon`) — công đoạn thôi có vật tư mặc định (12/12/2026).
+    rows, canh_bao = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx),
+                                          dong_nguon=[(keo.id, {}), (coi.id, {})])
     assert [v["ma"] for v in rows] == ["KEO-T"]
     assert rows[0]["so_luong"] == pytest.approx(round(float(buoc.so_luong_vao) * 0.004, 3))
     assert rows[0]["don_vi"] == "kg"
@@ -1295,7 +1297,9 @@ def test_bung_vat_tu_theo_cong_doan_va_khong_de_len_dong_nguoi_sua(
     # Lưu hai dòng: một của máy, một người tự thêm. Cờ phải đi đúng theo từng dòng.
     rows_in = [
         LsxCongDoanIn(
-            thu_tu=cd.thu_tu, cong_doan_id=cd.cong_doan_id, ten=cd.ten, nhom=cd.nhom,
+            # Gửi `step_key`: bước cũ giữ công đoạn ⇒ không bung lại (công đoạn thôi có vật tư mặc
+            # định từ 12/12/2026, bước bị coi là MỚI thì dòng máy bung bị gỡ mà không có gì thay).
+            step_key=cd.step_key, thu_tu=cd.thu_tu, cong_doan_id=cd.cong_doan_id, ten=cd.ten, nhom=cd.nhom,
             department_id=cd.department_id, so_luong_vao=float(cd.so_luong_vao),
             so_luong_ra=float(cd.so_luong_ra), don_vi_vao=cd.don_vi_vao, don_vi_ra=cd.don_vi_ra,
             vat_tus=([{"vat_tu_id": keo.id, "so_luong": 40, "tu_dong": True},
@@ -1314,12 +1318,12 @@ def test_bung_vat_tu_theo_cong_doan_va_khong_de_len_dong_nguoi_sua(
     assert co["COI-T"]["so_luong"] == 0, "chưa khai công thức ⇒ không đoán số"
 
 
-def test_doi_cong_doan_cua_buoc_thi_luu_xong_bung_lai_vat_tu_theo_cong_doan_moi(
+def test_doi_cong_doan_cua_buoc_thi_dong_may_bung_cu_di_va_khong_bung_theo_cong_doan_moi(
     db, orders, lsx_svc, admin, customer
 ):
-    """Vật tư đi theo CÔNG ĐOẠN (spec 2026-09-18 §5.2): đổi công đoạn của bước rồi Lưu ⇒ dòng máy
-    bung của công đoạn CŨ đi, vật tư của công đoạn MỚI bung vào theo số vào của bước. Dòng người tự
-    thêm vẫn nằm yên; bước không đổi công đoạn thì không bị bung lại.
+    """Đổi công đoạn của bước rồi Lưu ⇒ dòng máy bung của công đoạn CŨ đi. Công đoạn MỚI không bung
+    gì vào (12/12/2026 bỏ tab Vật tư: công đoạn thôi có vật tư mặc định, bảng cũ còn dòng cũng không
+    đọc). Dòng người tự thêm vẫn nằm yên; bước không đổi công đoạn thì không bị đụng.
     """
     from app.models.vat_lieu_kho import VatTuInAn
 
@@ -1365,14 +1369,12 @@ def test_doi_cong_doan_cua_buoc_thi_luu_xong_bung_lai_vat_tu_theo_cong_doan_moi(
     lsx = lsx_svc.replace_routing(lsx_id=lsx.id, rows_in=rows_in, actor=admin, ly_do=None)
     b = next(c for c in lsx.cong_doans if c.step_key == buoc.step_key)
     co = {v.vat_tu_ma_snapshot: v for v in b.vat_tus}
-    assert set(co) == {"KEO-NONG", "BANG-KEO"}, "keo của công đoạn cũ phải đi, keo nhiệt phải vào"
-    assert co["KEO-NONG"].tu_dong is True
-    assert float(co["KEO-NONG"].so_luong) == pytest.approx(round(float(b.so_luong_vao) * 0.01, 3))
+    assert set(co) == {"BANG-KEO"}, "keo của công đoạn cũ phải đi, keo nhiệt KHÔNG tự vào"
     assert co["BANG-KEO"].tu_dong is False
     assert {c.step_key: sorted(v.vat_tu_ma_snapshot for v in c.vat_tus)
             for c in lsx.cong_doans if c.step_key != buoc.step_key} == khac_truoc
 
-    # Lưu lại lần nữa KHÔNG đổi gì ⇒ không bung lại (dòng máy giữ nguyên, người sửa số thì giữ số).
+    # Người lập lệnh tự thêm keo nhiệt rồi lưu ⇒ số lượng do công thức của vật tư, số gửi lên bị bỏ.
     rows_in2 = [
         LsxCongDoanIn(
             step_key=cd.step_key, thu_tu=cd.thu_tu, cong_doan_id=cd.cong_doan_id, ten=cd.ten,
@@ -1416,7 +1418,7 @@ def test_so_luong_vat_tu_lay_tu_CONG_THUC_cua_dong_vat_tu(db, orders, lsx_svc, a
     lsx = lsx_svc.get(lsx_svc.tao(order_id=d.id, order_line_ids=[line["order_line_id"]],
                                  actor=admin)[0].id)
     buoc = next(c for c in lsx.cong_doans if c.ten == "Dán hộp")
-    rows, _ = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx))
+    rows, _ = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx), dong_nguon=[(mang.id, {})])
 
     qc = lsx.quy_cach_json or {}
     cho = (float(qc["dai_thanh_pham"]) / 1000) * (float(qc["rong_thanh_pham"]) / 1000) \
@@ -1430,7 +1432,8 @@ def test_so_luong_vat_tu_lay_tu_CONG_THUC_cua_dong_vat_tu(db, orders, lsx_svc, a
     # Công thức ra 0 vì thiếu chip (lệnh này không có màu pha) ⇒ KHÔNG bung, nói thiếu biến nào.
     mang.cong_thuc_dinh_muc = "so_mau_pha * dai_tp"
     db.commit()
-    rows, canh_bao = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx))
+    rows, canh_bao = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx),
+                                          dong_nguon=[(mang.id, {})])
     assert rows == []
     assert any("so_mau_pha" in c for c in canh_bao)
 

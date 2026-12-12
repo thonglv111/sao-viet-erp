@@ -24,7 +24,7 @@ from ..models.customer import Customer
 from ..models.department import Department
 from ..models.don_vi_do import TRAM_NHAN, TRAM_NHAN_NGAN
 from ..models.may_thiet_bi import MayThietBi
-from ..models.vat_lieu_kho import LOAI_GIAY, NHAN_LOAI_GIAY, VatTuInAn
+from ..models.vat_lieu_kho import LOAI_GIAY, NHAN_LOAI_GIAY
 from ..models.xe import MucKhoanKm
 from ..repositories.cong_doan_repo import CongDoanRepository
 from ..repositories.don_vi_do_repo import DonViDoRepository
@@ -119,7 +119,6 @@ TRA_MAY = _Tra(MayThietBi, "ma", "mã máy", cot_ten="ten", man="Thiết bị & 
 # Mức không có cột mã — khoá nghiệp vụ LÀ TÊN ("Xe 2 tấn"), nên tra hai chiều theo `ten`.
 TRA_MUC_KM = _Tra(MucKhoanKm, "ten", "mức khoán km",
                   man="Cấu hình lương › Khoán km giao hàng")
-TRA_VAT_TU = _Tra(VatTuInAn, "ma", "mã vật tư", cot_ten="ten", man="Vật tư khác")
 
 
 def _cot_to(field: str = "department_id", nhan: str = "Mã tổ", nhan_ten: str = "Tên tổ",
@@ -567,21 +566,6 @@ HANG_THUONG_MAI_KHONG_GIA = CatalogExcelSpec(
 # 12 · Công đoạn
 # ======================================================================================
 
-def _giu_vat_tu_cong_doan(obj, _ctx: NguCanh) -> list[dict]:
-    """Vật tư của công đoạn ĐANG CÓ — gán lại khi file KHÔNG có sheet đó (mg `0316`).
-
-    `CongDoanRepository._sau_gan` thay TRỌN bảng `cong_doan_vat_tu` mỗi lần ghi, kể cả khi khoá
-    vắng mặt trong `data`; không gán lại là nhập một file thiếu sheet cũng xoá sạch định mức vật
-    tư của mọi công đoạn. Cùng lý do với `_giu_may_cong_doan`.
-
-    Thay `_doc_dau_viec_hien_co` · `_giu_dau_viec` · `_doc_vat_tu_dau_viec` ·
-    `_gop_vat_tu_dau_viec` GỠ 18/09/2026 (mg `0320`): vật tư nay treo THẲNG vào công đoạn nên
-    hết cấu trúc hai tầng, không còn gì để `gop_con` ghép lại.
-    """
-    return [{"vat_tu_id": v.vat_tu_id}
-            for v in (getattr(obj, "vat_tus", None) or [])]
-
-
 def _giu_bac_bu_hao(obj, _ctx: NguCanh) -> list[dict]:
     """Bậc bù hao ĐANG CÓ — gán lại khi file KHÔNG có sheet đó (22/09/2026).
 
@@ -646,16 +630,7 @@ CONG_DOAN = CatalogExcelSpec(
             ),
             giu_khi_vang=_giu_bac_bu_hao,
         ),
-        # VẬT TƯ của công đoạn (mg `0316`) — MỘT tầng phẳng, mỗi món một dòng với công thức
-        # định mức riêng. Trước 18/09/2026 chỗ này là hai sheet lồng nhau ("Đầu việc định mức"
-        # + "Vật tư đầu việc" khoá theo mã công việc khoán) vì vật tư treo dưới đầu việc; người
-        # khai phải khai đúng cặp ở hai sheet mới nối được.
-        SheetCon(
-            "Vật tư công đoạn", field="vat_tus",
-            cot=(Cot("Mã vật tư", "vat_tu_id", doc=TRA_VAT_TU.doc, ghi=TRA_VAT_TU.ghi,
-                     rong=22),),
-            giu_khi_vang=_giu_vat_tu_cong_doan,
-        ),
+        # Sheet "Vật tư công đoạn" GỠ 12/12/2026 cùng tab Vật tư của công đoạn: thôi có vật tư mặc định.
         # Máy của công đoạn đi theo TỔ đã tick (mg `0435`) — sheet chỉ còn là chỗ sửa công thức
         # giờ/giá theo máy. Dòng của máy ngoài phạm vi tổ bị bỏ qua khi nhập (`_ghi_may`).
         SheetCon(

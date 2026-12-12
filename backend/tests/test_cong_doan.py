@@ -270,59 +270,28 @@ def test_cong_doan_mang_nhieu_vat_tu_moi_mon_mot_cong_thuc():
     assert [v.vat_tu_id for v in cd.vat_tus] == [con.id]
 
 
-def test_chan_vat_tu_ngung_dung_va_vat_tu_chua_co_don_vi():
-    """Hai ca im lặng nếu không chặn: vật tư tắt thì lúc bung nó rơi mất, vật tư chưa có ĐVT thì
-    không có đích để quy đổi — cả hai đều khiến người khai không hiểu vì sao dòng không hiện."""
+def test_luu_cong_doan_khong_kiem_vat_tu_va_vang_khoa_thi_giu_nguyen():
+    """12/12/2026 bỏ tab Vật tư của công đoạn: không engine nào còn đọc danh sách này nên lưu công
+    đoạn thôi chặn vì vật tư ngừng dùng hay thiếu ĐVT, và màn danh mục không gửi khoá `vat_tus`
+    nữa ⇒ vắng khoá phải GIỮ NGUYÊN bảng cũ, không xoá ngầm dữ liệu."""
     from app.models.vat_lieu_kho import VatTuInAn
 
     db, svc = _svc()
     to, _rate = _to_va_rate(svc, db, ma_to="PB911", ma_rate="GC-01")
-    tat = VatTuInAn(ma="VT-TAT", ten="Đã ngừng", don_vi_gia="kg", don_gia=1, active=False)
-    trong = VatTuInAn(ma="VT-TRONG", ten="Chưa có ĐVT", don_vi_gia=None, don_gia=1)
-    db.add_all([tat, trong])
-    db.commit()
-    base = dict(ma="GC-X", ten="Gia công X", nhom="finishing",
-                department_ids=[to.id], pricing_basis="per_finished_qty")
-
-    with pytest.raises(CongDoanValidationError, match="đã ngừng dùng"):
-        svc.create({**base, "vat_tus": [{"vat_tu_id": tat.id}]})
-    with pytest.raises(CongDoanValidationError, match="đơn vị tính"):
-        svc.create({**base, "ma": "GC-X2", "vat_tus": [{"vat_tu_id": trong.id}]})
-    with pytest.raises(CongDoanValidationError, match="trùng"):
-        svc.create({**base, "ma": "GC-X3",
-                    "vat_tus": [{"vat_tu_id": trong.id}, {"vat_tu_id": trong.id}]})
-
-
-def test_vat_tu_ngung_dung_van_sua_duoc_cong_doan_dang_giu_no():
-    """Chặn GÁN MỚI, không chặn GIỮ NGUYÊN (luật đã chốt cho lương 27/07).
-
-    Công đoạn khai vật tư X, sau đó kho tắt X ⇒ công đoạn vẫn phải sửa được (đổi cái tên), không thì
-    không có đường nào gỡ ngoài vào DB bật lại X."""
-    from app.models.vat_lieu_kho import VatTuInAn
-
-    db, svc = _svc()
-    to, _rate = _to_va_rate(svc, db, ma_to="PB912", ma_rate="GC-02")
     vt = VatTuInAn(ma="VT-SONG", ten="Keo", don_vi_gia="kg", don_gia=1)
-    db.add(vt)
+    trong = VatTuInAn(ma="VT-TRONG", ten="Chưa có ĐVT", don_vi_gia=None, don_gia=1)
+    db.add_all([vt, trong])
     db.commit()
     base = dict(ma="GC-Y", ten="Gia công Y", nhom="finishing", department_ids=[to.id],
                 pricing_basis="per_finished_qty")
-    cd = svc.create({**base, "vat_tus": [{"vat_tu_id": vt.id}]})
+    cd = svc.create({**base, "vat_tus": [{"vat_tu_id": vt.id}, {"vat_tu_id": trong.id}]})
+    assert [v.vat_tu_id for v in cd.vat_tus] == [vt.id, trong.id]
 
-    vt.active = False                      # kho ngừng dùng vật tư SAU khi công đoạn đã khai nó
+    vt.active = False
     db.commit()
-
-    sua = svc.update(cd.id, {**base, "ten": "Gia công Y (đổi tên)",
-                             "vat_tus": [{"vat_tu_id": vt.id}]})
+    sua = svc.update(cd.id, {**base, "ten": "Gia công Y (đổi tên)"})
     assert sua.ten == "Gia công Y (đổi tên)"
-    assert [v.vat_tu_id for v in sua.vat_tus] == [vt.id]
-
-    # Nhưng GÁN THÊM một vật tư đã ngừng thì vẫn phải chặn.
-    khac = VatTuInAn(ma="VT-TAT2", ten="Mực cũ", don_vi_gia="kg", don_gia=1, active=False)
-    db.add(khac)
-    db.commit()
-    with pytest.raises(CongDoanValidationError, match="đã ngừng dùng"):
-        svc.update(cd.id, {**base, "vat_tus": [{"vat_tu_id": vt.id}, {"vat_tu_id": khac.id}]})
+    assert [v.vat_tu_id for v in sua.vat_tus] == [vt.id, trong.id], "vắng khoá thì giữ nguyên"
 
 
 def test_cong_doan_trung_tinh_khong_mang_loai_thuc_hien_hoac_may_mac_dinh():

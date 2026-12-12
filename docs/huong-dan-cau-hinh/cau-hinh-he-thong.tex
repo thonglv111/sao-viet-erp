@@ -784,7 +784,7 @@ TNCN} khi \oo{Nhập Excel} hồ sơ cũng đổi được ô này cho nhiều n
 \begin{boicanh}
 Năm danh mục đầu (mục \ref{danh-muc-don-vi} đến \ref{danh-muc-cong-doan}) là nguyên liệu của tính giá và lệnh
 sản xuất: phiếu tính giá lấy giá giấy, vật tư, công đoạn từ đây; lệnh sản xuất lấy máy, tốc độ, định mức vật tư từ
-đây. Khai theo đúng thứ tự: Đơn vị trước, Công đoạn sau cùng, vì công đoạn trỏ tới máy, tổ và vật tư. Khuôn và
+đây. Khai theo đúng thứ tự: Đơn vị trước, Công đoạn sau cùng, vì công đoạn trỏ tới máy và tổ. Khuôn và
 Thành phẩm không cần khai trước. Danh mục của kho, KCS, thu chi ở chương \ref{danh-muc-phong}.
 \end{boicanh}
 
@@ -980,8 +980,8 @@ Vật tư chưa có công thức thì bảng ghi \oo{Chưa có tính giá} hoặ
 \subsection{Công đoạn}\label{danh-muc-cong-doan}
 
 \begin{boicanh}
-Công đoạn là một bước làm ra sản phẩm: in, cán màng, bế, dán. Nó nối tổ, máy, vật tư và cách tính tiền lại với
-nhau, nên khai sau cùng. Tab \oo{Khoán} là tiền công trả thợ, viết riêng ở mục \ref{danh-muc-khoan}.
+Công đoạn là một bước làm ra sản phẩm: in, cán màng, bế, dán. Nó nối tổ, máy và cách tính tiền lại với nhau,
+nên khai sau cùng. Công đoạn không gắn sẵn vật tư: vật tư của từng bước chọn ở phiếu tính giá hoặc ở lệnh sản xuất. Tab \oo{Khoán} là tiền công trả thợ, viết riêng ở mục \ref{danh-muc-khoan}.
 \end{boicanh}
 
 \canh{0.5}{49-cong-doan.png}{%
@@ -1024,12 +1024,6 @@ sau.
 Riêng công đoạn Tề sóng (mã TS) có thêm ô \oo{Trừ lề mỗi chiều (mm)}, mặc định 5. Lệnh mới lấy số này làm lề khi
 tính khổ sóng cần: khổ in 720 × 1020, lề 5 thì sóng cần 715 × 1015. Lệnh nào cần lề khác thì kế hoạch sửa ở khối
 Vật liệu đầu vào của lệnh, số ở danh mục không đổi.
-
-\canh{0.5}{51-cong-doan-vat-tu.png}{%
-Tab \oo{Vật tư}:
-
-\so{1} Gõ tên vật tư bước này tiêu thụ rồi chọn. Lượng tiêu hao không khai ở đây mà lấy từ công thức định mức của
-vật tư (mục \ref{danh-muc-vat-tu}).}
 
 \canh{0.5}{52-cong-doan-cong-thuc.png}{%
 Tab \oo{Công thức tính giá}: ra tiền của bước này ở phiếu tính giá, khai giống Giấy.
@@ -1250,7 +1244,7 @@ tay:
 phiếu.
 \item Một công đoạn ra 0 đ: công đoạn đó chưa có công thức tính giá (mục \ref{danh-muc-cong-doan}).
 \item Số tờ in lệch: kiểm \oo{Đơn vị đầu vào}, \oo{Đơn vị đầu ra} và \oo{Bù hao} của từng công đoạn trong chuỗi.
-\item Tiền vật tư thiếu: vật tư chưa chọn ở tab \oo{Vật tư} của công đoạn, hoặc vật tư chưa có công thức tính giá
+\item Tiền vật tư thiếu: vật tư chưa chọn ở bước trên phiếu tính giá, hoặc vật tư chưa có công thức tính giá
 (mục \ref{danh-muc-vat-tu}).
 \end{itemize}
 

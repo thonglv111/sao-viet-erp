@@ -217,12 +217,10 @@ def _mat_hang(db: Session, obj, hang_loai: str) -> ThamChieu:
         )
     else:
         from ..models.bai_ghep_cong_doan import BaiGhepCongDoanVatTu
-        from ..models.cong_doan import CongDoanVatTu
         from ..models.lsx import LsxCongDoanVatTu
         from ..models.phieu_tinh_gia import PhieuBuocVatTu
+        # Vật tư của danh mục Công đoạn thôi chặn xoá (12/12/2026 bỏ tab Vật tư, không ai đọc).
         chan += _gom(
-            _cau(_dem(db, CongDoanVatTu,
-                      CongDoanVatTu.vat_tu_id == obj.id), "định mức của công đoạn"),
             _cau(_dem(db, LsxCongDoanVatTu, LsxCongDoanVatTu.vat_tu_id == obj.id),
                  "dòng vật tư của bước lệnh"),
             _cau(_dem(db, BaiGhepCongDoanVatTu,

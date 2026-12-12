@@ -117,23 +117,27 @@ class GiuChoRepository:
             select(VatTuGiuCho).order_by(VatTuGiuCho.id.asc())).scalars())
 
     def chu_the_da_xep_lich(self) -> tuple[set[int], set[int]]:
-        """`(lsx_ids, bai_ghep_ids)` ĐÃ có dòng trên bàn xếp lịch.
+        """`(lsx_ids, bai_ghep_ids)` ĐÃ đẩy xuống xưởng (lệnh `da_phat_hanh`/`da_dong`, bài `da_phat_hanh`).
 
-        Không lọc theo trạng thái dòng lịch (`cho_xep` / `da_xep`): cửa chặn giữ chỗ nằm ở lúc ĐƯA
-        VÀO kế hoạch, nên chỉ cần có dòng là chủ thể đó đã đi qua cửa — tức chỗ giữ đã dùng đúng
-        việc của nó. Lọc thêm `da_xep` sẽ đếm nhầm lệnh đang chờ gán máy thành "giữ mà chưa chạy".
+        Từ 12/12/2026 (bỏ hẹn giờ) "đã qua cửa kế hoạch" nghĩa là đã được ĐẨY, vì đẩy là cửa duy
+        nhất còn lại và nó chặn theo giữ chỗ. Trước đó là "có dòng xếp lịch / có hẹn giờ". Tên hàm
+        giữ nguyên cho khỏi đổi nhiều chỗ gọi. Chỉ xét chủ thể còn dòng giữ chỗ: thứ duy nhất người
+        gọi hỏi là "chỗ giữ này đã dùng đúng việc chưa", chủ thể không giữ gì thì khỏi đưa vào.
         """
-        from ..models.xep_lich import XepLichCongDoan
-        from ..services.xep_lich.moc import lsx_da_xep
+        from ..models.bai_ghep import TT_DA_PHAT_HANH as BG_PHAT_HANH, BaiGhep
+        from ..models.lsx import TT_DA_DONG, TT_DA_PHAT_HANH, Lsx
 
         lsx = set(self.db.execute(
-            select(XepLichCongDoan.lsx_id).where(XepLichCongDoan.lsx_id.isnot(None))).scalars())
-        # Lệnh xếp ở màn 3 KHÔNG đẻ dòng `xep_lich_cong_doan` nào — thiếu dòng dưới đây thì mọi
-        # lệnh của màn mới bị coi là "chưa qua cửa kế hoạch" và chỗ giữ vật tư của nó bị nhả.
-        lsx |= lsx_da_xep(self.db)
+            select(Lsx.id).where(
+                Lsx.trang_thai.in_((TT_DA_PHAT_HANH, TT_DA_DONG)),
+                Lsx.id.in_(select(VatTuGiuCho.lsx_id).where(VatTuGiuCho.lsx_id.isnot(None))))
+        ).scalars())
         bai = set(self.db.execute(
-            select(XepLichCongDoan.bai_ghep_id)
-            .where(XepLichCongDoan.bai_ghep_id.isnot(None))).scalars())
+            select(BaiGhep.id).where(
+                BaiGhep.trang_thai == BG_PHAT_HANH,
+                BaiGhep.id.in_(select(VatTuGiuCho.bai_ghep_id)
+                               .where(VatTuGiuCho.bai_ghep_id.isnot(None))))
+        ).scalars())
         return lsx, bai
 
     def dang_bat(self) -> tuple[set[int], set[int]]:

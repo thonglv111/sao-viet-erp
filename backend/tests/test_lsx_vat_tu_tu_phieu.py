@@ -121,11 +121,11 @@ def test_chip_thieu_so_thi_khong_bung_va_noi_ro_chip_nao(db, orders, lsx_svc, ad
     assert any("Rộng support" in c and "chưa có số" in c for c in canh_bao)
 
 
-def test_khong_co_nguon_phieu_thi_bung_tu_danh_muc_cong_doan_voi_chip_rong(
+def test_khong_co_nguon_phieu_thi_khong_bung_theo_danh_muc_cong_doan(
     db, orders, lsx_svc, admin, customer,
 ):
-    """Lệnh không có phiếu (hoặc bài ghép): `dong_nguon=None` ⇒ lấy vật tư của công đoạn trong danh
-    mục, chip = 0. Công thức không dùng chip thì vẫn ra số."""
+    """Lệnh không có phiếu (hoặc bài ghép): `dong_nguon=None` ⇒ KHÔNG bung gì. Công đoạn thôi có vật
+    tư mặc định (12/12/2026 bỏ tab Vật tư) — bảng cũ còn dòng cũng không được đọc."""
     ptg = _ptg_2_san_pham(db)
     vt = _support(db, cong_thuc="sl_vao / 40000")
     cd_dan = db.query(CongDoan).filter(CongDoan.ma == "CD-DAN-T").one()
@@ -134,11 +134,9 @@ def test_khong_co_nguon_phieu_thi_bung_tu_danh_muc_cong_doan_voi_chip_rong(
     lsx = _tao_lenh_hop(db, orders, lsx_svc, admin, customer, ptg)
     buoc = _buoc(lsx)
 
-    rows, _ = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx))      # không truyền dong_nguon
+    rows, canh_bao = lsx_svc._vat_tu_bung(cd_dan, buoc, quy_cach_bien(lsx))  # không truyền dong_nguon
 
-    assert [r["vat_tu_id"] for r in rows] == [vt.id]
-    assert rows[0]["gia_tri_chip"] == {}
-    assert rows[0]["so_luong"] == pytest.approx(round(float(buoc.so_luong_vao) / 40_000, 3))
+    assert rows == [] and canh_bao == []
 
 
 def test_replace_routing_bo_so_luong_gui_len_cho_vat_tu_khac_va_tinh_lai(

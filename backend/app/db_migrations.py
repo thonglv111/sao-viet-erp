@@ -21620,3 +21620,52 @@ def _migrate_stock_request_khuon_cong_viec(db: Session) -> None:
 
 
 MIGRATIONS.append(("0518_stock_request_khuon_cong_viec", _migrate_stock_request_khuon_cong_viec))
+
+
+_COT_HEN_GO = ("nguoi_hen_id", "ket_ly_do", "ket_luc")
+
+
+def _migrate_xep_lich_bo_hen(db: Session) -> None:
+    """0523 (12/12/2026) — bỏ hẹn giờ tự đẩy của Xếp lịch (spec Xếp lịch làm lại, mục 6.7).
+
+    1. Xoá dòng `xep_lich_lenh` của lệnh còn `san_sang` / `da_lap_ke_hoach` (kể cả lệnh đang Kẹt):
+       lệnh giữ nguyên trạng thái nên tự hiện ở tab Chờ đẩy. Dòng của lệnh ĐÃ đẩy giữ nguyên, vì
+       `bat_dau_at` vẫn nuôi giờ dự kiến từng bước (`xep_lich/moc.py`).
+    2. Gỡ ba cột hẹn `nguoi_hen_id`, `ket_ly_do`, `ket_luc`. Không cột nào có index hay constraint
+       theo thiết kế, nhưng vẫn dò và DROP cả hai dạng INDEX và CONSTRAINT trước (DB nâng cấp dần
+       có thể mang dạng này, DB trắng mang dạng kia).
+
+    Raw SQL, mọi lần đọc inspector đứng TRƯỚC lệnh ghi đầu tiên (SQLite :memory: mất UPDATE chưa
+    commit nếu inspector chạy sau). Chạy lại được: không còn cột thì bỏ qua."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    bang = set(insp.get_table_names())
+    if "xep_lich_lenh" not in bang:
+        return
+    co = _existing_columns(insp, "xep_lich_lenh")
+    lsx_co_tt = "lsx" in bang and "trang_thai" in _existing_columns(insp, "lsx")
+    go = [c for c in _COT_HEN_GO if c in co]
+    chi_muc = [i["name"] for i in insp.get_indexes("xep_lich_lenh")
+               if i.get("name") and set(i.get("column_names") or ()) & set(go)]
+    rang_buoc = []
+    if bind.dialect.name == "postgresql":
+        rang_buoc = [u["name"] for u in insp.get_unique_constraints("xep_lich_lenh")
+                     if u.get("name") and set(u.get("column_names") or ()) & set(go)]
+
+    if lsx_co_tt:
+        from .models.lsx import TT_DA_LAP_KE_HOACH, TT_SAN_SANG
+
+        db.execute(text(
+            "DELETE FROM xep_lich_lenh WHERE lsx_id IN "
+            "(SELECT id FROM lsx WHERE trang_thai IN (:a, :b))"),
+            {"a": TT_SAN_SANG, "b": TT_DA_LAP_KE_HOACH})
+    for ten in rang_buoc:
+        db.execute(text(f'ALTER TABLE xep_lich_lenh DROP CONSTRAINT IF EXISTS "{ten}"'))
+    for ten in chi_muc:
+        db.execute(text(f'DROP INDEX IF EXISTS "{ten}"'))
+    for cot in go:
+        db.execute(text(f"ALTER TABLE xep_lich_lenh DROP COLUMN {cot}"))
+    db.commit()
+
+
+MIGRATIONS.append(("0523_xep_lich_bo_hen", _migrate_xep_lich_bo_hen))

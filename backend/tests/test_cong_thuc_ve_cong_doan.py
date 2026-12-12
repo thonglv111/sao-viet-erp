@@ -69,7 +69,6 @@ def test_hai_vat_tu_cung_kg_trong_mot_cong_doan_an_theo_hai_cach(db, orders, lsx
     """Mực ăn theo SỐ TỜ, dung môi rửa máy ăn theo SỐ MÀU — đúng ca đã bàn với chủ dự án."""
     from types import SimpleNamespace
 
-    from app.models.cong_doan import CongDoanVatTu
     from app.models.vat_lieu_kho import VatTuInAn
 
     cd = CongDoan(ma="CD-G5", ten="In offset khổ nhỏ", nhom="print",
@@ -81,13 +80,12 @@ def test_hai_vat_tu_cung_kg_trong_mot_cong_doan_an_theo_hai_cach(db, orders, lsx
     db.add_all([cd, muc, dm_moi])
     db.flush()
 
-    # Tab VẬT TƯ của công đoạn (mg `0316`) — neo ở CÔNG ĐOẠN, không còn qua đầu việc.
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=muc.id, thu_tu=0))
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=dm_moi.id, thu_tu=1))
     db.commit()
 
+    # Danh sách vật tư đi từ PHIẾU (`dong_nguon`) — tab Vật tư của công đoạn gỡ 12/12/2026.
     buoc = SimpleNamespace(so_luong_vao=5000, so_luong_ra=5000, so_luot_chay=1)
-    ra, canh_bao = lsx_svc._vat_tu_bung(cd, buoc, {"so_mau": 4})
+    ra, canh_bao = lsx_svc._vat_tu_bung(cd, buoc, {"so_mau": 4},
+                                        dong_nguon=[(muc.id, {}), (dm_moi.id, {})])
 
     theo_ma = {r["ma"]: r["so_luong"] for r in ra}
     assert theo_ma["VT-MUC-C"] == 0.125, "5.000 tờ ÷ 40.000 = 0,125 kg"
@@ -99,7 +97,6 @@ def test_dong_vat_tu_chua_khai_cong_thuc_thi_bo_ra_kem_ly_do(db, orders, lsx_svc
     """KHÔNG ĐOÁN: thà người kế hoạch tự thêm còn hơn bung một con số sai trông như thật."""
     from types import SimpleNamespace
 
-    from app.models.cong_doan import CongDoanVatTu
     from app.models.vat_lieu_kho import VatTuInAn
 
     cd = CongDoan(ma="CD-G6", ten="Vào gáy", nhom="finishing",
@@ -107,11 +104,11 @@ def test_dong_vat_tu_chua_khai_cong_thuc_thi_bo_ra_kem_ly_do(db, orders, lsx_svc
     keo = VatTuInAn(ma="VT-KEO-9", ten="Keo vào gáy", don_vi_gia="kg", active=True)   # chưa khai công thức
     db.add_all([cd, keo])
     db.flush()
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=keo.id, thu_tu=0, cong_thuc_luong=None))
     db.commit()
 
     ra, canh_bao = lsx_svc._vat_tu_bung(
-        cd, SimpleNamespace(so_luong_vao=100, so_luong_ra=100, so_luot_chay=1), {})
+        cd, SimpleNamespace(so_luong_vao=100, so_luong_ra=100, so_luot_chay=1), {},
+        dong_nguon=[(keo.id, {})])
     assert ra == []
     assert len(canh_bao) == 1 and "Keo vào gáy" in canh_bao[0]
 
@@ -125,7 +122,6 @@ def test_buoc_ngoai_dong_giay_van_bung_vat_tu_khong_an_theo_sl(db, orders, lsx_s
     """
     from types import SimpleNamespace
 
-    from app.models.cong_doan import CongDoanVatTu
     from app.models.vat_lieu_kho import VatTuInAn
 
     cd = CongDoan(ma="CD-CTP", ten="Ghi kẽm CTP", nhom="prepress")
@@ -136,12 +132,11 @@ def test_buoc_ngoai_dong_giay_van_bung_vat_tu_khong_an_theo_sl(db, orders, lsx_s
     db.add_all([cd, kem, muc])
     db.flush()
 
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=kem.id, thu_tu=0))
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=muc.id, thu_tu=1))
     db.commit()
 
     buoc = SimpleNamespace(so_luong_vao=0, so_luong_ra=0, so_luot_chay=1)
-    ra, canh_bao = lsx_svc._vat_tu_bung(cd, buoc, {"so_kem": 4})
+    ra, canh_bao = lsx_svc._vat_tu_bung(cd, buoc, {"so_kem": 4},
+                                        dong_nguon=[(kem.id, {}), (muc.id, {})])
 
     assert [r["ma"] for r in ra] == ["VT-KEM-01"], "bản kẽm bung được dù bước không có SL"
     assert ra[0]["so_luong"] == 4

@@ -1,11 +1,11 @@
 """Ô "Nhà gia công tự lo" trên dòng vật tư của bước thuê ngoài (Thuê gia công đợt 1, Task 1.2).
 
-Ứng với `bom_item.sourced_by_supplier` của ERPNext: bước thuê ngoài vẫn bung vật tư của công đoạn,
-mỗi dòng mặc định tự lo (`ncc_tu_lo=True`) nên kế hoạch vật tư và giữ chỗ bỏ qua; bỏ tick thì
+Ứng với `bom_item.sourced_by_supplier` của ERPNext: dòng vật tư của bước thuê ngoài (12/12/2026 công
+đoạn thôi có vật tư mặc định, người lập lệnh tự thêm) mặc định tự lo (`ncc_tu_lo=True`) nên kế hoạch vật tư và giữ chỗ bỏ qua; bỏ tick thì
 xưởng cấp và dòng vào nhu cầu như bước thường. Bước không thuê ngoài bỏ qua cờ."""
 from __future__ import annotations
 
-from app.models.cong_doan import CongDoan, CongDoanVatTu
+from app.models.cong_doan import CongDoan
 from app.models.lsx import LB_MAY, LB_THUE_NGOAI, TT_SAN_SANG
 from app.models.vat_lieu_kho import VatTuInAn
 from app.schemas.lsx import LsxCongDoanIn
@@ -21,12 +21,10 @@ def _mang(sess) -> VatTuInAn:
     return m
 
 
-def _cong_doan_can_mang(sess, mang) -> CongDoan:
+def _cong_doan_can_mang(sess) -> CongDoan:
     cd = CongDoan(ma="CD-CM-TGC", ten="Cán màng bóng", nhom="finishing",
                   don_vi_vao="to", don_vi_ra="to")
     sess.add(cd)
-    sess.flush()
-    cd.vat_tus.append(CongDoanVatTu(vat_tu_id=mang.id, thu_tu=0))
     sess.commit()
     return cd
 
@@ -49,13 +47,15 @@ def _buoc_cuoi(lsx):
 
 
 def _lenh_buoc_cuoi_thue_can_mang(sess, orders, lsx_svc, admin, customer):
-    """Lệnh nháp, bước cuối đổi sang công đoạn Cán màng (có màng) + Thuê ngoài. Trả `(lsx, mang)`."""
+    """Lệnh nháp, bước cuối đổi sang công đoạn Cán màng + Thuê ngoài, người lập lệnh thêm dòng màng
+    (không gửi cờ tự lo). Trả `(lsx, mang)`."""
     mang = _mang(sess)
-    cd = _cong_doan_can_mang(sess, mang)
+    cd = _cong_doan_can_mang(sess)
     lsx = lenh_chua_phat(sess, orders, lsx_svc, admin, customer)
     lsx = lsx_svc.replace_routing(lsx_id=lsx.id, rows_in=_rows(
         lsx, cong_doan_id=cd.id, ten=cd.ten, loai_buoc=LB_THUE_NGOAI,
-        department_id=None, may_id=None), actor=admin)
+        department_id=None, may_id=None,
+        vat_tus=[{"hang_loai": "vat_tu", "vat_tu_id": mang.id}]), actor=admin)
     sess.commit()
     return lsx, mang
 
@@ -64,7 +64,7 @@ def _dong_mang(lsx, mang, ncc_tu_lo: bool) -> list[dict]:
     return [{"hang_loai": "vat_tu", "vat_tu_id": mang.id, "tu_dong": True, "ncc_tu_lo": ncc_tu_lo}]
 
 
-def test_buoc_thue_ngoai_van_bung_vat_tu(sess, orders, lsx_svc, admin, customer):
+def test_dong_vat_tu_buoc_thue_ngoai_mac_dinh_tu_lo(sess, orders, lsx_svc, admin, customer):
     lsx, mang = _lenh_buoc_cuoi_thue_can_mang(sess, orders, lsx_svc, admin, customer)
     dong = [v for v in _buoc_cuoi(lsx).vat_tus if v.hang_loai == "vat_tu" and v.vat_tu_id == mang.id]
     assert len(dong) == 1

@@ -159,7 +159,8 @@ class CongDoanRepository(CatalogRepo):
                 for nhom, n in self.db.execute(stmt)}
 
     def _sau_gan(self, cd: CongDoan, data: dict) -> None:
-        self._replace_vat_tu(cd, data.get("vat_tus") or [])
+        if data.get("vat_tus") is not None:     # vắng = giữ nguyên (tab Vật tư gỡ 12/12/2026)
+            self._replace_vat_tu(cd, data["vat_tus"])
         if data.get("may_lam_duoc") is not None:
             self._ghi_may(cd, data["may_lam_duoc"])
         if "khoan" in data:

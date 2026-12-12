@@ -172,9 +172,6 @@ def _den_danh_muc(db: Session, ids: list[int]) -> dict[int, dict]:
     cd_ids = {cd.cong_doan_id for lsx in rows for cd in lsx.cong_doans if cd.cong_doan_id}
     cds = db.execute(
         select(CongDoan).where(CongDoan.id.in_(cd_ids)).options(
-            # Vật tư của công đoạn (mg `0316`) — nạp kèm để `_vat_tu_bung` khỏi N+1 khi lệnh có
-            # chục bước. Trước 18/09/2026 nó nằm dưới hai tầng `dau_viec_dinh_muc → vat_tus`.
-            selectinload(CongDoan.vat_tus),
             selectinload(CongDoan.may_lam_duoc))
     ).scalars().all() if cd_ids else []
     # Tổ của mọi máy đang gán trên trang — một câu thay cho một câu `may_to` mỗi bước (`cap_lech`).

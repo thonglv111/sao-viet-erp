@@ -104,7 +104,7 @@ Tài liệu viết theo bộ quyền của vai Kế hoạch SX, phạm vi Tất 
 \begin{itemize}
 \item Lệnh sản xuất: Xem, Thao tác và Chọn người làm lệnh.
 \item Kế hoạch vật tư, Yêu cầu mua hàng: Xem và Thao tác.
-\item Xếp lịch: Xem, Thao tác và Phát hành lịch.
+\item Xếp lịch: Xem và Phát hành lịch (tick, đẩy, thu hồi).
 \item Kế hoạch của từng bộ phận mình lập kế hoạch: Xem và Giao việc.
 \item Hồ sơ lệnh sản xuất, Theo dõi sản xuất: Xem.
 \item Xem danh mục Công đoạn, Thiết bị \& Máy móc, Khuôn.
@@ -135,7 +135,7 @@ là việc phòng khác làm, kế hoạch chỉ theo dõi. Chữ trên mũi tê
 (xem \kd{don-coc}{Chờ cọc}). Đơn sang là rơi vào \oo{Hàng chờ tiếp nhận} ở màn Lệnh sản xuất, người giao đơn chia
 cho người phụ trách, người phụ trách tạo lệnh,
 rà cho đủ số rồi bấm \oo{Sẵn sàng lập kế hoạch}. Lệnh sẵn sàng thì lo vật tư (giữ hàng có sẵn, thiếu thì đề nghị mua)
-rồi bấm \oo{Phát hành} ở màn Xếp lịch. Giờ bắt đầu để trống được. Phát hành xong, mỗi bước nội bộ tới bộ phận
+rồi bấm \oo{Đẩy xuống xưởng} ở màn Xếp lịch (lệnh phải giữ đủ vật tư trong kho mới đẩy được). Đẩy xong, mỗi bước nội bộ tới bộ phận
 nhận nó với trạng thái Chưa giao, kho nhận yêu cầu xuất vật tư, bước gia công vào Hàng chờ của màn Thuê gia công. Bộ phận chọn máy và
 nhóm thợ rồi bấm Giao, lúc đó nhóm mới thấy việc ở màn Việc của tổ. Tổ ghi sản lượng, KCS kiểm, gửi thành phẩm
 vào kho và đóng lệnh.
@@ -148,15 +148,14 @@ Lệnh thuê gia công trọn gói đi đường tắt: không xếp lịch, kh�
 
 \begin{itemize}
 \item Nháp: lệnh vừa tạo hoặc vừa mở lại để sửa. Sửa mọi thứ được.
-\item Sẵn sàng: đủ dữ liệu, vào khay Chờ xếp lịch. Muốn sửa thì bấm Mở lại để sửa, lệnh về Nháp và rời màn Xếp
-lịch, giờ đã đặt cho lệnh bị bỏ.
+\item Sẵn sàng: đủ dữ liệu, vào tab Chờ đẩy của màn Xếp lịch. Muốn sửa thì bấm Mở lại để sửa, lệnh về Nháp và rời màn Xếp
+lịch.
 \item Đã phát hành: đã tới các bộ phận. Kho thấy yêu cầu xuất. Tổ chỉ thấy việc sau khi bộ phận giao. Chuỗi công
 đoạn bị khoá.
 \item Đã đóng: KCS đã đóng lệnh.
 \end{itemize}
 
-Kéo lệnh vào lịch không đổi trạng thái. Lệnh có giờ mà chưa phát hành vẫn là Sẵn sàng, ở Xếp lịch nó hiện chip
-\q{Có lịch, chưa phát hành}. Trạng thái \q{Đã lập kế hoạch} chỉ gặp ở lệnh nằm trong bài ghép.
+Lệnh Sẵn sàng vẫn là Sẵn sàng cho tới khi đẩy. Trạng thái \q{Đã lập kế hoạch} chỉ gặp ở lệnh nằm trong bài ghép.
 
 \Needspace*{8\baselineskip}
 \subsection{Màn hình dùng hằng ngày}\label{man-hinh}
@@ -166,7 +165,7 @@ Năm màn nằm trong nhóm \duong{Sản xuất} của thanh bên trái:
 \begin{itemize}
 \item \duong{Lệnh sản xuất}: hàng chờ tiếp nhận, tạo lệnh, danh sách lệnh, chi tiết từng lệnh.
 \item \duong{Kế hoạch vật tư}: vật tư của mọi lệnh đang chạy, giữ hàng, đề nghị mua.
-\item \duong{Xếp lịch}: khay chờ xếp, lịch, phát hành.
+\item \duong{Xếp lịch}: lệnh chờ đẩy, tick, đẩy xuống xưởng, thu hồi.
 \item \duong{Theo dõi sản xuất}: hàng của từng đơn tới đâu.
 \item \duong{Hồ sơ lệnh sản xuất}: lệnh đã phát hành, sản lượng từng bước, in phiếu công nghệ.
 \end{itemize}
@@ -327,7 +326,7 @@ hoạch đang trống bộ phận tự nhận bộ phận làm công đoạn đ�
 
 \rong{khsx-21-thong-tin.png}
 
-\so{1} Công tắc \oo{Hàng thường}, bật lên thành \q{Ưu tiên: Hàng GẤP}. Lệnh gấp đứng đầu khay Chờ xếp lịch.
+\so{1} Công tắc \oo{Hàng thường}, bật lên thành \q{Ưu tiên: Hàng GẤP}. Lệnh gấp đứng đầu tab Chờ đẩy.
 \so{2} Hạn hoàn thành sản xuất: ngày xưởng phải làm xong, thường sớm hơn hạn giao khách vài ngày. Lịch dùng ngày này
 để báo trễ, để trống thì lịch dùng hạn giao khách. Gõ ngày xong, bên dưới hiện thước đệm: \q{Đệm N ngày an toàn
 trước hạn giao}, còn một ngày thì báo cận kề, trùng hoặc trễ hơn hạn giao thì báo đỏ.
@@ -437,14 +436,14 @@ Nhật ký ghi ai sửa gì, lúc nào, kèm lý do đổi chuỗi công đoạn
 \Needspace*{14\baselineskip}
 \subsection{Sẵn sàng lập kế hoạch}\label{san-sang}
 
-Hết mục thiếu thì nút Sẵn sàng lập kế hoạch sáng lên. Bấm là lệnh sang Sẵn sàng và vào khay Chờ xếp lịch.
+Hết mục thiếu thì nút Sẵn sàng lập kế hoạch sáng lên. Bấm là lệnh sang Sẵn sàng và vào tab Chờ đẩy của Xếp lịch.
 
 \rong{khsx-24-san-sang.png}
 
 \so{1} Chip trạng thái đổi sang Sẵn sàng.
-\so{2} Chip \q{Chưa giữ chỗ vật tư}: lệnh chưa giữ hàng trong kho. Đây chỉ là nhắc, không chặn xếp lịch hay phát hành.
+\so{2} Chip \q{Chưa giữ chỗ vật tư}: lệnh chưa giữ hàng trong kho. Lệnh chưa giữ đủ vật tư trong kho thì không đẩy được ở Xếp lịch (mục \ref{du-vat-tu-day}).
 \so{3} \oo{Mở lại để sửa}: lệnh về Nháp. Lưu một thay đổi khi lệnh đang Sẵn sàng cũng đưa lệnh về Nháp. Lệnh về
-Nháp thì giờ đã đặt ở màn Xếp lịch bị bỏ, bấm Sẵn sàng lại thì kéo lệnh lên lịch lần nữa.
+Nháp thì rời màn Xếp lịch, bấm Sẵn sàng lại thì lệnh quay về tab Chờ đẩy.
 
 \Needspace*{6\baselineskip}
 \subsection{Hai băng nhắc danh mục đổi}\label{bang-nhac}
@@ -487,8 +486,8 @@ thiếu tự giữ bù khi hàng về. Hai lệnh cùng chờ một món thì l�
 \so{1} Món đã giữ đủ chuyển sang \q{Có trong kho}. Nút trên dòng nhóm đổi thành \oo{Nhả hàng}.
 
 Lệnh đang giữ hàng thì khoá sửa số lượng, con/tờ, vật liệu đầu vào, chuỗi công đoạn và không xoá được. Muốn sửa thì
-\oo{Nhả hàng}, phần mềm hỏi lại một lần, nhả rồi không hoàn tác được. Giữ hàng không chặn xếp lịch hay phát hành:
-lệnh chưa giữ vẫn phát hành được, chỉ mang chip cảnh báo.
+\oo{Nhả hàng}, phần mềm hỏi lại một lần, nhả rồi không hoàn tác được. Chưa giữ đủ hàng trong kho thì lệnh không đẩy được ở Xếp lịch:
+phải giữ đủ rồi mới tick và đẩy được.
 
 \Needspace*{16\baselineskip}
 \subsection{Đề nghị mua}\label{de-nghi-mua}
@@ -527,85 +526,61 @@ thì ngăn hiện \q{Phiếu trùng nên huỷ} kèm nút \oo{Huỷ phiếu}, ph
 \Needspace*{16\baselineskip}
 \section{Xếp lịch và phát hành}\label{xep-lich}
 
-Mở \duong{Sản xuất > Xếp lịch}. Đây là nơi phát lệnh tới các bộ phận. Lưới là các ngày, mỗi dòng một lệnh có giờ.
-Khay bên phải là lệnh Sẵn sàng chưa có giờ. Đặt giờ là tuỳ ý: lệnh chưa có giờ vẫn phát được ngay từ khay.
+Mở \duong{Sản xuất > Xếp lịch}. Đây là nơi đẩy lệnh xuống các bộ phận. Màn là một lưới phẳng, mỗi lệnh một dòng,
+lệnh gấp đứng đầu rồi tới hạn giao sớm nhất. Chỉ lệnh đã \textbf{giữ đủ vật tư trong kho} mới đẩy được, không có
+hẹn giờ và phần mềm không tự đẩy: người có quyền tick lệnh rồi bấm đẩy.
 
-\rong{khsx-40-khay.png}
+\rong{khsx-40-luoi.png}
 
-\so{1} \oo{Chờ xếp lịch N}: bật tắt khay. \so{2} Cỡ nhìn Tuần, 2 tuần, Tháng. Mũi tên hai bên khoảng ngày để lùi tới,
-\oo{Hôm nay} để về ngày hiện tại. \so{3} Thẻ lệnh trong khay: mã, tên, khách, hạn sản xuất, tổng giờ máy. Gấp và
-hạn gần nhất đứng đầu. \so{4} Chip vật tư: chưa giữ, giữ một phần hay thiếu. \so{5} Lời nhắc cách kéo thả.
-\so{6} \oo{Khoá máy}: chặn một khoảng thời gian của máy (mục \ref{khoa-may}).
+\so{1} Hai tab \oo{Chờ đẩy} và \oo{Đã đẩy}, kèm số lệnh. Chờ đẩy là lệnh Sẵn sàng chưa đẩy.
+\so{2} Hàng chip lọc nhanh, mỗi chip có số đếm: \oo{Đẩy được}, \oo{Thiếu vật tư}, \oo{Chưa giữ chỗ},
+\oo{Chờ lệnh cùng cụm}, \oo{Quá hạn giao}. Bấm một chip để chỉ xem nhóm đó, bấm lại để bỏ. Số trên chip khớp số dòng
+khi bấm. \so{3} Cột \oo{Vật tư}: \q{Đủ} (đã giữ đủ trong kho), \q{Không cần vật tư} (lệnh không khai vật tư nào, coi
+như đủ), \q{Chưa giữ chỗ}, \q{Thiếu N món}. \so{4} Cột \oo{Còn thiếu} ghi đúng món và số còn thiếu, kèm ngày hàng
+về theo đơn mua nếu có. \so{5} Nút kỳ: ở tab Chờ đẩy lọc theo \oo{Hạn giao} (mặc định mọi thời gian), ở tab Đã đẩy
+lọc theo \oo{Lúc đẩy} (mặc định 30 ngày gần nhất). \so{6} \oo{Lọc}: chọn một khách hàng và/hoặc chỉ lệnh gấp, lọc ở
+máy chủ nên số đếm và số trang đúng. \so{7} \oo{Cột}: ẩn hoặc hiện cột, kéo đổi thứ tự và độ rộng; máy nhớ riêng cho từng
+người và từng tab.
 
-Ô tìm (phím tắt \oo{/}) nhận mã, tên, khách. \oo{Lọc} theo trạng thái (Chưa phát hành, Đã phát hành, Đã xong),
-khách, hàng gấp. \oo{Hiển thị} chọn thông tin hiện trên thanh.
+Ô tìm nhận mã lệnh, sản phẩm, khách. Hạn giao quá hạn ghi \q{quá N ngày} màu đỏ, còn từ hai ngày trở xuống ghi
+\q{còn N ngày}. Dòng không đẩy được thì chữ nhạt và ô tick tắt; rê chuột vào ô tick thấy lý do.
 
-Lệnh đã phát mà chưa có giờ vẫn nằm ở khay, gắn chip \so{1} \q{Đã phát}. Thẻ này không kéo được, bấm vào để mở ngăn
-lệnh (Thu hồi, Phát hành cập nhật). Lệnh rời khay khi có việc đầu tiên bắt đầu.
+\Needspace*{8\baselineskip}
+\subsection{Giữ đủ vật tư mới đẩy được}\label{du-vat-tu-day}
 
-\cat[0.45\linewidth]{0 0 0 0}{khsx-40b-khay-da-phat.png}
+\q{Đủ vật tư} nghĩa là mọi món của lệnh đã được giữ chỗ \textbf{đủ số trong kho}. Hàng đang về trên đơn mua
+chưa tính: lệnh mới giữ trên hàng đang về vẫn là \q{Thiếu}, cho tới khi hàng nhập kho và phần giữ chuyển sang kho.
+Giữ chỗ là việc của \duong{Kế hoạch vật tư} (mục \ref{giu-hang}); màn Xếp lịch chỉ đọc. Bật giữ hàng ở Kế hoạch vật
+tư thì dòng ở Xếp lịch tự đổi sang \q{Đủ} mà không cần tải lại trang. Máy chủ cũng chặn: gọi đẩy một lệnh còn thiếu
+sẽ bị từ chối kèm lý do.
+
+Lệnh đã đi vào bài ghép giữ chỗ theo bài, nên phải đủ cả bài. Lệnh gia công trọn gói và lệnh không khai vật tư coi là
+đủ.
 
 \Needspace*{14\baselineskip}
-\subsection{Kéo lệnh vào lịch}\label{keo-tha}
+\subsection{Chọn và đẩy lệnh}\label{phat-hanh}
 
-Muốn hẹn giờ cho lệnh thì kéo thẻ lệnh từ khay thả vào cột ngày muốn bắt đầu. Không kéo cũng được, xem mục
-\ref{ngan-lich}.
+Lệnh cùng nhóm thành phẩm hoặc phụ thuộc chéo nhau đi chung một \textbf{cụm}: đẩy cùng lúc hoặc không đẩy. Một lệnh
+trong cụm còn thiếu vật tư thì cả cụm không tick được, dòng ghi \q{Chờ LSX... đủ vật tư}. Lệnh cùng cụm còn ở Nháp
+cũng giữ cả cụm lại, kế hoạch bấm Sẵn sàng cho lệnh ấy trước. Khi cả cụm đủ, tick một lệnh là cả cụm được chọn,
+kể cả lệnh nằm ở trang khác.
 
-\rong{khsx-41-dang-tha.png}
+\rong{khsx-41-chon-cum.png}
 
-Thả vào ngày nghỉ hoặc ngoài ca thì lệnh tự sang ca kế tiếp. Lệnh chạy từ đầu ca (ở đây Ca 2, 14:00), các bước nối
-nhau theo thời lượng máy của từng bước.
+\so{1}, \so{2} Hai lệnh cùng cụm cùng được chọn khi tick một lệnh. \so{3} Thanh chọn ở chân lưới: \q{Đã chọn N lệnh},
+\oo{Bỏ chọn} và nút \oo{Đẩy N lệnh xuống xưởng}. Một lần đẩy được tối đa 200 lệnh. Ô tick ở tiêu đề cột chọn mọi lệnh
+đẩy được trên trang.
 
-\rong{khsx-42-sau-tha.png}
+Bấm nút đẩy thì hộp xác nhận liệt kê từng lệnh (mã, sản phẩm, các bộ phận sẽ nhận bước).
 
-Dòng lệnh vừa thả hiện trên lưới, khay còn 0. \so{2} Thanh lệnh bắt đầu 14:00 thứ Sáu 6/11. Băng tóm tắt trên lưới
-đếm tổng giờ máy trong khoảng đang xem và có hai chip lọc nhanh: \so{3} \q{Có thể xong muộn hơn} (có bước chưa tính
-được giờ) và \so{4} \q{Chưa phát hành}. Lệnh trễ thì có thêm chip \q{Trễ hạn}, thanh có đuôi sọc đỏ và chip \q{trễ N
-ngày}.
+\rong[0.7\linewidth]{khsx-42-xac-nhan.png}
 
-Đặt giờ không đổi trạng thái lệnh, chưa có gì xuống xưởng. Dời lệnh có bốn cách:
-
-\begin{itemize}
-\item Kéo thanh sang ngày khác (dời nguyên ngày).
-\item Gõ giờ ở ô Bắt đầu trong ngăn lệnh.
-\item Bấm \oo{← 15} hoặc \oo{15 →} trong ngăn để lùi tới 15 phút.
-\item Chọn thanh rồi bấm phím mũi tên trái phải (15 phút), giữ Shift để nhảy một ca.
-\end{itemize}
-
-Giờ rơi ra ngoài ca thì tự trượt sang ca kế. Dời nhầm thì \oo{Ctrl+Z} hoặc nút Hoàn tác trên thông báo, lùi được 20
-bước. \oo{Bỏ lịch} trong ngăn đưa lệnh về khay.
-
-\Needspace*{16\baselineskip}
-\subsection{Ngăn lệnh trên lịch}\label{ngan-lich}
-
-Bấm vào thanh, mã lệnh, hoặc thẻ lệnh trong khay, ngăn lệnh mở ra. Hình dưới là lệnh chưa có giờ mở từ khay.
-
-\rong[0.8\linewidth]{khsx-43-ngan-lenh.png}
-
-\so{1} Ô Bắt đầu: ngày và giờ, kèm nút lùi tới 15 phút. Để trống được. \so{2} Lệnh chưa có giờ thì ngăn nhắc
-\q{Chưa có giờ bắt đầu vẫn phát được}: phát xong, mỗi bước tới khay của bộ phận nhận, bộ phận tự chọn máy và nhóm.
-\so{3} Chip vật tư của lệnh. \so{4} \oo{Phát hành}.
-
-Lệnh đã có giờ thì ngăn có thêm dãy ô Sớm nhất xong, Từ đầu tới xong, Máy chạy, Hạn xong sản xuất, Hạn giao khách,
-kèm số ngày còn dư, và nút \oo{Bỏ lịch}. Bước chưa tính được giờ (thường là bước làm tay chưa khai thời lượng) thì
-ngày xong có thể muộn hơn số đang hiện. Bước gia công ghi \q{Gia công ngoài} thay cho giờ.
-
-Nút \oo{Mở ở Lệnh sản xuất} trên đầu ngăn mở chi tiết lệnh. Lệnh đã phát hành thì nút này đổi thành \oo{Mở hồ
-sơ lệnh}.
-
-\Needspace*{12\baselineskip}
-\subsection{Phát hành}\label{phat-hanh}
-
-Bấm \oo{Phát hành}. Phần mềm không hỏi lại. Lệnh cùng nhóm thành phẩm hoặc phụ thuộc chéo nhau được phát hành cùng
-nhau, khi đó nút ghi \q{Phát hành cả cụm, N lệnh}. Trong cụm còn lệnh Nháp thì phần mềm báo tên lệnh đó và không
-phát hành, kế hoạch bấm Sẵn sàng cho lệnh ấy trước.
-
-\cat[0.9\linewidth]{390 0 0 1120}{khsx-44-toast-phat-hanh.png}
-
-Phát hành xong:
+Phần mềm không hỏi gì thêm. Máy chủ kiểm lại vật tư lúc bấm: lệnh nào vừa mất giữ chỗ thì nằm lại, thông báo
+kể mã lệnh và lý do, các lệnh khác vẫn đi, lệnh nằm lại vẫn được tick để xử lý tiếp. Đẩy xong:
 
 \begin{itemize}
-\item Lệnh sang Đã phát hành. Thông báo ghi \q{Đã phát lệnh tới các bộ phận}.
+\item Lệnh sang Đã phát hành, rời tab Chờ đẩy, hiện ở tab Đã đẩy kèm lúc đẩy. Thông báo ghi \q{Đã phát N lệnh tới
+các bộ phận}.
 \item Mỗi bước nội bộ tới bộ phận nhận với trạng thái Chưa giao, mục Kế hoạch của bộ phận có chấm đỏ. Tổ chưa
 thấy gì: tổ thấy việc ở Việc của tổ sau khi bộ phận chọn máy, nhóm và bấm Giao (chương \ref{ke-hoach-bo-phan}).
 \item Mỗi bước có vật tư tự lập một yêu cầu xuất kho, thủ kho nhận thông báo. Thông báo ghi \q{Đã gửi kho N yêu cầu
@@ -613,36 +588,39 @@ xuất}. Món nào chưa tự lập được thì thông báo nói rõ, tổ xin
 \item Bước gia công thành việc trong Hàng chờ của màn Thuê gia công (chương \ref{gia-cong}).
 \end{itemize}
 
-Thiếu vật tư hay chưa giữ hàng không chặn phát hành. Người kế hoạch tự quyết dựa trên chip cảnh báo.
+Hai người cùng mở màn thì người này đẩy xong, màn của người kia tự nạp lại và lệnh đó chuyển sang Đã đẩy.
 
-\Needspace*{30\baselineskip}
-\subsection{Sau khi phát hành: Thu hồi, Phát hành cập nhật}\label{thu-hoi}
+\Needspace*{16\baselineskip}
+\subsection{Ngăn lệnh}\label{ngan-lich}
 
-\rong[0.8\linewidth]{khsx-45-ngan-da-phat-hanh.png}
+Bấm vào mã lệnh hoặc dòng bất kỳ, ngăn lệnh mở ra bên phải, kéo mép trái để rộng hơn. Ngăn có ba tab:
+\oo{Vật tư} (mỗi món một dòng: cần bao nhiêu, đã giữ trong kho, đã giữ trên hàng đang về, tình trạng, ngày hàng về),
+\oo{Công đoạn} (từng bước và bộ phận sẽ nhận) và \oo{Lịch sử} (đẩy xuống xưởng, thu hồi, đẩy cập nhật, ai làm lúc nào).
 
-\so{1} \oo{Thu hồi phát hành}: rút lệnh khỏi xưởng và khỏi khay của các bộ phận, kể cả việc bộ phận đã giao
-xuống tổ. Yêu cầu xuất kho chưa ghi sổ bị huỷ. Lệnh có giờ thì về \q{Có lịch, chưa phát hành}, lệnh chưa có giờ thì
-về khay Chờ xếp lịch. Chỉ thu hồi được khi chưa việc nào của lệnh bắt đầu. Phải ghi lý do, ít nhất ba ký tự.
+\rong[0.75\linewidth]{khsx-43-ngan-thieu.png}
 
-\so{2} \oo{Phát hành cập nhật}: dời giờ sau khi đã phát hành mà không rút lệnh về. Chỉ áp cho việc chưa bắt đầu,
-phải ghi lý do. Máy và nhóm do bộ phận chọn không bị đè: việc đã giao xuống tổ giữ nguyên.
+\so{1} Số đã giữ ngay trong kho. \so{2} Số giữ trên hàng đang về, tách riêng vì phần này chưa dùng được. Lệnh này
+cần 600 tờ mà chưa giữ tờ nào nên tình trạng là \q{Thiếu}.
 
-\cat[0.5\linewidth]{700 410 700 410}{khsx-47-thu-hoi.png}
+\Needspace*{22\baselineskip}
+\subsection{Sau khi đẩy: Thu hồi, Đẩy cập nhật}\label{thu-hoi}
 
-Tab \oo{Lịch sử phát hành} ghi từng phiên bản, lần thu hồi kèm lý do. Bấm chọn hai phiên bản để so giờ và máy từng
-bước.
+Mở lệnh ở tab \oo{Đã đẩy}. Tab này có cột Lệnh, Sản phẩm, Khách hàng, Số lượng, Hạn giao, Lúc đẩy, không có ô tick,
+lệnh đẩy gần nhất đứng đầu.
 
-\cat[0.8\linewidth]{0 785 0 0}{khsx-46-lich-su-phat-hanh.png}
+\rong[0.75\linewidth]{khsx-44-ngan-da-day.png}
 
-Ô quyền \q{Phát hành lịch} ở Xếp lịch quyết ai được Phát hành, Phát hành cập nhật, Thu hồi. Người chỉ có Thao tác
-thì kéo thả, dời, bỏ lịch được, không phát hành được.
+\so{1} \oo{Thu hồi}: rút lệnh khỏi xưởng và khỏi khay của các bộ phận, kể cả việc bộ phận đã giao xuống tổ, và thu
+hồi cả cụm đã đẩy chung. Yêu cầu xuất kho chưa ghi sổ bị huỷ. Ngăn tự đóng, lệnh về tab Chờ đẩy; giữ chỗ vật tư vẫn còn nên nếu vẫn
+đủ thì đẩy lại được ngay. Chỉ thu hồi được khi chưa việc nào của lệnh bắt đầu. Phải ghi lý do, ít nhất ba ký tự.
 
-\Needspace*{8\baselineskip}
-\subsection{Khoá máy}\label{khoa-may}
+\so{2} \oo{Đẩy cập nhật}: đẩy bản mới của lệnh xuống xưởng mà không rút về. Chỉ áp cho việc chưa bắt đầu, phải ghi
+lý do. Máy và nhóm do bộ phận chọn không bị đè: việc đã giao xuống tổ giữ nguyên.
 
-Máy bảo trì, hỏng hay nghỉ thì bấm \oo{Khoá máy} trên đầu màn. Mỗi khoảng khoá gồm Máy, Từ, Đến, Lý do (Bảo trì,
-Hỏng, Nghỉ, Khác), Ghi chú. \oo{Thêm khoảng khoá} để khai nhiều khoảng. Lệnh đã xếp đè lên khoảng khoá không tự dời,
-lịch chỉ cảnh báo để kế hoạch dời tay.
+\so{3} Tab \oo{Lịch sử} ghi lần đẩy và lần thu hồi kèm lý do.
+
+Ô quyền \q{Phát hành lịch} ở Xếp lịch quyết ai được tick và đẩy, Thu hồi, Đẩy cập nhật. Người chỉ có quyền Xem thì
+chỉ đọc được lưới và ngăn.
 
 % ============================================================
 \Needspace*{16\baselineskip}
@@ -1046,11 +1024,11 @@ của mình, nhờ người giao đơn chia cho (mục \ref{giao-don}).
 \item[Không sửa được số lượng hay chuỗi công đoạn?]
 Lệnh đang giữ hàng. Nhả hàng ở Kế hoạch vật tư (mục
 \ref{giu-hang}). Lệnh Sẵn sàng thì bấm Mở lại để sửa trước. Lệnh đã phát hành thì chuỗi công đoạn khoá hẳn, chỉ
-dời giờ bằng Phát hành cập nhật. Máy và nhóm của từng việc do bộ phận đổi ở mục Kế hoạch của bộ phận.
+đẩy cập nhật được. Máy và nhóm của từng việc do bộ phận đổi ở mục Kế hoạch của bộ phận.
 
-\item[Lệnh không có trong khay Chờ xếp lịch?]
-Lệnh còn Nháp, đã có giờ trên lưới, là lệnh trọn gói (trọn gói
-không xếp lịch), hoặc đã phát và đã có việc bắt đầu.
+\item[Lệnh không có trong tab Chờ đẩy của Xếp lịch?]
+Lệnh còn Nháp, là lệnh trọn gói (trọn gói
+không xếp lịch), hoặc đã đẩy (xem tab Đã đẩy). Lệnh chưa giữ đủ vật tư vẫn nằm ở Chờ đẩy nhưng ô tick tắt.
 
 \item[Đã phát lệnh mà tổ chưa thấy việc?]
 Việc còn Chưa giao ở bộ phận. Người kế hoạch của bộ phận phải chọn máy, nhóm
@@ -1060,9 +1038,9 @@ và bấm Giao (chương \ref{ke-hoach-bo-phan}). Bộ phận Rút lại thì vi
 Được. Phần mềm chỉ cảnh báo bằng chip. Món chưa có thì kho chưa
 xuất được, tổ chờ hoặc xin tay.
 
-\item[Phát hành rồi mới thấy sai?]
-Chưa việc nào bắt đầu thì Thu hồi phát hành, sửa, phát hành lại. Đã có
-việc bắt đầu thì chỉ còn Phát hành cập nhật cho các việc chưa bắt đầu.
+\item[Đẩy rồi mới thấy sai?]
+Chưa việc nào bắt đầu thì Thu hồi, sửa, đẩy lại. Đã có
+việc bắt đầu thì chỉ còn Đẩy cập nhật cho các việc chưa bắt đầu.
 
 \item[Thanh lệnh có đuôi sọc đỏ?]
 Lệnh xong muộn hơn Hạn hoàn thành sản xuất (hoặc hạn giao khách nếu lệnh không

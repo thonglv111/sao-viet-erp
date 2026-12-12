@@ -739,9 +739,9 @@ def test_nhat_them_khi_hang_ve_KHONG_reset_dong_ho_giu_lau(db, svc, customer):
     assert svc.dem_giu_lau() == 1, "bản đếm cho badge cũng phải lấy dòng giữ CŨ NHẤT"
 
 
-def test_da_dua_vao_ke_hoach_thi_KHONG_con_la_giu_lau(db, svc, customer):
-    """Giữ chỗ sinh ra để mở khoá xếp lịch — đã qua cửa đó thì chỗ giữ đang dùng đúng việc."""
-    from app.models.xep_lich import NGUON_LSX, TT_CHO_XEP, XepLichCongDoan
+def test_da_day_xuong_xuong_thi_KHONG_con_la_giu_lau(db, svc, customer):
+    """Giữ chỗ là cửa PHÁT HÀNH (12/12/2026) — lệnh đã đẩy thì chỗ giữ đang dùng đúng việc."""
+    from app.models.lsx import TT_DA_PHAT_HANH
     from app.services.giu_cho_service import NGUONG_GIU_LAU_NGAY
 
     g = _giay(db)
@@ -749,8 +749,7 @@ def test_da_dua_vao_ke_hoach_thi_KHONG_con_la_giu_lau(db, svc, customer):
     a = _lenh(db, customer, ma="LSX-A", giay_id=g.id, so_to_nguyen=200)
     svc.bat(lsx_id=a.id)
     _lui_ngay_giu(db, so_ngay=NGUONG_GIU_LAU_NGAY + 5)
-    db.add(XepLichCongDoan(nguon=NGUON_LSX, lsx_id=a.id,
-                           lsx_cong_doan_id=_buoc_dau_cua(db, a).id, trang_thai=TT_CHO_XEP))
+    a.trang_thai = TT_DA_PHAT_HANH
     db.commit()
 
     row = _the(svc, a.id)

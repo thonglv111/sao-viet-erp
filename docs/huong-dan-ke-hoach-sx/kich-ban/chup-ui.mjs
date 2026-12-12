@@ -11,11 +11,12 @@ const { chromium } = require("playwright");
 const [, , kichBan, raDir] = process.argv;
 const env = readFileSync("D:/jobs/SVN/.env.example", "utf8");
 const lay = (k) => (env.match(new RegExp(`^${k}=(.*)$`, "m")) || [])[1]?.trim();
+// CHUP_RONG / CHUP_CAO: cỡ khung (mặc định 1440x950).
 // CHUP_BASE=http://localhost:5174 khi chụp ở bản chạy thử trong worktree.
 const BASE = process.env.CHUP_BASE || "http://localhost:5173"; // frontend Hà Phương: CHUP_BASE=http://localhost:5273
 
 const browser = await chromium.launch({ channel: "chrome" });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 }, deviceScaleFactor: 1.5, locale: "vi-VN", colorScheme: "light" });
+const ctx = await browser.newContext({ viewport: { width: +(process.env.CHUP_RONG || 1440), height: +(process.env.CHUP_CAO || 950) }, deviceScaleFactor: 1.5, locale: "vi-VN", colorScheme: "light" });
 const page = await ctx.newPage();
 await page.goto(BASE);
 await page.waitForLoadState("domcontentloaded");

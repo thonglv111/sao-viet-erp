@@ -18,7 +18,7 @@ import {
   BandsField, ChuanBiKhoanField, DonViTocDoField, FormulaField,
   KhoanCongDoanField, LichBaoTriField, MayCuaCongDoanField, NhomMayField, NhomMayMultiField, RefMultiField,
   RefSearchField,
-  ToMultiField, VatTuChipsField, VatTuCongDoanField, ViecPhatSinhField, chipsThanhBien,
+  ToMultiField, VatTuChipsField, ViecPhatSinhField, chipsThanhBien,
   type VatTuChipRow,
 } from "./fields";
 import { goiYMaTiepTheo } from "./maGoiY";
@@ -33,12 +33,12 @@ import { DieuHuongDanhMuc, useDieuHuongDanhMuc } from "./dieuHuong";
 import type { NavigateFn } from "../../components/AppShell";
 import type {
   BacRow, CatalogConfig, ChuanBiKhoanRow, FieldDef, KhoanCongDoanValue, LichBaoTriRow, MayCongDoanRow,
-  VatTuCongDoanRow, ViecPhatSinhRow,
+  ViecPhatSinhRow,
 } from "./types";
 
 /** Ô mà GIÁ TRỊ là một MẢNG (bảng con / chọn nhiều) — khởi tạo `[]` và gửi lên nguyên mảng. */
 const KIEU_MANG = new Set<string>([
-  "ref-multi", "nhom_may-multi", "bands", "vat-tu-cong-doan", "may-cua-cong-doan",
+  "ref-multi", "nhom_may-multi", "bands", "may-cua-cong-doan",
   "viec-phat-sinh", "to-multi", "vat-tu-chip", "don-vi-them", "tick-nhieu",
 ]);
 
@@ -317,7 +317,7 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
     const khoa = khoaO(f.key);
     const hint = typeof f.hint === "function" ? f.hint(form) : f.hint;
     const laDonVi = config.prefix.includes("don-vi");
-    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-cong-doan" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "tick-nhieu" || f.type === "don-vi-ban-gia" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
+    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "tick-nhieu" || f.type === "don-vi-ban-gia" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
     // "div" chứ không "label": khối này chứa NHIỀU input, bọc trong <label> là bấm đâu cũng nhảy
     // focus vào ô đầu tiên.
     const Tag = f.type === "formula" || f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "don-vi-them" || f.type === "gia-ban-dvt" || f.type === "don-vi-ban-gia" || f.type === "khach-hang" || f.type === "tai-khoan" || f.type === "tick-nhieu" ? "div" : "label";
@@ -368,9 +368,6 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
               .map((r) => [Number(r.id), String(r.ten ?? r.name ?? `Tổ #${r.id}`)]))}
             nhomCongDoan={String(form.nhom ?? "")}
             congThucChung={String(form.cong_thuc_gia ?? "")}
-            onChange={(v) => set(f.key, v)} />
-        ) : f.type === "vat-tu-cong-doan" ? (
-          <VatTuCongDoanField value={Array.isArray(form[f.key]) ? form[f.key] as VatTuCongDoanRow[] : []}
             onChange={(v) => set(f.key, v)} />
         ) : f.type === "vat-tu-chip" ? (
           <VatTuChipsField value={Array.isArray(form[f.key]) ? form[f.key] as VatTuChipRow[] : []}

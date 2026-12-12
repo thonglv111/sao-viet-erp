@@ -1,5 +1,7 @@
 # Bỏ tốc độ máy, làm lại Xếp lịch thành bàn hẹn đẩy lệnh
 
+> Từ 12/12/2026 phần Xếp lịch (bàn hẹn đẩy, hẹn giờ tự đẩy) đã được làm lại: xem `docs/superpowers/specs/2026-12-12-xep-lich-lam-lai-design.md`. Chỉ lệnh giữ đủ vật tư trong kho mới đẩy được, không còn hẹn giờ. Phần bỏ tốc độ máy ở dưới vẫn đúng.
+
 Bàn với chủ dự án ngày 08/11/2026. Chưa code. Bản đầu của file này ghi "gỡ bàn Xếp lịch"; chủ dự án đã sửa: giữ module, làm lại.
 
 ## 1. Bỏ tốc độ máy

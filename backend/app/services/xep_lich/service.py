@@ -781,7 +781,10 @@ class XepLichLenhService:
         self.db.commit()
 
     def phat_hanh(self, lsx_id: int, *, actor=None) -> dict:
-        """Phát hành xuống xưởng — BẤM LÀ ĐI.
+        """Phát hành xuống xưởng — chỉ khi cả cụm ĐỦ vật tư giữ trong kho (từ 12/12/2026).
+
+        Cửa gác vật tư nằm ở `_chan_chua_du_vat_tu`; các cửa gác khác bên dưới vẫn KHÔNG có. Phần
+        mô tả "BẤM LÀ ĐI / không cửa gác" dưới đây là lịch sử của bốn cửa của màn 2, đừng đọc là luật.
 
         KHÔNG gọi `XepLichVanDeService.phat_hanh_lsx`: dù truyền `bo_qua_xung_dot=True` thì hàm đó
         vẫn còn BỐN cửa gác — lệnh phải đang `da_lap_ke_hoach`, cả cụm liên thông phải đã lập kế
@@ -825,6 +828,7 @@ class XepLichLenhService:
         if con_nhap:
             raise XepLichLenhConflict(
                 f"Lệnh đi cùng cụm còn Nháp: {', '.join(con_nhap)} — bấm Sẵn sàng rồi mới phát hành cả cụm.")
+        self._chan_chua_du_vat_tu(cum)
         for x in cum.values():
             if x.trang_thai not in (TT_DA_PHAT_HANH, TT_DA_DONG):
                 x.trang_thai = TT_DA_PHAT_HANH
@@ -846,13 +850,37 @@ class XepLichLenhService:
                 actor_user_id=getattr(actor, "id", None), action="xep_lich_phat_hanh",
                 target=f"lsx:{l.id}",
                 detail=f"Phát hành lệnh {l.ma} (cụm {len(tp.lsx_ids)} LSX + "
-                       f"{len(tp.bai_ghep_ids)} bài ghép) — màn Xếp lịch, không cửa gác",
+                       f"{len(tp.bai_ghep_ids)} bài ghép) — màn Xếp lịch",
             )
         self.db.commit()
         return {"lsx_id": l.id, "ma": l.ma, "trang_thai": l.trang_thai,
                 "cum_lsx": sorted(tp.lsx_ids), "cum_bai_ghep": sorted(tp.bai_ghep_ids),
                 "vat_tu": {"so_yeu_cau": len(tu_lap["request_ids"]), "bo_qua": tu_lap["bo_qua"]},
                 "_tu_lap": tu_lap}
+
+    def _chan_chua_du_vat_tu(self, cum: dict) -> None:
+        """CỬA CHẶN (12/12/2026): cả cụm phải ĐỦ vật tư mới được đẩy xuống xưởng.
+
+        Đủ = đã GIỮ đủ trong KHO (`tinh_trang_day`); phần giữ trên hàng đang về không tính. Tính
+        bảng cân đối MỚI chứ không đọc đệm `can_doi_cache` (sống 45 giây): chặn bằng số cũ là cho
+        qua một lệnh vừa bị nhả chỗ. Phạm vi hẹp theo đúng lệnh của cụm cho cùng con số, rẻ hơn.
+        Mọi đường đẩy đều qua đây: route đẩy nhiều lệnh, route đẩy một lệnh và gọi API thẳng.
+        """
+        from ..giu_cho_service import DAY_DUOC
+        from .du_vat_tu import danh_gia, ly_do_chua_day
+
+        chua_day = {i: x for i, x in cum.items() if x.trang_thai in TT_XEP_DUOC}
+        if not chua_day:
+            return
+        kq = danh_gia(self.db, list(chua_day))
+        ly_do = []
+        for i in sorted(chua_day, key=lambda i: chua_day[i].ma):
+            if kq[i]["tinh_trang_day"] not in DAY_DUOC:
+                ly_do.append(ly_do_chua_day(kq[i]["tinh_trang_day"], chua_day[i].ma, kq[i]))
+        if ly_do:
+            ten = next((x.ten for x in chua_day.values() if x.ten), None) or \
+                next(iter(chua_day.values())).ma
+            raise XepLichLenhConflict(f"Chưa đẩy được cụm {ten}: {'; '.join(ly_do)}.")
 
     def thu_hoi(self, lsx_id: int, *, actor=None, ly_do: str | None = None) -> dict:
         """Thu hồi phát hành. Đi ĐƯỜNG CHUNG `go_phat_hanh_lsx` — hai điều kiện của nó KHÔNG phải
@@ -925,11 +953,6 @@ class XepLichLenhService:
             self.db.rollback()
             self.db.info.pop(KHOA_YC_HUY, None)
             raise
-        # Bàn hẹn đẩy (08/11/2026): lệnh về chờ đẩy thì bỏ giờ hẹn cũ. Giờ đó đã qua, để lại thì
-        # vòng tự đẩy thả lệnh xuống xưởng lại ngay phút sau — ngược hẳn ý người vừa thu hồi.
-        from ...repositories.xep_lich_hen_repo import XepLichHenRepository
-
-        XepLichHenRepository(self.db).xoa_hen([l.id, *(x.id for x in khac)])
         # Lệnh được bấm mà vốn không ở `da_phat_hanh` thì đường chung không commit gì — chốt nốt.
         self.db.commit()
         yc_huy = self.db.info.pop(KHOA_YC_HUY, [])

@@ -305,82 +305,35 @@ class VungKhoaOut(BaseModel):
     kieu: str
 
 
-# ---------------------------------------------------------------- bàn hẹn đẩy (08/11/2026)
-class DenVatTuOut(BaseModel):
-    muc: str            # ok | vang | do
-    chu: str = ""
-
-
-class DongBanOut(BaseModel):
-    """Một lệnh trên bàn hẹn đẩy. Mọi mốc giờ là giờ xưởng, naive."""
-
-    lsx_id: int
-    ma: str
-    ten: str
-    customer_name: str | None = None
-    # `san_sang` · `da_lap_ke_hoach` (chờ đẩy) · `da_phat_hanh` · `da_dong` (đã đẩy).
-    trang_thai: str = ""
-    is_rush: bool = False
-    so_luong_dat: int = 0
-    don_vi_tinh: str | None = None
-    han_giao_khach: date | None = None
-    hen_luc: datetime | None = None
-    nguoi_hen: str | None = None
-    da_day_luc: datetime | None = None
-    ket_ly_do: str | None = None
-    ket_luc: datetime | None = None
-    vat_tu: DenVatTuOut | None = None
-    vat_tu_ve: date | None = None
-    cum_id: int | None = None
-    updated_at: datetime | None = None
-
-
+# ---------------------------------------------------------------- bàn Xếp lịch (12/12/2026)
 class DemTabOut(BaseModel):
-    ket: int = 0
-    chua_hen: int = 0
-    da_hen: int = 0
+    cho_day: int = 0
     da_day: int = 0
 
 
 class DemLocOut(BaseModel):
-    gap: int = 0
-    thieu_vat_tu: int = 0
-    sat_han: int = 0
+    day_duoc: int = 0
+    thieu: int = 0
+    chua_giu: int = 0
+    cho_cum: int = 0
+    qua_han: int = 0
 
 
 class BanOut(BaseModel):
-    dong: list[DongBanOut]
+    """`dong` là dict thẳng (hình dòng Chờ đẩy và Đã đẩy khác nhau, xem `BanDayService`). Không có
+    khoá tiền nào trong JSON Xếp lịch."""
+
+    dong: list[dict]
     tong: int
     dem_tab: DemTabOut
-    # Đếm trong tab đang xem, TRƯỚC khi áp ba lọc nhanh.
+    # Đếm cho từng chip lọc, trên tập đã qua ô tìm và kỳ, CHƯA qua chip.
     dem_loc: DemLocOut
-    # `YYYY-MM-DD` → số lệnh hẹn đẩy ngày đó (theo bộ lọc). Ngày không có lệnh thì vắng mặt.
-    dem_ngay: dict[str, int]
-
-
-class HenIn(BaseModel):
-    lsx_ids: list[int] = Field(min_length=1, max_length=500)
-    hen_luc: datetime
-
-
-class HenTheoLocIn(BaseModel):
-    tab: str
-    tu: date
-    den: date
-    tim: str | None = Field(default=None, max_length=100)
-    gap: bool = False
-    thieu_vat_tu: bool = False
-    sat_han: bool = False
-    hen_luc: datetime
-
-
-class HenKqOut(BaseModel):
-    ok: bool = True
-    so_lenh: int
+    # Khách có lệnh trong tab đang xem, cho ô lọc Khách hàng.
+    khach_loc: list[dict] = []
 
 
 class DayNgayIn(BaseModel):
-    lsx_ids: list[int] = Field(min_length=1, max_length=100)
+    lsx_ids: list[int] = Field(min_length=1, max_length=200)
 
 
 class DayNgayLoiOut(BaseModel):
@@ -395,21 +348,11 @@ class DayNgayOut(BaseModel):
     vat_tu: dict = Field(default_factory=lambda: {"so_yeu_cau": 0, "bo_qua": []})
 
 
-class LichSuHenOut(BaseModel):
+class LichSuOut(BaseModel):
     luc: datetime
     nguoi: str | None = None
     viec: str
     chi_tiet: str | None = None
-
-
-class VatTuNganOut(BaseModel):
-    ten: str
-    can: float
-    da_giu: float
-    don_vi: str | None = None
-    muc: str
-    chu: str
-    don_mua: str | None = None
 
 
 class CongDoanNganOut(BaseModel):
@@ -421,6 +364,6 @@ class CongDoanNganOut(BaseModel):
 
 
 class NganOut(BaseModel):
-    dau: DongBanOut
-    vat_tu: list[VatTuNganOut]
+    dau: dict
+    vat_tu: list[dict]
     cong_doan: list[CongDoanNganOut]

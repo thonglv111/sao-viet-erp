@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
+
 from app.models.san_xuat import SanXuatCongViec
 from app.models.san_xuat_vat_tu import SanXuatVatTuDeNghi
 from app.models.stock_request import StockRequest
@@ -17,6 +19,16 @@ from tests.test_xep_lich_lenh_service import (  # noqa: F401
 )
 
 _MOC = datetime(2026, 9, 11, 8, 0)
+
+
+@pytest.fixture(autouse=True)
+def _khong_chan_vat_tu(monkeypatch):
+    """File này kiểm việc TỰ LẬP yêu cầu xuất khi phát hành, không kiểm cửa vật tư. Từ 12/12/2026
+    phát hành bị chặn khi chưa giữ đủ trong kho (spec Xếp lịch làm lại) — cửa đó có bài riêng ở
+    `test_xep_lich_du_vat_tu.py`, ở đây tắt để các lệnh không khai tồn kho vẫn phát hành được."""
+    from app.services.xep_lich.service import XepLichLenhService
+
+    monkeypatch.setattr(XepLichLenhService, "_chan_chua_du_vat_tu", lambda self, cum: None)
 
 
 def _cvs(db, lsx_id):

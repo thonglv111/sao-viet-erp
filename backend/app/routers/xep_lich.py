@@ -6,9 +6,9 @@ Tên cũ là "Xếp lịch 3" (`/api/xep-lich-3`, quyền `xep_lich_3`); 18/09/2
 số — bàn theo công đoạn (`xep_lich_2`) xoá hẳn, bàn này về đúng tên `xep_lich`. Quyền chép sang ở
 mg `0314`, dấu trang cũ `/xep-lich-3` không còn dùng được.
 
-Bàn HẸN ĐẨY (08/11/2026, thay Gantt kéo thả): `/ban` đọc bốn tab, `POST /hen` hẹn giờ đẩy, tới giờ
-vòng nền `hen_day.run_tu_day_loop` tự đẩy bằng quyền người hẹn; `POST /day-ngay` đẩy liền. Thu hồi /
-đẩy cập nhật lệnh đã đẩy giữ đường `/phat-hanh*` cũ.
+Bàn Xếp lịch (12/12/2026, thay bàn hẹn đẩy 08/11): `/ban` đọc hai tab Chờ đẩy và Đã đẩy, `POST
+/day-ngay` đẩy nhiều lệnh theo cụm khi đủ vật tư giữ trong kho (không còn hẹn giờ, không còn tự đẩy).
+Thu hồi / đẩy cập nhật lệnh đã đẩy giữ đường `/phat-hanh*` cũ.
 
 Router CHỈ điều phối + kiểm quyền + đẩy SSE. Mọi luật nằm ở `services/xep_lich`.
 """
@@ -33,10 +33,7 @@ from ..schemas.xep_lich import (
     ChiTietOut,
     DayNgayIn,
     DayNgayOut,
-    HenIn,
-    HenKqOut,
-    HenTheoLocIn,
-    LichSuHenOut,
+    LichSuOut,
     NganOut,
     PhatHanhCapNhatIn,
     VatTuLenhOut,
@@ -45,7 +42,7 @@ from ..schemas.xep_lich import (
     VungKhoaOut,
 )
 from ..services.xep_lich import sau_phat_hanh
-from ..services.xep_lich.hen_day import HenDayError, HenDayNotFound, HenDayService
+from ..services.xep_lich.ban_day import BanDayError, BanDayNotFound, BanDayService
 from ..services.xep_lich import (
     XepLichLenhConflict,
     XepLichLenhError,
@@ -101,15 +98,15 @@ def _phat_lich_doi_may(may_id: int) -> None:
     hub.gui({"type": "xep_lich_changed", "may_id": may_id}, quyen=hop(MAN_THEO_LENH, MAN_KHVT))
 
 
-# --- Bàn hẹn đẩy (08/11/2026, docs/design-go-toc-do-may-va-xep-lich.md) -----------------------
-def _hen_svc(db: Session) -> HenDayService:
-    return HenDayService(db, AuditLogRepository(db))
+# --- Bàn Xếp lịch (12/12/2026): Chờ đẩy / Đã đẩy, đẩy theo cụm khi đủ vật tư ------------------
+def _ban_svc(db: Session) -> BanDayService:
+    return BanDayService(db, AuditLogRepository(db))
 
 
-def _map_hen(exc: Exception) -> HTTPException:
-    if isinstance(exc, HenDayNotFound):
+def _map_ban(exc: Exception) -> HTTPException:
+    if isinstance(exc, BanDayNotFound):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    if isinstance(exc, HenDayError):
+    if isinstance(exc, BanDayError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return _map(exc)
 
@@ -118,77 +115,27 @@ def _map_hen(exc: Exception) -> HTTPException:
 def ban(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    tab: str = Query(..., pattern="^(ket|chua_hen|da_hen|da_day)$"),
-    tu: date = Query(...),
-    den: date = Query(...),
+    tab: str = Query("cho_day", pattern="^(cho_day|da_day)$"),
     tim: str | None = Query(None, max_length=100),
-    gap: bool = False,
-    thieu_vat_tu: bool = False,
-    sat_han: bool = False,
-    trang: int = Query(1, ge=1),
-    moi_trang: int = Query(25, ge=1, le=100),
+    han_tu: date | None = Query(None),
+    han_den: date | None = Query(None),
     day_tu: date | None = Query(None),
     day_den: date | None = Query(None),
+    loc: str | None = Query(None, pattern="^(day_duoc|thieu|chua_giu|cho_cum|qua_han)$"),
+    khach_id: int | None = Query(None, ge=1),
+    gap: bool = Query(False),
+    trang: int = Query(1, ge=1),
+    moi_trang: int = Query(25, ge=1, le=100),
 ) -> dict:
-    """Bốn tab + đếm + dải ngày. `ket`/`chua_hen` không lọc theo khoảng ngày; `da_hen` theo giờ
-    hẹn trong `tu`/`den`, `da_day` theo lúc đẩy trong `day_tu`/`day_den` (thiếu thì dùng
-    `tu`/`den`). Lọc, sắp xếp, phân trang đều ở máy chủ."""
+    """Chờ đẩy (lọc theo HẠN GIAO `han_tu`/`han_den`) và Đã đẩy (lọc theo LÚC ĐẨY `day_tu`/`day_den`,
+    bỏ trống là 30 ngày gần nhất). `loc` là chip lọc nhanh của tab Chờ đẩy. Lọc, xếp, phân trang,
+    đếm chip đều ở máy chủ."""
     try:
-        return _hen_svc(db).ban(tab=tab, tu=tu, den=den, tim=tim, gap=gap,
-                                thieu_vat_tu=thieu_vat_tu, sat_han=sat_han, trang=trang,
-                                moi_trang=moi_trang, day_tu=day_tu, day_den=day_den)
+        return _ban_svc(db).ban(tab=tab, tim=tim, han_tu=han_tu, han_den=han_den, day_tu=day_tu,
+                                day_den=day_den, loc=loc, trang=trang, moi_trang=moi_trang,
+                                khach_id=khach_id, gap=gap)
     except Exception as exc:
-        raise _map_hen(exc)
-
-
-@router.post("/hen", response_model=HenKqOut)
-def hen(
-    payload: HenIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "approve"))],
-) -> dict:
-    """Hẹn hoặc đổi giờ đẩy cho các lệnh đã chọn. Tới giờ máy chủ tự đẩy bằng quyền người hẹn."""
-    try:
-        so = _hen_svc(db).hen(payload.lsx_ids, payload.hen_luc, actor=user)
-    except Exception as exc:
-        raise _map_hen(exc)
-    _phat_lich_doi(None, hen=True)
-    return {"ok": True, "so_lenh": so}
-
-
-@router.post("/hen-theo-loc", response_model=HenKqOut)
-def hen_theo_loc(
-    payload: HenTheoLocIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "approve"))],
-) -> dict:
-    """"Chọn cả N lệnh theo bộ lọc": máy chủ tự tìm lại tập lệnh theo đúng bộ lọc đang xem."""
-    svc = _hen_svc(db)
-    try:
-        ids = svc.ids_theo_loc(tab=payload.tab, tu=payload.tu, den=payload.den, tim=payload.tim,
-                               gap=payload.gap, thieu_vat_tu=payload.thieu_vat_tu,
-                               sat_han=payload.sat_han)
-        if len(ids) > 500:
-            raise HenDayError("Mỗi lần hẹn tối đa 500 lệnh, lọc hẹp lại rồi hẹn tiếp.")
-        so = svc.hen(ids, payload.hen_luc, actor=user)
-    except Exception as exc:
-        raise _map_hen(exc)
-    _phat_lich_doi(None, hen=True)
-    return {"ok": True, "so_lenh": so}
-
-
-@router.delete("/hen/{lsx_id}", response_model=None)
-def bo_hen(
-    lsx_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "approve"))],
-) -> dict:
-    try:
-        _hen_svc(db).bo_hen(lsx_id, actor=user)
-    except Exception as exc:
-        raise _map_hen(exc)
-    _phat_lich_doi(lsx_id)
-    return {"ok": True}
+        raise _map_ban(exc)
 
 
 @router.post("/day-ngay", response_model=DayNgayOut)
@@ -197,39 +144,39 @@ def day_ngay(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(require_permission(MODULE, "approve"))],
 ) -> dict:
-    """Đẩy ngay các lệnh đã chọn. Lệnh lỗi không chặn lệnh khác; báo sau phát hành chạy cho từng
-    lệnh đẩy được (`sau_phat_hanh.bao(` trong service)."""
+    """Đẩy các lệnh đã chọn xuống xưởng, theo cụm; cụm chưa đủ vật tư nằm lại kèm lý do. Báo sau
+    phát hành chạy cho từng lệnh đẩy được (`sau_phat_hanh.bao(` trong service)."""
     try:
-        kq = _hen_svc(db).day_ngay(payload.lsx_ids, actor=user)
+        kq = _ban_svc(db).day_ngay(payload.lsx_ids, actor=user)
     except Exception as exc:
-        raise _map_hen(exc)
-    _phat_lich_doi(None, hen=True)
+        raise _map_ban(exc)
+    _phat_lich_doi(None)
     return kq
 
 
-@router.get("/lenh/{lsx_id}/lich-su-hen", response_model=list[LichSuHenOut])
-def lich_su_hen(
+@router.get("/lenh/{lsx_id}/lich-su", response_model=list[LichSuOut])
+def lich_su(
     lsx_id: int,
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
 ) -> list[dict]:
     try:
-        return _hen_svc(db).lich_su_hen(lsx_id)
+        return _ban_svc(db).lich_su(lsx_id)
     except Exception as exc:
-        raise _map_hen(exc)
+        raise _map_ban(exc)
 
 
 @router.get("/lenh/{lsx_id}/ngan", response_model=NganOut)
-def ngan_hen(
+def ngan_lenh(
     lsx_id: int,
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
 ) -> dict:
-    """Ngăn chi tiết: đầu ngăn + tab Vật tư + tab Công đoạn (Lịch sử hẹn gọi đường riêng)."""
+    """Ngăn chi tiết: đầu ngăn + tab Vật tư + tab Công đoạn (Lịch sử gọi đường riêng)."""
     try:
-        return _hen_svc(db).ngan(lsx_id)
+        return _ban_svc(db).ngan(lsx_id)
     except Exception as exc:
-        raise _map_hen(exc)
+        raise _map_ban(exc)
 
 
 # --- Đọc ---------------------------------------------------------------------

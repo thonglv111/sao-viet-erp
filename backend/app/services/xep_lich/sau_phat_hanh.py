@@ -1,8 +1,8 @@
-"""Báo SAU khi một lệnh được đẩy xuống xưởng (phát hành) — dùng chung cho router Xếp lịch và vòng
-nền tự đẩy (`hen_day.quet_tu_day`).
+"""Báo SAU khi một lệnh được đẩy xuống xưởng (phát hành) — dùng chung cho router Xếp lịch và dịch vụ
+đẩy nhiều lệnh (`ban_day.BanDayService.day_ngay`).
 
-Trước 08/11/2026 các hàm này nằm trong `routers/xep_lich.py`. Vòng nền không có request nên không
-gọi được router; để ở đây thì bấm "Đẩy ngay" và tới giờ tự đẩy báo đúng cùng một tập người: bàn tổ,
+Trước 08/11/2026 các hàm này nằm trong `routers/xep_lich.py`. Để ở đây thì mọi đường đẩy báo đúng
+cùng một tập người: bàn tổ,
 Kế hoạch bộ phận, thủ kho (yêu cầu xuất tự lập) và mọi màn theo dõi lệnh.
 
 Mọi hàm gọi SAU commit của nghiệp vụ.

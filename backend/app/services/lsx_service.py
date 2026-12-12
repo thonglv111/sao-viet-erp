@@ -529,7 +529,6 @@ class LsxService:
         self._cd_giu = list(self.db.execute(
             select(CongDoan).where(CongDoan.id.in_(can)).options(
                 selectinload(CongDoan.to_phu_trach), selectinload(CongDoan.may_lam_duoc),
-                selectinload(CongDoan.vat_tus),
             )
         ).scalars())
 
@@ -586,11 +585,6 @@ class LsxService:
 
         muon = {(str(h), int(i)) for h, i in caps if i}
         thieu = {k for k in muon if not con_dung(k)}
-        if thieu:
-            # Đã phải hỏi thì hỏi luôn vật tư của MỌI công đoạn đang nạp (`_cd_giu`): tạo lệnh bung
-            # vật tư TỪNG bước một, hỏi lẻ là số câu tăng theo số bước (test_vat_tu_chip_so_truy_van).
-            thieu |= {k for k in ((HANG_VAT_TU, int(v.vat_tu_id)) for c in self._cd_giu
-                                  for v in (c.vat_tus or []) if v.vat_tu_id) if not con_dung(k)}
         for hl, model in ((HANG_VAT_TU, VatTuInAn), (HANG_GIAY, GiayNguyen)):
             ids = [i for h, i in thieu if h == hl]
             if not ids:
@@ -811,7 +805,8 @@ class LsxService:
 
         01/10/2026 (spec Đ5): danh sách + chip do PHIẾU TÍNH GIÁ chốt (`dong_nguon` = [(vat_tu_id,
         {mã chip: số})]); `dong_nguon=None` (lệnh không có phiếu, bài ghép, đổi công đoạn) ⇒ lấy danh
-        sách vật tư của `cd_obj` trong danh mục với chip rỗng. Định mức tính bằng CÔNG THỨC CỦA CHÍNH
+        sách vật tư của `cd_obj` trong danh mục với chip rỗng. 12/12/2026 bỏ tab Vật tư của danh mục
+        Công đoạn: công đoạn thôi có vật tư mặc định, `dong_nguon=None` ⇒ không bung gì. Định mức tính bằng CÔNG THỨC CỦA CHÍNH
         VẬT TƯ (`vat_tu_in_an.cong_thuc_dinh_muc`) với ngữ cảnh lệnh + `sl_vao`/`sl_ra`/`so_luot_chay`
         của bước + chip. (Trước đó công thức treo ở dòng công đoạn × vật tư, `cong_doan_vat_tu.
         cong_thuc_luong` — nay ngưng đọc.)
@@ -824,9 +819,6 @@ class LsxService:
         """
         if buoc is None:
             return [], []
-        if dong_nguon is None:
-            dong_nguon = [(v.vat_tu_id, {})
-                          for v in (getattr(cd_obj, "vat_tus", None) or [])] if cd_obj is not None else []
         if not dong_nguon:
             return [], []
         sl = _f(getattr(buoc, "so_luong_vao", 0))

@@ -116,7 +116,7 @@ const BANG_NHOM: Record<QuoteEvent["type"], readonly NhomSuKien[]> &
   tgc_san_sang_giao: ["san_xuat"],
 
   // Mua hàng · kế toán.
-  purchase_changed: ["mua_ke_toan", "khvt"],
+  purchase_changed: ["mua_ke_toan", "khvt", "san_xuat"],
   accounting_changed: ["mua_ke_toan"],
   department_purchase_request_created: ["mua_ke_toan", "khvt"],
   sales_invoice_created: ["mua_ke_toan", "ban_hang"],

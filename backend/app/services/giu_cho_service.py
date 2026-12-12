@@ -1,8 +1,9 @@
 """GIỮ CHỖ vật tư — bật · tắt · tự nhặt thêm · tồn tự do. Chủ dự án chốt 17/08/2026.
 
 Một câu: **tồn đã có chủ thì không ai khác lĩnh được.** Từ 01/10/2026 giữ chỗ KHÔNG còn là cửa
-xếp lịch hay phát hành (spec giấy đếm tờ × khổ §4.3) — thiếu vật tư chỉ còn là CẢNH BÁO, giữ chỗ
-vẫn bảo vệ phần đã giữ khỏi bị lệnh khác lĩnh mất.
+xếp lịch (spec giấy đếm tờ × khổ §4.3) — nhưng từ 12/12/2026 (spec Xếp lịch làm lại) nó LẠI là cửa
+PHÁT HÀNH: lệnh chỉ đẩy xuống xưởng được khi đã giữ ĐỦ trong KHO (`tinh_trang_day`), phần giữ trên
+hàng đang về không tính. Cờ `du` cũ cộng cả hàng đang về nên GIỮ NGUYÊN cho đèn Kế hoạch vật tư.
 
 Trước đó bảng cân đối chỉ đọc, tồn không thuộc về ai. Lệnh A xếp lịch 22/8 dựa trên 60 kg giấy
 đang có; chiều hôm sau lệnh B lĩnh mất 50 kg; lịch của A thành lịch ma mà không ai báo.
@@ -79,6 +80,17 @@ EPS_GIU = 0.004
 #: Nặng → nhẹ. Một chủ thể cần một mặt hàng ở NHIỀU bước; thẻ tóm tắt chỉ hiện được MỘT màu, và
 #: màu đó phải là màu tệ nhất. Lấy màu của bước đầu (hoặc bước cuối) là giấu đúng thứ phải lo.
 _NANG = {"khong_ro": 5, "do": 4, "vang": 2, "xanh": 1, "xam": 0}
+
+#: Tình trạng ĐẨY của một chủ thể (xem `trang_thai()["tinh_trang_day"]`), nhẹ → nặng. Lệnh có hai chủ
+#: thể (bài ghép và bước riêng) lấy cái nặng hơn.
+THU_TU_TINH_TRANG_DAY = ("khong_can", "du", "thieu", "chua_giu", "khong_ro")
+#: Chỉ hai tình trạng này đẩy được xuống xưởng.
+DAY_DUOC = frozenset(("khong_can", "du"))
+
+
+def xau_hon(a: str, b: str) -> str:
+    """Tình trạng đẩy tệ hơn trong hai cái: khong_can < du < thieu < chua_giu < khong_ro."""
+    return a if THU_TU_TINH_TRANG_DAY.index(a) >= THU_TU_TINH_TRANG_DAY.index(b) else b
 
 
 def _bao_ke_hoach_vat_tu_doi() -> None:
@@ -251,17 +263,42 @@ class GiuChoService:
                     })
 
         thieu: dict[Hang, float] = {}
+        thieu_kho: dict[Hang, float] = {}
         khong_ro = False
+        can_gi = False
         for h, o in can.items():
             if o["khong_ro"]:
                 khong_ro = True
+            if o["can"] > EPS_GIU:
+                can_gi = True
             con = round(o["can"] - giu_theo_hang.get(h, 0.0), 4)
             if con > EPS_GIU:
                 thieu[h] = con
+            # CHỈ phần giữ TRONG KHO: hàng đang về chưa nằm trong tay, không cho lệnh đi được.
+            con_kho = round(o["can"] - giu_kho.get(h, 0.0), 4)
+            if con_kho > EPS_GIU:
+                thieu_kho[h] = con_kho
+        bat = (bat_theo_chu_the[chu] if bat_theo_chu_the is not None and chu in bat_theo_chu_the
+               else self._co_bat(lsx_id=lsx_id, bai_ghep_id=bai_ghep_id))
+        # Bảng spec 6.2. Dòng `khong_ro` có `can = 0` nên PHẢI xét trước "không cần", không thì nó
+        # bị nuốt thành "không cần vật tư" — đúng lỗi máy nói đủ khi chưa biết lệnh cần bao nhiêu.
+        if khong_ro:
+            tinh_trang_day = "khong_ro"
+        elif not can_gi:
+            tinh_trang_day = "khong_can"
+        elif not thieu_kho:
+            tinh_trang_day = "du"
+        elif not bat:
+            tinh_trang_day = "chua_giu"
+        else:
+            tinh_trang_day = "thieu"
 
         return {
-            "bat": (bat_theo_chu_the[chu] if bat_theo_chu_the is not None and chu in bat_theo_chu_the
-                    else self._co_bat(lsx_id=lsx_id, bai_ghep_id=bai_ghep_id)),
+            "bat": bat,
+            # Cửa PHÁT HÀNH của màn Xếp lịch: giữ đủ trong KHO. Khác `du` ở chỗ không tính hàng đang
+            # về. `thieu_kho` = món còn thiếu so với phần đã giữ trong kho (đơn vị gốc).
+            "tinh_trang_day": tinh_trang_day,
+            "thieu_kho": thieu_kho,
             # `bool(can)` GIỮ NGUYÊN (rà lại 08/09/2026): lệnh không ra được nhu cầu nào thì KHÔNG
             # phải "đủ" — `can` rỗng nghĩa là chưa ai nói lệnh này ăn giấy gì. Cảnh báo phát hành
             # (`xep_lich/release.py`) nói thẳng việc đó, đừng bảo "còn thiếu 0 mặt hàng".
@@ -288,6 +325,37 @@ class GiuChoService:
 
     def du_chua(self, *, lsx_id: int | None = None, bai_ghep_id: int | None = None) -> bool:
         return bool(self.trang_thai(lsx_id=lsx_id, bai_ghep_id=bai_ghep_id)["du"])
+
+    def tinh_trang_day_nhieu(self, chu_thes: list[tuple[int | None, int | None]], *,
+                             bang: dict | None = None) -> dict[tuple, dict]:
+        """`tinh_trang_day` cho NHIỀU chủ thể một lượt — MỘT hàm dùng chung cho màn Xếp lịch và cửa
+        chặn ở máy chủ. Một lần nạp dòng giữ chỗ và công tắc (`cua_nhieu_chu_the`, `co_bat_nhieu`)
+        nên không N+1.
+
+        `bang` = bảng cân đối có sẵn (màn đọc truyền bản qua đệm); `None` ⇒ tự tính MỚI — cửa chặn
+        gọi kiểu này vì đệm sống 45 giây, chặn bằng số cũ là cho qua lệnh vừa bị nhả chỗ.
+
+        Trả `{chu_the: {"tinh_trang_day", "thieu_kho", "can": {hang: số}, "bat"}}`.
+        """
+        chu_thes = list(dict.fromkeys(chu_thes))
+        if not chu_thes:
+            return {}
+        if bang is None:
+            bang = self.kh.can_doi()
+        dang = self.repo.cua_nhieu_chu_the(chu_thes)
+        bat = self.repo.co_bat_nhieu(chu_thes)
+        nhu_cau = self._nhu_cau_theo_chu_the(bang)
+        ra: dict[tuple, dict] = {}
+        for chu in chu_thes:
+            tt = self.trang_thai(lsx_id=chu[0], bai_ghep_id=chu[1], bang=bang,
+                                 dang_theo_chu_the=dang, bat_theo_chu_the=bat)
+            ra[chu] = {
+                "tinh_trang_day": tt["tinh_trang_day"], "thieu_kho": tt["thieu_kho"],
+                "bat": tt["bat"], "da_giu_kho": tt["da_giu_kho"],
+                "da_giu_dang_ve": tt["da_giu_dang_ve"],
+                "can": {h: o["can"] for h, o in nhu_cau.get(chu, {}).items()},
+            }
+        return ra
 
     # ================== CÁCH NHÌN THỨ HAI: THEO LỆNH ==================
 

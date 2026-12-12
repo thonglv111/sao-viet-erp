@@ -372,7 +372,8 @@ class CongDoanService(CatalogService):
         #    công · cách đo giờ) GỠ 18/09/2026 (mg `0320`): công đoạn thôi khai đầu việc. Việc khoán
         #    nay chọn LÚC GHI MẺ ở bàn tổ, còn thời lượng bước tổ do người lập lệnh gõ tay
         #    (`so_gio_ke_hoach`). Vật tư ở lại nhưng treo thẳng vào CÔNG ĐOẠN (§3.1).
-        self._kiem_vat_tu(data.get("vat_tus") or [], self._vat_tu_dang_co(obj))
+        # 12/12/2026 bỏ tab Vật tư của công đoạn: không engine nào còn đọc danh sách này, thôi
+        # kiểm vật tư lúc lưu (người dùng không còn chỗ sửa nếu bị chặn vì một món đã ngừng).
 
         che_do = data.get("che_do_tinh", "theo_san_luong")
         if che_do not in CHE_DO_TINH:
@@ -582,50 +583,6 @@ class CongDoanService(CatalogService):
             kiem_cong_thuc(cong_thuc, nhan=nhan, loai=loai, bien_them=bien_them)
         except ValueError as e:
             raise CongDoanValidationError(str(e)) from e
-
-    @staticmethod
-    def _vat_tu_dang_co(obj: CongDoan | None) -> set[int]:
-        """Vật tư ĐÃ khai trên công đoạn này — để `_kiem_vat_tu` biết cái nào là giữ lại chứ
-        không phải gán mới. Rỗng khi tạo mới."""
-        return {
-            int(v.vat_tu_id)
-            for v in (getattr(obj, "vat_tus", None) or [])
-            if v.vat_tu_id
-        }
-
-    def _kiem_vat_tu(self, rows: list[dict], dang_co: set[int] | None = None) -> None:
-        """Vật tư gắn vào CÔNG ĐOẠN (nền BOM, mg 0191 → chuyển tầng mg `0316`) — id phải có thật
-        và còn dùng.
-
-        Vật tư đã ngừng dùng mà lọt vào đây thì tới lúc bung ở bước lệnh nó sẽ rơi im lặng (query
-        bung lọc `active`), và người khai không hiểu vì sao dòng mình khai không hiện ra.
-        Chỉ kiểm DANH SÁCH — định mức không khai ở tầng này (từ 01/10/2026 nó nằm ở công thức
-        của chính vật tư, `vat_tu_in_an.cong_thuc_dinh_muc`).
-
-        `dang_co` = vật tư vốn đã khai trên công đoạn này. Chặn GÁN MỚI vật tư đã ngừng, nhưng
-        không chặn khi giữ nguyên: nếu không thì đổi mỗi cái tên công đoạn cũng bị chặn chỉ vì một
-        vật tư trong đó đã ngừng từ lâu, và người dùng không có đường nào sửa nữa.
-        """
-        ids = [int(r["vat_tu_id"]) for r in rows if r.get("vat_tu_id")]
-        if not ids:
-            return
-        if len(ids) != len(set(ids)):
-            raise CongDoanValidationError("Một vật tư không được chọn trùng trong công đoạn.")
-        can = set(ids)
-        co = self.repo.vat_tus(can)
-        giu = dang_co or set()
-        for vid in sorted(can):
-            vt = co.get(vid)
-            if vt is None:
-                raise CongDoanValidationError("Vật tư không tồn tại hoặc đã ngừng sử dụng.")
-            if not vt.active and vid not in giu:
-                raise CongDoanValidationError(
-                    f"Vật tư “{vt.ten}” đã ngừng dùng — chọn vật tư khác, "
-                    f"hoặc bật lại ở màn Vật tư khác.")
-            if not (vt.don_vi_gia or "").strip():
-                raise CongDoanValidationError(
-                    f"Vật tư “{vt.ten}” chưa chọn đơn vị tính — chưa quy đổi ra số lượng được. "
-                    f"Khai đơn vị ở màn Vật tư khác trước.")
 
     # GỠ 08/09/2026: `gan_ten_don_vi` — tra `don_vi_vao`/`don_vi_ra` vào danh mục Đơn vị & quy đổi
     # rồi gán `don_vi_vao_ten`/`don_vi_ra_ten`. Nó ra đời (12/08/2026) khi hai ô ấy CÒN trỏ danh

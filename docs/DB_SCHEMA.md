@@ -5276,7 +5276,7 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 
 ### `xep_lich_lenh`
 
-**Purpose:** Từ 08/11/2026 (mg `0470`): GIỜ HẸN ĐẨY lệnh xuống xưởng — tới giờ thì vòng nền `services/xep_lich/hen_day.py` tự đẩy bằng quyền người hẹn. Trước đó: mốc BẮT ĐẦU do người điều độ đặt cho MỘT lệnh sản xuất (module Xếp lịch 3, RBAC `xep_lich_3`). Một dòng = một lệnh. Ngày kết thúc lệnh, mốc từng công đoạn và các đoạn máy chạy trong ca đều là số DẪN XUẤT — tính lúc đọc ở `services/xep_lich_3`, KHÔNG lưu cột. Bảng mới, có migration `0291`.
+**Purpose:** Từ 12/12/2026 (mg `0523`) KHÔNG CÒN AI GHI bảng này: hẹn giờ tự đẩy đã bỏ, ba cột hẹn (`nguoi_hen_id`, `ket_ly_do`, `ket_luc`) đã gỡ, dòng của lệnh chưa đẩy đã xoá. Còn lại làm lịch sử: `bat_dau_at` của lệnh đã đẩy. Trước đó: mốc BẮT ĐẦU do người điều độ đặt cho MỘT lệnh sản xuất. Một dòng = một lệnh. Ngày kết thúc lệnh, mốc từng công đoạn và các đoạn máy chạy trong ca đều là số DẪN XUẤT — tính lúc đọc ở `services/xep_lich_3`, KHÔNG lưu cột. Bảng mới, có migration `0291`.
 
 | Column       | Type (SQLAlchemy → SQLite / Postgres)                  | Key                     | Null | Default        | Meaning                                                                    |
 | ------------ | ------------------------------------------------------ | ----------------------- | ---- | -------------- | -------------------------------------------------------------------------- |
@@ -5286,9 +5286,6 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 | `created_by` | `Integer` → `INTEGER`                                  | —                       | yes  | —              | Soft → `users.id` — ai đặt mốc lần đầu.                                    |
 | `created_at` | `DateTime(timezone=True)`                              | —                       | no   | now (UTC)      | Khi tạo.                                                                   |
 | `updated_at` | `DateTime(timezone=True)`                              | —                       | no   | now/onupdate   | Chốt chống ghi đè khi hai người cùng kéo (`expected_updated_at` → 409).    |
-| `nguoi_hen_id` | `Integer` → `INTEGER`                                | —                       | yes  | —              | Soft → `users.id` — người HẸN ĐẨY (mg `0470`, 08/11/2026). Tới giờ vòng nền đẩy bằng quyền của người này; backfill = `created_by`. |
-| `ket_ly_do`  | `Text` → `TEXT`                                        | —                       | yes  | —              | Tới giờ hẹn mà đẩy không được ⇒ câu lỗi (lệnh ở tab Kẹt). Hẹn lại thì xoá. |
-| `ket_luc`    | `DateTime(timezone=True)`                              | —                       | yes  | —              | Lúc kẹt (UTC thật). Hẹn lại thì xoá.                                       |
 
 **Keys & indexes**
 

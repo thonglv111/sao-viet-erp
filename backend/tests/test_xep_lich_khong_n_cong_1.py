@@ -1,6 +1,6 @@
 """Bàn Xếp lịch không hỏi DB theo TỪNG lệnh (quét SQL lặp 26/10/2026).
 
-Từ 08/11/2026 Xếp lịch là bàn hẹn đẩy (`/ban`), cảnh báo máy trên Gantt đã gỡ; số câu SQL của
+Từ 12/12/2026 Xếp lịch là lưới Chờ đẩy / Đã đẩy (`/ban`), cảnh báo máy trên Gantt đã gỡ; số câu SQL của
 `/ban` vẫn phải không đổi theo số lệnh, mỗi lệnh một đơn một khách.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from app.models.lsx import TT_SAN_SANG, Lsx, LsxCongDoan
 from app.models.may_thiet_bi import MayThietBi
 from tests.test_xep_lich_lenh_api import GOC, _hd
 
-BAN = f"{GOC}/ban?tab=chua_hen&tu=2026-09-07&den=2026-09-20"
+BAN = f"{GOC}/ban?tab=cho_day"
 
 
 def _may_co_lenh(client, h, n: int, dau: int, *, don_rieng: bool = False) -> list[int]:
@@ -76,7 +76,7 @@ def test_ban_khong_hoi_don_khach_tung_lenh(client):
     nhieu = _dem(client, h)
     assert nhieu <= it + 2, (it, nhieu)
     body = client.get(f"{BAN}&moi_trang=100", headers=h).json()
-    ten = {d["ma"]: d["customer_name"] for d in body["dong"]}
+    ten = {d["ma"]: d["khach"] for d in body["dong"]}
     assert ten["LSX-N1-104"] == "Khách 104"
 
 

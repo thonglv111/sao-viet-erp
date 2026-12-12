@@ -73,6 +73,16 @@ def test_khvt_song_o_te_song(db, orders, lsx_svc, svc, admin, customer):
     assert kq == {("giay", _g(db, "G-SONGE").id, 430, 650, "to"): pytest.approx(ts.so_luong_vao)}
 
 
+@pytest.fixture(autouse=True)
+def _khong_chan_vat_tu(monkeypatch):
+    """File này kiểm khâu chuẩn bị giấy và việc tự lập khi phát hành, không kiểm cửa vật tư. Từ 12/12/2026
+    phát hành bị chặn khi chưa giữ đủ trong kho; cửa đó có bài riêng ở `test_xep_lich_du_vat_tu.py`,
+    ở đây tắt như `test_vat_tu_tu_lap.py`."""
+    from app.services.xep_lich.service import XepLichLenhService
+
+    monkeypatch.setattr(XepLichLenhService, "_chan_chua_du_vat_tu", lambda self, cum: None)
+
+
 def _phat_hanh(db, orders, lsx_svc, svc3, admin, customer):
     _co_to(db)
     ptg = _ptg(db)

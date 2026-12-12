@@ -109,12 +109,12 @@ def test_thu_hoi_thieu_ly_do_thi_400_chu_khong_phai_500(client):
 # ============================================================== hợp đồng router
 def test_moi_duong_GHI_deu_day_SSE():
     """Soi NGUỒN chứ không soi hành vi: quên đẩy SSE thì màn người khác đứng im mà không test
-    nghiệp vụ nào đỏ — đúng kiểu lỗi lọt lưới. Đẩy đi qua `_phat_lich_doi` (hẹn / bỏ hẹn / đẩy ngay) hoặc
+    nghiệp vụ nào đỏ — đúng kiểu lỗi lọt lưới. Đẩy đi qua `_phat_lich_doi` (đẩy nhiều lệnh) hoặc
     `_phat_goi_xuong_xuong` (phát hành / cập nhật / thu hồi — thêm bàn tổ)."""
     from app.routers import xep_lich as r
 
     cay = ast.parse(_inspect.getsource(r))
-    ghi = {"hen", "hen_theo_loc", "bo_hen", "day_ngay", "phat_hanh", "thu_hoi", "phat_hanh_cap_nhat"}
+    ghi = {"day_ngay", "phat_hanh", "thu_hoi", "phat_hanh_cap_nhat"}
     thay = {
         n.name for n in ast.walk(cay)
         if isinstance(n, ast.FunctionDef) and n.name in ghi

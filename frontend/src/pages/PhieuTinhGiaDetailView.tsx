@@ -2956,13 +2956,8 @@ function ComponentModal({
     }
     setCanhBaoIn(null);
     viTriThemRef.current = insertIdx ?? c.thanh_phams.length;
-    // Vật tư mặc định của công đoạn tự hiện ở bước (chép một lần; sau đó sửa riêng cho phiếu).
-    const macDinh: BuocVatTuDong[] = Array.isArray(cd?.vat_tus)
-      ? (cd!.vat_tus as Array<{ vat_tu_id: number }>).map((v) => ({
-          uid: nextUid(), hang_loai: "vat_tu" as const, vat_tu_id: v.vat_tu_id, gia_tri_chip: {},
-        }))
-      : [];
-    addFin(c.uid, cd ? cd.id : null, cd ? cdName(cd) : "", insertIdx, macDinh);
+    // Công đoạn thôi có vật tư mặc định (tab Vật tư gỡ 12/12/2026): bước mới mở ra trống vật tư.
+    addFin(c.uid, cd ? cd.id : null, cd ? cdName(cd) : "", insertIdx);
   };
 
   // ---- Bước đang chọn của khối master–detail ④ ----
