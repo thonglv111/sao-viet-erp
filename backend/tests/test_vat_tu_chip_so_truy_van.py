@@ -183,20 +183,24 @@ def auth_headers(token) -> dict[str, str]:
 
 
 def _dem_http(fn, nhan=""):
+    """Trả (tổng câu, câu ĐỌC, kết quả). Câu đọc = SELECT; còn lại là ghi."""
     from app.db import engine
 
     n = 0
+    doc = 0
 
-    def _bat(*a, **k):
-        nonlocal n
+    def _bat(conn, cur, stmt, *a, **k):
+        nonlocal n, doc
         n += 1
+        if stmt.lstrip()[:6].upper() == "SELECT":
+            doc += 1
 
     event.listen(engine, "before_cursor_execute", _bat)
     try:
         kq = fn()
     finally:
         event.remove(engine, "before_cursor_execute", _bat)
-    return n, kq
+    return n, doc, kq
 
 
 def _seed_phieu_http(so_buoc: int, nhan: str) -> dict:
@@ -233,16 +237,18 @@ def _luong_http(client, headers, so_buoc: int, nhan: str) -> dict:
     tp = _seed_phieu_http(so_buoc, nhan)
     body = {"ten_san_pham": "Perf", "so_luong": 3000, "thanh_phans": [tp]}
     ra: dict[str, int] = {}
-    ra["post"], r = _dem_http(lambda: client.post("/api/phieu-tinh-gia", json=body, headers=headers))
+    doc: dict[str, int] = {}
+    ra["post"], doc["post"], r = _dem_http(lambda: client.post("/api/phieu-tinh-gia", json=body, headers=headers))
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
-    ra["get"], r = _dem_http(lambda: client.get(f"/api/phieu-tinh-gia/{pid}", headers=headers))
+    ra["get"], doc["get"], r = _dem_http(lambda: client.get(f"/api/phieu-tinh-gia/{pid}", headers=headers))
     assert r.status_code == 200, r.text
     assert len(r.json()["thanh_phans"][0]["thanh_phams"]) == so_buoc
-    ra["put"], r = _dem_http(lambda: client.put(f"/api/phieu-tinh-gia/{pid}", json=body, headers=headers))
+    ra["put"], doc["put"], r = _dem_http(lambda: client.put(f"/api/phieu-tinh-gia/{pid}", json=body, headers=headers))
     assert r.status_code == 200, r.text
-    ra["preview"], r = _dem_http(lambda: client.post("/api/tinh-gia/preview", json=body, headers=headers))
+    ra["preview"], doc["preview"], r = _dem_http(lambda: client.post("/api/tinh-gia/preview", json=body, headers=headers))
     assert r.status_code == 200, r.text
+    ra["doc"] = doc
     return ra
 
 
@@ -250,11 +256,15 @@ def test_phieu_tinh_gia_http_so_cau_khong_tang_theo_so_buoc_vat_tu(client, auth_
     a = _luong_http(client, auth_headers, 2, "a")
     b = _luong_http(client, auth_headers, 10, "b")
     print("http N=2:", a, "N=10:", b)
-    # `post`/`put` còn mỗi bước/vật tư 1 câu INSERT (ghi) — chỉ GET + preview là đọc thuần.
+    # CÂU ĐỌC (SELECT) không được tăng theo số bước, kể cả `post`/`put`. Phần GHI thì mỗi bước còn câu
+    # INSERT bước + INSERT vật tư, và lúc PUT thay cả cụm còn DELETE các dòng cũ: số câu ghi này
+    # lệch giữa lần chạy (CI từng đo PUT 37 → 57, máy dev 41 → 57; dưới ngưỡng cũ 2 câu/bước chỉ 1 câu). Chặn tổng mỗi bước 4 câu ghi, đủ cho INSERT + DELETE từng dòng, không chừa cho câu đọc.
+    da, db_ = a["doc"], b["doc"]
     assert b["get"] <= a["get"] + 3, f"GET phiếu tăng theo số bước: {a['get']} → {b['get']}"
     assert b["preview"] <= a["preview"] + 3, f"preview tăng theo số bước: {a['preview']} → {b['preview']}"
-    assert b["post"] <= a["post"] + 2 * 8 + 3, f"POST phiếu tăng theo số bước: {a['post']} → {b['post']}"
-    assert b["put"] <= a["put"] + 2 * 8 + 3, f"PUT phiếu tăng theo số bước: {a['put']} → {b['put']}"
+    for k in ("post", "put"):
+        assert db_[k] <= da[k] + 3, f"{k} phiếu: câu ĐỌC tăng theo số bước: {da[k]} → {db_[k]}"
+        assert b[k] <= a[k] + 4 * 8 + 3, f"{k} phiếu: tổng câu tăng theo số bước: {a[k]} → {b[k]}"
 
 
 def _seed_vat_tu_http(so_vat_tu: int, nhan: str, *, gan_cong_doan: bool = False) -> None:
@@ -286,17 +296,17 @@ def _seed_vat_tu_http(so_vat_tu: int, nhan: str, *, gan_cong_doan: bool = False)
 
 def test_danh_muc_vat_tu_va_cong_doan_list_so_cau_khong_tang(client, auth_headers):
     _seed_vat_tu_http(2, "a", gan_cong_doan=True)
-    a_vt, r = _dem_http(lambda: client.get("/api/vat-lieu-kho/vat-tu-in-an?size=200", headers=auth_headers))
+    a_vt, _, r = _dem_http(lambda: client.get("/api/vat-lieu-kho/vat-tu-in-an?size=200", headers=auth_headers))
     assert r.status_code == 200, r.text
     n_vt_a = r.json()["total"]
-    a_cd, r = _dem_http(lambda: client.get("/api/cong-doan?size=200", headers=auth_headers))
+    a_cd, _, r = _dem_http(lambda: client.get("/api/cong-doan?size=200", headers=auth_headers))
     assert r.status_code == 200, r.text
     n_cd_a = r.json()["total"]
     _seed_vat_tu_http(10, "b", gan_cong_doan=True)
-    b_vt, r = _dem_http(lambda: client.get("/api/vat-lieu-kho/vat-tu-in-an?size=200", headers=auth_headers))
+    b_vt, _, r = _dem_http(lambda: client.get("/api/vat-lieu-kho/vat-tu-in-an?size=200", headers=auth_headers))
     assert r.json()["total"] >= n_vt_a + 8
     assert any(it.get("chips") for it in r.json()["items"])
-    b_cd, r = _dem_http(lambda: client.get("/api/cong-doan?size=200", headers=auth_headers))
+    b_cd, _, r = _dem_http(lambda: client.get("/api/cong-doan?size=200", headers=auth_headers))
     assert r.json()["total"] >= n_cd_a + 8
     print("list vat_tu", a_vt, b_vt, "cong_doan", a_cd, b_cd)
     assert b_vt <= a_vt + 3, f"list vật tư tăng theo số vật tư: {a_vt} → {b_vt}"
