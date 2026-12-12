@@ -133,6 +133,17 @@ def _nap_lai(db: Session, p_id: int) -> PhieuTinhGia:
     ).scalar_one()
 
 
+def _commit_roi_nap_lai(db: Session, p: PhieuTinhGia) -> PhieuTinhGia:
+    """Commit rồi đọc lại cả cây. Lấy `id` TRƯỚC commit: đọc `p.id` sau commit là làm mới phiếu đã
+    hết hạn, SQLAlchemy nạp lại `thanh_phans` theo tuỳ chọn cây đã gắn lúc đọc (2 đến 6 câu SELECT
+    thừa, ngay trước `_nap_lai` đọc lại đúng những thứ đó). Số câu thừa lại tuỳ các thành phần cũ
+    còn sống trong identity map (tham chiếu yếu, lúc nào được dọn là tuỳ bộ thu rác), nên cùng một
+    lần lưu có lúc 27 có lúc 31 câu đọc — test đếm câu đỏ chập chờn trên CI (12/12/2026)."""
+    p_id = p.id
+    db.commit()
+    return _nap_lai(db, p_id)
+
+
 def _ten_nguoi_lap(db: Session, user_ids: set[int | None]) -> dict[int, str]:
     """Tên người lập tra từ TÀI KHOẢN `created_by` lúc đọc (05/10/2026). Cột chữ `ktv` chỉ là ảnh
     chụp lúc tạo: chuyển người lập (đổi `created_by`) mà quên `ktv` là dòng ghi "Admin" trong khi
@@ -583,8 +594,7 @@ def create_item(
         detail=f"Lập phiếu tính giá {p.ma}",
         commit=False,
     )
-    db.commit()
-    return _out_day_du(db, _nap_lai(db, p.id))
+    return _out_day_du(db, _commit_roi_nap_lai(db, p))
 
 
 def _chan_neu_chuoi_dut(result: dict) -> None:
@@ -622,8 +632,7 @@ def nhan_ban_phieu(
         detail=f"Nhân bản phiếu tính giá {p.ma} từ {nguon.ma}",
         commit=False,
     )
-    db.commit()
-    return _out_day_du(db, _nap_lai(db, p.id))
+    return _out_day_du(db, _commit_roi_nap_lai(db, p))
 
 
 @router.get("/san-pham-tai-ban", response_model=list[SanPhamTaiBanGoiY])
@@ -784,8 +793,8 @@ def update_item(
         detail=f"Cập nhật phiếu tính giá {p.ma}",
         commit=False,
     )
-    db.commit()  # MỘT lần: phiếu + báo giá nháp + nhật ký
-    return _out_day_du(db, _nap_lai(db, p.id))
+    # MỘT lần commit: phiếu + báo giá nháp + nhật ký
+    return _out_day_du(db, _commit_roi_nap_lai(db, p))
 
 
 @router.patch("/{p_id}/khach-hang", response_model=None)
@@ -819,8 +828,7 @@ def chon_khach_hang(
         detail=f"Cập nhật khách hàng / ghi chú phiếu tính giá {p.ma}",
         commit=False,
     )
-    db.commit()
-    return _out_theo_quyen(db, _nap_lai(db, p.id), user, authz)
+    return _out_theo_quyen(db, _commit_roi_nap_lai(db, p), user, authz)
 
 
 @router.delete("/{p_id}")

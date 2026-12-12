@@ -256,15 +256,17 @@ def test_phieu_tinh_gia_http_so_cau_khong_tang_theo_so_buoc_vat_tu(client, auth_
     a = _luong_http(client, auth_headers, 2, "a")
     b = _luong_http(client, auth_headers, 10, "b")
     print("http N=2:", a, "N=10:", b)
-    # CÂU ĐỌC (SELECT) không được tăng theo số bước, kể cả `post`/`put`. Phần GHI thì mỗi bước còn câu
-    # INSERT bước + INSERT vật tư, và lúc PUT thay cả cụm còn DELETE các dòng cũ: số câu ghi này
-    # lệch giữa lần chạy (CI từng đo PUT 37 → 57, máy dev 41 → 57; dưới ngưỡng cũ 2 câu/bước chỉ 1 câu). Chặn tổng mỗi bước 4 câu ghi, đủ cho INSERT + DELETE từng dòng, không chừa cho câu đọc.
+    # CÂU ĐỌC (SELECT) không được tăng theo số bước, kể cả `post`/`put`. Phần GHI mỗi bước còn câu
+    # INSERT bước + INSERT vật tư (DELETE dòng cũ chạy executemany, một câu cho cả cụm) nên tổng chừa
+    # 2 câu/bước. PUT từng lệch 37/41 câu giữa các lần chạy: router đọc `p.id` SAU commit nên phiếu
+    # được làm mới, nạp lại cây 2 hay 6 câu tuỳ thành phần cũ đã bị bộ thu rác dọn khỏi identity map
+    # chưa — đã bỏ (`_commit_roi_nap_lai`), giờ câu đọc của PUT cố định.
     da, db_ = a["doc"], b["doc"]
     assert b["get"] <= a["get"] + 3, f"GET phiếu tăng theo số bước: {a['get']} → {b['get']}"
     assert b["preview"] <= a["preview"] + 3, f"preview tăng theo số bước: {a['preview']} → {b['preview']}"
     for k in ("post", "put"):
         assert db_[k] <= da[k] + 3, f"{k} phiếu: câu ĐỌC tăng theo số bước: {da[k]} → {db_[k]}"
-        assert b[k] <= a[k] + 4 * 8 + 3, f"{k} phiếu: tổng câu tăng theo số bước: {a[k]} → {b[k]}"
+        assert b[k] <= a[k] + 2 * 8 + 3, f"{k} phiếu: tổng câu tăng theo số bước: {a[k]} → {b[k]}"
 
 
 def _seed_vat_tu_http(so_vat_tu: int, nhan: str, *, gan_cong_doan: bool = False) -> None:
