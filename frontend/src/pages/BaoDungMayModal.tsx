@@ -379,7 +379,7 @@ export function BaoDungMayModal({
             {!baoHong && (
               <div className="thsx-bao thsx-bao--xam">
                 Ngày này tổ ăn chỉ tiêu ngày, cộng thêm tiền các lần ghi trong ngày nếu có. Chia cho người hưởng theo
-                tỷ lệ lương ca máy.
+                tỷ lệ lương bù lỗ.
               </div>
             )}
           </>

@@ -106,7 +106,7 @@ describe("Phiếu lương — luật bù lỗ tổ khoán", () => {
     );
     expect(screen.queryByText("Lương theo công")).not.toBeInTheDocument();
     expect(within(dongThu("Lương khoán / sản lượng")).getByText("20.157.390")).toBeInTheDocument();
-    const so = dongThu("Đem so: lương thời gian (theo công gồm phụ cấp + tăng ca theo giờ) — thấp hơn → ăn khoán");
+    const so = dongThu("Đem so: lương bù lỗ theo công (gồm phụ cấp) — thấp hơn → ăn khoán");
     expect(within(so).getByText("7.338.462")).toBeInTheDocument();
     expect(screen.queryByText("Lương bù lỗ theo công")).not.toBeInTheDocument();
     expect(tongThu()).toBe("20.157.390");
@@ -128,7 +128,7 @@ describe("Phiếu lương — luật bù lỗ tổ khoán", () => {
     expect(within(dongThu("Lương bù lỗ theo công")).getByText("7.338.462")).toBeInTheDocument();
     expect(screen.queryByText("Lương khoán / sản lượng")).not.toBeInTheDocument();
     expect(screen.queryByText("Bù thêm cho đủ lương bù lỗ")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Đem so: lương thời gian/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đem so:/)).not.toBeInTheDocument();
     expect(tongThu()).toBe("7.338.462");
   });
 
@@ -157,7 +157,7 @@ describe("Phiếu lương — luật bù lỗ tổ khoán", () => {
     const lc = dongThu("Lương theo công (tài xế ăn theo km — không có)");
     expect(within(lc).getByText("—")).toBeInTheDocument();
     expect(within(dongThu("Khoán km giao hàng")).getByText("20.000.000")).toBeInTheDocument();
-    expect(screen.queryByText(/Đem so: lương thời gian/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đem so:/)).not.toBeInTheDocument();
     expect(screen.queryByText("Bù thêm cho đủ lương bù lỗ")).not.toBeInTheDocument();
     expect(tongThu()).toBe("20.000.000");
   });
@@ -186,7 +186,7 @@ describe("Phiếu lương — luật bù lỗ tổ khoán", () => {
         })}
       />,
     );
-    expect(screen.queryByText(/Đem so: lương thời gian/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đem so:/)).not.toBeInTheDocument();
     expect(within(dongThu("Công ngày lễ (ngoài khoán)")).getByText("500.000")).toBeInTheDocument();
     expect(tongThu()).toBe("500.000");
   });
@@ -234,6 +234,6 @@ describe("Phiếu lương — luật bù lỗ tổ khoán", () => {
     render(<PayslipCard period={KY} line={dong({ che_do_khoan: true, khoan: 500_000 })} />);
     expect(within(dongThu("Lương theo công")).getByText("10.000.000")).toBeInTheDocument();
     expect(screen.queryByText("Bù thêm cho đủ lương bù lỗ")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Đem so: lương thời gian/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đem so:/)).not.toBeInTheDocument();
   });
 });

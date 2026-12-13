@@ -167,26 +167,18 @@ _BANG: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
      "Đơn giá của CHÍNH vật tư đang mở — đã quy về đơn vị công thức đang đếm", "đ",
      "ô Đơn giá của dòng vật tư, quy về đơn vị cơ sở (khai đ/tấn thì máy ÷ 1.000)",
      (LOAI_VAT_TU,)),
-    # ĐƠN GIÁ KHOÁN của chính đầu việc (08/09/2026). Gọi chip này là ĐỔI LUẬT của cả ô: công thức
-    # ra thẳng TIỀN và engine THÔI nhân đơn giá (`cong_thuc_ra_tien` dưới đây là chỗ chốt luật ấy,
-    # `lsx_service._khoan_theo_cong_thuc` là chỗ thi hành). Nhờ vậy viết được thứ mà ô cũ không
-    # viết nổi: `50000 + don_gia_khoan * sl_ra` = tiền mở khuôn trọn gói CỘNG tiền theo nhịp — cộng
-    # một khoản cố định vào công thức chỉ-ra-lượng thì khoản ấy cũng bị nhân đơn giá.
-    #
-    # Vì sao phải là CHIP chứ không để người khai gõ thẳng số 40: ngày xưởng lên giá 40 → 45, con
-    # số gõ tay nằm im, tiền công của đầu việc lệch mà không dòng nhật ký nào giải thích.
-    #
-    # Giá trị: đơn giá của CÔNG VIỆC KHOÁN đang khai — chỉ có số ở ô công thức của DANH MỤC (màn
-    # Công việc khoán → tab "Công thức khoán", mg `0317`), nơi người khai có sẵn dòng giá trong
-    # tay. Ở tầng LỆNH và tầng SẢN XUẤT biến này bằng 0: bước lệnh thôi ghim đầu việc (mg `0320`)
-    # và hai tầng đó không còn nhân đơn giá nào (spec "Sản xuất chỉ ghi số lượng"). Công thức RA
-    # TIỀN vì thế chỉ chạy ở màn của kế toán lương. Ngữ cảnh không đứng ở đầu việc nào (công thức
-    # của máy, của đơn vị quy đổi, của Giấy/Vật tư) cũng là 0 — chip bị ẩn ở những ô đó
-    # (`AN_MOI_O` bên frontend).
+    # ĐƠN GIÁ KHOÁN — chỉ có số ở ô Công thức khoán của công đoạn (tab Khoán, 21/10/2026):
+    # `khoan_ky` bơm đơn giá CỦA TỔ ghi (ô tổ × bậc khi công đoạn chia bậc) đã chụp vào lần ghi
+    # (`san_xuat_batch.don_gia_khoan_snapshot`). Kết quả công thức khoán LÀ tiền, máy không tự nhân
+    # đơn giá (chủ chốt 22/10/2026) — muốn tiền theo sản lượng thì viết `sl_ghi * don_gia_khoan`.
+    # Là CHIP chứ không gõ thẳng số: xưởng đổi giá ở danh mục thì công thức không phải sửa.
+    # Đầu việc khoán (`cong_doan_dau_viec`) đã gỡ 18/09/2026 (mg `0320`/`0321`); ngữ cảnh khác (máy,
+    # đơn vị quy đổi, Giấy/Vật tư, tầng lệnh) biến này bằng 0 (`MAC_DINH_TANG_LENH`) — chip bị ẩn ở
+    # những ô đó (`AN_MOI_O` bên frontend).
     ("don_gia_khoan", "Đơn giá khoán",
-     "Đơn giá của CHÍNH đầu việc khoán đang khai — dùng chip này thì công thức RA TIỀN, "
-     "hệ không nhân đơn giá lần nữa", "đ",
-     "ô Đơn giá của đầu việc — ảnh chụp lúc bước chọn đầu việc, không đọc lại danh mục",
+     "Đơn giá của tổ ghi ở tab Khoán của công đoạn (theo bậc nếu công đoạn chia bậc) — "
+     "máy không tự nhân, muốn tiền theo sản lượng thì nhân với SL ghi", "đ",
+     "ô Đơn giá của tổ (hoặc ô tổ × bậc) ở tab Khoán — ảnh chụp lúc ghi sản lượng, không đọc lại danh mục",
      (LOAI_QUY_DOI,)),
 )
 

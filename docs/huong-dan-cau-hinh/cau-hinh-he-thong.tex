@@ -76,6 +76,11 @@
   \begin{minipage}[t]{\dimexpr0.97\linewidth-#1\linewidth\relax}\vspace{0pt}\setlength{\parskip}{0.5em}#3\end{minipage}\par\medskip}
 % Ảnh rộng hết dòng.
 \newcommand{\rong}[2][\linewidth]{\par\noindent\begin{center}\khung{#1}{#2}\end{center}\vspace{-0.6em}}
+% Liên kết sang một mục của tài liệu Việc của tổ (đích là tên \label bên đó, nhờ destlabel).
+\newcommand{\viecto}{../huong-dan-viec-cua-to/huong-dan-viec-cua-to-va-kcs.pdf}
+\definecolor{lienket}{HTML}{1E40AF}
+\newcommand{\vtn}[2]{\href{\viecto\##1}{\textcolor{lienket}{#2}}}
+\newcommand{\vt}[2]{\textit{Hướng dẫn Việc của tổ và KCS}, mục \vtn{#1}{#2}}
 
 \begin{document}
 
@@ -621,6 +626,74 @@ Cuối tab là bảng \oo{khấu trừ đi trễ / về sớm}: mỗi lần đi 
 lương tự trừ một khoản. Mỗi bậc là \q{tới N phút thì trừ X đồng một lần}, dòng cuối để trống phút là áp cho mọi
 số phút lớn hơn. Bấm \oo{Thêm bậc} để thêm dòng.
 
+\Needspace*{24\baselineskip}
+\subsection{Lương khoán khối Sản xuất}\label{nhan-su-luong-khoan}
+
+\begin{boicanh}
+Người thuộc khối Sản xuất ăn theo sản lượng. Mỗi lần thợ ghi sản lượng ở \vt{ghi-san-luong}{Ghi sản lượng} ra một
+khoản tiền theo tab Khoán của công đoạn (mục \ref{danh-muc-khoan}). Phần mềm chia khoản đó cho người làm, cộng
+lại theo tháng, rồi so với lương bù lỗ theo công và trả bên cao hơn. Mục này gồm phần khai ở Cấu hình lương, cách
+phần mềm chia tiền và màn Khoán theo tổ để kế toán soát.
+\end{boicanh}
+
+\duong{Nhân sự \& Lương > Lương}, tab \oo{Cấu hình lương} > \oo{Cơ chế lương theo bộ phận}, ở ô \oo{Đổi bộ phận}
+chọn một tổ của khối Sản xuất:
+
+\rong[0.8\linewidth]{3g-luong-khoan-co-che.png}
+
+\so{1} Cách tính hai lương của khối, nói ở dưới. \so{2} \oo{Chỉ tiêu ngày}: tiền sản lượng cả tổ phải làm ra trong
+một ngày. Dùng cho tăng ca khoán và ngày dừng máy. Tổ chưa khai thì lấy chỉ tiêu của tổ cha gần nhất. \so{3}
+\oo{Tổ trưởng}: \oo{Không áp dụng}, \oo{Ăn thưởng} hay \oo{Ăn chia}, kèm tỷ lệ trên sản lượng tổ. Tổ trưởng là người
+đứng đầu tổ ở màn Phòng ban (mục \ref{nhan-su-sua-phong}) và phải có hồ sơ nhân viên. Khai ở tổ cha thì tính trên
+sản lượng của mọi tổ con. Cả hai khối đổi bằng cách thêm mốc theo ngày áp dụng; mốc cũ giữ nguyên để tra lại tháng
+trước.
+
+\Needspace*{12\baselineskip}
+\textbf{Phần mềm tính thế nào.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textit{Tiền một lần ghi}: kết quả công thức khoán của công đoạn, trên giá của tổ và các tuỳ chọn đã chụp lúc
+ghi, cộng tiền việc phát sinh. Tổ có cờ Tổ in: lần ghi ngày Chủ nhật, ngày lễ không ra tiền khoán, ngày đó trả theo
+công. Tổ khác: ngày Chủ nhật trùng lễ thì tiền nhân đôi.
+\item \textit{Chia cho người}: chia cho những người được tick ở lần ghi, theo tỷ lệ lương bù lỗ của từng người.
+Lương bù lỗ là lương vị trí cộng trách nhiệm (người thử việc nhân \oo{\% lương thử việc}) cộng phụ cấp khai ở hồ sơ,
+lấy mức có hiệu lực ngày cuối kỳ lương. Người ăn công nhật vẫn chiếm phần của mình nhưng không nhận, phần đó không
+dồn cho ai. Lần ghi có người chưa có mức lương thì chưa chia được, kế toán thấy cảnh báo.
+\item \textit{Tổ trưởng}: ăn chia thì phần của mỗi người trong tổ (và tổ con) giảm đúng tỷ lệ, tổ trưởng nhận tỷ lệ đó
+trên tổng sản lượng của tổ, dù không làm lần nào. Ăn thưởng thì không ai bị trừ, tổ trưởng được cộng thêm.
+\item \textit{Ngày dừng máy}: báo ở \vt{bao-dung}{Báo dừng máy}, tick \oo{Tính ngày dừng cho lương}. Ngày đó tổ ăn
+một chỉ tiêu ngày, chia cho người hưởng theo tỷ lệ lương bù lỗ. Khoản này không bị trích tổ trưởng và không tính
+vào tăng ca khoán.
+\item \textit{Tăng ca khoán}: ngày nào tiền sản lượng của tổ vượt chỉ tiêu ngày thì 50\% phần vượt là tăng ca khoán,
+chia theo phần của từng người trong ngày đó.
+\item \textit{So hai lương}: lương khoán (sản lượng, phần tổ trưởng, ngày dừng máy) so với lương bù lỗ theo công,
+tức lương bù lỗ chia công chuẩn nhân số công đi làm (không đếm ngày lễ được nghỉ; tổ in không đếm công gốc ngày Chủ
+nhật, lễ). Bên nào cao hơn thì trả bên đó. Tăng ca khoán và cột \oo{Cộng thêm} cộng sau phép so. Khối Sản xuất không
+có tiền giờ tăng ca. Người chọn \oo{Công nhật} ở hồ sơ lương (mục \ref{nhan-su-luong-nv}) không so hai lương mà ăn
+theo công và giờ tăng ca như tổ thường.
+\end{itemize}
+
+Ví dụ ở ảnh dưới: lần ghi 03/12 của tổ Dán ra 222.667 đ, hai người làm là Quí (lương bù lỗ 8.000.000) và Trang
+(6.500.000). Quí được 8 phần 14,5 là 122.851 đ, trừ 5\% tổ trưởng ăn chia còn 116.708 đ. Quí là tổ trưởng nên nhận
+thêm 5\% của cả quỹ tổ 1.081.000 đ là 54.050 đ.
+
+\Needspace*{20\baselineskip}
+\duong{Nhân sự \& Lương > Lương}, tab \oo{Khoán theo tổ}. Cần ô \oo{Bảng lương tháng} của Lương, và phạm vi nhân sự
+phải có đủ người của tổ:
+
+\rong[0.86\linewidth]{3g-khoan-theo-to.png}
+
+\so{1} Kỳ lương và tổ. \so{2} \oo{Quỹ tổ}: sản lượng cộng dừng máy, dòng tay, tăng ca khoán; ngay dưới là dải tổ
+trưởng ăn chia hay ăn thưởng. \so{3} \oo{Chia cho người}: mỗi người một dòng gồm sản lượng, phần tổ trưởng, lương
+khoán, phân bổ lương bù lỗ, chênh lệch, lương chính, cộng thêm. Hai cột lương bù lỗ và lương chính có số sau khi tạo
+bảng lương tháng. Rê chuột lên một số tiền để xem thế số. \so{4} \oo{Sổ sản lượng}: gom theo ngày, mỗi lần ghi một
+dòng với lệnh, công đoạn, tuỳ chọn, việc phát sinh, số lượng, tiền và người tham gia. Cuối màn là ngày dừng máy và
+người của tổ làm ở tổ khác.
+
+Kế toán có ô \oo{Thao tác} của Lương sửa tay được ba chỗ, mỗi chỗ một ghi chú. Gõ đè \oo{Tiền} của một lần ghi, xoá
+trắng thì về số phần mềm tính. Thêm dòng tay ở cuối sổ: vào quỹ tổ, bị trích tổ trưởng, không sinh tăng ca khoán.
+Cột \oo{Cộng thêm}: cộng hoặc trừ thẳng vào lương người đó, ngoài phép so hai lương. Kỳ đã chốt thì khoá. Bấm số khoán
+ở Bảng lương tháng cũng mở được từng lần ghi của một người.
+
 \subsection{Thêm nhân viên}\label{nhan-su-them}
 
 \begin{boicanh}
@@ -742,8 +815,10 @@ Tab \oo{Mức lương \& Phụ cấp}:
 
 \so{3} \oo{Thưởng chuyên cần}: để 0 nếu không có. Nghỉ ngày nào trừ dần theo luật ở Cấu hình lương.
 
-\so{4} \oo{Cách trả lương}: \oo{Lương khoán} so lương theo công với tiền khoán sản lượng rồi lấy bên cao hơn.
-\oo{Công nhật} trả theo công và giờ tăng ca, không nhận tiền khoán.
+\so{4} \oo{Cách trả lương}: \oo{Lương khoán} so lương bù lỗ theo công với tiền khoán sản lượng rồi lấy bên cao hơn
+(mục \ref{nhan-su-luong-khoan}). \oo{Công nhật} trả theo công và giờ tăng ca, không nhận tiền khoán. Chưa chọn thì
+người đang thử việc là Công nhật, người chính thức là Lương khoán; chọn Lương khoán cho người thử việc thì họ cũng so
+hai lương.
 
 Dưới cùng là các khoản thu nhập đã tạo ở danh mục, điền số tiền cho người này.
 
@@ -827,7 +902,8 @@ phần mềm phải ghi cột \oo{Loại hàng} ngay sau cột ĐVT, là \oo{Gi�
 \item \oo{Nhân bản} (Thiết bị \& Máy móc, Công đoạn, Giấy, Vật tư khác): tạo mục mới bằng cách chép một mục có
 sẵn. Bản chép mang tên \q{\ldots{} (bản sao)}, nhớ soát lại giá và công thức trước khi dùng.
 \item \oo{Xem giá} (Giấy, Công đoạn): giá mua giấy là giá vốn, tiền khoán công đoạn là tiền lương. Không bật thì
-các ô đó để trống, người đó sửa dòng vẫn giữ nguyên giá cũ. Riêng giá giấy: ai có \oo{Xem chi tiết giá vốn} của
+các ô đó để trống, người đó sửa dòng vẫn giữ nguyên giá cũ. Công thức khoán và bậc giá vẫn hiện; thợ vẫn thấy giá
+của tổ mình ở hộp ghi sản lượng. Riêng giá giấy: ai có \oo{Xem chi tiết giá vốn} của
 Tính giá (mục \ref{kinh-doanh-quyen}) vẫn thấy cột \oo{Đơn giá}, vì thẻ sản phẩm ở phiếu tính giá hiện giá từng loại
 giấy. Lịch sử giá thì chỉ \oo{Xem giá} của Giấy mới mở được.
 \end{itemize}
@@ -1037,26 +1113,32 @@ biến ở mục \ref{phu-luc-chip}.}
 \subsection{Tiền khoán của công đoạn}\label{danh-muc-khoan}
 
 \begin{boicanh}
-Tab \oo{Khoán} quyết định mỗi lần thợ ghi sản lượng ở bước này được bao nhiêu tiền. Tiền này cộng vào lương khoán
-(mục \ref{nhan-su-cau-hinh-luong}). Tab chỉ hiện số tiền cho người có ô \oo{Xem giá} của Công đoạn.
+Tab \oo{Khoán} quyết định mỗi lần thợ ghi sản lượng ở bước này được bao nhiêu tiền. Thợ ghi ở
+\vt{ghi-san-luong}{Ghi sản lượng}; tiền chia cho người làm và vào lương khoán như mục \ref{nhan-su-luong-khoan}. Tab
+chỉ hiện số tiền cho người có ô \oo{Xem giá} của Công đoạn.
 \end{boicanh}
 
 \rong[0.85\linewidth]{64-khoan-in.png}
 
 \so{1} \oo{Đơn giá}: \oo{Đơn vị tính khoán}, \oo{Giá cố định chung}, \oo{Đơn giá chung}. Đây là giá chung cho mọi
-tổ, trừ tổ có giá riêng. \so{2} \oo{Bậc giá theo số màu}: dùng cho bước in. Mỗi dòng có khoảng \oo{Từ màu}
+tổ, trừ tổ có giá riêng. Đơn vị tính khoán chỉ là chữ hiện cho thợ, phần mềm không quy đổi: số lượng thợ ghi luôn
+theo đơn vị ra của bước. Công đoạn có bậc giá thì giá chung ẩn đi, giá nằm ở từng bậc. \so{2} \oo{Bậc giá theo số màu}: dùng cho bước in. Mỗi dòng có khoảng \oo{Từ màu}
 \oo{Đến màu}, điều kiện \oo{Chỉ khi có pha} hoặc \oo{Chỉ khi tick}, và giá cố định, đơn giá riêng từng tổ. Lúc
 ghi sản lượng, phần mềm dò từ trên xuống, lệnh hợp dòng nào trước thì ăn giá dòng đó. Số màu là số kẽm của lệnh,
-như bên Tính giá. Ô giá trống là tổ không chạy bậc này.
+như bên Tính giá; lệnh in hai mặt khác nhau thì thợ chọn mặt đang in để đếm kẽm mặt đó. Ô giá trống là tổ
+không chạy bậc này: phần mềm dò tiếp xuống dòng dưới, không dòng nào hợp thì lần ghi thiếu giá, ra 0 đ cho tới khi
+khai giá.
 
 \rong[0.85\linewidth]{65-khoan-to.png}
 
 \so{1} \oo{Giá theo tổ}: để trống hết thì mọi tổ lấy giá chung. Đã điền cho một tổ thì tổ còn trống bị coi là
-thiếu giá. \so{2} \oo{Tuỳ chọn khi ghi}: thứ thợ chọn mỗi lần ghi, ví dụ số lỗ, kẽm bế nối. Mỗi dòng có
+thiếu giá, phần mềm không lấy giá chung đoán thay. Giá chụp vào lần ghi lúc thợ bấm ghi: sửa giá sau đó không đổi
+tiền lần đã ghi, lần đó hiện \q{Danh mục đã đổi} kèm nút \oo{Cập nhật theo danh mục}. \so{2} \oo{Tuỳ chọn khi ghi}: thứ thợ chọn mỗi lần ghi, ví dụ số lỗ, kẽm bế nối. Mỗi dòng có
 \oo{Tên hiện cho thợ}, cách nhập (\oo{Tick ô} thì tick là 1, không tick là 0; \oo{Gõ số} thì bỏ trống là 0) và
 gợi ý cho thợ. Mỗi tuỳ chọn thành một biến dùng trong công thức khoán. Tên chỉ nói việc, không ghi giá (viết
 \q{Thả tay}, không viết \q{Thả tay (+10 đ/cái)}): giá nằm trong công thức, sửa giá thì tên không bị sai theo. \so{3} \oo{Việc phát sinh}: việc lặt vặt
-trả tiền riêng, không cộng vào sản lượng. Khai tên việc, đơn giá, đơn vị tính, cách tính giá theo từng tổ.
+trả tiền riêng, không cộng vào sản lượng. Khai tên việc, đơn giá, đơn vị tính, cách tính giá theo từng tổ. Tiền
+việc phát sinh cộng vào tiền của lần ghi rồi chia chung cho người làm lần đó.
 
 \rong[0.85\linewidth]{66-khoan-cong-thuc.png}
 
@@ -1443,9 +1525,9 @@ thì phần mềm không cho lưu.
 \multicolumn{3}{l}{\tieude\small Giấy, giá, số của bước}\\
 \oo{Định lượng giấy} & kg/m\textsuperscript{2}, bằng gsm chia 1.000. & GVQK\\
 \oo{Đơn giá giấy} & Giá một kg của loại giấy đang tính. & G\\
-\oo{SL vào / ra của công đoạn} & Số lượng vào, ra của chính bước đang tính, theo đơn vị đầu vào, đầu ra của bước. & VCQK\\
+\oo{SL vào / ra của công đoạn} & Số lượng vào, ra của chính bước đang tính, theo đơn vị đầu vào, đầu ra của bước. Ở công thức khoán cả hai bằng \oo{SL ghi}. & VCQK\\
 \oo{Số lượt qua máy} & Số lần hàng đi qua bước này. In trở 2 mặt là 2. & VQK\\
-\oo{Đơn giá khoán} & Đơn giá của chính đầu việc khoán đang khai. Dùng chip này thì công thức ra tiền. & QK\\
+\oo{Đơn giá khoán} & Đơn giá của tổ ghi ở tab Khoán của công đoạn (theo bậc nếu công đoạn chia bậc), chụp lúc ghi. Phần mềm không tự nhân: muốn tiền theo sản lượng thì viết \oo{SL ghi} nhân chip này. Ô khác bằng 0. & K\\
 \midrule
 \multicolumn{3}{l}{\tieude\small Chỉ có ở công thức khoán}\\
 \oo{SL ghi} & Số lượng thợ ghi ở lần ghi. & K\\

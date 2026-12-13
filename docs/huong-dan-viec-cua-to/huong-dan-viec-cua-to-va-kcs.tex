@@ -284,7 +284,8 @@ Bắt đầu xong, \so{1} chip trạng thái ghi \q{Đang chạy từ} và giờ
 \section{Ghi sản lượng}\label{ghi-san-luong}
 
 Làm được bao nhiêu thì ghi bấy nhiêu, ghi nhiều lần trong một việc. Mỗi lần ghi là căn cứ tính lương khoán cho
-người làm lần đó. Mở tab \oo{Sản lượng}, bấm \oo{+ Ghi sản lượng}.
+người làm lần đó: tiền của lần ghi chia cho những người được tick, theo tỷ lệ lương bù lỗ, cách tính ở
+\kb{nhan-su-luong-khoan}{Lương khoán khối Sản xuất}. Mở tab \oo{Sản lượng}, bấm \oo{+ Ghi sản lượng}.
 
 \canh{0.46}{vtt-30-ghi-san-luong.png}{%
 \so{1} \oo{Số lượng làm được}, theo đơn vị ra của bước (tờ in, con, cái). Góc phải ghi \q{còn ghi được} bao nhiêu.
@@ -293,7 +294,8 @@ Nút \oo{Tối đa} điền đúng số còn lại.
 \so{2} Nút cộng nhanh \oo{+10}, \oo{+50}, \oo{+100}, \oo{+1.000} và \oo{Về 0}. Thanh dưới cho biết sau lần này
 được bao nhiêu trên số kế hoạch.
 
-\so{3} \oo{Người làm lần này}: người đang được giao, tick sẵn cả. Bỏ tick người không đứng ca này. Người đang làm
+\so{3} \oo{Người làm lần này}: người đang được giao, tick sẵn cả. Bỏ tick người không đứng ca này: chỉ người được
+tick mới chia tiền của lần ghi. Người đang làm
 việc khác cùng lúc thì có chữ nhắc bên cạnh tên.
 
 \so{4} \oo{Thêm người tổ khác}: mượn người tổ khác vào làm lần này.
@@ -324,7 +326,9 @@ thì số còn ghi được trừ luôn phần lỗi.
 \rong[0.85\linewidth]{vtt-31b-mo-lan.png}
 
 Mỗi lần ghi là một dòng \q{Lần N}: lúc ghi, người làm, máy, số tốt, số hỏng. Bấm một dòng để mở ra: đơn giá khoán
-và bậc giá của lần đó, cùng nút \oo{Sửa số}.
+và bậc giá của lần đó, cùng nút \oo{Sửa số}. Giá khoán chụp lúc ghi: danh mục khoán đổi sau đó thì dòng có chip
+\q{danh mục đổi}, mở ra thấy số lúc ghi và số mới, bấm \oo{Cập nhật theo danh mục} để lần đó lấy số mới. Kỳ lương đã
+chốt thì không cập nhật được.
 
 \Needspace*{22\baselineskip}
 \subsection{Sửa số đã ghi}\label{sua-so}
@@ -461,7 +465,7 @@ lúc gửi.
 \item \oo{Mức độ theo bạn thấy}: Nhẹ, Trung bình, Nghiêm trọng. Tổ sửa chữa đánh giá lại khi nhận.
 \item \oo{Triệu chứng}: kể đúng cái mình thấy.
 \item \oo{Tính ngày dừng cho lương}: tick thì ngày đó tổ ăn trọn chỉ tiêu ngày, cộng thêm tiền các lần ghi trong
-ngày nếu có.
+ngày nếu có, chia cho người hưởng theo tỷ lệ lương bù lỗ (\kb{nhan-su-luong-khoan}{Lương khoán khối Sản xuất}).
 \end{itemize}
 
 Bấm \oo{Gửi tổ sửa chữa}. Phiếu sửa chữa hiện ngay ở dòng Máy trong cột phải của các việc chạy máy đó.}

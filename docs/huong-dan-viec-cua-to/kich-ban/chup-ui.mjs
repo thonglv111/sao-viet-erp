@@ -11,7 +11,8 @@ const { chromium } = require("playwright");
 const [, , kichBan, raDir] = process.argv;
 const env = readFileSync("D:/jobs/SVN/.env.example", "utf8");
 const lay = (k) => (env.match(new RegExp(`^${k}=(.*)$`, "m")) || [])[1]?.trim();
-const BASE = "http://localhost:5173";
+// BASE=http://localhost:5197 khi chụp trên app thử (SQLite riêng) thay cho dev.
+const BASE = process.env.BASE ?? "http://localhost:5173";
 
 const browser = await chromium.launch({ channel: "chrome" });
 // DT=1: khung điện thoại 390x844, chạm thay chuột.

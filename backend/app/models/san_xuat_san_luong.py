@@ -67,14 +67,9 @@ class SanXuatBatch(Base):
     tot: Mapped[float] = mapped_column(Numeric(18, 3), nullable=False)
     hong: Mapped[float] = mapped_column(Numeric(18, 3), nullable=False, server_default="0", default=0)
     don_vi: Mapped[str] = mapped_column(String(24), nullable=False)
-    # CÔNG VIỆC KHOÁN thợ vừa làm (18/09/2026, mg `0318`) — soft-ref `piece_rates`. Chọn ở BÀN TỔ
-    # lúc ghi mẻ, trong danh sách việc khoán của chính tổ mình: *"ghi mẻ đó nhưng cho công việc chứ
-    # không phải công đoạn nữa"*. Thay hẳn ô "Đầu việc thợ làm" cũ ở bước lệnh (`khoan_json`, gỡ).
-    #
-    # NULLABLE ở DB nhưng BẮT BUỘC ở service cho mẻ MỚI: mẻ ghi trước bản này không có gì để
-    # backfill, ép NOT NULL là migration chết ngay trên DB dev đang có mẻ. Mẻ cũ hiển thị
-    # "— chưa khai việc khoán", không đoán. Cổng "Sẵn sàng lập kế hoạch" đã chặn bước giao cho tổ
-    # chưa khai việc khoán nào, nên mẻ mới luôn có việc để chọn.
+    # CÔNG VIỆC KHOÁN thế hệ cũ (18/09/2026, mg `0318`) — soft-ref `piece_rates`, chọn ở bàn tổ lúc
+    # ghi. Từ 21/10/2026 lần ghi mới KHÔNG còn chọn việc khoán: cột này luôn NULL ở lần ghi mới, chỉ
+    # còn để đọc lần ghi cũ. Tiền khoán đi qua `khoan_cong_doan_id` + các ảnh chụp bên dưới.
     piece_rate_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     # Nguồn KHOÁN mới của mẻ. Soft-ref để khi người quản trị gỡ cấu hình, ảnh chụp lịch sử vẫn
     # nguyên vẹn; `piece_rate_id` ở trên tiếp tục dành cho các mẻ legacy.
@@ -95,7 +90,7 @@ class SanXuatBatch(Base):
     tuy_chon_khoan: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Ảnh chụp CÔNG THỨC khoán của công đoạn lúc ghi (21/10/2026, mg 0431) — chủ chốt công thức chụp
     # như giá: sửa công thức ở danh mục không đổi tiền lần đã ghi. "" = công thức bỏ trống lúc ghi
-    # (tiền = giá cố định + SL × đơn giá). NULL = lần ghi trước mg 0431 ⇒ dùng công thức hiện tại.
+    # (lần ghi ra 0 đ, chủ chốt 22/10/2026 — máy không tự nhân đơn giá). NULL = lần ghi trước mg 0431 ⇒ dùng công thức hiện tại.
     cong_thuc_khoan_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Ảnh chụp BẬC GIÁ lúc ghi (22/10/2026, mg 0433) `{ma, ten, gom_uv, so_mau, so_mau_pha}` — chỉ
     # công đoạn chia bậc (Bài in). `ma` None = quy cách lệnh không khớp bậc nào (thiếu giá). NULL =

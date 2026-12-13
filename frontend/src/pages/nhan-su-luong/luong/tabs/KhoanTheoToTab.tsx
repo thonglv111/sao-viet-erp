@@ -562,7 +562,7 @@ export function KhoanTheoToTab({ token, eventTick = 0 }: { token: string; eventT
           if (v === undefined) return;
           body.tien = v ?? 0;
         }
-        if (!body.nguoi_ids.length) return bao("Tổ chưa có ai có lương ca máy để chia dòng tay.");
+        if (!body.nguoi_ids.length) return bao("Tổ chưa có ai có lương bù lỗ để chia dòng tay.");
         const { id: moi } = await api.luong.themDongTayKhoan(token, body);
         await taiLai();
         setLoiGo(null);

@@ -49,7 +49,6 @@ function ve(props: Partial<Parameters<typeof ToTruongEditor>[0]> = {}) {
       deptName="Tổ Bồi"
       headName="Nguyễn Văn A"
       headTitle="Tổ trưởng"
-      soNguoi={8}
       {...props}
     />,
   );
@@ -81,7 +80,7 @@ describe("ToTruongEditor", () => {
     expect(container.querySelector("table")).toBeNull();
   });
 
-  it("⭐ dòng ví dụ theo lời chủ: ăn thưởng 5% = +5.000 đ; ăn chia 5% = 5.000 đ + 95.000 đ chia đều", async () => {
+  it("⭐ dòng ví dụ theo lời chủ: ăn thưởng 5% = +5.000 đ; ăn chia 5% = 5.000 đ, 95.000 đ vẫn chia theo lần ghi", async () => {
     toTruong.mockResolvedValueOnce(ds([], null));
     const user = userEvent.setup();
     const { container } = ve();
@@ -95,7 +94,7 @@ describe("ToTruongEditor", () => {
 
     await user.click(screen.getByRole("radio", { name: "Ăn chia" }));
     expect(vd()).toHaveTextContent(
-      "tổ trưởng lấy 5.000 đ, 95.000 đ còn lại chia đều cho cả tổ (8 người ≈ 11.875 đ/người).",
+      "tổ trưởng lấy 5.000 đ, 95.000 đ còn lại vẫn chia cho người làm từng lần ghi theo lương bù lỗ (phần của mỗi người giảm 5%).",
     );
 
     await user.click(screen.getByRole("radio", { name: "Không áp dụng" }));

@@ -96,7 +96,10 @@ export function PayslipCard({
     ...(buLo !== null && !l.lay_bu_lo && (buLo > 0 || l.khoan > 0 || (l.khoan_km ?? 0) > 0)
       ? {
           [(l.khoan_km ?? 0) > 0 ? "Khoán km giao hàng" : "Lương khoán / sản lượng"]: [
-            "Đem so: lương thời gian (theo công gồm phụ cấp + tăng ca theo giờ) — thấp hơn → ăn khoán",
+            // Khối SX không có tiền giờ tăng ca (22/10/2026): vế thời gian chỉ là bù lỗ theo công.
+            (l.khoan_km ?? 0) > 0
+              ? "Đem so: lương thời gian (theo công gồm phụ cấp + tăng ca theo giờ) — thấp hơn → ăn khoán"
+              : "Đem so: lương bù lỗ theo công (gồm phụ cấp) — thấp hơn → ăn khoán",
             l.ve_thoi_gian ?? buLo,
           ] as [string, number],
         }

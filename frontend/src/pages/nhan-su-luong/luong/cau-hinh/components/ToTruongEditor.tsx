@@ -1,7 +1,9 @@
 // Tổ trưởng ăn THƯỞNG hay ăn CHIA theo sản lượng tổ (chủ 19/09/2026) — CHỈ là chỗ khai báo.
 // Chủ: "Ông A làm được 100k thì công ty sẽ thưởng 5% dựa trên 100k, còn Ông B ăn chia ấy làm được
 // 100k, ông B lấy 5% rồi còn 95% lại chia đều cho cả tổ: giờ tôi cần chỗ nhập liệu trước còn đấu vào
-// lương để làm sau" ⇒ engine tính lương KHÔNG đọc số này; bảng lương không đổi.
+// lương để làm sau". Từ 21/10/2026 `khoan_ky` ĐÃ đọc số này (mốc hiệu lực ngày cuối kỳ): ăn chia ⇒
+// phần của mọi người trong cây tổ giảm đúng %, 95% còn lại vẫn theo cách chia từng lần ghi (người
+// được tick, theo lương bù lỗ) — KHÔNG chia đều; ăn thưởng ⇒ không ai bị trừ.
 //
 // Cùng khuôn với Chỉ tiêu ngày ngay trên (thẻ, hàng nhập, bảng mốc): mỗi lần đổi chế độ là một MỐC
 // "áp dụng từ ngày", mốc cũ giữ nguyên để các tháng trước vẫn tra đúng chế độ của tháng đó. Thêm một
@@ -45,7 +47,7 @@ function loiTyLe(cheDo: ToTruongCheDo, tyLe: number | null): string | null {
   return null;
 }
 
-function ViDu({ cheDo, tyLe, soNguoi }: { cheDo: ToTruongCheDo; tyLe: number | null; soNguoi: number }) {
+function ViDu({ cheDo, tyLe }: { cheDo: ToTruongCheDo; tyLe: number | null }) {
   if (cheDo === "khong") {
     return <>Tổ trưởng ăn sản lượng như thợ, không thưởng hay chia gì thêm.</>;
   }
@@ -64,14 +66,8 @@ function ViDu({ cheDo, tyLe, soNguoi }: { cheDo: ToTruongCheDo; tyLe: number | n
   return (
     <>
       Ví dụ tổ làm ra <b>{money(VI_DU)} đ</b> → tổ trưởng lấy <b>{money(phanToTruong)} đ</b>,{" "}
-      <b>{money(conLai)} đ</b> còn lại chia đều cho cả tổ
-      {soNguoi > 0 && (
-        <>
-          {" "}
-          ({soNguoi} người ≈ <b>{money(conLai / soNguoi)} đ/người</b>)
-        </>
-      )}
-      .
+      <b>{money(conLai)} đ</b> còn lại vẫn chia cho người làm từng lần ghi theo lương bù lỗ (phần
+      của mỗi người giảm {pct(tyLe)}).
     </>
   );
 }
@@ -82,7 +78,6 @@ export function ToTruongEditor({
   deptName,
   headName,
   headTitle,
-  soNguoi = 0,
   readOnly,
 }: {
   token: string;
@@ -92,8 +87,6 @@ export function ToTruongEditor({
   headName?: string | null;
   /** Nhãn chức danh theo cấp đơn vị ("Tổ trưởng"…); trống thì gọi là tổ trưởng. */
   headTitle?: string | null;
-  /** Số người của tổ — chỉ để tính dòng ví dụ ăn chia. */
-  soNguoi?: number;
   readOnly?: boolean;
 }) {
   const [data, setData] = useState<ToTruongList | null>(null);
@@ -289,7 +282,7 @@ export function ToTruongEditor({
                   <p className="rc-field__hint cl-totruong__loi">{loi}</p>
                 ) : (
                   <p className="cl-totruong__vd">
-                    <ViDu cheDo={cheDo} tyLe={tyLe} soNguoi={soNguoi} />
+                    <ViDu cheDo={cheDo} tyLe={tyLe} />
                   </p>
                 )}
                 {trungMoc && (cheDo === "khong" || tyLe != null) && (

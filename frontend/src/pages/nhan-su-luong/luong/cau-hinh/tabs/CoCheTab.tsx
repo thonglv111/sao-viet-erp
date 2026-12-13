@@ -385,9 +385,12 @@ export function CoCheTab({
         <div className="cl-override-note">
           <Info size={14} />
           <span>
-            <b>{laGiaoHang ? "Bộ phận Giao hàng" : "Khối Sản xuất"}: tính 2 lương, ăn bên lớn</b> — lương
-            khoán ({laGiaoHang ? "tiền km" : "sản lượng các lần ghi + tăng ca khoán"}) so với lương thời
-            gian (theo công + tăng ca theo giờ). Thử việc luôn ăn lương thời gian.
+            <b>{laGiaoHang ? "Bộ phận Giao hàng" : "Khối Sản xuất"}: tính 2 lương, ăn bên lớn</b> —{" "}
+            {laGiaoHang
+              ? "lương khoán (tiền km) so với lương bù lỗ theo công cộng tăng ca theo giờ."
+              : "lương khoán (sản lượng các lần ghi, kể cả phần tổ trưởng và ngày dừng máy) so với lương bù lỗ theo công. Tăng ca khoán cộng sau phép so; khối này không có tiền giờ tăng ca."}{" "}
+            Người ăn công nhật thì lương theo công như tổ thường. Thử việc mặc định công nhật; chọn
+            Lương khoán ở hồ sơ lương thì vẫn so hai lương.
           </span>
         </div>
       )}
@@ -405,7 +408,6 @@ export function CoCheTab({
             deptName={deptName}
             headName={dept?.head_name}
             headTitle={dept?.head_title}
-            soNguoi={dept?.employee_count ?? 0}
             readOnly={readOnly}
           />
         </>
