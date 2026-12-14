@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán giữ ô công thức, phương án A: ô thử và bảng chip chia nhóm</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const cd = cdHienTai();
+  const st = { f: cd.truoc };
+  const o = veOCongThuc(st);
+  const dai = h("div", { class: "ct-dai" }, h("span", null, "Công thức dài ", h("b", null, `${cd.truoc.length} ký tự`), `, không đổi so với hiện nay vì phương án này không rút gọn công thức.`));
+  document.getElementById("goc").append(veKhung(cd, "Phương án A",
+    veGiuNguyen(cd),
+    veKhoi("Công thức khoán", "Tính trên từng lần ghi sản lượng. Kết quả công thức là tiền của lần ghi.",
+      h("div", { class: "ct-hai" },
+        h("div", { style: "display:grid;gap:var(--sp-4)" }, o, dai,
+          h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Thử với số liệu mẫu, gõ vài con số để thấy ra bao nhiêu tiền trước khi lưu"), veThu(cd, st, "A", { chiTiet: true }))),
+        h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Danh sách biến khả dụng, bấm để chèn"), veBangChip(st, cd))))));
+</script>
+</body>
+</html>

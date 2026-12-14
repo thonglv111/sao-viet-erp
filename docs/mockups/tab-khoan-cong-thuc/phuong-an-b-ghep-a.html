@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán, phương án B ghép bảng chip chia nhóm của A (bản chốt)</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  /* Bản chốt: khối Tuỳ chọn có giá trị khai sẵn (B) cạnh bảng chip chia nhóm có giải thích và tìm kiếm (A),
+     ô thử có bảng giá trị từng chip. Thêm kiểu "Theo khách của lệnh" ở tuỳ chọn (chỗ hở 4). */
+  const cd = cdHienTai();
+  const st = { f: cd.sau };
+
+  const hangB = (ma) => {
+    const c = chipTheoMa(ma), ov = cd.B[ma];
+    let gt;
+    if (ov.kieu === "tick") {
+      gt = h("div", { style: "display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap" },
+        h("span", { class: "tk-phu" }, "Thợ tick thì bằng"), h("span", { class: "ct-tiny" }, oSo(ov, "co")),
+        h("span", { class: "tk-phu" }, "Không tick thì bằng"), h("span", { class: "ct-tiny" }, oSo(ov, "khong")),
+        ma === "muc_uv" ? h("label", { class: "tk-tick" }, (() => { const i = h("input", { type: "checkbox", checked: !!ov.boQuaGom }); i.addEventListener("change", () => { ov.boQuaGom = i.checked; baoDoi(); }); return i; })(), h("span", { class: "tk-phu" }, "Bằng 1 khi giá bậc đã gồm UV")) : null);
+    } else {
+      const ve = () => {
+        gt.replaceChildren(h("table", { class: "ct-bang-nho" }, h("thead", null, h("tr", null, h("th", null, "Từ"), h("th", null, "Đến"), h("th", null, "Chip bằng"))),
+          h("tbody", null, ov.hang.map((r) => h("tr", null, h("td", null, oSo(r, "tu")), h("td", null, oSo(r, "den")), h("td", null, oSo(r, "ra", "đ")))))),
+          h("button", { type: "button", class: "tk-btn tk-btn--nho", style: "margin-top:var(--sp-2)", onclick: () => { ov.hang.push({ tu: null, den: null, ra: null }); ve(); } }, "＋ Thêm bậc"));
+      };
+      gt = h("div"); ve();
+    }
+    return h("tr", null,
+      h("td", null, h("span", { class: "ct-chip ct-chip--" + NHOM[c.nhom].cls }, c.ten)),
+      h("td", null, h("span", { class: "tk-the" }, ov.kieu === "tick" ? "Tick ô" : "Gõ số")),
+      h("td", null, gt));
+  };
+  const khach = { mac_dinh: 150, bang: [{ ten: "Đại Thắng Lợi", ra: 300 }, { ten: "Hải Phát", ra: 220 }] };
+  const hangKhach = () => {
+    const ve = () => {
+      gt.replaceChildren(h("table", { class: "ct-bang-nho" }, h("thead", null, h("tr", null, h("th", null, "Khách trong danh mục"), h("th", null, "Chip bằng"))),
+        h("tbody", null, khach.bang.map((r) => h("tr", null, h("td", null, (() => { const i = h("select", { class: "tk-o tk-o--chu", "aria-label": "Khách trong danh mục" }, ["Đại Thắng Lợi", "Hải Phát", "An Phú", "Minh Long", ""].map((k) => h("option", { value: k, selected: k === r.ten }, k || "Chọn khách trong danh mục"))); i.addEventListener("change", () => { r.ten = i.value; }); return i; })()), h("td", null, oSo(r, "ra", "đ")))),
+          h("tr", null, h("td", null, h("span", { class: "tk-phu" }, "Khách khác bằng")), h("td", null, oSo(khach, "mac_dinh", "đ"))))),
+        h("button", { type: "button", class: "tk-btn tk-btn--nho", style: "margin-top:var(--sp-2)", onclick: () => { khach.bang.push({ ten: "", ra: null }); ve(); } }, "＋ Thêm khách"));
+    };
+    const gt = h("div"); ve();
+    return h("tr", null, h("td", null, h("span", { class: "ct-chip ct-chip--tim" }, "Giá theo khách")), h("td", null, h("span", { class: "tk-the tk-the--xanh" }, "Theo khách của lệnh")), h("td", null, gt));
+  };
+  const bang = h("div", { class: "tk-bang__khung" }, h("table", { class: "tk-bang" },
+    h("thead", null, h("tr", null, h("th", null, "Chip"), h("th", null, "Thợ nhập bằng"), h("th", null, "Giá trị khai sẵn, chip ra thẳng số này"))),
+    h("tbody", null, Object.keys(cd.B).map(hangB), hangKhach())));
+
+  const o = veOCongThuc(st);
+  const dai = h("div", { class: "ct-dai" }, h("span", null, "Công thức dài ", h("b", null, `${cd.sau.length} ký tự`), `, trước đây ${cd.truoc.length} ký tự.`));
+
+  document.getElementById("goc").append(veKhung(cd, "Phương án chốt: B ghép A",
+    veGiuNguyen(cd),
+    veKhoi("Tuỳ chọn khi ghi", "Chip nào cần ra số riêng thì khai ngay đây, công thức khỏi phải bọc if.", h("div", { style: "margin:calc(var(--sp-4) * -1)" }, bang)),
+    veKhoi("Công thức khoán", "Tính trên từng lần ghi sản lượng. Kết quả công thức là tiền của lần ghi.",
+      h("div", { class: "ct-hai" },
+        h("div", { style: "display:grid;gap:var(--sp-4)" }, o, dai,
+          h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Thử với số liệu mẫu, kèm giá trị từng chip"), veThu(cd, st, "B", { chiTiet: true }))),
+        h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Danh sách biến khả dụng, bấm để chèn"), veBangChip(st, cd))))));
+</script>
+</body>
+</html>

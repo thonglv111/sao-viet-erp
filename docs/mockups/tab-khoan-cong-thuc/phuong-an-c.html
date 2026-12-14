@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán giữ ô công thức, phương án C: công thức mẫu và bản đọc bằng chữ</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const cd = cdHienTai();
+  const st = { f: cd.truoc };
+  const MAU = [
+    { ten: "Giá bài cộng phần vượt ngưỡng", f: "gia_co_dinh + max(0, sl_ghi - 3000) * don_gia_khoan", doc: "Giá cố định, cộng phần số lượng vượt 3.000 nhân đơn giá khoán." },
+    { ten: "Diện tích tờ nhân giá", f: "sl_ghi * dai_in * rong_in / 1000000 * don_gia_khoan", doc: "Số lượng nhân diện tích tờ in tính bằng mét vuông, nhân đơn giá khoán." },
+    { ten: "Số lượng hoặc ký nhân giá", f: "sl_ghi * don_gia_khoan", doc: "Số lượng ghi (tờ, sản phẩm hoặc ký tuỳ đơn vị khoán) nhân đơn giá khoán." },
+    { ten: "Canh chia số lần chạy", f: "gia_co_dinh / max(1, so_lan_chay)", doc: "Giá cố định chia cho số lần chạy của lệnh, tối thiểu chia 1." },
+  ];
+  const docDe = new Map([[cd.truoc, cd.doc], ...MAU.map((m) => [m.f, m.doc])]);
+
+  const docEl = h("div", { class: "ct-doc" });
+  const veDoc = () => { const d = docDe.get(st.f.trim()); docEl.replaceChildren(h("div", { class: "tk-phu", style: "margin-bottom:4px" }, "Đọc là"), d || "Công thức đang soạn dở hoặc đã sửa tay, bản đọc sẽ hiện khi công thức hợp lệ."); };
+  nghe.push(veDoc);
+
+  const o = veOCongThuc(st);
+  veDoc();
+  const dai = h("div", { class: "ct-dai" }, h("span", null, "Công thức dài ", h("b", null, `${cd.truoc.length} ký tự`), ", không đổi so với hiện nay. Thợ khai không cần gõ vì bấm mẫu rồi sửa số."));
+  const mau = h("div", { class: "ct-mau" }, h("span", { class: "tk-phu" }, "Bấm để chèn rồi sửa"),
+    MAU.map((m) => h("button", { type: "button", class: "tk-btn tk-btn--nho", onclick: () => st.thayCT(m.f) }, m.ten)),
+    h("button", { type: "button", class: "tk-btn tk-btn--nho", onclick: () => st.thayCT(cd.truoc) }, `Công thức của ${cd.ten.toLowerCase()} theo sổ`));
+
+  document.getElementById("goc").append(veKhung(cd, "Phương án C",
+    veGiuNguyen(cd),
+    veKhoi("Công thức khoán", "Tính trên từng lần ghi sản lượng. Kết quả công thức là tiền của lần ghi.",
+      h("div", { style: "display:grid;gap:var(--sp-4)" }, mau, o, docEl, dai,
+        h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Danh sách biến khả dụng, bấm để chèn"), veChipPhang(st)),
+        h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Thử nhanh với số liệu mẫu"), veThu(cd, st, "C"))))));
+</script>
+</body>
+</html>

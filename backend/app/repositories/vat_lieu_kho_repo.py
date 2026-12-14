@@ -196,6 +196,25 @@ class VatLieuKhoRepository:
     def find_by_ma(self, kind: str, ma: str):
         return self._r(kind).find_by_ma(ma)
 
+    def tim_ma_moi_noi(self, ma: str) -> list[tuple[str, object]]:
+        """Mọi dòng Giấy / Vật tư khác / Thành phẩm / Hàng thương mại đang giữ mã `ma`.
+
+        Giấy (`giay_nguyen`) và vật tư (`vat_tu_in_an`) là HAI bảng, mỗi bảng unique riêng, nhưng
+        kho, mua hàng và tính giá hiện mã mà không hiện loại ⇒ cùng một mã ở hai bảng là nhầm hàng.
+        Vì vậy tra CẢ HAI bảng, không phân biệt hoa thường, bỏ khoảng trắng đầu cuối. Trả
+        `[(loại, dòng)]`; `loại` theo `VatLieuKhoService.HANG_NHAN` (thành phẩm / hàng thương mại là
+        màn riêng trên bảng vật tư)."""
+        ra: list[tuple[str, object]] = []
+        g = self._r("giay").find_by_ma(ma)
+        if g is not None:
+            ra.append(("giay", g))
+        v = self._r("vat_tu").find_by_ma(ma)
+        if v is not None:
+            loai = ("thanh_pham" if getattr(v, "la_thanh_pham", False)
+                    else "hang_thuong_mai" if getattr(v, "la_hang_thuong_mai", False) else "vat_tu")
+            ra.append((loai, v))
+        return ra
+
     def la_thanh_pham_ids(self, ids) -> set[int]:
         """Trong các id `vat_tu_in_an`, những id là thành phẩm — một câu cho cả nhóm."""
         ids = {int(i) for i in ids or [] if i is not None}

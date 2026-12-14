@@ -1,0 +1,148 @@
+/* Mockup tab Khoán của Công đoạn: CSS dùng chung cho ba phương án.
+   Chỉ dùng token của dự án (frontend/src/styles/tokens.css), không hex thô. */
+@import url("../../../frontend/src/styles/fonts.css");
+@import url("../../../frontend/src/styles/tokens.css");
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--ff-sans);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  font-weight: var(--fw-regular);
+}
+button, input, select { font: inherit; color: inherit; }
+
+/* ---------- khung ứng dụng giả: đầu form, tab, nút Lưu ---------- */
+.tk-khung { max-width: 1366px; margin: 0 auto; padding: var(--sp-4) var(--sp-6) var(--sp-8); }
+.tk-dau {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+}
+.tk-dau__ten { font-size: var(--fs-lg); font-weight: var(--fw-medium); }
+.tk-dau__phu { color: var(--ash); font-size: var(--fs-xs); margin-top: 2px; }
+.tk-tabs { display: flex; gap: var(--sp-1); border-bottom: 1.5px solid var(--rule); margin-bottom: var(--sp-4); }
+.tk-tab {
+  background: none; border: 0; padding: var(--sp-2) var(--sp-4); color: var(--ash); cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1.5px;
+}
+.tk-tab.is-on { color: var(--ink); font-weight: var(--fw-medium); border-bottom-color: var(--rust); }
+
+.tk-btn {
+  height: 34px; padding: 0 var(--sp-4); border-radius: var(--r-3); border: 1px solid var(--rule);
+  background: var(--canvas); cursor: pointer; font-weight: var(--fw-medium);
+}
+.tk-btn:hover { background: var(--rule-hair); border-color: var(--ash-2); }
+.tk-btn--chinh { background: var(--rust); border-color: var(--rust); color: var(--on-charcoal); }
+.tk-btn--chinh:hover { background: var(--rust-deep); border-color: var(--rust-deep); }
+.tk-btn--nho { height: 28px; padding: 0 var(--sp-3); font-size: var(--fs-xs); }
+
+/* ---------- chọn công đoạn và tổ ---------- */
+.tk-chon { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); margin-bottom: var(--sp-4); }
+.tk-chon__nhom { display: flex; align-items: center; gap: var(--sp-2); }
+.tk-chon__nhan { color: var(--ash); font-size: var(--fs-xs); }
+.tk-seg { display: inline-flex; gap: var(--sp-1); }
+.tk-seg button {
+  height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--rule);
+  background: var(--canvas); cursor: pointer; font-size: var(--fs-xs);
+}
+.tk-seg button:hover { border-color: var(--ash-2); background: var(--rule-hair); }
+.tk-seg button.is-on { background: var(--charcoal); border-color: var(--charcoal); color: var(--on-charcoal); }
+
+/* ---------- khối cấu hình ---------- */
+.tk-khoi { background: var(--canvas); border: 1px solid var(--rule); border-radius: var(--r-5); margin-bottom: var(--sp-4); }
+.tk-khoi__dau { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--rule-soft); flex-wrap: wrap; }
+.tk-khoi__so {
+  width: 22px; height: 22px; border-radius: 50%; background: var(--rule-hair); color: var(--ash);
+  display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-2xs); flex: none; align-self: center;
+}
+.tk-khoi__ten { font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.tk-khoi__goi { color: var(--ash); font-size: var(--fs-xs); flex: 1 1 260px; }
+.tk-khoi__than { padding: var(--sp-4); }
+.tk-khoi__than--bang { padding: 0; }
+
+/* ---------- nhãn trái, giá trị phải (form sửa rộng) ---------- */
+.tk-dong { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
+.tk-dong + .tk-dong { border-top: 1px solid var(--rule-hair); }
+.tk-dong__nhan { color: var(--ash); }
+.tk-dong__nhan small { display: block; color: var(--ash-2); font-size: var(--fs-2xs); }
+.tk-dong__gt { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+
+/* ---------- ô nhập ---------- */
+.tk-o {
+  height: 32px; width: 100%; min-width: 0; padding: 0 var(--sp-2); border: 1px solid var(--rule);
+  border-radius: var(--r-3); background: var(--canvas); outline: none; text-align: right;
+}
+.tk-o:hover { border-color: var(--ash-2); }
+.tk-o:focus { border-color: var(--rust); box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.18); }
+.tk-o--chu { text-align: left; }
+.tk-o--ro { background: var(--rule-hair); color: var(--ash); }
+select.tk-o { text-align: left; padding-right: var(--sp-1); }
+.tk-tien { position: relative; display: block; min-width: 0; }
+.tk-tien .tk-o { padding-right: 22px; }
+.tk-tien::after { content: attr(data-hau); position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--ash-2); font-size: var(--fs-xs); pointer-events: none; }
+.tk-o--rong { width: 120px; }
+
+.tk-tick { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
+.tk-tick input { width: 16px; height: 16px; accent-color: var(--rust); margin: 0; }
+
+/* ---------- bảng ---------- */
+.tk-bang { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.tk-bang th {
+  text-align: left; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--ash);
+  background: var(--paper); border-bottom: 1.5px solid var(--rule); padding: var(--sp-2) var(--sp-3); white-space: nowrap;
+}
+.tk-bang th.so, .tk-bang td.so { text-align: right; }
+.tk-bang td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--rule-hair); vertical-align: middle; }
+.tk-bang tr:last-child td { border-bottom: 0; }
+.tk-bang tbody tr:hover td { background: var(--rule-hair); }
+.tk-bang td .tk-o { min-width: 76px; }
+.tk-bang .tk-tien .tk-o { min-width: 80px; }
+.tk-bang td { padding: var(--sp-2) 6px; }
+.tk-bang th { padding: var(--sp-2) 6px; }
+.tk-bang td:first-child, .tk-bang th:first-child { padding-left: var(--sp-4); }
+.tk-bang td:last-child, .tk-bang th:last-child { padding-right: var(--sp-4); }
+.tk-bang td .tk-o--chu { min-width: 190px; }
+.tk-bang__khung { overflow-x: auto; }
+.tk-bang th.tk-bang__nhom { text-align: center; border-left: 1px solid var(--rule-soft); }
+.tk-bang .trai { border-left: 1px solid var(--rule-soft); }
+
+/* ---------- thẻ nhỏ và chữ phụ ---------- */
+.tk-the { display: inline-block; padding: 1px var(--sp-2); border-radius: var(--r-2); background: var(--rule-hair); color: var(--ash); font-size: var(--fs-xs); white-space: nowrap; }
+.tk-the--la { background: var(--tt-la-bg); color: var(--tt-la-fg); }
+.tk-the--vang { background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
+.tk-the--xanh { background: var(--tt-xanh-bg); color: var(--tt-xanh-fg); }
+.tk-phu { color: var(--ash); font-size: var(--fs-xs); }
+.tk-mo { color: var(--ash-2); }
+.tk-trong { padding: var(--sp-4); color: var(--ash-2); text-align: center; }
+
+/* ---------- công thức tự sinh (chỉ đọc) ---------- */
+.tk-ct { padding: var(--sp-3) var(--sp-4); background: var(--rule-hair); border-radius: var(--r-3); color: var(--ink); font-size: var(--fs-xs); line-height: 1.6; overflow-wrap: anywhere; }
+.tk-ct--tat { opacity: .45; }
+.tk-thutu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--ash); font-size: var(--fs-xs); margin-bottom: var(--sp-3); }
+.tk-thutu__buoc { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-2); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--canvas); }
+.tk-thutu__mui { color: var(--ash-2); }
+
+/* ---------- thử với số liệu mẫu ---------- */
+.tk-thu { display: grid; gap: var(--sp-3); }
+.tk-thu__luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3) var(--sp-4); }
+.tk-thu__o > label:first-child { display: block; color: var(--ash); font-size: var(--fs-xs); margin-bottom: 2px; }
+.tk-thu__ra { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--rule); border-radius: var(--r-3); background: var(--canvas); }
+.tk-thu__ra-so { font-size: var(--fs-xl); font-weight: var(--fw-medium); }
+.tk-buoc { width: 100%; border-collapse: collapse; }
+.tk-buoc td { padding: 5px 0; border-bottom: 1px solid var(--rule-hair); }
+.tk-buoc td:last-child { text-align: right; white-space: nowrap; }
+.tk-buoc tr.cuoi td { border-bottom: 0; border-top: 1.5px solid var(--rule); padding-top: var(--sp-2); }
+.tk-buoc td small { color: var(--ash-2); font-size: var(--fs-xs); margin-left: var(--sp-2); }
+.tk-buoc tr.mo td { color: var(--ash-2); }
+
+/* ---------- lối thoát công thức tay ---------- */
+.tk-loi { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.tk-tay { margin-top: var(--sp-3); }
+.tk-tay textarea { width: 100%; min-height: 64px; padding: var(--sp-2); border: 1px solid var(--rule); border-radius: var(--r-3); font: inherit; resize: vertical; }
+.tk-nhac { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-3); background: var(--tt-vang-bg); color: var(--tt-vang-fg); font-size: var(--fs-xs); margin-top: var(--sp-2); }
+
+/* ---------- ngoài phạm vi ---------- */
+.tk-chuthich { color: var(--ash-2); font-size: var(--fs-xs); margin-top: var(--sp-2); }

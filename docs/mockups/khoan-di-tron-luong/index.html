@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Khoán đi trọn đường: từ sổ Excel đến phiếu lương</title>
+<link rel="stylesheet" href="tron.css?v=2">
+<style>
+.ss-mo{position:fixed;inset:0;z-index:50;background:var(--canvas,#fff);display:flex;flex-direction:column}
+.ss-dau{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--rule,#ddd);font-size:var(--fs-sm,13px)}
+.ss-dau b{font-weight:500}
+.ss-btn{border:1px solid var(--rule,#ccc);background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit}
+.ss-btn:hover{background:var(--rule-hair,#f1f1f1)}
+.ss-btn.on{border-color:var(--ink,#222);background:var(--rule-hair,#f1f1f1)}
+.ss-than{flex:1;display:flex;min-height:0}
+.ss-cot{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ss-ct{display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--rule-hair,#eee);font-size:var(--fs-xs,12px);color:var(--ash,#666)}
+.ss-cuon{flex:1;overflow:auto;padding:8px 12px}
+.ss-cuon img{display:block;border:1px solid var(--rule,#ddd)}
+.ss-cn{padding:6px 12px;border-top:1px solid var(--rule-hair,#eee);font-size:var(--fs-xs,12px);color:var(--ash,#666);max-height:64px;overflow:auto}
+.ss-vach{width:7px;cursor:col-resize;background:var(--rule-hair,#eee);flex:none}
+.ss-vach:hover{background:var(--rule,#ccc)}
+.mu-hinh{cursor:zoom-in}
+</style>
+</head>
+<body>
+<div class="mu-trang" id="goc"></div>
+<script src="tron-du-lieu.js?v=8"></script>
+<script src="tron-du-lieu-2.js?v=8"></script>
+<script src="cau-hinh-du-lieu.js?v=8"></script>
+<script src="bang-phu.js"></script>
+<script>
+const CAU = [
+  "Sổ Excel T08, ảnh chụp thật có ô công thức và giá trị ra tiền.",
+  "Cấu hình ở tab Khoán của công đoạn: công thức có chip, tuỳ chọn có giá trị khai sẵn, ô thử (mockup, sau khi làm).",
+  "Hộp Ghi sản lượng ở Việc của tổ, dựng lại từ app thật: thợ gõ số và tick, không thấy tiền.",
+  "Dòng đó trong Sổ sản lượng của màn Khoán theo tổ.",
+  "Phần khoán trên phiếu lương cuối tháng.",
+];
+function h(tag, a, ...c) { const e = document.createElement(tag); for (const [k, v] of Object.entries(a || {})) e.setAttribute(k, v); for (const x of c.flat()) e.append(x.nodeType ? x : document.createTextNode(x)); return e; }
+const goc = document.getElementById("goc");
+goc.append(h("h1", {}, "Khoán đi trọn đường, từ sổ Excel T08 đến phiếu lương"),
+  h("div", { class: "tr-ghichu" }, `${THU_TU.length} trường hợp trong sổ, mỗi trường hợp năm hình cùng một bộ số. Hình 1 là sổ thật; hình 2 đến 5 là mockup của tính năng sẽ làm, riêng khung màn đã có thì bám bố cục màn hiện nay. Bấm vào hình để mở đúng trang dựng ra nó. Cuối trang có mục Không phủ.`));
+const nhanCa = (m) => /^v/.test(m) ? "Không phủ " + m.slice(1) : m.toUpperCase();
+const bang = h("table", { class: "tr-bang" }, h("thead", {}, h("tr", {}, ["Số", "Tổ", "Luật trong sổ (mục 2 tài liệu đối chiếu)", "Trường hợp minh hoạ"].map((x) => h("th", {}, x)))), h("tbody", {}, PHU.map((r, k) => h("tr", {}, h("td", { class: "r" }, String(k + 1)), h("td", {}, r[0]), h("td", {}, r[1]), h("td", {}, ...r[2].split(" ").map((m, j) => [j ? ", " : "", h("a", { href: "#" + (/^v/.test(m) ? "kp-" + m : "ca-" + m) }, nhanCa(m))]).flat())))));
+goc.append(h("h2", {}, "Bảng phủ"), h("div", { class: "tr-ghichu", id: "kiem" }, `Mỗi luật ở mục 2 của tài liệu đối chiếu một dòng, ${PHU.length} dòng. Kiểm đếm: tài liệu có 71 luật.`), bang);
+const mu = h("div", { class: "mu-mucluc" });
+for (const c of THU_TU) mu.append(h("a", { href: "#ca-" + c }, `${c.toUpperCase()}: ${CA[c].ten}`));
+goc.append(mu);
+const nKP = (n) => KHONG_PHU.filter((k) => k.nhom === n).length;
+goc.append(h("div", { class: "tr-ghichu" }, "Mục Không phủ gồm hai nhóm: ", h("a", { href: "#kp-nhom-da" }, `Đã quyết, kế toán sửa tay hoặc chấp nhận lệch (${nKP("da")})`), " và ", h("a", { href: "#kp-nhom-cho" }, `Còn chờ chủ trả lời (${nKP("cho")})`), "."));
+for (const c of THU_TU) {
+  const d = CA[c];
+  const sec = h("div", { class: "mu-ca", id: "ca-" + c }, h("h2", {}, `Trường hợp ${c.toUpperCase()}: ${d.ten}`), h("div", { class: "tr-ghichu" }, d.mota), h("div", { class: "tr-ghichu" }, "Nguồn: " + d.nguon));
+  const luoi = h("div", { class: "mu-luoi" });
+  const hinh = [[1, `buoc.html?c=${c}&b=1`, `anh/${c}-1.png`, CAU[0], "1"], [2, `cau-hinh.html?c=${c}`, `anh/${c}-2.png`, CAU[1], "2a"]];
+  if (H2B[c]) hinh.push([2, `cau-hinh.html?c=${c}&k=b`, `anh/${c}-2b.png`, "Cấu hình ở màn khác, đặt đúng màn của tổ hoặc hồ sơ lương.", "2b"]);
+  hinh.push([3, `ghi.html?c=${c}`, `anh/${c}-3.png`, CAU[2], "3"], [4, `buoc.html?c=${c}&b=4`, `anh/${c}-4.png`, CAU[3], "4"], [5, `buoc.html?c=${c}&b=5`, `anh/${c}-5.png`, CAU[4], "5"]);
+  for (const [, href, src, cau, so] of hinh) luoi.append(h("a", { class: "mu-hinh", href, style: "text-decoration:none;color:inherit" }, h("img", { src, loading: "lazy" }), h("p", {}, `${so}. ${cau}`)));
+  sec.append(luoi);
+  if (d.lech) sec.append(h("div", { class: "tr-ghichu", style: "margin-top:6px" }, "Chỗ lệch với sổ: " + d.lech));
+  goc.append(sec);
+}
+goc.append(h("h2", { id: "khong-phu" }, "Không phủ: kế toán sửa tay hoặc chủ đã bỏ"), h("div", { class: "tr-ghichu" }, "Mỗi dòng có ảnh Excel (công thức và giá trị), lý do không đưa vào tab Khoán, và quyết định của chủ kèm ngày chốt nếu có."));
+const TIEU_NHOM = { da: "Đã quyết, kế toán sửa tay hoặc chấp nhận lệch", cho: "Còn chờ chủ trả lời" };
+const dongTay = () => h("table", { class: "tr-bang" }, h("thead", {}, h("tr", {}, ["Lệnh sản xuất", "Khách hàng", "Công đoạn", "Số lượng", "Tiền", "Người tham gia", "Ghi chú"].map((x) => h("th", {}, x)))),
+  h("tbody", {}, h("tr", {}, ["122", "CP HUẾ", "Thành phẩm, kiểm phẩm hộp mềm", "32.200", "1.610.000 đ", "Thuận, Vi, Thúy", ""].map((x, i) => h("td", { class: i === 3 || i === 4 ? "r" : "" }, x))),
+    h("tr", { style: "background:var(--rule-hair,#f1f1f1)" }, h("td", {}, "12/08", h("div", { class: "tr-phu" }, "dòng tay")), h("td", { colspan: 3 }, "Lao bột và đóng thùng 3 người, 13h đến 21h, trả theo giờ"), h("td", { class: "r" }, "892.046 đ"), h("td", {}, "Thuận, Vi, Thúy"), h("td", {}, "Kế toán tính tay, 3,5 giờ tăng ca nhân 1,5"))));
+for (const nh of ["da", "cho"]) {
+ goc.append(h("h3", { id: "kp-nhom-" + nh }, `${TIEU_NHOM[nh]} (${KHONG_PHU.filter((k) => k.nhom === nh).length})`));
+ for (const k of KHONG_PHU.filter((x) => x.nhom === nh)) {
+  const sec = h("div", { class: "mu-ca", id: "kp-" + k.ma }, h("h2", {}, `Không phủ ${k.ma.slice(1)}: ${k.ten}`));
+  for (const [a, nhan] of k.anh) sec.append(h("div", { class: "tr-anh-nhan" }, nhan), h("div", { style: "display:flex;gap:12px;align-items:flex-start" }, h("img", { src: `anh-excel/${a}f.png`, style: "max-width:49%" }), h("img", { src: `anh-excel/${a}v.png`, style: "max-width:49%" })));
+  if (!k.anh.length) sec.append(h("div", { class: "tr-ghichu" }, "Không có ảnh."));
+  if (k.tay) sec.append(h("div", { class: "tr-anh-nhan" }, "Dòng tay ở cuối Sổ sản lượng, màn Khoán theo tổ (minh hoạ)"), dongTay());
+  sec.append(h("div", { class: "tr-ghichu" }, "Lý do: " + k.lyDo), h("div", { class: "tr-ghichu" }, "Quyết định: " + k.quyet));
+  goc.append(sec);
+ }
+}
+
+/* màn so sánh toàn khung */
+(function () {
+  let ca = null, hinhId = "2a", zT = 100, zP = 100, tyLe = 50, mo = null;
+  const anh = (src, z) => { const im = h("img", { src, style: "max-width:none" }); const ap = () => { im.style.width = z === "vua" ? "100%" : Math.round(im.naturalWidth * z / 100) + "px"; }; im.onload = ap; if (im.complete) ap(); return im; };
+  const bo = (z, dat) => { const nut2 = (t, f) => { const b = h("button", { class: "ss-btn", type: "button" }, t); b.onclick = f; return b; }; const so = z === "vua" ? 100 : z; return [nut2("−", () => dat(Math.max(25, so - 25))), h("span", {}, z === "vua" ? "vừa cột" : z + "%"), nut2("+", () => dat(Math.min(400, so + 25))), nut2("Vừa cột", () => dat("vua")), nut2("100%", () => dat(100))]; };
+  const hinhCua = (c) => { const d = CA[c]; const r = [["1", `anh/${c}-1.png`, CAU[0]], ["2a", `anh/${c}-2.png`, CAU[1]]]; if (H2B[c]) r.push(["2b", `anh/${c}-2b.png`, "Cấu hình ở màn khác, đặt đúng màn của tổ hoặc hồ sơ lương."]); r.push(["3", `anh/${c}-3.png`, CAU[2]], ["4", `anh/${c}-4.png`, CAU[3]], ["5", `anh/${c}-5.png`, CAU[4]]); return r; };
+  const dong = () => { if (mo) { mo.remove(); mo = null; document.body.style.overflow = ""; } };
+  function ve() {
+    const d = CA[ca], ds = hinhCua(ca), cur = ds.find((x) => x[0] === hinhId) || ds[1];
+    const i = THU_TU.indexOf(ca);
+    const dau = h("div", { class: "ss-dau" }, h("b", {}, `Trường hợp ${ca.toUpperCase()}: ${d.ten}`));
+    const nut = (t, f, on) => { const b = h("button", { class: "ss-btn" + (on ? " on" : ""), type: "button" }, t); b.onclick = f; return b; };
+    const sp = h("span", { style: "flex:1" });
+    dau.append(sp, nut("‹ Trường hợp trước", () => { ca = THU_TU[(i + THU_TU.length - 1) % THU_TU.length]; ve(); }), nut("Trường hợp sau ›", () => { ca = THU_TU[(i + 1) % THU_TU.length]; ve(); }), nut("Đóng (Esc)", dong));
+    const anhT = anh(`anh/${ca}-1.png`, zT);
+    const trai = h("div", { class: "ss-cot", style: `flex:0 0 ${tyLe}%` },
+      h("div", { class: "ss-ct" }, h("b", { style: "font-weight:500;color:var(--ink,#222)" }, "Hình 1, sổ Excel"), h("span", { style: "flex:1" }), ...bo(zT, (v) => { zT = v; ve(); })),
+      h("div", { class: "ss-cuon" }, anhT), h("div", { class: "ss-cn" }, "Nguồn: " + d.nguon + ". " + CAU[0]));
+    const bar = h("div", { class: "ss-ct", style: "flex-wrap:wrap" }, h("b", { style: "font-weight:500;color:var(--ink,#222)" }, "Đặt cạnh Excel:"));
+    for (const [id] of ds) if (id !== "1") bar.append(nut("Hình " + id, () => { hinhId = id; ve(); }, id === cur[0]));
+    bar.append(h("span", { style: "flex:1" }), ...bo(zP, (v) => { zP = v; ve(); }));
+    const phai = h("div", { class: "ss-cot", style: "flex:1" }, bar, h("div", { class: "ss-cuon" }, anh(cur[1], zP)), h("div", { class: "ss-cn" }, `${cur[0]}. ${cur[2]}`));
+    const vach = h("div", { class: "ss-vach", title: "Kéo để đổi tỷ lệ hai cột" });
+    vach.onmousedown = (e) => { e.preventDefault(); const th = mo.querySelector(".ss-than"); const mv = (ev) => { const r = th.getBoundingClientRect(); tyLe = Math.min(80, Math.max(20, ((ev.clientX - r.left) / r.width) * 100)); trai.style.flex = `0 0 ${tyLe}%`; }; const up = () => { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); }; document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up); };
+    const m = h("div", { class: "ss-mo" }, dau, h("div", { class: "ss-than" }, trai, vach, phai));
+    if (mo) mo.replaceWith(m); else document.body.append(m);
+    mo = m; document.body.style.overflow = "hidden";
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a.mu-hinh"); if (!a) return;
+    e.preventDefault();
+    ca = a.closest(".mu-ca").id.slice(3); const t = (a.querySelector("p") || {}).textContent || ""; const so = t.split(".")[0];
+    hinhId = so === "1" ? "2a" : so; ve();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") dong(); });
+})();
+</script>
+</body>
+</html>

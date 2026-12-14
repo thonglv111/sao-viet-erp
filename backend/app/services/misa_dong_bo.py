@@ -260,6 +260,10 @@ def xuat_ncc(db: Session) -> bytes:
 _LOAI_SANG_KIND = {mx.LOAI_HANG_GIAY.lower(): "giay", mx.LOAI_HANG_VAT_TU.lower(): "vat_tu"}
 
 
+def _khoa_ma(ma: str) -> str:
+    return str(ma or "").strip().upper()
+
+
 def _khoa_dvt(s: str) -> str:
     return unicodedata.normalize("NFC", s or "").strip().lower()
 
@@ -272,11 +276,12 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
     kq = KetQua()
 
     # Gộp mã lặp giữa các nhóm kho; lệch tên / ĐVT / loại thì không biết bên nào đúng ⇒ lỗi.
+    # Khoá mã là chữ HOA đã bỏ khoảng trắng: `abc` và `ABC` là MỘT mã (cùng luật các màn danh mục).
     gop: dict[str, mx.DongVatTu] = {}
     for d in dong:
-        dau = gop.get(d.ma)
+        dau = gop.get(_khoa_ma(d.ma))
         if dau is None:
-            gop[d.ma] = d
+            gop[_khoa_ma(d.ma)] = d
             continue
         for thuoc, nhan in (("ten", "tên"), ("dvt", "ĐVT"), ("loai", "loại hàng")):
             if getattr(d, thuoc) != getattr(dau, thuoc) and getattr(d, thuoc) and getattr(dau, thuoc):
@@ -285,7 +290,8 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
             dau.loai = d.loai
     kq.tong_dong = len(gop)
 
-    giay, vat_tu = repo.giay_theo_ma(), repo.vat_tu_theo_ma()
+    giay = {_khoa_ma(k): v for k, v in repo.giay_theo_ma().items()}
+    vat_tu = {_khoa_ma(k): v for k, v in repo.vat_tu_theo_ma().items()}
     dv = TuThemDonVi(db, actor_id=getattr(actor, "id", None), nguon="nhập từ MISA")
     thieu_loai: list[int] = []
     dvt_la: dict[str, list[int]] = {}
@@ -309,12 +315,19 @@ def nhap_vat_tu(db: Session, du_lieu: bytes, *, actor, ghi: bool) -> KetQua:
             kq.loi.append(DongBao(d.dong, f'Loại hàng "{d.loai}" không hợp lệ — ghi "{mx.LOAI_HANG_GIAY}" '
                                           f'hoặc "{mx.LOAI_HANG_VAT_TU}".'))
             continue
-        vt = vat_tu.get(d.ma)
+        khoa = _khoa_ma(d.ma)
+        vt = vat_tu.get(khoa)
+        if khoa in giay and vt is not None:
+            kq.loi.append(DongBao(d.dong, (
+                f'Mã "{d.ma}" đang có ở cả Giấy ("{giay[khoa].ten}") lẫn '
+                f'{"Thành phẩm" if vt.la_thanh_pham else "Hàng thương mại" if vt.la_hang_thuong_mai else "Vật tư khác"} '
+                f'("{vt.ten}") — dữ liệu cũ trùng mã, sửa một bên trước khi nhập.')))
+            continue
         if vt is not None and (vt.la_thanh_pham or vt.la_hang_thuong_mai):
             noi = "thành phẩm" if vt.la_thanh_pham else "hàng thương mại"
             kq.loi.append(DongBao(d.dong, f'Mã "{d.ma}" đang là mã của một {noi}.'))
             continue
-        obj, kind = (giay[d.ma], "giay") if d.ma in giay else ((vt, "vat_tu") if vt is not None else (None, None))
+        obj, kind = (giay[khoa], "giay") if khoa in giay else ((vt, "vat_tu") if vt is not None else (None, None))
         if obj is None:
             if kind_file is None:
                 thieu_loai.append(d.dong)

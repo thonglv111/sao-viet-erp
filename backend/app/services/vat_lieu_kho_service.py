@@ -89,6 +89,15 @@ class VatLieuKhoNotFound(VatLieuKhoError, CatalogNotFound):
     pass
 
 
+def _chuan_ma_khai(ma) -> str:
+    """Mã như người dùng khai, đã bỏ khoảng trắng đầu cuối (repo ghi hoa; lúc tra hoa thường không phân biệt)."""
+    return str(ma or "").strip()
+
+
+def _khoa_ma(ma) -> str:
+    return _chuan_ma_khai(ma).upper()
+
+
 def _f(v) -> float:
     return float(v) if isinstance(v, Decimal) else float(v or 0)
 
@@ -446,8 +455,7 @@ class VatLieuKhoService:
         `self.audit` (đường `create`, chốt ngay sau đó)."""
         self._chan_tao_tay(kind)
         self._validate(kind, data)
-        if self.repo.find_by_ma(kind, data["ma"]) is not None:
-            raise VatLieuKhoDuplicate("Mã đã tồn tại.")
+        self._chan_ma_trung(data["ma"])
         obj = self.repo.create(kind, data)
         if audit is not None:
             audit.create(actor_user_id=actor_id, action=nk.ACTION_TAO, target=f"{kind}:{obj.id}",
@@ -459,9 +467,10 @@ class VatLieuKhoService:
     def update(self, kind: str, item_id: int, data: dict, actor_id: int | None = None):
         obj = self.get(kind, item_id)
         self._validate(kind, data, obj=obj)   # `obj` để giữ được đơn vị vốn có, xem `_kiem_don_vi`
-        dup = self.repo.find_by_ma(kind, data["ma"])
-        if dup is not None and dup.id != obj.id:
-            raise VatLieuKhoDuplicate("Mã đã tồn tại.")
+        # Chỉ kiểm khi mã THẬT SỰ đổi (so không phân biệt hoa thường): sửa tên / giá của một dòng mà
+        # dữ liệu cũ đang trùng mã không bị chặn oan bởi chính cái trùng đó.
+        if _khoa_ma(data["ma"]) != _khoa_ma(obj.ma):
+            self._chan_ma_trung(data["ma"], bo_qua=obj)
         truoc = nk.anh_chup(obj)          # chụp TRƯỚC khi repo ghi đè lên chính object này
         obj = self.repo.update(obj, kind, data)
         nk.ghi_sua(self.audit, actor_id=actor_id, loai=kind, obj=obj, truoc=truoc)
@@ -478,6 +487,19 @@ class VatLieuKhoService:
         nk.ghi_sua(self.audit, actor_id=actor_id, loai=kind, obj=obj, truoc=truoc)
         self.repo.chot_giao_dich()
         return obj
+
+    def _chan_ma_trung(self, ma, *, bo_qua=None) -> None:
+        """Mã chưa được dùng ở BẤT KỲ mặt hàng nào của Giấy, Vật tư khác, Thành phẩm, Hàng thương mại.
+
+        Không phân biệt hoa thường, bỏ khoảng trắng đầu cuối, tra chéo hai bảng (xem
+        `VatLieuKhoRepository.tim_ma_moi_noi`). `bo_qua` = chính dòng đang sửa."""
+        for loai, dong in self.repo.tim_ma_moi_noi(_chuan_ma_khai(ma)):
+            if bo_qua is not None and type(dong) is type(bo_qua) and dong.id == bo_qua.id:
+                continue
+            ten = (getattr(dong, "ten", None) or "").strip()
+            raise VatLieuKhoDuplicate(
+                f"Mã “{_chuan_ma_khai(ma)}” đang là mã của {HANG_NHAN[loai]}"
+                f"{f' “{ten}”' if ten else ''} — đổi sang mã khác.")
 
     @staticmethod
     def _chan_tao_tay(kind: str) -> None:
@@ -522,7 +544,7 @@ class VatLieuKhoService:
             data["chips"] = [{"ma": c.ma, "ten": c.ten, "don_vi": c.don_vi} for c in goc.chips]
         ma_goc = data.get("ma") or ""
         data["ten"] = f"{data.get('ten', '')} (bản sao)"
-        data["ma"] = ma_ban_sao(lambda ma: self.repo.find_by_ma(kind, ma), ma_goc)
+        data["ma"] = ma_ban_sao(lambda ma: self.repo.tim_ma_moi_noi(ma) or None, ma_goc)
         return self.create(kind, data, actor_id)
 
     def set_anh(self, kind: str, item_id: int, url: str | None):

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khai kíp chia tỷ lệ cố định ở tổ</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const NV = ["Nguyễn Văn Hùng", "Trần Thị Mai", "Lê Quang Đạt", "Phạm Văn Sơn", "Đỗ Thị Lan", "Vũ Minh Tuấn"];
+  const kips = [
+    { ten: "Kíp ca sáng", nguoi: [{ ten: NV[0], ty: 50 }, { ten: NV[1], ty: 30 }, { ten: NV[2], ty: 20 }] },
+    { ten: "Kíp ca chiều", nguoi: [{ ten: NV[3], ty: 60 }, { ten: NV[4], ty: 40 }] },
+  ];
+  const vd = { tien: 1000000 };
+  const goc = document.getElementById("goc");
+  const tong = (k) => k.nguoi.reduce((s, n) => s + (Number(n.ty) || 0), 0);
+
+  function ve() {
+    goc.replaceChildren(h("div", { class: "ct-trang" }, h("div", { class: "ct-drawer" },
+      h("div", { class: "ct-drawer__dau" }, h("div", null, h("div", { class: "ct-drawer__nho" }, "Chỉnh sửa tổ"), h("div", { class: "ct-drawer__ten" }, "Máy in 2 màu")), h("span", { class: "tk-phu" }, "Khai kíp ở tổ")),
+      h("div", { class: "tk-tabs", style: "margin:0 var(--sp-6)" }, ["Thông tin", "Thành viên", "Kíp chia tiền", "Máy phụ trách"].map((t) => h("button", { type: "button", class: "tk-tab" + (t === "Kíp chia tiền" ? " is-on" : "") }, t))),
+      h("div", { class: "ct-drawer__than" },
+        h("div", { class: "ct-doc" }, "Kíp là một nhóm người làm cùng nhau kèm tỷ lệ chia tiền cố định. Lần ghi sản lượng tick đúng bằng người của một kíp thì tiền chia theo tỷ lệ kíp. Tick khác đi (thừa hoặc thiếu người) thì chia theo lương ca máy như bình thường."),
+        ...kips.map((k, ki) => {
+          const t = tong(k), dung = Math.abs(t - 100) < 0.001;
+          return h("section", { class: "ct-khoi" },
+            h("div", { class: "ct-khoi__dau" },
+              (() => { const i = h("input", { class: "tk-o tk-o--chu", value: k.ten, style: "max-width:260px", "aria-label": "Tên kíp" }); i.addEventListener("input", () => { k.ten = i.value; }); return i; })(),
+              h("span", { class: "tk-the " + (dung ? "tk-the--la" : "tk-the--vang") }, dung ? "Tổng 100%" : `Tổng ${t}%, cần đúng 100%`),
+              h("button", { type: "button", class: "tk-btn tk-btn--nho", style: "margin-left:auto", onclick: () => { kips.splice(ki, 1); ve(); } }, "Xoá kíp")),
+            h("div", { class: "ct-khoi__than ct-khoi__than--bang" }, h("table", { class: "tk-bang" },
+              h("thead", null, h("tr", null, h("th", null, "Người trong kíp"), h("th", { class: "so" }, "Tỷ lệ"), h("th", { class: "so" }, `Nhận khi lần ghi ra ${tien(vd.tien)}`), h("th", null, ""))),
+              h("tbody", null, k.nguoi.map((n, ni) => h("tr", null,
+                h("td", null, n.ten),
+                h("td", { class: "so" }, (() => { const i = h("input", { class: "tk-o", value: n.ty, inputmode: "decimal", "aria-label": "Tỷ lệ" }); i.addEventListener("change", () => { n.ty = Number(String(i.value).replace(",", ".")) || 0; ve(); }); return h("span", { class: "tk-tien", "data-hau": "%", style: "display:inline-block;width:110px" }, i); })()),
+                h("td", { class: "so" }, tien(vd.tien * (Number(n.ty) || 0) / 100)),
+                h("td", { class: "so" }, h("button", { type: "button", class: "tk-btn tk-btn--nho", onclick: () => { k.nguoi.splice(ni, 1); ve(); } }, "Bỏ")))),
+                h("tr", null, h("td", { colspan: 4 }, h("select", { class: "tk-o tk-o--chu", style: "max-width:260px", onchange: (e) => { if (e.target.value) { k.nguoi.push({ ten: e.target.value, ty: 0 }); ve(); } } },
+                  h("option", { value: "" }, "＋ Thêm người vào kíp"), NV.filter((x) => !k.nguoi.some((n) => n.ten === x)).map((x) => h("option", { value: x }, x)))))))));
+        }),
+        h("div", { style: "display:flex;gap:var(--sp-3);align-items:center" },
+          h("button", { type: "button", class: "tk-btn", onclick: () => { kips.push({ ten: `Kíp ${kips.length + 1}`, nguoi: [] }); ve(); } }, "＋ Thêm kíp"),
+          h("span", { class: "tk-phu" }, "Thử với số tiền"), h("span", { class: "ct-tiny", style: "width:130px" }, (() => { const i = h("input", { class: "tk-o", value: dinhDang(vd.tien), "aria-label": "Số tiền thử" }); i.addEventListener("change", () => { vd.tien = doiSo(i.value); ve(); }); return h("span", { class: "tk-tien", "data-hau": "đ" }, i); })())),
+        h("div", { class: "ct-doc" }, h("div", { class: "tk-phu", style: "margin-bottom:4px" }, "Cách máy chia khi ghi"),
+          "Tick đúng ", kips[0] ? h("span", { class: "tk-the tk-the--xanh" }, kips[0].ten) : "một kíp", ": chia theo tỷ lệ kíp, tỷ lệ được chụp vào lần ghi nên sửa kíp sau này không đổi kỳ đã ghi. Tick khác bất kỳ kíp nào, kể cả khi máy 7 vắng người: chia theo lương ca máy.")),
+      h("div", { class: "ct-drawer__chan" }, h("button", { type: "button", class: "tk-btn" }, "Hủy"), h("button", { type: "button", class: "tk-btn tk-btn--chinh" }, "Lưu thay đổi")))));
+  }
+  ve();
+</script>
+</body>
+</html>

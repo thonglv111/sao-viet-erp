@@ -21669,3 +21669,34 @@ def _migrate_xep_lich_bo_hen(db: Session) -> None:
 
 
 MIGRATIONS.append(("0523_xep_lich_bo_hen", _migrate_xep_lich_bo_hen))
+
+
+def _migrate_ma_giay_vat_tu_khong_phan_biet_hoa_thuong(db: Session) -> None:
+    """0524 (14/12/2026) — mã Giấy và mã Vật tư khác không trùng nhau kể cả khác hoa thường.
+
+    `ma` của `giay_nguyen` và `vat_tu_in_an` chỉ unique ĐÚNG CHỮ (`ABC` và `abc` cùng lọt). Thêm
+    unique index trên `upper(ma)` của từng bảng. Tra chéo hai bảng không có ràng buộc DB nào làm
+    được, việc đó nằm ở `VatLieuKhoService._chan_ma_trung` và `misa_dong_bo.nhap_vat_tu`.
+
+    Không được làm hỏng DB đang có mã trùng: dò trước, bảng nào còn trùng thì BỎ QUA index của bảng
+    đó và in cảnh báo kèm danh sách mã (không đổi, không xoá dòng nào); service vẫn chặn mã MỚI.
+    Index chỉ có tên mới nên không đụng constraint `ma` cũ; `IF NOT EXISTS` cho chạy lại được.
+    Raw SQL, đọc trước ghi."""
+    bind = db.get_bind()
+    insp = inspect(bind)
+    bang = set(insp.get_table_names())
+    ca_hai = [t for t in ("giay_nguyen", "vat_tu_in_an") if t in bang and "ma" in _existing_columns(insp, t)]
+    trung = {t: [r[0] for r in db.execute(text(
+        f"SELECT upper(ma) FROM {t} GROUP BY upper(ma) HAVING count(*) > 1 ORDER BY 1 LIMIT 20"))]
+        for t in ca_hai}
+    for t in ca_hai:
+        if trung[t]:
+            print(f"[0524] BO QUA unique index {t}: con ma trung khi bo hoa thuong "
+                  f"({', '.join(trung[t])}) - sua tay roi chay lai.")
+            continue
+        db.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{t}_ma_upper ON {t} (upper(ma))"))
+    db.commit()
+
+
+MIGRATIONS.append(("0524_ma_giay_vat_tu_khong_phan_biet_hoa_thuong",
+                   _migrate_ma_giay_vat_tu_khong_phan_biet_hoa_thuong))

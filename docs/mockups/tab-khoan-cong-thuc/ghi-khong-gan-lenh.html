@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghi sản lượng việc không gắn lệnh</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const s = { khach: "Công ty giấy Đông Á", dai: 790, rong: 1090, dinh_luong: 250, sl: 1000, don_gia: 800, ngoai: true, nguoi: { "Lê Quang Đạt": true, "Phạm Văn Sơn": true, "Đỗ Thị Lan": false } };
+  const CT = "sl_ghi * dai_in * rong_in / 1000000 * don_gia_khoan";
+  const goc = document.getElementById("goc");
+  function ve() {
+    const dt = s.dai * s.rong / 1000000;
+    const thanhTien = Math.round(s.sl * dt * s.don_gia);
+    const co = Object.values(s.nguoi).filter(Boolean).length;
+    const ten = (t, k, hau, rong) => { const i = h("input", { class: "tk-o", value: typeof s[k] === "number" ? dinhDang(s[k]) : s[k], inputmode: "decimal", "aria-label": t }); i.addEventListener("change", () => { s[k] = typeof s[k] === "number" ? doiSo(i.value) : i.value; ve(); }); return h("span", { class: "tk-tien", "data-hau": hau || "" }, i); };
+    const o = (nhan, nd) => h("div", { class: "ct-thu__o" }, h("label", null, nhan), nd);
+    goc.replaceChildren(h("div", { class: "ct-trang" }, h("div", { class: "ct-drawer" },
+      h("div", { class: "ct-drawer__dau" }, h("div", null, h("div", { class: "ct-drawer__nho" }, "Việc của tổ Cắt A"), h("div", { class: "ct-drawer__ten" }, "Ghi sản lượng")), h("span", { class: "tk-phu" }, "Hôm nay, 14/12/2026")),
+      h("div", { class: "tk-tabs", style: "margin:0 var(--sp-6)" }, ["Việc theo lệnh", "Việc ngoài lệnh", "Lịch sử ghi"].map((t) => h("button", { type: "button", class: "tk-tab" + (t === "Việc ngoài lệnh" ? " is-on" : "") }, t))),
+      h("div", { class: "ct-drawer__than" },
+        h("div", { class: "ct-doc" }, "Dùng cho việc không có lệnh sản xuất, ví dụ cắt giấy cho khách ngoài. Lần ghi vẫn vào khoán của kỳ như bình thường, nhưng không động tới lệnh, kho hay tiến độ."),
+        h("section", { class: "ct-khoi" },
+          h("div", { class: "ct-khoi__dau" }, h("span", { class: "ct-khoi__ten" }, "Việc ngoài lệnh"), h("span", { class: "tk-phu" }, "Số liệu gõ tay thay cho số của lệnh. Khách gõ tự do thì chip theo khách ra giá trị mặc định")),
+          h("div", { class: "ct-khoi__than", style: "display:grid;gap:var(--sp-4)" },
+            h("div", { class: "ct-thu__luoi" },
+              o("Công đoạn", h("select", { class: "tk-o tk-o--chu" }, h("option", null, "Cắt giấy"))),
+              o("Khách trong danh mục", h("select", { class: "tk-o tk-o--chu", "aria-label": "Khách" }, ["Chọn khách", "Đại Thắng Lợi", "Hải Phát", "An Phú"].map((k) => h("option", { selected: k === "Chọn khách" }, k)))),
+              o("Hoặc gõ tên nếu khách chưa có", ten("Tên khách tự do", "khach")),
+              o("Dài tờ in (mm)", ten("Dài", "dai")),
+              o("Rộng tờ in (mm)", ten("Rộng", "rong")),
+              o("Định lượng giấy (gam)", ten("Định lượng", "dinh_luong")),
+              o("Số lượng ghi (tờ)", ten("Số lượng", "sl", "tờ"))),
+            h("div", { class: "tk-phu" }, "Công thức của công đoạn Cắt giấy dùng ", h("span", { class: "ct-chip ct-chip--xanh" }, "Dài tờ in"), " ", h("span", { class: "ct-chip ct-chip--xanh" }, "Rộng tờ in"), " nên chỉ hai ô này bắt buộc. Định lượng chỉ hiện khi công thức cần."),
+            h("div", null, h("div", { class: "tk-phu", style: "margin-bottom:var(--sp-2)" }, "Người làm"),
+              h("div", { style: "display:flex;gap:var(--sp-5);flex-wrap:wrap" }, Object.keys(s.nguoi).map((n) => h("label", { class: "tk-tick" }, (() => { const i = h("input", { type: "checkbox", checked: s.nguoi[n] }); i.addEventListener("change", () => { s.nguoi[n] = i.checked; ve(); }); return i; })(), h("span", null, n))))))),
+        h("div", { class: "ct-thu__tien" }, h("span", { class: "tk-phu" }, `Lần ghi này ra, ${co} người chia`), h("span", { class: "ct-thu__so" }, tien(thanhTien))),
+        h("div", { class: "ct-bc" },
+          h("table", { class: "ct-gt" }, h("thead", null, h("tr", null, h("th", null, "Công thức khoán của công đoạn Cắt giấy"), h("th", { class: "so" }, "Giá trị"))),
+            h("tbody", null,
+              h("tr", null, h("td", null, h("span", { class: "ct-chip ct-chip--la" }, "SL ghi")), h("td", { class: "so" }, dinhDang(s.sl))),
+              h("tr", null, h("td", null, h("span", { class: "ct-chip ct-chip--xanh" }, "Dài tờ in"), "  gõ tay"), h("td", { class: "so" }, dinhDang(s.dai))),
+              h("tr", null, h("td", null, h("span", { class: "ct-chip ct-chip--xanh" }, "Rộng tờ in"), "  gõ tay"), h("td", { class: "so" }, dinhDang(s.rong))),
+              h("tr", null, h("td", null, h("span", { class: "ct-chip ct-chip--vang" }, "Đơn giá khoán"), "  giá của tổ Cắt A"), h("td", { class: "so" }, dinhDang(s.don_gia)))))),
+        h("div", { class: "ct-dai" }, h("span", null, "Công thức: "), h("span", { class: "ct-chips ct-chips--nho" }, veChip(CT, { nho: true })))),
+      h("div", { class: "ct-drawer__chan" }, h("button", { type: "button", class: "tk-btn" }, "Hủy"), h("button", { type: "button", class: "tk-btn tk-btn--chinh" }, "Ghi sản lượng")))));
+  }
+  ve();
+</script>
+</body>
+</html>

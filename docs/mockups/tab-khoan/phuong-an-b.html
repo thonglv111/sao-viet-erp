@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán, phương án B: cấu hình bên trái, xem trước tiền bên phải</title>
+<link rel="stylesheet" href="chung.css">
+<style>
+  .b-luoi { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-4); align-items: start; }
+  .b-trai { min-width: 0; }
+  .b-phai { position: sticky; top: var(--sp-3); display: grid; gap: var(--sp-3); }
+  .b-mo { background: var(--canvas); border: 1px solid var(--rule); border-radius: var(--r-5); margin-bottom: var(--sp-2); }
+  .b-mo > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4); border-radius: var(--r-5);
+  }
+  .b-mo > summary::-webkit-details-marker { display: none; }
+  .b-mo > summary:hover { background: var(--rule-hair); }
+  .b-mo > summary::before { content: "›"; color: var(--ash-2); width: 10px; transition: transform var(--duration-fast) var(--easing-standard); }
+  .b-mo[open] > summary::before { transform: rotate(90deg); }
+  .b-mo[open] > summary { border-bottom: 1px solid var(--rule-soft); border-radius: var(--r-5) var(--r-5) 0 0; }
+  .b-mo__ten { font-size: var(--fs-md); font-weight: var(--fw-medium); }
+  .b-mo__tom { margin-left: auto; color: var(--ash); font-size: var(--fs-xs); }
+  .b-mo__than { padding: var(--sp-3) 0 var(--sp-1); }
+  .b-mo__than .tk-dong { padding: var(--sp-2) var(--sp-4); }
+  .b-the-phai { background: var(--canvas); border: 1px solid var(--rule); border-radius: var(--r-5); }
+  .b-the-phai__dau { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--rule-soft); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+  .b-the-phai__than { padding: var(--sp-3) var(--sp-4); }
+  .b-phai .tk-thu__luoi { grid-template-columns: 1fr 1fr; }
+  .b-phai .tk-buoc td small { display: block; margin: 0; }
+  .b-phai .tk-ct { font-size: var(--fs-2xs); }
+</style>
+</head>
+<body>
+<div class="tk-khung" id="goc"></div>
+<script src="chung.js"></script>
+<script src="khoi.js"></script>
+<script>
+  const cd = cdHienTai();
+  const goc = document.getElementById("goc");
+  const ct = veCongThuc(cd);
+  const mo = (ten, tom, than, { mo: dangMo = false } = {}) => {
+    const t = h("span", { class: "b-mo__tom" });
+    const ve = () => { t.textContent = typeof tom === "function" ? tom() : tom; };
+    nghe.push(ve); ve();
+    return h("details", { class: "b-mo", open: dangMo }, h("summary", null, h("span", { class: "b-mo__ten" }, ten), t), h("div", { class: "b-mo__than" }, than));
+  };
+  const trai = h("div", { class: "b-trai" },
+    h("div", { class: "tk-chon" }, veChonCD()),
+    mo("Cách đo và giá gốc", () => `Theo số lượng ${cd.donVi}${cd.nguong ? `, ngưỡng ${dinhDang(cd.nguong)}` : ""}`, khoiCachDo(cd), { mo: true }),
+    mo("Bậc giá", () => `${cd.bac.length} bậc cho ${cd.to.length} tổ`, khoiBac(cd), { mo: true }),
+    mo("Phụ thu theo tuỳ chọn", () => cd.phuThu.length ? `${cd.phuThu.length} khoản` : "Chưa dùng", khoiPhuThu(cd), { mo: !!cd.phuThu.length }),
+    mo("Hệ số nhân", () => cd.heSo.length ? `${cd.heSo.length} hệ số` : "Chưa dùng", khoiHeSo(cd)),
+    mo("Tiền canh máy", cd.canh ? "Chia theo số lần chạy" : "Chưa dùng", khoiCanh(cd), { mo: !!cd.canh }),
+    mo("Việc phát sinh", () => cd.phatSinh.length ? `${cd.phatSinh.length} việc` : "Chưa dùng", khoiPhatSinh(cd)),
+  );
+  const phai = h("aside", { class: "b-phai", "aria-label": "Xem trước tiền" },
+    h("div", { class: "b-the-phai" }, h("div", { class: "b-the-phai__dau" }, "Thử với số liệu mẫu"), h("div", { class: "b-the-phai__than" }, veThu(cd))),
+    h("div", { class: "b-the-phai" }, h("div", { class: "b-the-phai__dau" }, "Công thức máy ráp"),
+      h("div", { class: "b-the-phai__than" }, veThuTu(cd), ct.hop, h("div", { class: "tk-loi", style: "margin-top:var(--sp-3)" }, h("span", { class: "tk-phu" }, "Chỉ để đọc."), ct.nut), ct.ctay)));
+  goc.append(...veKhungDau(cd, "B"), h("div", { class: "b-luoi" }, trai, phai));
+</script>
+</body>
+</html>

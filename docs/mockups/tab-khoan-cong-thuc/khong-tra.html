@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cờ không trả lồng vào Sổ sản lượng của màn Khoán theo tổ</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+<style>
+  .kt-so { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  .kt-so th { text-align: left; color: var(--ash); font-size: var(--fs-xs); font-weight: var(--fw-medium); background: var(--paper); border-bottom: 1.5px solid var(--rule); padding: 6px var(--sp-3); white-space: nowrap; }
+  .kt-so td { padding: 6px var(--sp-3); border-bottom: 1px solid var(--rule-hair); vertical-align: top; }
+  .kt-so .r { text-align: right; }
+  .kt-so .ngay td { background: var(--paper); }
+  .kt-so tr.dong:hover td { background: var(--rule-hair); }
+  .kt-so tr.dong { cursor: pointer; }
+  .kt-sub { color: var(--ash); font-size: var(--fs-xs); }
+  .kt-gach { color: var(--ash-2); text-decoration: line-through; }
+  .kt-tienco { position: relative; }
+  .kt-pop { position: absolute; right: 0; top: calc(100% - 4px); z-index: 5; width: 300px; padding: var(--sp-3); background: var(--canvas); border: 1px solid var(--rule); border-radius: var(--r-3); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0,0,0,.12)); display: grid; gap: var(--sp-2); text-align: left; }
+  .kt-pop label { color: var(--ash); font-size: var(--fs-xs); }
+  .kt-pop select, .kt-pop input { width: 100%; }
+  .kt-h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+</style>
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const LY_DO = [["", "Trả bình thường"], ["khong_thay_lenh", "Không thấy lệnh"], ["du_so_luong", "Dư số lượng"], ["thieu_npl", "Thiếu NPL"], ["khac", "Khác"]];
+  const rows = [
+    { ngay: "Thứ Năm 05/12", dong: [
+      { lenh: "LSX-2412-021", ten: "Hộp quà Tết", khach: "Đại Thắng Lợi", qc: "Giấy Ivory 300 gsm, 52 x 74", cd: "Bế", bac: "Khuôn loại 2", tc: ["Khuôn mới"], sl: 5000, may: 480000, kt: { ly: "du_so_luong", gc: "", boi: "Kế toán Thu Hà", luc: "10/12 09:14" }, ng: "Hùng, Mai, Đạt" },
+      { lenh: "LSX-2412-024", ten: "Túi giấy", khach: "Hải Phát", qc: "Kraft 150 gsm, 45 x 65", cd: "Bế", bac: "Khuôn loại 1", tc: [], sl: 2500, may: 255000, kt: null, ng: "Hùng, Mai, Đạt" },
+    ] },
+    { ngay: "Thứ Hai 09/12", dong: [
+      { lenh: "LSX-2412-030", ten: "Hộp bánh", khach: "Đại Thắng Lợi", qc: "Ivory 250 gsm, 48 x 70", cd: "Bế", bac: "Khuôn loại 3", tc: ["Bế nổi"], sl: 3200, may: 360000, kt: null, ng: "Sơn, Lan" },
+    ] },
+  ];
+  let mo = "0-0";
+  const goc = document.getElementById("goc");
+  const nhan = (k) => (LY_DO.find((x) => x[0] === k) || [])[1];
+  function ve() {
+    goc.replaceChildren(h("div", { class: "ct-trang" },
+      h("div", { class: "ct-giu", style: "margin-bottom:var(--sp-3)" }, h("span", { class: "tk-phu" }, "Giữ nguyên như hiện nay"), ["Quỹ tổ", "Chia cho người", "Hỏng máy, dừng máy"].map((x) => h("span", { class: "tk-the" }, x)), h("span", { class: "tk-phu" }, "Chỉ vẽ phần Sổ sản lượng, ô Tiền có thêm lựa chọn")),
+      h("div", { class: "ct-drawer", style: "padding:var(--sp-4) var(--sp-5)" },
+        h("h3", { class: "kt-h3" }, "Sổ sản lượng"),
+        h("table", { class: "kt-so" },
+          h("thead", null, h("tr", null, ["Lệnh sản xuất", "Khách hàng", "Giấy và quy cách (cm)", "Công đoạn", "Tuỳ chọn", "Số lượng", "Tiền", "Người tham gia", "Ghi chú"].map((c, i) => h("th", { class: i === 5 || i === 6 ? "r" : "" }, c)))),
+          ...rows.flatMap((g, gi) => [
+            h("tbody", null, h("tr", { class: "ngay" }, h("td", { colspan: 5 }, g.ngay), h("td", { class: "r kt-sub" }, "tổng"), h("td", { class: "r" }, tien(g.dong.reduce((t, l) => t + (l.kt ? 0 : l.may), 0))), h("td"), h("td"))),
+            h("tbody", null, g.dong.map((l, li) => {
+              const id = `${gi}-${li}`, dangMo = mo === id;
+              return h("tr", { class: "dong", onclick: (e) => { if (e.target.closest(".kt-pop")) return; mo = dangMo ? "" : id; ve(); } },
+                h("td", null, h("div", null, l.lenh), h("div", { class: "kt-sub" }, l.ten)),
+                h("td", null, l.khach), h("td", null, h("div", null, l.qc)),
+                h("td", null, l.cd, h("div", { class: "kt-sub" }, l.bac),
+                  l.kt ? h("div", null, h("span", { class: "tk-the tk-the--vang" }, `Không trả: ${nhan(l.kt.ly)}`)) : null),
+                h("td", null, l.tc.map((t) => h("span", { class: "tk-the tk-the--xanh", style: "margin-right:4px" }, t))),
+                h("td", { class: "r" }, dinhDang(l.sl)),
+                h("td", { class: "r kt-tienco" },
+                  l.kt ? [h("div", null, "0 đ"), h("div", { class: "kt-sub kt-gach" }, tien(l.may))] : tien(l.may),
+                  dangMo ? h("div", { class: "kt-pop" },
+                    h("label", null, "Tiền của lần ghi này"),
+                    (() => { const s = h("select", { class: "tk-o tk-o--chu", "aria-label": "Lý do không trả" }, LY_DO.map((x) => h("option", { value: x[0], selected: (l.kt ? l.kt.ly : "") === x[0] }, x[1])));
+                      s.addEventListener("change", () => { l.kt = s.value ? { ly: s.value, gc: "", boi: "Kế toán Thu Hà", luc: "14/12 10:02" } : null; ve(); }); return s; })(),
+                    l.kt && l.kt.ly === "khac" ? h("input", { class: "tk-o tk-o--chu", placeholder: "Ghi lý do khác, bắt buộc", "aria-label": "Lý do khác" }) : null,
+                    h("span", { class: "tk-phu" }, l.kt ? `Bật bởi ${l.kt.boi}, ${l.kt.luc}. Sản lượng vẫn tính cho lệnh, tiền ra 0 đ.` : "Chọn một lý do để không trả tiền lần ghi này. Sản lượng vẫn tính cho lệnh.")) : null),
+                h("td", null, l.ng), h("td", null));
+            }))]))),
+      h("div", { class: "ct-doc", style: "margin-top:var(--sp-3)" }, "Bấm vào dòng để mở ô Tiền, chọn lý do ngay trong đó, không thêm nút nào lên từng dòng. Chỉ người có quyền sửa khoán thấy lựa chọn này. Tên người bật và thời điểm do máy chủ ghi theo tài khoản và có trong Nhật ký. Lần ghi không trả không vào quỹ tổ và không chia cho người làm.")));
+  }
+  ve();
+</script>
+</body>
+</html>

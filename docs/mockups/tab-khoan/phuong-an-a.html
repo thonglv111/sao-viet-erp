@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán, phương án A: một cột các khối xếp dọc</title>
+<link rel="stylesheet" href="chung.css">
+<style>
+  .a-thutu { margin-bottom: var(--sp-4); }
+  .a-cuoi { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+</style>
+</head>
+<body>
+<div class="tk-khung" id="goc"></div>
+<script src="chung.js"></script>
+<script src="khoi.js"></script>
+<script>
+  const cd = cdHienTai();
+  const goc = document.getElementById("goc");
+  const ct = veCongThuc(cd);
+  goc.append(
+    ...veKhungDau(cd, "A"),
+    h("div", { class: "tk-chon" }, veChonCD()),
+    h("div", { class: "a-thutu" }, veThuTu(cd)),
+    vo("1", "Cách đo và giá gốc", "Máy tính tiền của mỗi lần ghi từ đây, rồi cộng phụ thu và nhân hệ số.", khoiCachDo(cd)),
+    vo("2", "Bậc giá", "Một thông số quyết định lần ghi ăn giá nào. Giá mỗi bậc khai riêng cho từng tổ.", khoiBac(cd), { bangRong: true }),
+    vo("3", "Phụ thu theo tuỳ chọn", "Thợ tick hoặc gõ số ở lần ghi thì cộng thêm tiền.", khoiPhuThu(cd), { bangRong: true }),
+    vo("4", "Hệ số nhân", "Thợ tick thì nhân cả dòng tiền hoặc nhân số lượng.", khoiHeSo(cd), { bangRong: true }),
+    vo("5", "Tiền canh máy", "Một khoản cố định cho cả lệnh, chia theo số lần chạy.", khoiCanh(cd), { bangRong: !!cd.canh }),
+    vo("6", "Việc phát sinh", "Không cộng vào sản lượng, giá khai cùng kiểu với bảng trên.", khoiPhatSinh(cd), { bangRong: !!cd.phatSinh.length }),
+    vo("7", "Công thức máy ráp", "Tự sinh từ các khối trên, chỉ để đọc. Chỉ khi trường hợp lạ mới cần tự viết.",
+      h("div", null, ct.hop, h("div", { class: "tk-loi", style: "margin-top:var(--sp-3)" }, h("span", { class: "tk-phu" }, "Bật tự viết thì các khối 2 đến 5 thôi tác dụng."), ct.nut), ct.ctay)),
+    vo("8", "Thử với số liệu mẫu", "Gõ vài con số để thấy ra bao nhiêu tiền trước khi lưu.", veThu(cd)),
+  );
+</script>
+</body>
+</html>

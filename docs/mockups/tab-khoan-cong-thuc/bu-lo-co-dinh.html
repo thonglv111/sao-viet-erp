@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bù lỗ cố định theo tháng trong hồ sơ lương</title>
+<link rel="stylesheet" href="../tab-khoan/chung.css">
+<link rel="stylesheet" href="ct.css">
+</head>
+<body>
+<div id="goc"></div>
+<script src="ct.js"></script>
+<script>
+  const s = { che: "co_dinh", muc: 8000000, khoan: 5000000, tangCa: 600000, congThem: 200000, congBuLo: 26, luongCong: 7000000 };
+  const goc = document.getElementById("goc");
+  function ve() {
+    const bu = s.che === "co_dinh" ? s.muc : s.luongCong;
+    const thieu = Math.max(0, bu - s.khoan);
+    const lay = thieu > 0;
+    const tong = Math.max(bu, s.khoan) + s.tangCa + s.congThem;
+    const so = (k, hau) => { const i = h("input", { class: "tk-o", value: dinhDang(s[k]), inputmode: "decimal", "aria-label": k }); i.addEventListener("change", () => { s[k] = doiSo(i.value); ve(); }); return h("span", { class: "tk-tien", "data-hau": hau }, i); };
+    const radio = (v, ten, goi) => h("label", { class: "tk-tick", style: "align-items:flex-start;gap:var(--sp-2)" },
+      (() => { const i = h("input", { type: "radio", name: "che", checked: s.che === v }); i.addEventListener("change", () => { s.che = v; ve(); }); return i; })(),
+      h("span", null, h("span", null, ten), h("br"), h("span", { class: "tk-phu" }, goi)));
+    goc.replaceChildren(h("div", { class: "ct-trang" }, h("div", { class: "ct-drawer" },
+      h("div", { class: "ct-drawer__dau" }, h("div", null, h("div", { class: "ct-drawer__nho" }, "Hồ sơ lương"), h("div", { class: "ct-drawer__ten" }, "Nguyễn Văn Hùng, tổ Bế A")), h("span", { class: "tk-phu" }, "Hiệu lực từ 01/12/2026")),
+      h("div", { class: "tk-tabs", style: "margin:0 var(--sp-6)" }, ["Lương và phụ cấp", "Bù lỗ", "Bảo hiểm và thuế", "Nhật ký"].map((t) => h("button", { type: "button", class: "tk-tab" + (t === "Bù lỗ" ? " is-on" : "") }, t))),
+      h("div", { class: "ct-drawer__than" },
+        h("div", { class: "ct-giu" }, h("span", { class: "tk-phu" }, "Giữ nguyên như hiện nay"), ["Lương vị trí", "Trách nhiệm", "Phụ cấp"].map((x) => h("span", { class: "tk-the" }, x)), h("span", { class: "tk-phu" }, "Tổ Bế A đang bật Lương khoán")),
+        h("section", { class: "ct-khoi" },
+          h("div", { class: "ct-khoi__dau" }, h("span", { class: "ct-khoi__ten" }, "Cách tính bù lỗ"), h("span", { class: "tk-phu" }, "Bù lỗ là mức lương tối thiểu trong tháng khi tiền khoán thấp")),
+          h("div", { class: "ct-khoi__than", style: "display:grid;gap:var(--sp-4)" },
+            radio("theo_cong", "Theo công đi làm (như hiện nay)", "Đơn giá ngày cộng phụ cấp nhân số công trong tháng."),
+            radio("co_dinh", "Mức cố định theo tháng", "Tháng nào cũng lấy mức này, không nhân theo công."),
+            s.che === "co_dinh" ? h("div", { style: "display:flex;gap:var(--sp-3);align-items:center;margin-left:28px" }, h("span", { class: "tk-phu" }, "Mức bù lỗ"), h("span", { style: "width:180px" }, so("muc", "đ")), h("span", { class: "tk-phu" }, "một tháng")) : null)),
+        h("section", { class: "ct-khoi" },
+          h("div", { class: "ct-khoi__dau" }, h("span", { class: "ct-khoi__ten" }, "Xem thử kỳ lương"), h("span", { class: "tk-phu" }, "Số thử, không lưu")),
+          h("div", { class: "ct-khoi__than" }, h("table", { class: "tk-bang" },
+            h("tbody", null,
+              h("tr", null, h("td", null, "Tiền khoán trong tháng"), h("td", { class: "so", style: "width:200px" }, so("khoan", "đ"))),
+              h("tr", null, h("td", null, s.che === "co_dinh" ? "Mức bù lỗ cố định" : "Bù lỗ theo công"), h("td", { class: "so" }, tien(bu))),
+              h("tr", null, h("td", null, "Lấy ", h("span", { class: "tk-the " + (lay ? "tk-the--vang" : "tk-the--la") }, lay ? "mức bù lỗ" : "tiền khoán"), h("span", { class: "tk-phu" }, lay ? `  khoán thấp hơn ${tien(thieu)}, trả bù phần thiếu` : "  khoán đã đủ, không trả bù")), h("td", { class: "so" }, tien(Math.max(bu, s.khoan)))),
+              h("tr", null, h("td", null, "Cộng sau: tăng ca khoán"), h("td", { class: "so" }, so("tangCa", "đ"))),
+              h("tr", null, h("td", null, "Cộng sau: cộng thêm"), h("td", { class: "so" }, so("congThem", "đ"))),
+              h("tr", null, h("td", null, "Lương sản lượng cuối kỳ"), h("td", { class: "so", style: "font-size:var(--fs-lg)" }, tien(tong)))))),
+        ),
+        h("div", { class: "ct-doc" }, "Tiền ở màn này chỉ người có quyền xem lương thấy. Đổi mức chỉ có hiệu lực từ ngày hiệu lực của hồ sơ, kỳ đã tính không đổi.")),
+      h("div", { class: "ct-drawer__chan" }, h("button", { type: "button", class: "tk-btn" }, "Hủy"), h("button", { type: "button", class: "tk-btn tk-btn--chinh" }, "Lưu thay đổi")))));
+  }
+  ve();
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Khoán, phương án C: một bảng giá kiểu Excel, dòng là tổ</title>
+<link rel="stylesheet" href="chung.css">
+<style>
+  .c-luoi { background: var(--canvas); border: 1px solid var(--rule); border-radius: var(--r-5); overflow: hidden; margin-bottom: var(--sp-4); }
+  .c-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--rule-soft); }
+  .c-thanh__o { display: flex; align-items: center; gap: var(--sp-2); }
+  .c-thanh__o .tk-tien { width: 130px; }
+  .c-bang { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  .c-bang th, .c-bang td { border-bottom: 1px solid var(--rule-hair); border-right: 1px solid var(--rule-hair); padding: 0; height: 34px; }
+  .c-bang th { background: var(--paper); color: var(--ash); font-weight: var(--fw-medium); font-size: var(--fs-xs); text-align: center; border-bottom: 1px solid var(--rule); padding: 0 6px; }
+  .c-bang thead tr:last-child th { border-bottom: 1.5px solid var(--rule); }
+  .c-bang th.nhom { color: var(--ink); border-bottom: 1px solid var(--rule-soft); }
+  .c-bang th.nhan-to, .c-bang td.nhan-to { text-align: left; padding: 0 var(--sp-3); min-width: 104px; }
+  .c-bang td.nhan-to { background: var(--paper); color: var(--ink); }
+  .c-bang th.dk { background: var(--canvas); font-weight: var(--fw-regular); height: 30px; }
+  .c-bang tbody tr:hover td { background: var(--rule-hair); }
+  .c-bang tbody tr:hover td.nhan-to { background: var(--rule-hair); }
+  .c-bang td .tk-o { border: 0; border-radius: 0; height: 33px; background: transparent; }
+  .c-bang td .tk-o:focus { box-shadow: inset 0 0 0 2px var(--rust); }
+  .c-bang td .tk-tien .tk-o { padding-right: 18px; }
+  .c-bang td.chung { text-align: center; background: var(--canvas); }
+  .c-bang td { min-width: 96px; }
+  .c-bang td.nhan-to { min-width: 104px; }
+  .c-bang td.chung { min-width: 80px; }
+  .c-bang th input.ten { font-weight: var(--fw-regular); border: 0; background: transparent; text-align: center; width: 100%; color: var(--ink); font-size: var(--fs-xs); height: 28px; }
+  .c-bang th input.ten:focus { outline: 2px solid var(--rust); }
+  .c-chu-gt { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); font-size: var(--fs-2xs); }
+  .c-cuon { overflow-x: auto; }
+  .c-duoi { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--sp-4); align-items: start; }
+  .c-ghi { color: var(--ash); font-size: var(--fs-xs); padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--rule-soft); }
+</style>
+</head>
+<body>
+<div class="tk-khung" id="goc"></div>
+<script src="chung.js"></script>
+<script src="khoi.js"></script>
+<script>
+  const cd = cdHienTai();
+  const goc = document.getElementById("goc");
+  const ct = veCongThuc(cd);
+  const t = cd.bacTheo;
+  const coCD = cd.bac.some((b) => b.cd.some((x) => x != null));
+  const nhanDG = cd.chuCD === "Giá bài" ? "Tờ rớt" : "Đơn giá";
+  const cotBac = coCD ? 2 : 1;
+
+  // ----- thanh công cụ trên lưới: ngưỡng, trùng khuôn
+  const thanh = h("div", { class: "c-thanh" }, veChonCD());
+  const oNg = h("input", { class: "tk-o", value: dinhDang(cd.nguong), "aria-label": "Ngưỡng số lượng" });
+  oNg.addEventListener("input", () => { cd.nguong = doiSo(oNg.value) || 0; baoDoi(); });
+  oNg.addEventListener("blur", () => { oNg.value = dinhDang(cd.nguong); });
+  thanh.append(h("div", { class: "c-thanh__o" }, h("span", { class: "tk-chon__nhan" }, "Đo theo số lượng, ngưỡng"), h("span", { class: "tk-tien", "data-hau": cd.donVi === "tờ" ? "tờ" : "sp" }, oNg)));
+  if (cd.trungKhuon) thanh.append(oTick(cd, "trungKhuon", "Bỏ giá cố định khi trùng khuôn"));
+  thanh.append(h("span", { class: "tk-phu" }, "Ô trống là tổ không chạy mục đó."));
+
+  // ----- bảng: dòng là tổ
+  const nhomDau = h("tr", null, h("th", { rowspan: 3, class: "nhan-to" }, "Tổ"),
+    h("th", { class: "nhom", colspan: cd.bac.length * cotBac }, `Bậc giá, chia theo ${t.kieu === "tick" ? "tick tuỳ chọn" : t.ten.toLowerCase()}`),
+    cd.phuThu.length ? h("th", { class: "nhom", colspan: cd.phuThu.length }, "Phụ thu cộng thêm") : null,
+    cd.heSo.length ? h("th", { class: "nhom", colspan: cd.heSo.length }, "Hệ số nhân") : null,
+    cd.canh ? h("th", { class: "nhom" }, "Tiền canh") : null,
+    cd.phatSinh.length ? h("th", { class: "nhom", colspan: cd.phatSinh.length }, "Việc phát sinh") : null);
+  const hangTen = h("tr", null,
+    cd.bac.map((b) => h("th", { colspan: cotBac }, oChu(b, "ten", "Tên bậc"))).map((th) => { th.querySelector("input").className = "ten"; return th; }),
+    cd.phuThu.map((p) => h("th", { rowspan: 2, title: p.theo === "to" ? `Mỗi ${cd.donVi}` : "Mỗi lần" }, p.ten, h("div", { class: "tk-phu" }, p.theo === "to" ? `đ mỗi ${cd.donVi}` : "đ mỗi lần"))),
+    cd.heSo.map((x) => h("th", { rowspan: 2, title: x.nhan === "dong" ? "Nhân cả dòng tiền" : "Nhân số lượng" }, cd.tuyChon.find((q) => q.ma === x.tc).ten, h("div", { class: "tk-phu" }, x.nhan === "dong" ? "nhân cả dòng" : "nhân số lượng"))),
+    cd.canh ? h("th", { rowspan: 2 }, "đ mỗi lệnh", h("div", { class: "tk-phu" }, "chia số lần chạy")) : null,
+    cd.phatSinh.map((p) => h("th", { rowspan: 2 }, p.ten)));
+  const hangDK = h("tr", null, cd.bac.map((b) => h("th", { class: "dk", colspan: cotBac },
+    t.kieu === "tick" ? h("div", { class: "c-chu-gt" }, t.cot.map((c) => h("span", { class: "tk-the" }, `${b.dk[c] === "co" ? "có" : "không"} ${cd.tuyChon.find((q) => q.ma === c).ten.toLowerCase().replace("in mực ", "").replace("chạy mực ", "").replace("uv", "UV")}`)))
+      : t.kieu === "so" ? h("span", { class: "tk-phu" }, `${t.ten} ${b.tu}`) : coCD ? "" : h("span", { class: "tk-phu" }, nhanDG.toLowerCase()))));
+  // dòng nhãn con (giá cố định / tờ rớt) chỉ khi có 2 cột mỗi bậc
+  const hangCon = coCD ? h("tr", null, cd.bac.map(() => [h("th", null, "Giá cố định"), h("th", null, nhanDG)]), h("th", { style: "display:none" })) : null;
+  const dau = [nhomDau, hangTen, coCD ? hangCon : hangDK];
+  if (coCD) { dau[1] = hangTen; hangDK.querySelectorAll("th").forEach((th) => th.remove()); }
+
+  const dong = cd.to.map((to, i) => h("tr", null,
+    h("td", { class: "nhan-to" }, to),
+    cd.bac.map((b) => [coCD ? h("td", null, oSo(b.cd, i, { nhan: `Giá cố định ${b.ten} ${to}` })) : null, h("td", null, oSo(b.dg, i, { nhan: `${nhanDG} ${b.ten} ${to}` }))]),
+    cd.phuThu.map((p) => h("td", null, oSo(p.gia, i, { nhan: `${p.ten} ${to}` }))),
+    i === 0 ? cd.heSo.map((x) => h("td", { class: "chung", rowspan: cd.to.length }, h("span", { style: "display:inline-block;width:72px" }, oSo(x, "he", { hau: "×", nhan: `Hệ số ${x.ten}` })))) : null,
+    cd.canh ? h("td", null, oSo(cd.canh.gia, i, { nhan: `Tiền canh ${to}` })) : null,
+    cd.phatSinh.map((p) => h("td", null, oSo(p.gia, i, { nhan: `${p.ten} ${to}` })))));
+
+  // hàng điều kiện của bậc theo tick/số đặt riêng dưới tên bậc (khi có 2 cột mỗi bậc)
+  const bangEl = h("table", { class: "c-bang" }, h("thead", null, dau.filter(Boolean)), h("tbody", null, dong));
+  if (coCD) {
+    const coDK = t.kieu === "tick";   // bậc theo số đã nói rõ ở tên bậc nên không thêm hàng điều kiện
+    if (coDK) {
+      const dk = h("tr", null, cd.bac.map((b) => h("th", { class: "dk", colspan: cotBac },
+        h("div", { class: "c-chu-gt" }, t.cot.map((c) => h("span", { class: "tk-the" }, `${b.dk[c] === "co" ? "có" : "không"} ${cd.tuyChon.find((q) => q.ma === c).ten.toLowerCase().replace("in mực ", "").replace("chạy mực ", "").replace("uv", "UV")}`))))));
+      bangEl.tHead.insertBefore(dk, bangEl.tHead.rows[2]);
+    }
+    const so = coDK ? 3 : 2;
+    bangEl.tHead.rows[1].querySelectorAll("th[rowspan]").forEach((th) => th.setAttribute("rowspan", so));
+    const nhanCon = bangEl.tHead.rows[so];
+    const thua = nhanCon.querySelector("th[style]"); if (thua) thua.remove();
+    nhomDau.querySelector("th").setAttribute("rowspan", so + 1);
+  } else {
+    bangEl.tHead.rows[1].querySelectorAll("th[rowspan]").forEach((th) => th.setAttribute("rowspan", 2));
+    nhomDau.querySelector("th").setAttribute("rowspan", 3);
+  }
+
+  const luoi = h("div", { class: "c-luoi" }, thanh, h("div", { class: "c-cuon" }, bangEl),
+    h("div", { class: "c-ghi" }, "Tên bậc và điều kiện của bậc sửa ngay trên đầu cột. Giá nào để trống thì tổ đó không ăn giá ấy."));
+  const thu = h("div", { class: "tk-khoi", style: "margin:0" }, h("div", { class: "tk-khoi__dau" }, h("span", { class: "tk-khoi__ten" }, "Thử với số liệu mẫu")), h("div", { class: "tk-khoi__than" }, veThu(cd)));
+  const cong = h("div", { class: "tk-khoi", style: "margin:0" }, h("div", { class: "tk-khoi__dau" }, h("span", { class: "tk-khoi__ten" }, "Công thức máy ráp"), h("span", { class: "tk-khoi__goi" }, "Chỉ để đọc.")),
+    h("div", { class: "tk-khoi__than" }, veThuTu(cd), ct.hop, h("div", { class: "tk-loi", style: "margin-top:var(--sp-3)" }, h("span", { class: "tk-phu" }, "Bật tự viết thì bảng giá thôi tác dụng."), ct.nut), ct.ctay));
+  goc.append(...veKhungDau(cd, "C"), luoi, h("div", { class: "c-duoi" }, cong, thu));
+</script>
+</body>
+</html>
