@@ -779,6 +779,19 @@ function KhoiDuyetBaoGia({ d, acts, coQuyenDuyet, coTheTaoBanMoi, ghiChu, doiGhi
     ? `${ten(d.exception_decided_by_name)}${d.exception_decided_at ? ` lúc ${fmtDateTime(d.exception_decided_at)}` : ""}`
     : "";
 
+  if (d.status === "draft" && d.exception_required) {
+    // Nháp đặc thù: cho Sale biết VÌ SAO phải trình duyệt. Không ô gõ, không nút: Trình duyệt đã ở thanh nút.
+    return (
+      <div className="duyet-khoi" role="region" aria-label="Báo giá đặc thù">
+        <div className="duyet-khoi__dong">Báo giá đặc thù, phải trình duyệt trước khi gửi khách.</div>
+        <div className="duyet-khoi__chips">
+          {d.exceptions.map((e) => <span key={e.key} className="duyet-chip duyet-chip--vang">{e.label}</span>)}
+          {d.markup_pct != null && <span className="duyet-chip duyet-chip--xam">Lợi nhuận {d.markup_pct}%</span>}
+          <span className="duyet-chip duyet-chip--xam">Tổng {numf(d.total)} đ</span>
+        </div>
+      </div>
+    );
+  }
   if (d.status === "pending_approval") {
     return (
       <div className="duyet-khoi" role="region" aria-label="Duyệt báo giá">
