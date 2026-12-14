@@ -216,3 +216,8 @@ def test_migration_cap_ma_va_gan_contact_id_theo_ten(client):
         assert db.get(Quote, qid2).contact_id is None
         assert db.get(Order, oid).contact_id == ids[0]
     assert t
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

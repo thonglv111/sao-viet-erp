@@ -48,3 +48,8 @@ def test_excel_khau_hao_theo_o_thao_tac(client):
                                      can_delete=True))
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

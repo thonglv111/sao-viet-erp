@@ -561,8 +561,9 @@ tính giá mẫu}.
 
 \begin{boicanh}
 Báo giá lập từ phiếu tính giá, không lập tay. Nút \oo{Báo giá mới} ở màn \duong{Kinh doanh > Báo giá in ấn} cũng
-đưa về màn Tính giá để chọn phiếu. Báo giá đi qua các trạng thái: Nháp, (Chờ duyệt, Đã duyệt nếu là báo giá đặc
-thù), Đã gửi khách, Khách đồng ý hoặc Từ chối, Đã lên đơn.
+đưa về màn Tính giá để chọn phiếu. Mọi báo giá đều phải trình duyệt. Báo giá đi qua các trạng thái: Nháp, Chờ
+duyệt, Đã duyệt, Đã gửi khách, Khách đồng ý hoặc Từ chối, Đã lên đơn. Chỉ báo giá đã được duyệt mới có nút
+\oo{Xem bản in}.
 \end{boicanh}
 
 \subsection{Đặt giá bán}\label{bao-gia-gia}
@@ -587,9 +588,8 @@ làm tròn tới đồng, lợi nhuận tự tính lại như khi gõ thẳng gi
 \so{6} \oo{Kê}: phần chi lại cho người bên khách, cộng thêm vào giá bán. Cột cuối là \oo{Giá bán sau kê}, là giá
 in trên báo giá gửi khách.
 
-\so{7} \oo{Xem bản in}: xem trước bản báo giá gửi khách, in hoặc lưu PDF.
-
-\so{8} \oo{Gửi khách}. Báo giá đặc thù thì nút này là \oo{Trình duyệt} (mục \ref{dac-thu}).
+\so{7} \oo{Trình duyệt}: báo giá nháp chưa có nút \oo{Xem bản in} và chưa gửi khách được, phải trình duyệt trước
+(mục \ref{dac-thu}).
 
 Dưới mỗi sản phẩm có \oo{Sửa diễn giải} (dòng mô tả in trên báo giá) và \oo{Thêm ảnh minh họa}.
 
@@ -610,18 +610,24 @@ phiếu}. Báo giá đã gửi khách thì bấm \oo{Tạo phiên bản mới th
 \oo{Lịch sử phiên bản}.
 
 \Needspace*{12\baselineskip}
-\subsection{Báo giá đặc thù phải trình duyệt}\label{dac-thu}
+\subsection{Trình duyệt, in và gửi khách}\label{dac-thu}
 
-Báo giá là đặc thù khi rơi vào một trong ba trường hợp: từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, hoặc chiết
-khấu, lợi nhuận, kê nằm ngoài rào giá của khách. Khi đó báo giá hiện khối \oo{Báo giá đặc thù, cần duyệt} và nút
-\oo{Gửi khách} đổi thành \oo{Trình duyệt}.
+Báo giá nháp chỉ đi tiếp được bằng nút \oo{Trình duyệt}. Chưa duyệt thì không có nút \oo{Xem bản in} và không gửi
+khách hay ghi khách chốt được.
 
 \begin{enumerate}
 \item Bấm \oo{Trình duyệt}. Báo giá sang \oo{Chờ duyệt} và người duyệt nhận thông báo.
-\item Người có quyền duyệt (thường là giám đốc) mở báo giá, bấm \oo{Duyệt} hoặc \oo{Từ chối} kèm lý do.
-\item Được duyệt thì báo giá sang \oo{Đã duyệt}, bạn bấm \oo{Gửi khách}. Bị từ chối thì bấm \oo{Tạo phiên bản
-mới}, sửa giá rồi trình lại.
+\item Người có quyền duyệt (thường là giám đốc) mở báo giá. Khối duyệt nằm ngay đầu trang, dưới tên và trạng
+thái, phía trên bảng giá: có ô \oo{Lý do / ý kiến} và hai nút \oo{Duyệt}, \oo{Từ chối}. Lý do bắt buộc ở cả hai
+nút. Người không có quyền duyệt chỉ thấy một dòng \oo{Đang chờ duyệt}.
+\item Được duyệt thì báo giá sang \oo{Đã duyệt}, khối đầu trang còn một dòng ghi ai duyệt, lúc nào, ý kiến gì.
+Nút \oo{Xem bản in} hiện ra, bạn bấm \oo{Gửi khách}. Bị từ chối thì khối đầu trang ghi ai từ chối và lý do, bấm
+\oo{Tạo phiên bản mới} ngay trong khối, sửa giá rồi trình lại.
 \end{enumerate}
+
+Báo giá là đặc thù khi rơi vào một trong ba trường hợp: từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, hoặc chiết
+khấu, lợi nhuận, kê nằm ngoài rào giá của khách. Báo giá đặc thù hiện thêm khối \oo{Báo giá đặc thù, cần duyệt}
+liệt kê lý do để người duyệt cân nhắc. Báo giá thường vẫn phải duyệt, chỉ không có khối này.
 
 \Needspace*{14\baselineskip}
 \subsection{Gửi khách và ghi kết quả}\label{bao-gia-ket-qua}
@@ -867,8 +873,8 @@ Mỗi phiếu ra một báo giá. Bấm \oo{Nhân bản} trên phiếu, sửa ph
 Báo giá đã gửi bị khoá. Bấm \oo{Khách từ chối} với lý do \q{xin giảm giá}, rồi \oo{Tạo phiên bản mới}, sửa giá và gửi
 lại. Các bản cũ xem ở \oo{Lịch sử phiên bản}, nút \oo{So sánh} đặt hai bản cạnh nhau.
 
-\item[Không thấy nút Gửi khách, chỉ có Trình duyệt.]
-Báo giá đặc thù (mục \ref{dac-thu}). Trình duyệt, chờ giám đốc duyệt rồi mới gửi khách được.
+\item[Không thấy nút Gửi khách hay Xem bản in, chỉ có Trình duyệt.]
+Báo giá nào cũng phải duyệt trước (mục \ref{dac-thu}). Trình duyệt, chờ giám đốc duyệt rồi mới in và gửi khách được.
 
 \item[Không chốt được đơn.]
 Đọc các dòng đỏ trong ô \oo{Chốt đơn}: thường thiếu số PO hoặc ngày giao cam kết. Bấm \oo{Sửa} để điền.

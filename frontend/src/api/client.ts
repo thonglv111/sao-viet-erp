@@ -5342,6 +5342,10 @@ export interface QuotationDetail {
   exception_required: boolean;
   exception_status: "none" | "pending" | "approved" | "rejected" | "stale";
   exception_cleared: boolean;
+  // Bản Sao Việt Nhật: mọi báo giá in ấn phải trình duyệt (`phai_duyet`), duyệt xong mới được in (`duoc_in`).
+  // Hà Phương: phai_duyet = false, duoc_in = true. Thiếu field ⇒ coi như bản cũ.
+  phai_duyet?: boolean;
+  duoc_in?: boolean;
   exceptions: { key: string; label: string }[];
   exception_note: string | null;
   markup_pct: number | null;

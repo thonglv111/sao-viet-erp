@@ -37,7 +37,7 @@ def _khach(ten: str) -> int:
 
 # --- Báo giá ------------------------------------------------------------------------------------
 
-def test_bao_gia_hien_nguoi_duyet_va_loc_theo_ket_qua_duyet(client):
+def test_bao_gia_hien_nguoi_duyet_va_loc_theo_ket_qua_duyet(client, monkeypatch):
     t = _token(client)
     cho = _make_high_value_quote(client, t)
     duyet = _make_high_value_quote(client, t)
@@ -52,6 +52,10 @@ def test_bao_gia_hien_nguoi_duyet_va_loc_theo_ket_qua_duyet(client):
                 headers=_h(t))
     client.post(f"/api/quotations/{tu_choi['id']}/approval", json={"decision": "rejected", "note": "cao"},
                 headers=_h(t))
+    # "Không cần duyệt" = báo giá đã gửi mà không qua duyệt (dữ liệu cũ / bản Hà Phương). Từ 15/12/2026 bản Sao Việt
+    # Nhật không gửi thẳng từ Nháp được, nên dựng ca này ở chế độ Hà Phương.
+    from app.config import settings
+    monkeypatch.setattr(settings, "phan_he_bat", "thuong_mai")
     r = client.post(f"/api/quotations/{thuong['id']}/transition", json={"to_status": "sent"}, headers=_h(t))
     assert r.status_code == 200, r.text
 

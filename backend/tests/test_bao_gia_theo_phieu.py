@@ -205,3 +205,8 @@ def test_so_cau_sql_khong_tang_theo_so_san_pham(client):
     # khít — CI từng ra 37 với 40 ở một lượt (rồi xanh lại) mà không có cache hay nhánh nào theo số món.
     assert lap5 - lap1 < 4, (lap1, lap5)
     assert luu5 - luu1 < 4, (luu1, luu5)
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

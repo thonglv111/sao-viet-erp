@@ -237,6 +237,10 @@ class QuotationDetailOut(BaseModel):
     exception_required: bool = False
     exception_status: str = "none"        # none|pending|approved|rejected|stale
     exception_cleared: bool = True
+    # Bản Sao Việt Nhật: MỌI báo giá in ấn phải trình duyệt (`phai_duyet`); chỉ khi đã qua duyệt mới được
+    # in / xuất PDF (`duoc_in`). Hà Phương: `phai_duyet` = False, `duoc_in` = True như cũ.
+    phai_duyet: bool = False
+    duoc_in: bool = True
     exceptions: list[dict] = Field(default_factory=list)   # [{key,label}]
     exception_note: str | None = None
     markup_pct: int | None = None

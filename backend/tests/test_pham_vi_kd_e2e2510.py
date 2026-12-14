@@ -113,3 +113,8 @@ def test_goi_y_tai_ban_khach_ngoai_pham_vi(client):
     assert r.status_code == 200 and r.json() == []
     r2 = client.get(f"/api/phieu-tinh-gia/san-pham-tai-ban/{tp_id}?customer_id={cid}", headers=_h(tok_b))
     assert r2.status_code == 404
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

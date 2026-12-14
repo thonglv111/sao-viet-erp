@@ -624,3 +624,8 @@ def test_gia_go_tay_luu_co_va_sua_markup_thi_bo(client):
     ]}, headers=_h(token))
     d = r.json()["items"][0]
     assert d["gia_go_tay"] is False and d["selling_price"] == 1_200_000
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

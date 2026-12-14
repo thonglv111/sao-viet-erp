@@ -1,4 +1,5 @@
 // Chương Báo giá: ảnh kd-20 (báo giá nháp, bảng nhiều dòng).
+// Chụp lại 15/12/2026: báo giá nháp chỉ còn nút Trình duyệt (không còn Xem bản in, Gửi khách).
 // Chụp lại 08/11/2026 khi thêm cột Đơn giá (giá bán ÷ SL, gõ được) đứng trước Giá bán.
 // Chạy: node ../../huong-dan-ke-hoach-sx/kich-ban/chup-ui.mjs c03-bao-gia-nhap.mjs ../hinh
 // Chỉ MỞ và XEM, không gõ ô nào: rời ô có số mới là báo giá tự lưu.
@@ -22,8 +23,7 @@ export default async ({ page, chup, khoanh, mo }) => {
     { loc: cot("Đơn giá") },
     { loc: cot("Giá bán") },
     { loc: cot("Kê") },
-    { loc: page.getByRole("button", { name: "Xem bản in" }) },
-    { loc: page.getByRole("button", { name: "Gửi khách" }) },
+    { loc: page.getByRole("button", { name: /^Trình duyệt/ }) },
   ]);
   // Cắt bỏ thanh bên: từ mép trái vùng nội dung tới hết màn.
   const trai = await page.evaluate(() => {

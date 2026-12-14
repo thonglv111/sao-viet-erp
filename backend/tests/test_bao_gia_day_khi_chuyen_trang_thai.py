@@ -26,3 +26,8 @@ def test_gui_khach_va_khach_chot_deu_day_su_kien(client, monkeypatch):
     bg = [e for e in ds if e["type"] != "nhat_ky_moi"]
     assert [e["type"] for e in bg] == ["quote_pending_changed", "quote_pending_changed"]
     assert all(e["code"] == q["code"] for e in bg)
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

@@ -171,8 +171,12 @@ def _ra(svc: QuotationService, q: Quote, scope: str, authz: AuthorizationService
 _REQUOTE_FROM = {"rejected"}
 
 
-def _allowed_transitions(current_status: str) -> list[str]:
+def _allowed_transitions(current_status: str, phai_duyet: bool = False) -> list[str]:
     trans = [to for (frm, to) in TRANSITIONS if frm == current_status]
+    if phai_duyet and current_status == "draft":
+        # Công tắc "mọi báo giá phải duyệt": Nháp chỉ còn đường Trình duyệt (và Huỷ); gửi khách / khách
+        # chốt phải đi qua Đã duyệt. KHỚP với svc.transition.
+        trans = [to for to in trans if to not in ("sent", "accepted")]
     if current_status in _REQUOTE_FROM:
         trans.append("change_order")
     return trans
@@ -377,7 +381,7 @@ def _detail(
         total=total,
         versions=versions_out,
         items=items_out,
-        allowed_transitions=_allowed_transitions(q.status),
+        allowed_transitions=_allowed_transitions(q.status, svc.phai_duyet_moi(q)),
         order_id=linked_order.id if linked_order else None,
         order_no=linked_order.order_no if linked_order else None,
         **_gate_fields(svc, q, can_approve_exception),
@@ -953,6 +957,8 @@ def quotation_pdf(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy báo giá.") from None
 
     ref = svc.customer_display(q)
+    if not svc.da_qua_duyet(q):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Báo giá chưa được duyệt nên chưa in được.")
     pdf_bytes = _render_pdf(q, ref)
     return Response(content=pdf_bytes, media_type="application/pdf")
 

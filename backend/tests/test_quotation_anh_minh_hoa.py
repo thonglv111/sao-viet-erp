@@ -228,3 +228,8 @@ def test_khong_dat_anh_cho_dong_cua_bao_gia_khac(client):
     it_a = _theo_ten(_items(client, token, qa))["Tờ rơi A5"]
     r = _dat_anh(client, token, qb, it_a["id"])
     assert r.status_code == 404, r.text
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

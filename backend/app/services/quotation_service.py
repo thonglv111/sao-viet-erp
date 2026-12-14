@@ -32,7 +32,7 @@ from ..models.quotation import (
     VERSION_STATUS_CANCELLED,
 )
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT
-from ..phan_he import KE_GIA, tat
+from ..phan_he import KE_GIA, bao_gia_phai_duyet, tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.quotation_repo import LocBaoGia, QuotationRepository
 from ..services import quotation_ports
@@ -1054,6 +1054,24 @@ class QuotationService:
             ke_max_pct=(cust.ke_max_pct if cust and not tat(KE_GIA) else None),
         )
 
+    def phai_duyet_moi(self, quote: Quote) -> bool:
+        """Bản Sao Việt Nhật: MỌI báo giá in ấn phải trình duyệt, kể cả báo giá không dính điều kiện đặc
+        thù. Hà Phương (công tắc tắt) và báo giá thương mại: như cũ, chỉ đặc thù mới phải duyệt."""
+        return bao_gia_phai_duyet() and getattr(quote, "loai", None) != LOAI_THUONG_MAI
+
+    def da_qua_duyet(self, quote: Quote) -> bool:
+        """Được in / xuất PDF hay chưa. Công tắc tắt ⇒ luôn được (hành vi cũ). Bật ⇒ chỉ khi đã qua bước
+        duyệt: Đã duyệt, Đã gửi, Khách chốt, Lên đơn; Hết hạn thì phải từng được duyệt. Nháp, Chờ duyệt,
+        Bị từ chối, Huỷ ⇒ chưa."""
+        if not self.phai_duyet_moi(quote):
+            return True
+        if quote.status in (STATUS_APPROVED, STATUS_SENT, STATUS_ACCEPTED, STATUS_CONVERTED_TO_ORDER):
+            return True
+        if quote.status == STATUS_EXPIRED:
+            row = self.quotations.latest_approval(quote.id)
+            return row is not None and row.decision == _EXC_APPROVED
+        return False
+
     def approval_status(self, quote: Quote, exc: dict | None = None) -> dict:
         """Tình trạng duyệt 'báo giá đặc thù' — DELEGATE về exception_gate.approval_status."""
         if exc is None:
@@ -1079,8 +1097,10 @@ class QuotationService:
             "exception_status": appr["status"],       # none|pending|approved|rejected|stale
             "exception_cleared": appr["cleared"],
             "exceptions": exc["triggers"],
-            "exception_note": appr["note"],
+            "exception_note": appr["note"] or (row.note if row is not None else None),   # báo giá thường không có trigger: lấy lý do từ lần duyệt
             "markup_pct": exc["markup_pct"],
+            "phai_duyet": self.phai_duyet_moi(quote),
+            "duoc_in": self.da_qua_duyet(quote),
             "exception_decision": row.decision if row is not None else None,
             "exception_decided_by_name": decided_by_name,
             "exception_decided_at": row.decided_at if row is not None else None,
@@ -1094,7 +1114,7 @@ class QuotationService:
             raise QuotationValidationError("Quyết định không hợp lệ (chỉ 'approved' / 'rejected').")
         quote = self.get_quotation(quotation_id=quotation_id, scope=scope, actor=actor)
         exc = self.exception_eval(quote)
-        if not exc["triggers"]:
+        if not exc["triggers"] and not self.phai_duyet_moi(quote):
             raise QuotationValidationError(
                 "Báo giá không thuộc diện đặc thù — không cần Giám đốc Kinh doanh duyệt."
             )
@@ -1105,7 +1125,7 @@ class QuotationService:
         # Người duyệt PHẢI phản hồi lý do — dù đồng ý hay từ chối (redesign-bao-gia §10, chủ đầu tư chốt).
         if not note or not note.strip():
             raise QuotationValidationError(
-                "Phải nêu lý do/ý kiến khi duyệt hoặc từ chối báo giá đặc thù."
+                "Phải nêu lý do/ý kiến khi duyệt hoặc từ chối báo giá."
             )
         row = self.quotations.create_approval(
             quote_id=quote.id,
@@ -1141,8 +1161,9 @@ class QuotationService:
         # của người thao tác (`actor_display`), câu log chỉ tả VIỆC.
         self.audit.create(
             actor_user_id=actor.id, action=f"quote_exception_{decision}", target=f"quote:{quote.id}",
-            detail=f"{quote.quote_number}: {verb} báo giá đặc thù "
-            f"({' và '.join(t['label'] for t in exc['triggers'])})",
+            detail=(f"{quote.quote_number}: {verb} báo giá đặc thù "
+                    f"({' và '.join(t['label'] for t in exc['triggers'])})") if exc["triggers"]
+            else f"{quote.quote_number}: {verb} báo giá",
         )
         return row
 
@@ -1448,7 +1469,7 @@ class QuotationService:
             # Trình duyệt: CHỈ báo giá đặc thù, từ Nháp.
             if quote.status != STATUS_DRAFT:
                 raise QuotationConflict(f"Không thể trình duyệt từ trạng thái {quote.status}.")
-            if not self.exception_eval(quote)["triggers"]:
+            if not self.exception_eval(quote)["triggers"] and not self.phai_duyet_moi(quote):
                 raise QuotationValidationError(
                     "Báo giá không thuộc diện đặc thù — gửi khách thẳng, không cần trình duyệt."
                 )
@@ -1458,6 +1479,10 @@ class QuotationService:
             # Gửi khách (SALE tự gửi): từ Nháp (báo giá THƯỜNG) HOẶC từ "Đã duyệt" (đặc thù đã được
             # Giám đốc Kinh doanh DUYỆT). Freeze snapshot tại mốc gửi này.
             if quote.status == STATUS_DRAFT:
+                if self.phai_duyet_moi(quote):
+                    raise QuotationValidationError(
+                        "Báo giá phải TRÌNH DUYỆT và được duyệt trước khi gửi khách."
+                    )
                 if self.quote_gate(quote)["exception_required"]:
                     raise QuotationValidationError(
                         "Báo giá thuộc diện đặc thù — phải TRÌNH DUYỆT để Giám đốc Kinh doanh duyệt "
@@ -1471,6 +1496,10 @@ class QuotationService:
             # Khách duyệt: từ sent (chuẩn) hoặc draft (chốt trực tiếp — chỉ báo giá thường).
             if quote.status not in (STATUS_SENT, STATUS_DRAFT):
                 raise QuotationConflict(f"Không thể duyệt báo giá đang ở trạng thái {quote.status}")
+            if quote.status == STATUS_DRAFT and self.phai_duyet_moi(quote):
+                raise QuotationValidationError(
+                    "Báo giá phải trình duyệt, được duyệt và gửi khách trước khi khách chốt."
+                )
             if quote.status == STATUS_DRAFT and self.quote_gate(quote)["exception_required"]:
                 raise QuotationValidationError(
                     "Báo giá thuộc diện đặc thù — phải trình duyệt & gửi khách trước khi khách chốt."

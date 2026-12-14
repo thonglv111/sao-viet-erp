@@ -80,7 +80,7 @@ def test_high_value_quote_requires_gd_and_blocks_send(client):
     # Gửi khách bị chặn (chưa GĐ duyệt).
     r = client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "sent"}, headers=_h(token))
     assert r.status_code == 422
-    assert "Giám đốc" in r.json()["detail"]
+    assert "TRÌNH DUYỆT" in r.json()["detail"]
     # Đường tắt draft→accepted cũng bị chặn (không lách được).
     r2 = client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "accepted"}, headers=_h(token))
     assert r2.status_code == 422
@@ -137,9 +137,10 @@ def test_approve_rejects_non_exceptional(client):
     pid = _seed_ptg(gia_von_tp=1_000_000)
     q = client.post("/api/quotations", json={"phieu_tinh_gia_id": pid}, headers=_h(token)).json()
     assert q["exception_required"] is False
-    r = client.post(f"/api/quotations/{q['id']}/approval", json={"decision": "approved"}, headers=_h(token))
+    r = client.post(f"/api/quotations/{q['id']}/approval", json={"decision": "approved", "note": "ok"}, headers=_h(token))
+    # Luật mới (15/12/2026): báo giá thường cũng duyệt được, nhưng phải đang Chờ duyệt (đã trình).
     assert r.status_code == 422
-    assert "đặc thù" in r.json()["detail"].lower()
+    assert "chờ duyệt" in r.json()["detail"].lower()
 
 
 # --- RBAC + không rò số ------------------------------------------------------
@@ -213,7 +214,11 @@ def test_sales_can_accept_own_normal_quote(client):
     q = client.post("/api/quotations", json={"phieu_tinh_gia_id": pid}, headers=_h(sales)).json()
     assert q["exception_required"] is False
     assert "can_approve" not in q
-    # Gửi khách rồi khách chốt — cả hai đều là quyền của NV Sales.
+    # Luật mới: Sales trình duyệt, Giám đốc duyệt, rồi Sales gửi khách và khách chốt — đều là quyền của NV Sales.
+    assert client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "pending_approval"},
+                       headers=_h(sales)).status_code == 200
+    assert client.post(f"/api/quotations/{q['id']}/approval", json={"decision": "approved", "note": "ok"},
+                       headers=_h(_token(client))).status_code == 200
     client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "sent"}, headers=_h(sales))
     r = client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "accepted"}, headers=_h(sales))
     assert r.status_code == 200, r.text

@@ -309,3 +309,8 @@ def test_khong_lap_duoc_bao_gia_tu_phieu_ngoai_pham_vi(client):
     _chon_khach(client, admin, pid_cua_minh, customer_id=cid)
     r = client.post("/api/quotations", json={"phieu_tinh_gia_id": pid_cua_minh}, headers=_h(t))
     assert r.status_code == 201, r.text
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

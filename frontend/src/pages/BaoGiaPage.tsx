@@ -706,7 +706,7 @@ const ACT_META: Record<string, [LucideIcon, string, string]> = {
   update_quote: [Pencil, "steel", "Cập nhật báo giá"],
   change_order: [GitBranch, "rust", "Tạo phiên bản mới"],
   transition_pending_approval: [ArrowUpFromLine, "amber", "Trình duyệt"],
-  quote_exception_approved: [Check, "moss", "Duyệt báo giá đặc thù"],
+  quote_exception_approved: [Check, "moss", "Duyệt báo giá"],
   quote_exception_rejected: [X, "signal", "Từ chối duyệt"],
   transition_sent: [Send, "steel", "Gửi khách"],
   transition_accepted: [Check, "moss", "Khách hàng đồng ý"],
@@ -756,6 +756,89 @@ function gomDongTheoNhom(items: QuoteItemDetail[]): NodeBaoGia[] {
   return out;
 }
 
+
+
+/** Khối duyệt báo giá ở đầu trang chi tiết. Chờ duyệt: người có quyền thấy ô lý do + Duyệt/Từ chối, người khác chỉ
+ *  thấy một dòng. Đã duyệt / Bị từ chối: một dòng ai, lúc nào, lý do. Trạng thái khác: không hiện. */
+function KhoiDuyetBaoGia({ d, acts, coQuyenDuyet, coTheTaoBanMoi, ghiChu, doiGhiChu, dangLuu, busy, onQuyetDinh, onTaoBanMoi }: {
+  d: QuotationDetail;
+  acts: QuotationActivity[];
+  coQuyenDuyet: boolean;
+  coTheTaoBanMoi: boolean;
+  ghiChu: string;
+  doiGhiChu: (v: string) => void;
+  dangLuu: boolean;
+  busy: boolean;
+  onQuyetDinh: (quyetDinh: "approved" | "rejected") => void;
+  onTaoBanMoi: () => void;
+}) {
+  const ten = (v: string | null | undefined) => (v ?? "").replace(/\s*\([^)]*\)$/, "");
+  const trinh = acts.find((a) => a.action === "transition_pending_approval");
+  const trinhBoi = trinh?.actor_name ? `Trình bởi ${ten(trinh.actor_name)}${trinh.at ? ` lúc ${fmtDateTime(trinh.at)}` : ""}.` : "";
+  const quyet = d.exception_decided_by_name
+    ? `${ten(d.exception_decided_by_name)}${d.exception_decided_at ? ` lúc ${fmtDateTime(d.exception_decided_at)}` : ""}`
+    : "";
+
+  if (d.status === "pending_approval") {
+    return (
+      <div className="duyet-khoi" role="region" aria-label="Duyệt báo giá">
+        <div className="duyet-khoi__dong">
+          {coQuyenDuyet ? "Báo giá này đang chờ bạn duyệt." : "Đang chờ duyệt."} {trinhBoi}
+        </div>
+        {coQuyenDuyet && d.exception_required && (
+          <div className="duyet-khoi__chips">
+            {d.exceptions.map((e) => <span key={e.key} className="duyet-chip duyet-chip--vang">{e.label}</span>)}
+            {d.markup_pct != null && <span className="duyet-chip duyet-chip--xam">Lợi nhuận {d.markup_pct}%</span>}
+            <span className="duyet-chip duyet-chip--xam">Tổng {numf(d.total)} đ</span>
+          </div>
+        )}
+        {coQuyenDuyet && (
+          <div className="duyet-khoi__nhap">
+            <textarea
+              className="duyet-khoi__o"
+              value={ghiChu}
+              onChange={(e) => doiGhiChu(e.target.value)}
+              placeholder="Lý do / ý kiến (bắt buộc, cả khi duyệt lẫn từ chối)"
+              aria-label="Lý do / ý kiến"
+              rows={2}
+            />
+            <div className="duyet-khoi__nut">
+              <Button variant="primary" disabled={dangLuu} onClick={() => onQuyetDinh("approved")}>{dangLuu ? "Đang ghi…" : "Duyệt"}</Button>
+              <Button variant="secondary" disabled={dangLuu} onClick={() => onQuyetDinh("rejected")}>Từ chối</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (d.status === "approved") {
+    return (
+      <div className="duyet-khoi" role="region" aria-label="Duyệt báo giá">
+        <div className="duyet-khoi__dong">
+          {quyet ? `Duyệt bởi ${quyet}.` : "Đã duyệt."}{d.exception_note ? ` Ý kiến: “${d.exception_note}”` : ""}
+        </div>
+      </div>
+    );
+  }
+  if (d.status === "rejected") {
+    const giamDoc = d.exception_decision === "rejected";
+    return (
+      <div className="duyet-khoi" role="alert">
+        <div className="duyet-khoi__dong">
+          {giamDoc
+            ? `${quyet ? `Từ chối bởi ${quyet}.` : "Bị từ chối."}${d.exception_note ? ` Lý do: “${d.exception_note}”` : ""}`
+            : `Khách hàng từ chối${d.cancel_reason ? `: ${d.cancel_reason}` : ""}.`}
+        </div>
+        {coTheTaoBanMoi && (
+          <div className="duyet-khoi__nut">
+            <Button variant="primary" disabled={busy} onClick={onTaoBanMoi}><GitBranch size={15} /> Tạo phiên bản mới</Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return null;
+}
 
 
 export function QuotationDetailView({
@@ -1311,7 +1394,7 @@ export function QuotationDetailView({
   async function submitQuoteApproval(decision: "approved" | "rejected") {
     if (!token || !d) return;
     if (!apprNote.trim()) {
-      setErr("Nhập lý do/ý kiến — bắt buộc khi duyệt HOẶC từ chối báo giá đặc thù.");
+      setErr("Nhập lý do/ý kiến — bắt buộc khi duyệt HOẶC từ chối báo giá.");
       return;
     }
     setApprSaving(true);
@@ -1390,7 +1473,10 @@ export function QuotationDetailView({
           </div>
         </div>
         <div className="acts">
-          <Button variant="secondary" onClick={() => setShowPrint(true)}><Printer size={15} /> Xem bản in</Button>
+          {/* Bản Sao Việt Nhật: chỉ báo giá đã qua bước duyệt mới in được (máy chủ cũng chặn /pdf). */}
+          {d.duoc_in !== false && (
+            <Button variant="secondary" onClick={() => setShowPrint(true)}><Printer size={15} /> Xem bản in</Button>
+          )}
           {/* Gating quyền: từ chối/trình duyệt/gửi là thao tác THƯỜNG, backend chỉ đòi `update`
               (quotations.py transition_quotation) — dùng `canRequote` (= can_update) cho khớp,
               KHÔNG dùng `manage_status` (cột đó không có ô tick nào trên ma trận phân quyền nên
@@ -1406,27 +1492,24 @@ export function QuotationDetailView({
           )}
           {/* Nháp: báo giá ĐẶC THÙ phải TRÌNH DUYỆT (→ Chờ duyệt → GĐ Kinh doanh duyệt); báo giá
               THƯỜNG gửi khách thẳng. Backend chặn cứng 2 đường (redesign-bao-gia §3). */}
-          {canRequote && viewingLatest && d.status === "draft" && d.exception_required &&
+          {canRequote && viewingLatest && d.status === "draft" && (d.exception_required || d.phai_duyet) &&
             d.allowed_transitions.includes("pending_approval") && (
             <Button
               variant="accent"
               disabled={busy || !d.customer_id}
-              title={!d.customer_id ? "Vui lòng chọn khách hàng trước" : "Báo giá đặc thù — trình duyệt trước khi gửi khách"}
+              title={!d.customer_id ? "Vui lòng chọn khách hàng trước" : (d.exception_required ? "Báo giá đặc thù — trình duyệt trước khi gửi khách" : "Trình duyệt — duyệt xong mới in và gửi khách")}
               onClick={() => doTransition("pending_approval")}
             ><ArrowUpFromLine size={15} /> Trình duyệt</Button>
           )}
           {/* Gửi khách (SALE tự gửi): báo giá THƯỜNG từ Nháp, HOẶC đặc thù ĐÃ ĐƯỢC GĐ DUYỆT (approved). */}
           {canRequote && viewingLatest && d.allowed_transitions.includes("sent") &&
-            ((d.status === "draft" && !d.exception_required) || d.status === "approved") && (
+            ((d.status === "draft" && !d.exception_required && !d.phai_duyet) || d.status === "approved") && (
             <Button
               variant="accent"
               disabled={busy || !d.customer_id}
               title={!d.customer_id ? "Vui lòng chọn khách hàng trước" : (d.status === "approved" ? "Giám đốc đã duyệt — gửi báo giá cho khách" : undefined)}
               onClick={() => doTransition("sent")}
             ><Send size={15} /> Gửi khách</Button>
-          )}
-          {canRequote && viewingLatest && d.status === "rejected" && d.allowed_transitions.includes("change_order") && (
-            <Button variant="primary" disabled={busy} onClick={openRequote}><GitBranch size={15} /> Tạo phiên bản mới</Button>
           )}
           {/* Báo giá ĐÃ có đơn (1 báo giá → 1 đơn) → liên kết sang đơn, KHÔNG cho tạo nữa. */}
           {d.order_id != null && (
@@ -1459,16 +1542,19 @@ export function QuotationDetailView({
           )}
         </div>
       )}
-      {/* Báo giá BỊ TỪ CHỐI (khách HOẶC GĐ/TP từ chối đặc thù) → nhắc "Tạo phiên bản mới" để sửa. */}
-      {d.status === "rejected" && (
-        <div className="banner banner--error" role="alert" style={{ marginBottom: "14px" }}>
-          {d.exception_decision === "rejected" ? (
-            <span>Giám đốc/Trưởng phòng KD đã <b>từ chối</b> báo giá đặc thù{d.exception_note ? `: ${d.exception_note}` : ""}. Bấm <b>Tạo phiên bản mới</b> để sửa rồi trình duyệt lại.</span>
-          ) : (
-            <span><b>Khách hàng từ chối</b>{d.cancel_reason ? `: ${d.cancel_reason}` : ""}. Bấm <b>Tạo phiên bản mới</b> để báo lại giá mới.</span>
-          )}
-        </div>
-      )}
+      {/* Khối duyệt ở ĐẦU trang (15/12/2026): chờ duyệt / đã duyệt / bị từ chối. Trạng thái khác: không hiện. */}
+      <KhoiDuyetBaoGia
+        d={d}
+        acts={acts}
+        coQuyenDuyet={canApproveException && viewingLatest}
+        coTheTaoBanMoi={canRequote && viewingLatest && d.allowed_transitions.includes("change_order")}
+        ghiChu={apprNote}
+        doiGhiChu={setApprNote}
+        dangLuu={apprSaving}
+        busy={busy}
+        onQuyetDinh={submitQuoteApproval}
+        onTaoBanMoi={openRequote}
+      />
 
       <DaiKhachHang
         giaTri={{
@@ -1972,72 +2058,6 @@ export function QuotationDetailView({
               )}
             </div>
 
-            {/* Báo giá đặc thù (giá trị cao / lời mỏng / bán dưới vốn): Nháp → TRÌNH DUYỆT → Chờ duyệt →
-                Giám đốc Kinh doanh duyệt (→ Đã duyệt/gửi) hoặc từ chối (→ về Nháp). Trạng thái bám máy
-                trạng thái báo giá (d.status), KHÔNG bám riêng exception_status (redesign-bao-gia §3). */}
-            {d.exception_required && (
-              <div className="dk__extra">
-                <div className="appr-block appr-block--exc">
-                  <div className="exc-title">Báo giá đặc thù — cần duyệt</div>
-                  <div className="exc-chips">
-                    {d.exceptions.map((e) => (
-                      <span key={e.key} className="exc-chip">{e.label}</span>
-                    ))}
-                    {d.markup_pct != null && (
-                      <span className="exc-chip exc-chip--num">Lợi nhuận {d.markup_pct}%</span>
-                    )}
-                  </div>
-                  <div className={`exc-status exc-status--${d.status === "pending_approval" ? "pending" : d.status === "approved" ? "approved" : d.status === "rejected" ? "rejected" : d.exception_status}`}>
-                    {d.status === "pending_approval"
-                      ? canApproveException
-                        ? "Chờ quyết định của bạn."
-                        : "Đã trình — đang chờ duyệt."
-                      : d.status === "approved"
-                        ? "Đã DUYỆT — bấm ‘Gửi khách’ để gửi báo giá cho khách."
-                      : d.status === "sent" || d.status === "accepted" || d.status === "converted_to_order"
-                        ? ""
-                        : d.status === "rejected"
-                          ? `Bị từ chối — bấm ‘Tạo phiên bản mới’ để sửa rồi trình duyệt lại.${d.exception_note ? " Lý do: " + d.exception_note : ""}`
-                          : d.exception_status === "stale"
-                            ? "Báo giá đã đổi so với lần duyệt trước — cần Trình duyệt lại."
-                            : canRequote
-                              ? "Bấm ‘Trình duyệt’ để gửi duyệt."
-                              : "Chưa trình duyệt."}
-                  </div>
-                  {/* AI đã quyết định gần nhất — để NV biết ai duyệt/từ chối + khi nào + lý do (P8b). */}
-                  {d.exception_decided_by_name && (
-                    <div className="exc-decided">
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                        {d.exception_decision === "rejected" ? <><X size={13} /> Từ chối</> : <><Check size={13} /> Duyệt</>}
-                      </span>{" "}bởi{" "}
-                      <b>{d.exception_decided_by_name}</b>
-                      {d.exception_decided_at ? ` ngày ${fmtDate(d.exception_decided_at)}` : ""}
-                      {d.exception_note ? <>{": "}“{d.exception_note}”</> : ""}
-                    </div>
-                  )}
-                  {/* GĐ Kinh doanh duyệt/từ chối — CHỈ khi báo giá đang Chờ duyệt (pending_approval). */}
-                  {d.status === "pending_approval" && canApproveException && (
-                    <div className="exc-actions">
-                      <textarea
-                        className="exc-note"
-                        value={apprNote}
-                        onChange={(e) => setApprNote(e.target.value)}
-                        placeholder="Lý do / ý kiến (bắt buộc — cả khi duyệt lẫn từ chối)"
-                        rows={2}
-                      />
-                      <div className="exc-btns">
-                        <Button variant="primary" disabled={apprSaving} onClick={() => submitQuoteApproval("approved")}>
-                          {apprSaving ? "Đang ghi…" : "Duyệt"}
-                        </Button>
-                        <Button variant="ghost" disabled={apprSaving} onClick={() => submitQuoteApproval("rejected")}>
-                          Từ chối (trả lại)
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Hoạt động — nhật ký tương tác THẬT: ai làm gì · khi nào (mọi vai trò đụng cùng phiếu).

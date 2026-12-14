@@ -400,3 +400,8 @@ def test_tong_phien_ban_lam_tron_khong_cat_cut(client):
     assert body["versions"][0]["total"] == round(du)
     row = client.get("/api/quotations", headers=_h(token)).json()["items"][0]
     assert row["total"] == round(du)
+
+import pytest as _pytest  # noqa: E402
+from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+
+pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py
