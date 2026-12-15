@@ -10,7 +10,7 @@ Dependency INLINE để không đụng deps.py.
 """
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
@@ -33,6 +33,7 @@ from ..schemas.vat_lieu_kho import (
     ThanhPhamRow, TonTheoKhoRow, VatLieuAnhOut,
     VatTuIn, VatTuRow,
 )
+from ..services.catalog_base import CatalogError
 from ..services.rbac_service import AuthorizationService
 from ..services.vat_lieu_kho_service import (
     MotDanhMucVatLieu, VatLieuKhoNotFound, VatLieuKhoService, VatLieuKhoValidationError,
@@ -253,6 +254,26 @@ def _nhom_hang_duoc_xem(db: Session, user: User) -> tuple[bool, bool]:
     authz = AuthorizationService(RoleRepository(db))
     san_xuat = any(authz.can(user, k, a) for k, a in _O_HANG_SAN_XUAT) or quyen_to_cua(db, user).co_viec("read")
     return san_xuat, authz.can(user, "hang_thuong_mai", "read")
+
+
+@router.get("/kiem-ma", name="kiem_ma_vat_lieu")
+def kiem_ma_vat_lieu(
+    svc: Service,
+    user: CurrentUser,
+    authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ma: str,
+    loai: Literal["giay", "vat_tu"],
+    id: int | None = None,
+) -> dict:
+    """Mã đã dùng chưa — hỏi lúc gõ ô Mã của form Giấy / Vật tư khác (cả thêm lẫn sửa). Trả
+    `{trung, thong_bao}`; `thong_bao` là đúng câu máy chủ sẽ báo khi lưu. `id` = dòng đang sửa."""
+    if not authz.can(user, MODULE_BY_KIND[loai], "read"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền xem danh mục này.")
+    try:
+        cau = svc.kiem_ma(loai, ma, id)
+    except CatalogError as e:
+        raise loi_http(e)
+    return {"trung": cau is not None, "thong_bao": cau}
 
 
 @router.get("/mat-hang", response_model=list[MatHangRow], name="tim_mat_hang")

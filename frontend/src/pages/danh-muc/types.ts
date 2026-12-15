@@ -248,6 +248,10 @@ export interface CatalogConfig {
    *  chữ HOA như mọi danh mục khác. Chỉ đổi chữ hiện ra ở lưới + ô Mã; giá trị gửi đi vẫn được
    *  máy chủ `lower()`, nên đừng đổi dữ liệu sống sang HOA để "cho khớp". */
   maHienHoa?: boolean;
+  /** Cho SỬA ô Mã khi mở bản ghi đã lưu (mặc định ô khoá). Giá trị = loại để máy chủ kiểm trùng chéo
+   *  Giấy ↔ Vật tư khác lúc gõ (cả thêm lẫn sửa). Chỉ hai màn đó bật. Mặt hàng ở nơi khác đều trỏ bằng
+   *  id; riêng ảnh chụp mã ở lệnh sản xuất và bài ghép giữ mã lúc lập — drawer ghi sẵn dòng đó. */
+  choSuaMa?: "giay" | "vat_tu";
   /** Tạo xong thì GIỮ drawer mở ở bản ghi vừa tạo. Dùng cho màn có khối con phải gắn vào id (vd
    *  Đơn vị: tạo "tấn" xong khai ngay quy đổi) — đóng phắt là bắt người ta đi tìm lại dòng. */
   moLaiSauKhiTao?: boolean;

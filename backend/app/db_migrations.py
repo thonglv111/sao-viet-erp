@@ -21700,3 +21700,22 @@ def _migrate_ma_giay_vat_tu_khong_phan_biet_hoa_thuong(db: Session) -> None:
 
 MIGRATIONS.append(("0524_ma_giay_vat_tu_khong_phan_biet_hoa_thuong",
                    _migrate_ma_giay_vat_tu_khong_phan_biet_hoa_thuong))
+
+
+def _migrate_vat_tu_ma_snapshot_rong_50(db: Session) -> None:
+    """0527 (15/12/2026) — nới `vat_tu_ma_snapshot` từ 30 lên 50 ký tự ở `lsx_cong_doan_vat_tu` và
+    `bai_ghep_cong_doan_vat_tu`.
+
+    Cột chụp mã vật tư lúc lập lệnh / bài ghép, mà mã danh mục Giấy và Vật tư khác rộng 50 từ mg 0491
+    (mã MISA) ⇒ mã dài 31 đến 50 ký tự làm Postgres từ chối, lập lệnh nổ 500. SQLite không giữ độ dài
+    VARCHAR nên chỉ Postgres cần ALTER. Idempotent (ALTER cùng kiểu là không làm gì)."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    bang = set(inspect(db.get_bind()).get_table_names())
+    for ten in ("lsx_cong_doan_vat_tu", "bai_ghep_cong_doan_vat_tu"):
+        if ten in bang:
+            db.execute(text(f"ALTER TABLE {ten} ALTER COLUMN vat_tu_ma_snapshot TYPE VARCHAR(50)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0527_vat_tu_ma_snapshot_rong_50", _migrate_vat_tu_ma_snapshot_rong_50))

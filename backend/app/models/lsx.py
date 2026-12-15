@@ -438,7 +438,7 @@ class LsxCongDoanVatTu(Base):
         String(8), nullable=False, server_default="vat_tu", default="vat_tu", index=True
     )
     vat_tu_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
-    vat_tu_ma_snapshot: Mapped[str] = mapped_column(String(30), nullable=False)
+    vat_tu_ma_snapshot: Mapped[str] = mapped_column(String(50), nullable=False)
     vat_tu_ten_snapshot: Mapped[str] = mapped_column(String(150), nullable=False)
     don_vi_snapshot: Mapped[str] = mapped_column(String(16), nullable=False)
     so_luong: Mapped[float] = mapped_column(Numeric(14, 3), nullable=False)

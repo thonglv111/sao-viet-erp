@@ -242,4 +242,12 @@ export function kiemXoa(token: string, loai: string, id: number): Promise<KiemXo
 // `mayBhr` (BHR preview cho Máy) ĐÃ GỠ 11/08/2026 — không page nào gọi, và endpoint
 // `/api/may-thiet-bi/{id}/bhr` cũng đã gỡ cùng cả khối cột BHR (không có ô nhập nào).
 
+/** Hỏi máy chủ mã Giấy / Vật tư khác đã dùng chưa (tra CHÉO hai danh mục, không phân biệt hoa thường).
+ *  `id` = dòng đang sửa, được bỏ qua. `thong_bao` là đúng câu máy chủ sẽ báo khi lưu. */
+export function kiemMaVatLieu(
+  token: string, loai: "giay" | "vat_tu", ma: string, id?: number,
+): Promise<{ trung: boolean; thong_bao: string | null }> {
+  return authed(`/api/vat-lieu-kho/kiem-ma${qs({ loai, ma, id })}`, token);
+}
+
 

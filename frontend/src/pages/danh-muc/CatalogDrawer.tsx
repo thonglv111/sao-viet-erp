@@ -12,7 +12,7 @@ import { ChonNgay } from "../../components/ChonNgay";
 import { DiscardChangesDialog } from "../../components/DiscardChangesDialog";
 import { useTre } from "../../lib/useTre";
 import { ApiError } from "../../api/client";
-import { crud, type Row } from "../../api/rebuildCatalog";
+import { crud, kiemMaVatLieu, type Row } from "../../api/rebuildCatalog";
 import { Drawer } from "./components/Drawer";
 import {
   BandsField, ChuanBiKhoanField, DonViTocDoField, FormulaField,
@@ -636,7 +636,21 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
   // nhẹ sau khi gõ xong, lọc sẵn theo chính chuỗi vừa gõ. Đây chỉ là cảnh báo SỚM — chốt chặn
   // thật vẫn là ràng buộc trùng mã ở backend, nên sót một ca hiếm cũng không lọt vào DB.
   const [isMaDuplicate, setMaTrung] = useState(false);
+  // Câu máy chủ báo khi mã trùng (chỉ màn bật `choSuaMa`: tra chéo Giấy ↔ Vật tư khác).
+  const [cauMaTrung, setCauMaTrung] = useState<string | null>(null);
+  const maGocDangSua = isEdit ? String(existing?.ma ?? "").trim().toUpperCase() : "";
   useEffect(() => {
+    if (!config.choSuaMa) return;
+    // Đang sửa mà mã chưa đổi: không có gì để kiểm (dòng cũ có trùng sẵn cũng không chặn lưu tên/giá).
+    if (!maTre || !token || (isEdit && maTre === maGocDangSua)) { setMaTrung(false); setCauMaTrung(null); return; }
+    let huy = false;
+    kiemMaVatLieu(token, config.choSuaMa, maTre, isEdit ? Number(existing?.id) : undefined)
+      .then((r) => { if (!huy) { setMaTrung(r.trung); setCauMaTrung(r.thong_bao); } })
+      .catch(() => { if (!huy) { setMaTrung(false); setCauMaTrung(null); } });
+    return () => { huy = true; };
+  }, [config.choSuaMa, isEdit, maTre, maGocDangSua, token, existing?.id]);
+  useEffect(() => {
+    if (config.choSuaMa) return;
     if (isEdit || !maTre || !token) { setMaTrung(false); return; }
     let huy = false;
     api.list(token, { q: maTre, size: 50 })
@@ -645,7 +659,7 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
       })
       .catch(() => { if (!huy) setMaTrung(false); });
     return () => { huy = true; };
-  }, [isEdit, maTre, token, api]);
+  }, [config.choSuaMa, isEdit, maTre, token, api]);
 
   /** Các TAB CÔNG THỨC. Gom ô `formula` theo `nhanTab`; ô không khai rơi vào tab mặc định (nhãn
    *  `nhanTabCongThuc`). Nhờ vậy Giấy tách được "Tính giá" / "Tính lượng" mà màn 1 tab vẫn y cũ.
@@ -709,16 +723,21 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
       <>
         <label className="rc-field">
           <span className="rc-field__label">{config.nhanMa ?? "Mã"} <em>*</em></span>
-          <div className={`rc-input-wrapper${isEdit ? " rc-input-wrapper--ro" : ""}`}>
+          <div className={`rc-input-wrapper${isEdit && !config.choSuaMa ? " rc-input-wrapper--ro" : ""}`}>
             <input className="rc-input rc-mono"
               value={config.maHienHoa ? String(form.ma ?? "").toUpperCase() : String(form.ma ?? "")}
-              disabled={isEdit} onChange={(e) => set("ma", e.target.value.toUpperCase())} required placeholder={`${config.nhanMa ?? "Mã"}...`} />
+              disabled={isEdit && !config.choSuaMa} onChange={(e) => set("ma", e.target.value.toUpperCase())} required placeholder={`${config.nhanMa ?? "Mã"}...`} />
           </div>
-          {!isEdit && typedMa && (
+          {(!isEdit || (config.choSuaMa && typedMa !== maGocDangSua)) && typedMa && (
             <span style={{ fontSize: "12px", fontWeight: "600", marginTop: "1px", color: isMaDuplicate ? "var(--signal, #8a1f1f)" : "var(--moss, #2f5d3a)" }}>
               {isMaDuplicate
-                ? `${config.nhanMa ?? "Mã"} đã tồn tại!`
+                ? (cauMaTrung ?? `${config.nhanMa ?? "Mã"} đã tồn tại!`)
                 : `${config.nhanMa ?? "Mã"} hợp lệ!`}
+            </span>
+          )}
+          {isEdit && config.choSuaMa && (
+            <span style={{ fontSize: "12px", marginTop: "1px", color: "var(--ink-3, #6b6b6b)" }}>
+              Lệnh sản xuất và bài ghép đã lập vẫn giữ mã cũ.
             </span>
           )}
         </label>

@@ -488,8 +488,8 @@ class VatLieuKhoService:
         self.repo.chot_giao_dich()
         return obj
 
-    def _chan_ma_trung(self, ma, *, bo_qua=None) -> None:
-        """Mã chưa được dùng ở BẤT KỲ mặt hàng nào của Giấy, Vật tư khác, Thành phẩm, Hàng thương mại.
+    def cau_ma_trung(self, ma, *, bo_qua=None) -> str | None:
+        """Câu báo mã đã có ở Giấy / Vật tư khác / Thành phẩm / Hàng thương mại nào; None = mã trống.
 
         Không phân biệt hoa thường, bỏ khoảng trắng đầu cuối, tra chéo hai bảng (xem
         `VatLieuKhoRepository.tim_ma_moi_noi`). `bo_qua` = chính dòng đang sửa."""
@@ -497,9 +497,19 @@ class VatLieuKhoService:
             if bo_qua is not None and type(dong) is type(bo_qua) and dong.id == bo_qua.id:
                 continue
             ten = (getattr(dong, "ten", None) or "").strip()
-            raise VatLieuKhoDuplicate(
-                f"Mã “{_chuan_ma_khai(ma)}” đang là mã của {HANG_NHAN[loai]}"
-                f"{f' “{ten}”' if ten else ''} — đổi sang mã khác.")
+            return (f"Mã “{_chuan_ma_khai(ma)}” đang là mã của {HANG_NHAN[loai]}"
+                    f"{f' “{ten}”' if ten else ''} — đổi sang mã khác.")
+        return None
+
+    def _chan_ma_trung(self, ma, *, bo_qua=None) -> None:
+        cau = self.cau_ma_trung(ma, bo_qua=bo_qua)
+        if cau:
+            raise VatLieuKhoDuplicate(cau)
+
+    def kiem_ma(self, kind: str, ma, item_id: int | None = None) -> str | None:
+        """Hỏi trước (lúc gõ ô Mã) xem mã có trùng không; `item_id` = dòng đang sửa, được bỏ qua."""
+        bo_qua = self.get(kind, item_id) if item_id else None
+        return self.cau_ma_trung(ma, bo_qua=bo_qua)
 
     @staticmethod
     def _chan_tao_tay(kind: str) -> None:

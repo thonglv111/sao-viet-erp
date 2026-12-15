@@ -516,6 +516,7 @@ export const CFG_GIAY: CatalogConfig = {
   renderNutDau: ({ taiLai }) => <NutMisaVatTu onImported={taiLai} />,
   prefix: "/api/vat-lieu-kho/giay",
   nhatKyLoai: "giay",
+  choSuaMa: "giay",
   softDelete: true,
   // Thanh lọc (06/10/2026): Đơn vị giá — giá trị + tên đơn vị do máy chủ đếm/tra.
   man: "giay",
@@ -569,6 +570,7 @@ export const CFG_VAT_TU: CatalogConfig = {
   renderNutDau: ({ taiLai }) => <NutMisaVatTu onImported={taiLai} />,
   prefix: "/api/vat-lieu-kho/vat-tu-in-an",
   nhatKyLoai: "vat_tu",
+  choSuaMa: "vat_tu",
   man: "vat-tu-in-an",
   dieuKien: [{ key: "don_vi_gia", nhan: "Đơn vị giá", icon: "don-vi" }],
   // Hai tab công thức (giá · định mức) khai bằng `nhanTab` trên từng ô — xem `fields` bên dưới.

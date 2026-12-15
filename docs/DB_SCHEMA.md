@@ -5186,7 +5186,7 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 | `id` | `Integer` → `INTEGER` / `SERIAL` | **PK** | no | auto | Surrogate PK. |
 | `bai_ghep_cong_doan_id` | `Integer` | FK→`bai_ghep_cong_doan.id` (CASCADE), IX | no | — | Bước chung tiêu thụ vật tư. |
 | `vat_tu_id` | `Integer` | IX | no | — | Soft → `vat_tu_in_an.id`. |
-| `vat_tu_ma_snapshot` | `String(30)` | — | no | — | Mã vật tư chốt lúc lập kế hoạch (đổi danh mục không làm đổi kế hoạch cũ). |
+| `vat_tu_ma_snapshot` | `String(50)` | — | no | — | Mã vật tư chốt lúc lập kế hoạch (đổi danh mục không làm đổi kế hoạch cũ). |
 | `vat_tu_ten_snapshot` | `String(150)` | — | no | — | Tên vật tư chốt lúc lập kế hoạch. |
 | `don_vi_snapshot` | `String(16)` | — | no | — | Đơn vị chốt lúc lập kế hoạch. |
 | `so_luong` | `Numeric(14,3)` | — | no | — | Định mức cho cả lượt chung. |

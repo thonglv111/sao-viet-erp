@@ -121,3 +121,60 @@ def test_nhap_excel_danh_muc_chan_trung_cheo_va_hoa_thuong(client):
         "f.xlsx", b.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert r.status_code in (200, 422), r.text
     assert "Vật tư khác" in r.text and "Mực Excel" in r.text, r.text
+
+
+def test_doi_ma_thanh_cong_cat_khoang_trang_va_nhat_ky_ghi_ma_cu_moi(client):
+    h = _h(client)
+    for url, ma in ((GIAY, "D-GIAY"), (VAT_TU, "D-VT")):
+        d = _tao(client, h, url, ma, "Hàng đổi mã").json()
+        r = client.put(f"{url}/{d['id']}", json={"ma": "  moi-" + ma.lower() + "  ", "ten": "Hàng đổi mã"}, headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["ma"] == "MOI-" + ma           # cắt khoảng trắng, ghi hoa
+        loai = "giay" if url == GIAY else "vat_tu"
+        nk = client.get(f"/api/nhat-ky-danh-muc/{loai}/{d['id']}", headers=h)
+        assert nk.status_code == 200, nk.text
+        assert ma in nk.text and "MOI-" + ma in nk.text, nk.text   # dòng Mã: cũ → mới
+
+
+def test_doi_ma_sang_ma_trung_khac_hoa_thuong_hoac_cheo_bang_bi_chan(client):
+    h = _h(client)
+    a = _tao(client, h, GIAY, "TR-A", "Giấy A").json()
+    _tao(client, h, GIAY, "TR-B", "Giấy B")
+    v = _tao(client, h, VAT_TU, "TR-V", "Vật tư V").json()
+    # Cùng bảng, khác hoa thường.
+    r = client.put(f"{GIAY}/{a['id']}", json={"ma": "tr-b", "ten": "Giấy A"}, headers=h)
+    assert r.status_code == 409 and "Giấy B" in r.json()["detail"], r.text
+    # Chéo bảng, hai chiều.
+    r = client.put(f"{GIAY}/{a['id']}", json={"ma": " tr-v ", "ten": "Giấy A"}, headers=h)
+    assert r.status_code == 409 and "Vật tư khác" in r.json()["detail"], r.text
+    r = client.put(f"{VAT_TU}/{v['id']}", json={"ma": "TR-A", "ten": "Vật tư V"}, headers=h)
+    assert r.status_code == 409 and "Giấy" in r.json()["detail"], r.text
+    # Mã cũ vẫn nguyên sau các lần bị chặn.
+    assert client.get(f"{GIAY}/{a['id']}", headers=h).json()["ma"] == "TR-A"
+
+
+def test_kiem_ma_hoi_truoc_bo_qua_chinh_dong_dang_sua(client):
+    h = _h(client)
+    g = _tao(client, h, GIAY, "KM-1", "Giấy km").json()
+    _tao(client, h, VAT_TU, "KM-2", "Vật tư km")
+    hoi = lambda loai, ma, **kw: client.get("/api/vat-lieu-kho/kiem-ma", params={"loai": loai, "ma": ma, **kw}, headers=h)
+    r = hoi("vat_tu", " km-1 ").json()
+    assert r["trung"] is True and "Giấy" in r["thong_bao"]
+    assert hoi("giay", "km-1", id=g["id"]).json() == {"trung": False, "thong_bao": None}   # chính nó
+    assert hoi("giay", "km-2", id=g["id"]).json()["trung"] is True                          # của Vật tư khác
+    assert hoi("giay", "km-3").json()["trung"] is False
+
+
+def test_cot_chup_ma_vat_tu_o_lenh_va_bai_ghep_chua_du_ma_45_ky_tu():
+    """Mã danh mục rộng 50 (mã MISA); cột chụp mã lúc lập lệnh / bài ghép không được hẹp hơn, nếu không
+    Postgres từ chối mã 31 đến 50 ký tự (SQLite không giữ độ dài nên test này khoá ở mô hình)."""
+    from app.models.bai_ghep_cong_doan import BaiGhepCongDoanVatTu
+    from app.models.lsx import LsxCongDoanVatTu
+    from app.models.vat_lieu_kho import GiayNguyen, VatTuInAn
+
+    ma_45 = "M" * 45
+    for model in (LsxCongDoanVatTu, BaiGhepCongDoanVatTu):
+        rong = model.__table__.c.vat_tu_ma_snapshot.type.length
+        assert rong >= len(ma_45), (model.__name__, rong)
+        for goc in (GiayNguyen, VatTuInAn):
+            assert rong >= goc.__table__.c.ma.type.length, (model.__name__, goc.__name__)
