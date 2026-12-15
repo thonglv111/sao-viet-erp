@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import CurrentUser, get_authorization_service, get_module_notification_repository
 from ..repositories.module_notification_repo import ModuleNotificationRepository
+from ..schemas.chuong_thong_bao import ChuongOut
 from ..schemas.module_notification import ModuleNotificationSummaryOut
+from ..services import chuong_thong_bao
 from ..services.rbac_service import AuthorizationService
 from ..services.thong_bao_man import kenh_hop_le, trang_thai
 
@@ -22,6 +24,24 @@ Db = Annotated[Session, Depends(get_db)]
 @router.get("/summary", response_model=ModuleNotificationSummaryOut)
 def summary(db: Db, authz: Authz, user: CurrentUser) -> ModuleNotificationSummaryOut:
     return ModuleNotificationSummaryOut(kenh=trang_thai(db, authz, user))
+
+
+@router.get("/chuong", response_model=ChuongOut)
+def chuong(db: Db, authz: Authz, user: CurrentUser) -> ChuongOut:
+    """Quả chuông thanh đầu: số chưa xem gộp mọi kênh + các dòng gần nhất người gọi được thấy."""
+    return chuong_thong_bao.liet_ke(db, authz, user)
+
+
+@router.get("/chuong/dem")
+def chuong_dem(db: Db, authz: Authz, user: CurrentUser) -> dict[str, int]:
+    """Chỉ số trên chuông (nhẹ hơn danh sách) — gọi mỗi khi SSE báo có dòng mới."""
+    return {"chua_xem": chuong_thong_bao.dem(db, authz, user)}
+
+
+@router.post("/chuong/danh-dau-het", status_code=status.HTTP_204_NO_CONTENT)
+def chuong_danh_dau_het(db: Db, authz: Authz, user: CurrentUser) -> Response:
+    chuong_thong_bao.danh_dau_het(db, authz, user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{channel}/mark-read", status_code=status.HTTP_204_NO_CONTENT)

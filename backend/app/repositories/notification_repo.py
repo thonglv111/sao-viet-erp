@@ -82,3 +82,29 @@ class NotificationRepository:
             .values(read_at=datetime.now(timezone.utc))
         )
         self.db.commit()
+
+    # --- Quả chuông thanh đầu (gộp bảng cũ + bảng chấm đỏ) -------------------------------------
+    @staticmethod
+    def _loc_chuong(user_id: int, tu: datetime):
+        # Bỏ tin "Yêu cầu … mới chờ cấp": cùng sự kiện đã có dòng ở `module_notifications` (kênh kho).
+        return (
+            Notification.user_id == user_id,
+            Notification.created_at >= tu,
+            ~(
+                (Notification.loai == "kho_moi")
+                & Notification.tieu_de.like("Yêu cầu%")
+            ),
+        )
+
+    def dem_chua_doc_tu(self, user_id: int, tu: datetime) -> int:
+        return int(self.db.execute(
+            select(func.count()).select_from(Notification).where(
+                *self._loc_chuong(user_id, tu), Notification.read_at.is_(None)
+            )
+        ).scalar() or 0)
+
+    def gan_day_tu(self, user_id: int, tu: datetime, gioi_han: int) -> list[Notification]:
+        return list(self.db.execute(
+            select(Notification).where(*self._loc_chuong(user_id, tu))
+            .order_by(Notification.created_at.desc(), Notification.id.desc()).limit(gioi_han)
+        ).scalars().all())

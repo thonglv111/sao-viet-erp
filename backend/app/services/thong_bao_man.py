@@ -119,8 +119,8 @@ def bao(
     return len(ds)
 
 
-def trang_thai(db: Session, authz, user) -> dict[str, dict]:
-    """Tóm tắt chấm đỏ của người gọi: `{kenh: {"id","loai","ma"}}` — chỉ kênh đang có bản ghi mới."""
+def dieu_kien_cua(db: Session, authz, user) -> list[DieuKienKenh]:
+    """Luật "người này được thấy dòng phát rộng nào" — MỘT nguồn cho chấm đỏ thanh bên và quả chuông."""
     from .quyen_to import VIEC_XEM, quyen_to_cua
 
     cay: tuple[int, ...] | None = None
@@ -149,4 +149,9 @@ def trang_thai(db: Session, authz, user) -> dict[str, dict]:
 
     for bp in sorted(bo_phan_duoc(authz, user)):
         dk.append(DieuKienKenh(kenh=khoa_ke_hoach(bp), quyen=None, phong_ids=None))
-    return ModuleNotificationRepository(db).moi_nhat(user.id, dk)
+    return dk
+
+
+def trang_thai(db: Session, authz, user) -> dict[str, dict]:
+    """Tóm tắt chấm đỏ của người gọi: `{kenh: {"id","loai","ma"}}` — chỉ kênh đang có bản ghi mới."""
+    return ModuleNotificationRepository(db).moi_nhat(user.id, dieu_kien_cua(db, authz, user))

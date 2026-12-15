@@ -127,7 +127,8 @@ import {
   type NavItem,
 } from "./Sidebar";
 import { Topbar } from "./Topbar";
-import { ChuongViec, MobileTabBar, bangMuc } from "./MobileTabBar";
+import { MobileTabBar, bangMuc } from "./MobileTabBar";
+import { ChuongThongBao, nhacChuong } from "./ChuongThongBao";
 import { theoDoiBanPhim, useLaDienThoai } from "../utils/dienThoai";
 import { useTheHoaBang } from "./luoiThe";
 import { GoiYBang } from "./LuoiDs";
@@ -532,7 +533,7 @@ export function AppShell() {
           const nav = navCuaKenh(kenh);
           if (!nav) continue;
           if (nav === dangMo || nav === dangMo.split(":")[0]) {
-            void api.moduleNotifications.markRead(token, kenh).catch(() => {});
+            void api.moduleNotifications.markRead(token, kenh).catch(() => {}).finally(nhacChuong);
             continue;
           }
           cham[nav] = 1;
@@ -549,6 +550,7 @@ export function AppShell() {
       .catch(() => {})
       .finally(() => {
         thongBaoDangHoi.current = false;
+        nhacChuong(); // quả chuông thanh đầu nạp lại sau mỗi lượt tóm tắt
         if (thongBaoHoiLai.current) {
           thongBaoHoiLai.current = false;
           napThongBaoRef.current();
@@ -563,7 +565,7 @@ export function AppShell() {
       if (!token) return;
       const nav = navCuaKenh(kenh);
       if (nav) setBadges((prev) => (prev[nav] ? { ...prev, [nav]: 0 } : prev));
-      api.moduleNotifications.markRead(token, kenh).catch(() => napThongBao());
+      api.moduleNotifications.markRead(token, kenh).catch(() => napThongBao()).finally(nhacChuong);
     },
     [token, napThongBao],
   );
@@ -1138,6 +1140,8 @@ export function AppShell() {
       napBadge("tat_ca", reloadBadges);
     } else if (e.type === "thong_bao_man") {
       napBadge("thong_bao_man", napThongBao);
+    } else if (e.type === "notification_new") {
+      nhacChuong(); // quả chuông thanh đầu: số nhảy ngay
     }
   }
   useEffect(() => {
@@ -1744,11 +1748,7 @@ export function AppShell() {
             onToggleNav={() => setNavOpen((v) => !v)}
             navOpen={navOpen}
             tieuDe={mucDT?.get(activeId)?.label}
-            chuong={
-              mucDT && (
-                <ChuongViec activeId={activeId} badges={badges} muc={mucDT} onSelect={(id) => navigate(id)} />
-              )
-            }
+            chuong={token ? <ChuongThongBao token={token} onMo={(id, params) => navigate(id, params)} /> : null}
           />
           <div className="shell__content">
             {/* Mỗi màn là một chunk nạp khi mở lần đầu — chờ tải thì báo nhẹ, không trắng màn. */}

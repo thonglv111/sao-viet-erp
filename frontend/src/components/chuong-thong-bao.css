@@ -1,0 +1,173 @@
+/* Quả chuông thông báo — thanh đầu, trái ô tài khoản. */
+.chuong {
+  position: relative;
+  flex: 0 0 auto;
+}
+.chuong__nut {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ash);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chuong__nut:hover,
+.chuong__nut.is-on {
+  background: var(--paper);
+  border-color: var(--rule);
+  color: var(--ink);
+}
+.chuong__nut:focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 2px;
+}
+.chuong__so {
+  position: absolute;
+  top: 1px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--canvas);
+}
+.chuong__bang {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 380px;
+  max-width: calc(100vw - 20px);
+  background: var(--canvas);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-5);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  z-index: 200;
+}
+.chuong__dau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--rule);
+}
+.chuong__dau h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.chuong__het {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--rust);
+  cursor: pointer;
+}
+.chuong__het:disabled {
+  color: var(--ash-2);
+  cursor: default;
+}
+.chuong__ds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+}
+.chuong__dong {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--rule-hair);
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chuong__dong:hover {
+  background: var(--rule-hair);
+}
+.chuong__cham {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.chuong__cham.is-moi {
+  background: #d92d20;
+}
+.chuong__chu {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chuong__cau {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.chuong__phu {
+  font-size: 12px;
+  color: var(--ash);
+  overflow-wrap: anywhere;
+}
+.chuong__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: 12px;
+  color: var(--ash-2);
+}
+.chuong__trong {
+  padding: var(--sp-5) var(--sp-4);
+  text-align: center;
+  font-size: 13px;
+  color: var(--ash-2);
+}
+
+@media (max-width: 639px) {
+  /* Điện thoại: bảng neo theo thanh đầu, trải gần hết bề ngang, dòng cao đủ ngón tay. */
+  .chuong {
+    position: static;
+  }
+  .chuong__bang {
+    position: fixed;
+    top: 60px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+  .chuong__ds {
+    max-height: calc(100dvh - 190px);
+  }
+  .chuong__dong {
+    min-height: 56px;
+  }
+  .chuong__het {
+    min-height: 44px;
+  }
+}
