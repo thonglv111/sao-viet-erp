@@ -113,10 +113,10 @@ const dvCell = (r: Row) => {
  *  đơn vị thêm lấy giá ở bảng giá nhà cung cấp. Thành phẩm KHÔNG có ô này. */
 const F_DON_VI_THEM = {
   key: "don_vi_them",
-  label: "Đơn vị thêm",
-  type: "don-vi-them" as const,
+  label: "",
+  type: "don-vi-chuyen-doi" as const,
   refPrefix: "/api/don-vi",
-  group: "Thông số",
+  group: "Đơn vị chuyển đổi",
 };
 
 /** Cột ĐVT của Giấy / Vật tư khác: ĐVT chính + mỗi đơn vị thêm một thẻ nhỏ (không nối bằng dấu). */
@@ -402,10 +402,10 @@ export const CFG_CONG_DOAN: CatalogConfig = {
 
     // ── Nguồn nuôi thẳng thời lượng bước ở Lệnh sản xuất ──────────────────────────────────────
     { key: "requires_tooling", label: "Bước này cần khuôn", type: "checkbox",
-      group: "Khuôn & dụng cụ",},
-    { key: "tooling_types", label: "Loại khuôn", type: "tick-nhieu", group: "Khuôn & dụng cụ",
+      group: "Khuôn & phim", satNhan: true },
+    { key: "tooling_types", label: "Loại khuôn", type: "tick-nhieu", group: "Khuôn & phim",
       options: mapOpt(LOAI_KHUON_CHON), nhanCu: LOAI_KHUON_CU, showIf: (f) => !!f.requires_tooling,
-      hint: "Tick mọi loại khuôn bước này dùng, vd bế đứt kèm bế nổi." },
+      hint: "Chọn tất cả loại bước này dùng, ví dụ bế đứt cùng bế nổi." },
     // Bảng "Đầu việc và định mức của tổ" GỠ 18/09/2026 (mg `0320`) — công đoạn là CÔNG NGHỆ, việc
     // của tổ khai ở danh mục Công việc khoán. Tab "Vật tư" (nền BOM) cũng GỠ 12/12/2026.
     // Ô "Máy làm được công đoạn này" (nhóm máy) GỠ 22/10/2026: máy đi theo TỔ đã tick (mg `0435`).
@@ -543,6 +543,10 @@ export const CFG_GIAY: CatalogConfig = {
     // Định lượng KHÔNG bắt buộc (12/11/2026, mg 0475): để trống được; chỗ cần nó (quy kg ↔ tờ, tiền
     // giấy theo cân) tự báo thiếu.
     { key: "gsm", label: "Định lượng (g/m²)", type: "number", group: "Thông số", xoaTrongLaNull: true },
+    // Bảng chỉ đọc (spec 2026-12-15): tờ do máy giữ, tỷ lệ theo khổ từng dòng và định lượng. Giấy chỉ có tờ
+    // và kg (chốt 24/10/2026) nên không có dòng trống; không gửi gì lên khi lưu.
+    { key: "don_vi_them", label: "", type: "don-vi-chuyen-doi", refPrefix: "/api/don-vi",
+      group: "Đơn vị chuyển đổi", chiDoc: true, donViBatBuoc: ["to"] },
     // KHÔNG có ô đơn vị (24/10/2026): giấy có ĐÚNG hai đơn vị kg + tờ, ĐVT chính kg — máy chủ tự
     // điền khi tạo (`VatLieuKhoService._chot_don_vi_giay`). Ẩn hẳn cho khỏi hiểu nhầm là chọn được;
     // cột ĐVT của bảng vẫn hiện "kg tờ". Ram / tấn vẫn nhập kho được qua quy đổi của tờ / kg.
@@ -610,7 +614,7 @@ export const CFG_VAT_TU: CatalogConfig = {
     // Quy cách đóng gói (đơn vị đóng gói + hệ số) ĐÃ BỎ 10/08/2026: khai quy đổi ở hai nơi là bắt
     // người dùng nhớ luật vô ích. Cần "1 thùng keo = 20 kg" thì khai thẳng đơn vị đó trong danh
     // mục Đơn vị & quy đổi rồi chọn ở ô ĐVT — một nơi duy nhất cho mọi quy đổi.
-    { key: "don_vi_gia", label: "Đơn vị tính (ĐVT)", ...F_DON_VI, group: "Thông số" },
+    { key: "don_vi_gia", label: "Đơn vị tính chính, kho đếm theo đơn vị này", ...F_DON_VI, group: "Thông số" },
     // Đơn vị THÊM (10/10/2026): keo mua theo kg lẫn theo thùng — hai nhóm không quy đổi, mỗi nhóm
     // một dòng tồn.
     F_DON_VI_THEM,
@@ -972,9 +976,9 @@ export const CFG_KHO_HANG: CatalogConfig = {
 // phẩm; đơn lặp lại thì lôi khuôn cũ ra dùng. Đủ để TÌM LẠI: tên + khách + loại + kích thước.
 // Mã KB-#### tự sinh; xóa mềm giữ dấu vết.
 export const CFG_KHUON_BE: CatalogConfig = {
-  // Nhan đề "Khuôn" (18/09/2026). `prefix`, `nhatKyLoai` và `moduleQuyen` GIỮ NGUYÊN chuỗi
+  // Nhan đề "Khuôn & phim" (15/12/2026, trước là "Khuôn"): danh mục có cả FIM. `prefix`, `nhatKyLoai` và `moduleQuyen` GIỮ NGUYÊN chuỗi
   // `khuon_be`, xem cảnh báo ngay dưới.
-  title: "Khuôn",
+  title: "Khuôn & phim",
   // ⚠️ `khuon_be` KHÔNG có tiền tố `dm_` như 9 màn kia — đây là chuỗi ĐANG NẰM TRONG bảng
   // `role_permissions` của DB thật (khớp `components/Sidebar.tsx`). Đổi cho "nhất quán" là mọi vai
   // mất sạch quyền màn này.

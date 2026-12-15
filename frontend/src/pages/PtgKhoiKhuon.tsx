@@ -2,6 +2,7 @@
 // loại, kích thước, tiền từng khuôn), bật được cả hai.
 import type { KhuonCuaKhach } from "../api/client";
 import { OSoLe } from "../components/OSoLe";
+import { Select } from "../components/Select";
 import { MA_LOAI_KHUON, chuKichThuoc, nhanLoaiKhuon } from "../lib/loaiKhuon";
 import {
   chonKhuon, suaDong, themDong, tickCoSan, tickLamMoi, xoaDong, type BuocKhuon,
@@ -43,7 +44,7 @@ export function PtgKhoiKhuon({
     <div className="tg-khuon__buoc">
       <div className="tg-khuon__row">
         <span className="tg-khuon__ten">
-          {tenBuoc}
+          <span className="tg-khuon__ten-chu" title={tenBuoc}>{tenBuoc}</span>
           <em>{chuLoai}</em>
         </span>
         <div className="tg-khuon__nguon" role="group" aria-label={`Nguồn khuôn của bước ${tenBuoc}`}>
@@ -106,7 +107,7 @@ export function PtgKhoiKhuon({
         <div className={`tg-khuon__moi${motLoai ? " tg-khuon__moi--mot" : ""}`}>
           {dongMoi.length > 0 && (
             <div className="tg-khuon__dong tg-khuon__dong--dau" aria-hidden="true">
-              {!motLoai && <span>Loại</span>}
+              {!motLoai && <span className="tg-khuon__cot-chu">Loại</span>}
               <span>Dài (cm)</span>
               <span>Rộng (cm)</span>
               <span>Chi phí (đ)</span>
@@ -118,17 +119,16 @@ export function PtgKhoiKhuon({
             return (
               <div key={k.uid} className="tg-khuon__dong">
                 {!motLoai && (
-                  <select
+                  <Select
                     className="tg-khuon__loai"
-                    aria-label={`Loại ${goi}`}
-                    value={k.loai ?? ""}
-                    onChange={(e) => onSua(suaDong(buoc, k.uid, { loai: e.target.value || null }))}
-                  >
-                    {!k.loai && <option value="">Chọn loại</option>}
-                    {loais.map((l) => (
-                      <option key={l} value={l}>{nhanLoaiKhuon(l)}</option>
-                    ))}
-                  </select>
+                    listClassName="tg-pop"
+                    portal
+                    ariaLabel={`Loại ${goi}`}
+                    placeholder="Chọn loại"
+                    options={loais.map((l) => ({ value: l, label: nhanLoaiKhuon(l) }))}
+                    value={k.loai ?? null}
+                    onChange={(v) => onSua(suaDong(buoc, k.uid, { loai: v == null ? null : String(v) }))}
+                  />
                 )}
                 <OSoLe
                   className="tg-khuon__num"
@@ -147,7 +147,7 @@ export function PtgKhoiKhuon({
                 <OSoLe
                   className="tg-khuon__num"
                   aria-label={`Chi phí ${goi}`}
-                  placeholder="0"
+                  placeholder="Nhập số tiền"
                   toiDaLe={0}
                   value={k.chi_phi}
                   onChange={(v) => onSua(suaDong(buoc, k.uid, { chi_phi: v }))}

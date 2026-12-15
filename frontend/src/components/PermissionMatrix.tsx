@@ -293,6 +293,27 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       hint: "Cho phép tick dòng thiếu để lập yêu cầu mua, và huỷ phiếu mua trùng ngay trên bảng. Lưu ý: bật ô này là bật luôn Thao tác ở Yêu cầu mua hàng, tắt cũng vậy.",
     },
   ],
+  // Sản xuất tại xưởng (In Hà Phương, cờ `san_xuat_tai_xuong`): bốn ô của MỘT màn, đọc ở máy chủ bằng
+  // `services/san_xuat/quyen_xuong.py`. Xem = vào màn; cột "Thao tác" = Điều hành (`can_update`, xem
+  // `cotThaoTac`); ba ô dưới đây là ba việc còn lại. Quản đốc: Điều hành + Xin vật tư + Đã xem lỗi KCS;
+  // kế toán nhập hộ: Ghi sản lượng. KCS là người khác, dùng màn KCS.
+  san_xuat_xuong: [
+    {
+      key: "can_record_output",
+      label: "Ghi sản lượng",
+      hint: "Cho phép nhập số làm được, số hỏng của từng công đoạn từ tờ giấy xưởng gửi lên, chọn ngày làm, và thêm lô đầu vào. Lưu ý: số ghi vẫn bị chặn theo số đã nhận từ công đoạn trước.",
+    },
+    {
+      key: "can_request",
+      label: "Xin vật tư",
+      hint: "Cho phép gửi yêu cầu xin vật tư cho công đoạn và trả lại vật tư thừa về kho.",
+    },
+    {
+      key: "can_manage_status",
+      label: "Đã xem lỗi KCS",
+      hint: "Cho phép bấm Đã xem trên lỗi KCS báo về công đoạn. Việc ghi lỗi vẫn là của người kiểm ở màn KCS.",
+    },
+  ],
   ky_thuat_may: [
     {
       key: "can_request",
@@ -710,6 +731,8 @@ const MODULE_HINTS: Record<string, string> = {
     "Xem: hàng chờ và lệnh sản xuất. Thao tác: tạo, sửa, xoá lệnh; sửa công đoạn, đánh dấu sẵn sàng; thuê gia công trọn gói. Lưu ý: phạm vi tính theo sale phụ trách đơn; không có ô Chọn người làm lệnh thì chỉ thấy đơn người khác đã chọn mình làm.",
   thue_gia_cong:
     "Xem: hàng chờ gia công, đơn, phiếu giao, phiếu nhận, hàng đang ở ngoài, chờ trả tiền (có tiền công). Thao tác: lập, sửa, đặt đơn; lập phiếu giao; hoàn tất dòng đơn; tách việc theo bước.",
+  san_xuat_xuong:
+    "Xem: danh sách lệnh đang làm ở xưởng và chuỗi công đoạn của từng lệnh. Điều hành: bắt đầu, tạm dừng, kết thúc công đoạn. Ghi sản lượng, Xin vật tư, Đã xem lỗi KCS là ba ô riêng bên cạnh.",
   ke_hoach_vat_tu:
     "Xem: bảng cân đối vật tư (không có giá). Thao tác: giữ chỗ, nhả giữ chỗ vật tư cho lệnh. Lưu ý: lập yêu cầu mua từ dòng thiếu là ô chi tiết Đề nghị mua.",
   // Khoá vẫn mang hậu tố `_2` (đổi khoá trong DB không đáng), nhưng đây là màn Bài ghép DUY NHẤT
@@ -773,7 +796,7 @@ const MODULE_HINTS: Record<string, string> = {
   hang_thuong_mai:
     "Xem: danh sách hàng mua về bán lại (không qua sản xuất); tìm được hàng khi tạo đơn thương mại. Thao tác: thêm, sửa, xoá, ngừng / dùng lại mặt hàng.",
   khuon_be:
-    "Xem: danh mục khuôn, xuất Excel. Thao tác: thêm, sửa, xoá, ngừng / dùng lại, nhập Excel.",
+    "Xem: danh mục khuôn và phim, xuất Excel. Thao tác: thêm, sửa, xoá, ngừng / dùng lại, nhập Excel.",
   dm_kho_hang:
     "Xem: các kho đã khai báo, xuất Excel. Thao tác: thêm, sửa, xoá, ngừng / dùng lại kho, nhập Excel.",
   dm_kcs_tieu_chi:
@@ -909,6 +932,7 @@ const MODULE_GROUPS: {
     modules: [
       "san_xuat",
       "thue_gia_cong",
+      "san_xuat_xuong",
       "lenh_san_xuat",
       "theo_doi_san_xuat",
       "ke_hoach_vat_tu",
@@ -1118,6 +1142,8 @@ const cotThaoTac = (moduleKey: string): ActionKey[] =>
       ? ["can_request"]
       : moduleKey === "kcs"
         ? ["can_create"]
+        : moduleKey === "san_xuat_xuong"
+          ? ["can_update"]
         : laDongKho(moduleKey)
           ? ["can_set_threshold"]
           : WRITE_ACTIONS;
@@ -1126,6 +1152,7 @@ const NHAN_THAO_TAC: Record<string, string> = {
   noi_quy: "Thao tác (thêm, xóa)",
   kho: "Thao tác (tạo yêu cầu)",
   kcs: "Thao tác (kiểm, gửi nhập kho, đóng lệnh)",
+  san_xuat_xuong: "Điều hành (bắt đầu, tạm dừng, kết thúc)",
 };
 const nhanThaoTac = (moduleKey: string) =>
   NHAN_THAO_TAC[moduleKey] ??
@@ -1246,6 +1273,7 @@ interface PermissionMatrixProps {
 //  chờ chủ chốt chốt (xem PRD vòng 2 §2.6).
 const PHAM_VI_CHO_PHEP: Record<string, Scope[]> = {
   nha_cung_cap: ["all"],
+  san_xuat_xuong: ["all"],
   // Mua hàng khoá "Tất cả" (14/10/2026) — máy chủ ép lúc lưu (`role_service`), mg 0411.
   thu_mua: ["all"],
   ke_toan: ["all"],
@@ -1402,6 +1430,7 @@ export function PermissionMatrix({
     ...(tat("thuong_mai") ? ["hang_thuong_mai", "bao_gia_thuong_mai", "don_ban_thuong_mai"] : []),
     ...(tat("giao_hang_hp") ? ["xe_giao_hang"] : []),
     ...(tat("thue_gia_cong") ? ["thue_gia_cong"] : []),
+    ...(tat("san_xuat_tai_xuong") ? ["san_xuat_xuong"] : []),
   ]);
   const tenNhomNhanSu = useTenNhomNhanSu();
   /** Ô chi tiết chỉ có nghĩa khi phân hệ của nó bật: lương & BHXH của hồ sơ, "Xem giá" của Công

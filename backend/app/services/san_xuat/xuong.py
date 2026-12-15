@@ -1,0 +1,406 @@
+"""Sản xuất tại xưởng (In Hà Phương) — tầng ĐỌC theo LỆNH cho người nhập hộ cả xưởng.
+
+Màn này nhìn theo LỆNH chứ không theo tổ: một dòng một lệnh, mở ra là chuỗi công đoạn. Không dựng
+thêm nguồn số nào — danh sách lấy bối cảnh từ `lenh_sx.boi_canh` (đúng cái màn "Hồ sơ lệnh" dùng),
+trần ghi từ `dau_vao.tran_ghi`, chặn vật tư từ `trang_thai_vat_tu`. Thao tác (Bắt đầu, Ghi sản
+lượng, Xin vật tư...) KHÔNG nằm ở đây: frontend gọi lại các endpoint `/api/san-xuat/...` sẵn có.
+
+Lọc hai tầng như `lenh_sx.danh_sach`: SQL cắt theo `q`/kỳ, rồi một lượt nạp bối cảnh cho tập lệnh
+còn sống để tính trạng thái, cắt trang. Lệnh đã giao đủ không nạp (cùng cửa A7).
+
+Không một số tiền nào ra khỏi file này.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ...models.lsx import Lsx
+from ...models.san_xuat import SanXuatCongViec, BUOC_THUE_NGOAI, CV_DANG_CHAY, CV_HOAN_THANH, CV_PHAT_HANH, CV_TAM_DUNG
+from ...models.san_xuat_kcs import SanXuatKcsBatch, SanXuatKcsLoi
+from ...repositories.lenh_sx_doc_repo import LenhNhe
+from ...repositories.san_xuat_repo import SanXuatRepository
+from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
+from ..lenh_sx import boi_canh, danh_sach as ds_lenh
+from ..lenh_sx.boi_canh import BoiCanh
+from . import board, dau_vao, quyen_xuong, trang_thai_vat_tu
+from .snapshot import the_da_chup
+from ..gio_xuong import thuc_te_hien_thi
+
+PAGE_SIZE_MAC_DINH = 25
+PAGE_SIZE_TOI_DA = 100
+
+TT_TAT_CA = "tat_ca"
+TT_CHUA_BAT_DAU = "chua_bat_dau"
+TT_DANG_LAM = "dang_lam"
+TT_TAM_DUNG = "tam_dung"
+TT_HOAN_THANH = "hoan_thanh"
+TRANG_THAI = (TT_CHUA_BAT_DAU, TT_DANG_LAM, TT_TAM_DUNG, TT_HOAN_THANH)
+SAP_XEP = ("gap", "han_giao", "ma")
+
+
+@dataclass
+class Loc:
+    q: str | None = None
+    trang_thai: list[str] = field(default_factory=list)
+    co_viec_can_ghi: bool = False
+    cho_vat_tu: bool = False
+    loi_kcs_cho_xem: bool = False
+    tu_ngay: date | None = None
+    den_ngay: date | None = None
+    moc: str = "tao"
+    sap_xep: str = "gap"
+
+
+@dataclass
+class _Info:
+    """Những gì chỉ tính lúc đọc mới biết về MỘT lệnh."""
+    trang_thai: str = TT_HOAN_THANH
+    co_viec_can_ghi: bool = False
+    cho_vat_tu: bool = False
+    loi_kcs_cho_xem: bool = False
+    vat_tu_muc: str | None = None
+    buoc_ten: str | None = None
+    xong: int = 0
+    tong: int = 0
+    ghi_chu: str | None = None
+
+
+def _tong_tot(bc: BoiCanh, cv) -> float:
+    return sum(float(b.tot or 0) for b in bc.batch.get(cv.id, ()))
+
+
+def _loi_chua_xem(db: Session, cv_ids: list[int]) -> dict[int, int]:
+    """{cong_viec_id: số lỗi KCS chưa ai bấm "Đã xem"} — một câu cho cả tập."""
+    if not cv_ids:
+        return {}
+    # Lỗi tính cho CÔNG ĐOẠN GÂY LỖI (`cong_doan_ref_id`), không phải công đoạn được kiểm: KCS kiểm ở bước cuối
+    # nhưng ghi lỗi do In offset thì chấm đỏ và mục lỗi nằm ở In offset (cùng cách `batch_quy_loi_ve`).
+    gay = func.coalesce(SanXuatKcsLoi.cong_doan_ref_id, SanXuatKcsBatch.cong_viec_id)
+    rows = db.execute(
+        select(gay, func.count(SanXuatKcsLoi.id))
+        .select_from(SanXuatKcsBatch)
+        .join(SanXuatKcsLoi, SanXuatKcsLoi.kcs_batch_id == SanXuatKcsBatch.id)
+        .where(gay.in_(cv_ids), SanXuatKcsLoi.phan_hoi_luc.is_(None))
+        .group_by(gay)
+    ).all()
+    return {cid: int(n) for cid, n in rows}
+
+
+def _loi_tong(db: Session, cv_ids: list[int]) -> dict[int, float]:
+    """{cong_viec_id: tổng số cái lỗi KCS đã ghi cho công đoạn GÂY lỗi} — đã xem hay chưa đều tính."""
+    if not cv_ids:
+        return {}
+    gay = func.coalesce(SanXuatKcsLoi.cong_doan_ref_id, SanXuatKcsBatch.cong_viec_id)
+    rows = db.execute(
+        select(gay, func.coalesce(func.sum(SanXuatKcsLoi.so_luong), 0))
+        .select_from(SanXuatKcsBatch)
+        .join(SanXuatKcsLoi, SanXuatKcsLoi.kcs_batch_id == SanXuatKcsBatch.id)
+        .where(gay.in_(cv_ids))
+        .group_by(gay)
+    ).all()
+    return {cid: float(n) for cid, n in rows}
+
+
+def _lenh_co_loi_chua_xem(db: Session, lsx_ids) -> set[int]:
+    """Các lệnh (trong `lsx_ids`) còn lỗi KCS chưa ai xem — một câu, không nạp bối cảnh lệnh."""
+    lsx_ids = list(lsx_ids)
+    if not lsx_ids:
+        return set()
+    gay = func.coalesce(SanXuatKcsLoi.cong_doan_ref_id, SanXuatKcsBatch.cong_viec_id)
+    rows = db.execute(
+        select(SanXuatCongViec.lsx_id).distinct()
+        .select_from(SanXuatKcsBatch)
+        .join(SanXuatKcsLoi, SanXuatKcsLoi.kcs_batch_id == SanXuatKcsBatch.id)
+        .join(SanXuatCongViec, SanXuatCongViec.id == gay)
+        .where(SanXuatCongViec.lsx_id.in_(lsx_ids), SanXuatKcsLoi.phan_hoi_luc.is_(None))
+    ).scalars()
+    return {int(i) for i in rows if i is not None}
+
+
+def _soi(db: Session, bc: BoiCanh, song: list[int]) -> dict[int, _Info]:
+    cvs_cua = {i: bc.cong_viec_du(i) for i in song}
+    tat_ca = [cv for cvs in cvs_cua.values() for cv in cvs]
+    cho = [cv for cv in tat_ca if cv.trang_thai == CV_PHAT_HANH and cv.loai_buoc != BUOC_THUE_NGOAI]
+    vt = trang_thai_vat_tu.trang_thai_vat_tu(db, cho) if cho else {}
+    loi = _loi_chua_xem(db, [cv.id for cv in tat_ca])
+    sl = SanXuatSanLuongRepository(db)
+
+    ra: dict[int, _Info] = {}
+    for i in song:
+        cvs = cvs_cua[i]
+        info = _Info()
+        chang = ds_lenh.chang(bc, i, ds_lenh.buoc_hien_tai(bc, i))
+        info.tong = len(chang)
+        info.xong = sum(1 for c in chang if c["trang_thai"] == ds_lenh.CHANG_XONG)
+        tts = {c["trang_thai"] for c in chang}
+        if not chang:
+            info.trang_thai = TT_CHUA_BAT_DAU
+        elif tts == {ds_lenh.CHANG_XONG}:
+            info.trang_thai = TT_HOAN_THANH
+        elif ds_lenh.CHANG_CHAY in tts:
+            info.trang_thai = TT_DANG_LAM
+        elif ds_lenh.CHANG_DUNG in tts:
+            info.trang_thai = TT_TAM_DUNG
+        else:
+            info.trang_thai = TT_CHUA_BAT_DAU
+        hien = ds_lenh.buoc_hien_tai(bc, i)
+        if hien is not None:
+            info.buoc_ten = ds_lenh._ten_chang(hien)
+            info.ghi_chu = hien.ghi_chu
+        for cv in cvs:
+            if cv.loai_buoc == BUOC_THUE_NGOAI or cv.tgc_viec_id is not None:
+                continue
+            if cv.trang_thai in (CV_DANG_CHAY, CV_TAM_DUNG):
+                t = dau_vao.tran_ghi(db, cv, repo=sl)
+                if t is None or t["toi_da"] - _tong_tot(bc, cv) > 1e-6:
+                    info.co_viec_can_ghi = True
+            if cv.trang_thai == CV_PHAT_HANH:
+                v = vt.get(cv.id)
+                if v is not None and trang_thai_vat_tu.chan_bat_dau(v["muc"]):
+                    info.cho_vat_tu = True
+                    info.vat_tu_muc = info.vat_tu_muc or v["muc"]
+            if loi.get(cv.id):
+                info.loi_kcs_cho_xem = True
+        ra[i] = info
+    return ra
+
+
+def _dat(info: _Info, loc: Loc, *, bo_trang_thai: bool = False, bo_chip: bool = False) -> bool:
+    if not bo_trang_thai and loc.trang_thai and info.trang_thai not in loc.trang_thai:
+        return False
+    if not bo_chip:
+        if loc.co_viec_can_ghi and not info.co_viec_can_ghi:
+            return False
+        if loc.cho_vat_tu and not info.cho_vat_tu:
+            return False
+        if loc.loi_kcs_cho_xem and not info.loi_kcs_cho_xem:
+            return False
+    return True
+
+
+def _khoa(nhe: LenhNhe, sap_xep: str) -> tuple:
+    ma = nhe.ma or ""
+    han = nhe.han_giao_khach or ds_lenh._NGAY_XA
+    if sap_xep == "ma":
+        return (ma,)
+    if sap_xep == "han_giao":
+        return (han, ma)
+    return ds_lenh._khoa_sap(nhe)
+
+
+def _loc_va_sap(db: Session, loc: Loc, *, can_thong_tin: bool = True):
+    """`(ids đã lọc + sắp, nhe, info, bc_song, facets)` — NGUỒN DUY NHẤT cho danh sách và lân cận.
+
+    `can_thong_tin=False` (lân cận khi bộ lọc không đụng trạng thái/chip): bỏ nạp bối cảnh và tính
+    trạng thái cho cả tập, chỉ lọc theo SQL rồi sắp — `info` và `facets` khi đó không dùng được."""
+    ids = list(db.execute(ds_lenh._loc_sql(
+        None, q=loc.q, khach_hang_id=None, tu_ngay=loc.tu_ngay, den_ngay=loc.den_ngay, moc=loc.moc,
+    )).scalars())
+    nhe, da_giao_het = ds_lenh._tach_da_giao_het(db, ids)
+    song = [i for i in ids if i not in da_giao_het]
+    if not can_thong_tin:
+        sap = loc.sap_xep if loc.sap_xep in SAP_XEP else "gap"
+        return sorted(ids, key=lambda i: _khoa(nhe[i], sap)), nhe, {}, None, set(song), {}
+    bc = boi_canh.nap(db, song)
+    info = _soi(db, bc, song)
+    # Lệnh đã giao đủ không nạp bối cảnh (cửa A7) nhưng lỗi KCS chưa xem của nó vẫn phải được đếm.
+    co_loi = _lenh_co_loi_chua_xem(db, da_giao_het)
+    for i in da_giao_het:
+        info[i] = _Info(trang_thai=TT_HOAN_THANH, loi_kcs_cho_xem=i in co_loi)
+
+    facets = {
+        "tong": 0, TT_DANG_LAM: 0, TT_TAM_DUNG: 0, TT_CHUA_BAT_DAU: 0, TT_HOAN_THANH: 0,
+        "co_viec_can_ghi": 0, "cho_vat_tu": 0, "loi_kcs_cho_xem": 0,
+    }
+    for i in ids:
+        f = info[i]
+        # Mỗi số bỏ chiều lọc CỦA CHÍNH NÓ: chip trạng thái đếm khi áp ba chip nhanh, chip nhanh
+        # đếm khi áp trạng thái — bấm một chip không làm số của chip kia nhảy lung tung.
+        if _dat(f, loc, bo_trang_thai=True):
+            facets["tong"] += 1
+            facets[f.trang_thai] += 1
+        if _dat(f, loc, bo_chip=True):
+            for k in ("co_viec_can_ghi", "cho_vat_tu", "loi_kcs_cho_xem"):
+                if getattr(f, k):
+                    facets[k] += 1
+    loc_ids = [i for i in ids if _dat(info[i], loc)]
+    sap = loc.sap_xep if loc.sap_xep in SAP_XEP else "gap"
+    loc_ids.sort(key=lambda i: _khoa(nhe[i], sap))
+    return loc_ids, nhe, info, bc, set(song), facets
+
+
+def _dong(bc: BoiCanh, i: int, f: _Info) -> dict:
+    lsx = bc.lenh[i]
+    don = bc.don.get(lsx.order_id)
+    khach = bc.khach.get(don.customer_id) if don is not None and don.customer_id else None
+    return {
+        "lsx_id": lsx.id,
+        "ma": lsx.ma,
+        "san_pham": lsx.ten,
+        "khach": khach.name if khach is not None else None,
+        "don": don.order_no if don is not None else None,
+        "so_luong": lsx.so_luong_dat,
+        "don_vi": lsx.don_vi_tinh,
+        "han_giao": lsx.han_giao_khach,
+        "gap": bool(lsx.is_rush),
+        # Lệnh đã xong hết không còn bước đang làm: vẫn nói "xong 5/5" thay vì để trống.
+        "buoc_dang_lam": ({"ten": f.buoc_ten or "", "vi_tri": f"xong {f.xong}/{f.tong}"} if f.tong else None),
+        "trang_thai": f.trang_thai,
+        "vat_tu_muc": f.vat_tu_muc,
+        "co_viec_can_ghi": f.co_viec_can_ghi,
+        "loi_kcs_cho_xem": f.loi_kcs_cho_xem,
+        "ghi_chu": f.ghi_chu,
+    }
+
+
+def danh_sach(db: Session, user, loc: Loc, *, page: int = 1, page_size: int = PAGE_SIZE_MAC_DINH) -> dict:
+    quyen_xuong.gate(db, user, quyen_xuong.XEM)
+    page = max(1, page)
+    page_size = max(1, min(page_size, PAGE_SIZE_TOI_DA))
+    ids, _nhe, info, bc, song, facets = _loc_va_sap(db, loc)
+    dau = (page - 1) * page_size
+    trang = ids[dau:dau + page_size]
+    ngoai = [i for i in trang if i not in song]
+    bc_trang = boi_canh.nap(db, ngoai)
+    if ngoai:
+        # Lệnh đã giao đủ vẫn nói "xong N/N": đếm chặng cho đúng những dòng của trang này.
+        for i, f in _soi(db, bc_trang, ngoai).items():
+            info[i].xong, info[i].tong, info[i].buoc_ten = f.xong, f.tong, f.buoc_ten
+    return {
+        "items": [_dong(bc if i in song else bc_trang, i, info[i]) for i in trang],
+        "total": len(ids),
+        "page": page,
+        "page_size": page_size,
+        "facets": facets,
+    }
+
+
+def lan_can(db: Session, user, loc: Loc, lsx_id: int) -> dict:
+    """Lệnh liền trước / liền sau trong ĐÚNG tập đã lọc + sắp của danh sách (qua ranh trang)."""
+    quyen_xuong.gate(db, user, quyen_xuong.XEM)
+    can = bool(loc.trang_thai or loc.co_viec_can_ghi or loc.cho_vat_tu or loc.loi_kcs_cho_xem)
+    ids, *_ = _loc_va_sap(db, loc, can_thong_tin=can)
+    if lsx_id not in ids:
+        return {"vi_tri": None, "tong": len(ids), "truoc_id": None, "sau_id": None}
+    k = ids.index(lsx_id)
+    return {
+        "vi_tri": k + 1,
+        "tong": len(ids),
+        "truoc_id": ids[k - 1] if k > 0 else None,
+        "sau_id": ids[k + 1] if k + 1 < len(ids) else None,
+    }
+
+
+# --- Chi tiết một lệnh -----------------------------------------------------------------------
+def _moc_phien(bc: BoiCanh, cv) -> tuple:
+    ps = bc.phien.get(cv.id, ())
+    dau = min((p.bat_dau for p in ps), default=None)
+    cuoi = max((p.ket_thuc for p in ps if p.ket_thuc is not None), default=None)
+    return (thuc_te_hien_thi(dau) if dau else None,
+            thuc_te_hien_thi(cuoi) if cuoi and cv.trang_thai == CV_HOAN_THANH else None)
+
+
+def chi_tiet(db: Session, user, lsx_id: int) -> dict:
+    quyen_xuong.gate(db, user, quyen_xuong.XEM)
+    bc = boi_canh.nap(db, [lsx_id])
+    lsx: Lsx | None = bc.lenh.get(lsx_id)
+    if lsx is None:
+        raise ValueError("Không tìm thấy lệnh.")
+    don = bc.don.get(lsx.order_id)
+    khach = bc.khach.get(don.customer_id) if don is not None and don.customer_id else None
+    cvs = bc.cong_viec_du(lsx_id)
+
+    # Thứ tự theo ROUTING (cột `thu_tu` của bước), lần chạy sau đứng sau lần chạy trước.
+    thu_tu = {s.step_key: k for k, s in enumerate(SanXuatRepository(db).routing_steps(lsx_id))}
+    cvs = sorted(cvs, key=lambda c: (thu_tu.get(c.step_key, 10_000), c.phan_doan_so or 1, c.id))
+
+    sl = SanXuatSanLuongRepository(db)
+    loi = _loi_chua_xem(db, [c.id for c in cvs])
+    tong_loi = _loi_tong(db, [c.id for c in cvs])
+    ten_dept = {}
+    from ...models.department import Department
+    dept_ids = {c.department_id for c in cvs if c.department_id}
+    if dept_ids:
+        ten_dept = dict(db.execute(select(Department.id, Department.name)
+                                   .where(Department.id.in_(dept_ids))).all())
+
+    from ...repositories.san_xuat_kcs_repo import SanXuatKcsRepository
+    ten_tk = SanXuatKcsRepository(db).ten_nguoi({c.ghi_chu_ke_hoach_by_id for c in cvs if c.ghi_chu_ke_hoach_by_id})
+
+    def luu_y_buoc(cv) -> list[dict]:
+        """Ba loại lưu ý của MỘT bước, luôn đủ ba dòng (loại không có thì noi_dung None → "không có")."""
+        qc = the_da_chup(cv.quy_cach_json) or {}
+        ky_thuat = (qc.get("ghi_chu_ky_thuat") or "").strip() or None
+        kh = (cv.ghi_chu_ke_hoach or "").strip() or None
+        return [
+            {"loai": "Ghi chú kỹ thuật", "noi_dung": ky_thuat, "nguoi": None, "luc": None},
+            {"loai": "Ghi chú kế hoạch", "noi_dung": kh,
+             "nguoi": ten_tk.get(cv.ghi_chu_ke_hoach_by_id) if kh else None,
+             "luc": thuc_te_hien_thi(cv.ghi_chu_ke_hoach_at) if kh else None},
+            {"loai": "Dặn dò", "noi_dung": (cv.ghi_chu or "").strip() or None, "nguoi": None, "luc": None},
+        ]
+
+    buoc = []
+    for cv in cvs:
+        ngoai = cv.loai_buoc == BUOC_THUE_NGOAI or cv.tgc_viec_id is not None
+        da_lam = sum(float(b.tot or 0) for b in bc.batch.get(cv.id, ()))
+        hong = sum(float(b.hong or 0) for b in bc.batch.get(cv.id, ()))
+        t = None if ngoai else dau_vao.tran_ghi(db, cv, repo=sl)
+        tn = None if ngoai else dau_vao.tran_nhan(db, cv, repo=sl)
+        bd, kt = _moc_phien(bc, cv)
+        buoc.append({
+            "cong_viec_id": cv.id,
+            "ten": cv.ten_cong_doan,
+            "to": ten_dept.get(cv.department_id) if cv.department_id else None,
+            "trang_thai": cv.trang_thai,
+            "da_nhan": tn["da_nhan"] if tn else None,
+            # Bước đầu chuỗi: số nhận là SỐ VÀO KẾ HOẠCH (không ai giao sang), màn gọi là "Kế hoạch nhận".
+            "da_nhan_la_ke_hoach": bool(tn and tn.get("dau_chuoi")),
+            "da_lam": da_lam,
+            "hong": hong,
+            "tran_ghi": t["toi_da"] if t else None,
+            "don_vi": cv.don_vi_ra,
+            "don_vi_vao": cv.don_vi_vao,
+            "bat_dau_luc": bd,
+            "ket_thuc_luc": kt,
+            "ghi_chu_buoc": cv.ghi_chu,
+            "so_loi_kcs": tong_loi.get(cv.id, 0),
+            "luu_y": luu_y_buoc(cv),
+            "so_loi_chua_xem": loi.get(cv.id, 0),
+            "la_thue_ngoai": ngoai,
+            "version": cv.version,
+        })
+
+    # Vật tư: KHÔNG tự tính lại. Mỗi bước lấy nguyên khối `vat_tu_cap` mà tab Vật tư của Việc của tổ
+    # đang dùng (board.vat_tu_cap_cua_viec, cùng `_vat_tu_cap` với drawer) — Kế hoạch / Đã xin / Kho đã xuất / Nhập lại / Thực dùng /
+    # Tình trạng khớp từng số; màn chỉ xếp các bước cạnh nhau, không cộng gộp.
+    vat_tu = []
+    for cv in cvs:
+        if cv.loai_buoc == BUOC_THUE_NGOAI or cv.tgc_viec_id is not None:
+            continue
+        cap = board.vat_tu_cap_cua_viec(db, cv, sl)
+        if cap["doi_chieu"] or cap["cac_de_nghi"]:
+            vat_tu.append({"cong_viec_id": cv.id, "buoc": cv.ten_cong_doan, "vat_tu_cap": cap})
+
+    dau = cvs[0] if cvs else None
+    return {
+        "lsx_id": lsx.id,
+        "ma": lsx.ma,
+        "san_pham": lsx.ten,
+        "khach": khach.name if khach is not None else None,
+        "don": don.order_no if don is not None else None,
+        "so_luong": lsx.so_luong_dat,
+        "don_vi": lsx.don_vi_tinh,
+        "han_giao": lsx.han_giao_khach,
+        "gap": bool(lsx.is_rush),
+        "trang_thai": _soi(db, bc, [lsx_id])[lsx_id].trang_thai,
+        "buoc": buoc,
+        "vat_tu": vat_tu,
+        "quy_cach": (the_da_chup(dau.quy_cach_json) or None) if dau is not None else None,
+        "luu_y": {"ghi_chu_lenh": lsx.ghi_chu},
+        "quyen": quyen_xuong.quyen_tren_viec(db, user),
+    }

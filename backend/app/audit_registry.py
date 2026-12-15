@@ -710,7 +710,7 @@ TEN_DOI_TUONG: dict[str, str] = {
     "noi_quy_record": "Biên bản nội quy", "attendance_period": "Kỳ công", "attendance_log": "Lượt chấm công",
     "attendance_adjust_request": "Yêu cầu chỉnh công", "attendance_device": "Máy chấm công", "attendance_settings": "Cấu hình chấm công", "attendance_app_config": "Cài đặt app", "attendance_day": "Ngày công",
     "attendance_shift_plan": "Lịch ca", "employee_shift_bulk": "Xếp ca hàng loạt", "tai_san": "Tài sản",
-    "muc_khoan_km": "Mức khoán km", "khuon_be": "Khuôn bế", "kho_khoa_so": "Kỳ kho",
+    "muc_khoan_km": "Mức khoán km", "khuon_be": "Khuôn & phim", "kho_khoa_so": "Kỳ kho",
     "cong_no_khoa_so": "Kỳ công nợ", "cong_no_so_du": "Số dư công nợ MISA", "nhom_dung_chung": "Nhóm dùng chung", "xep_lich": "Xếp lịch",
     "xep_lich_van_de": "Vấn đề xếp lịch", "ky_thuat_sua_chua": "Phiếu sửa chữa",
     "ky_thuat_yeu_cau": "Yêu cầu báo hỏng",

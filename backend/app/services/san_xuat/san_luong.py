@@ -16,7 +16,7 @@ chủ xưởng: *"ghi nhận thế thôi, đừng có chia bất cứ gì"*.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -30,11 +30,12 @@ from ...models.san_xuat_san_luong import (
 )
 from ...repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
-from ..gio_xuong import moc_tu_client, ve_utc_that
+from ..gio_xuong import moc_tu_client, ve_gio_xuong, ve_utc_that
 from ..ky_luong_guard import ly_do_ky_luong_da_khoa
 from .dau_vao import _so, bang_dv_viec, kiem_giam_buoc_sau, kiem_tran_ghi, tran_buoc_sau
 from .nguoi_ghi import chot_nguoi, chuan_so_luong_nguoi, dat_so_luong, ghi_nguoi, sua_nguoi
 from .nguoi_trong_me import ngay_cua_me
+from . import quyen_xuong
 from .thuc_thi import _gate, _kiem_version, _moc
 from .viec_khoan import anh_chup_tuy_chon, chuan_hoa_khi_ghi, chup_lai_bac, quy_cach_cua_viec
 
@@ -246,6 +247,7 @@ def tao_batch(
     mat_in: str | None = None,
     tu_giao: bool = True,
     so_luong_nguoi: dict[int, float] | None = None,
+    ngay_lam: date | None = None,
 ) -> dict:
     """Ghi MỘT batch sản lượng (§11.1) + lot đầu vào (§10.3) + việc khoán & phát sinh (§7.1).
 
@@ -266,7 +268,23 @@ def tao_batch(
         from ..thue_gia_cong import CHAN_XUONG
 
         raise ValueError(CHAN_XUONG)
-    _gate(db, user, cv)
+    _gate(db, user, cv, xuong=quyen_xuong.GHI_SAN_LUONG)
+    # Sản xuất tại xưởng (In Hà Phương): kế toán nhập hộ từ tờ giấy ⇒ không chọn người, không việc khoán, giờ do
+    # máy chủ ghi; thêm Ngày làm theo tờ giấy.
+    xuong = quyen_xuong.dang_bat()
+    if xuong:
+        bat_dau = ket_thuc = None
+        nguoi_ids = None
+        so_luong_nguoi = None
+        phat_sinh = None
+        tuy_chon = None
+        mat_in = None
+        hom_nay = ve_gio_xuong(_moc()).date()
+        ngay_lam = ngay_lam or hom_nay
+        if ngay_lam > hom_nay:
+            raise ValueError("Ngày làm không được sau hôm nay.")
+    else:
+        ngay_lam = None
     from .dong_lenh import chan_neu_da_dong
 
     chan_neu_da_dong(db, cv, cho_viec_dang_chay=True)
@@ -310,7 +328,7 @@ def tao_batch(
     da_co = repo.me_vua_ghi(
         cong_viec_id=cv.id, created_by=getattr(user, "id", None),
         bat_dau=None if tu_lay_gio else bat_dau, ket_thuc=None if tu_lay_gio else ket_thuc,
-        tong=tong_f, tot=tot_f, hong=hong_f,
+        tong=tong_f, tot=tot_f, hong=hong_f, ngay_lam=ngay_lam,
         # Giờ THẬT, không phải `_moc()`: so với `created_at` — cột này luôn ghi giờ thật.
         tu_luc=datetime.now(timezone.utc) - _CHONG_GHI_LAI,
     )
@@ -350,14 +368,20 @@ def tao_batch(
     # Trần theo số đã nhận từ công đoạn trước × hệ số quy đổi (19/09/2026) — xem `dau_vao`. Đứng
     # SAU lot: lot trỏ đúng mẻ nguồn nên câu lỗi của lot (vượt phần đã toả…) cụ thể hơn.
     kiem_tran_ghi(db, repo, cv, tot_f)
-    khoan, ten_cong_doan = repo.khoan_cua_cong_viec(cv)
-    o_khoan, cac_phat_sinh = chuan_hoa_khi_ghi(
-        db, khoan=khoan, ten_cong_doan=ten_cong_doan, phat_sinh=phat_sinh,
-        department_id=cv.department_id, tuy_chon=tuy_chon, mat_in=mat_in,
-        # Bậc giá (Bài in) chọn từ quy cách in của lệnh — chỉ đọc khi công đoạn chia bậc.
-        qc=quy_cach_cua_viec(db, cv) if khoan is not None and khoan.bac_gia else None,
-    )
-    nguoi = chot_nguoi(db, cv, nguoi_ids, ngay_cua_me(bat_dau))
+    if xuong:
+        # Không tính khoán: các cột ảnh chụp khoán để trống như công đoạn chưa cấu hình Khoán.
+        o_khoan, cac_phat_sinh = chuan_hoa_khi_ghi(
+            db, khoan=None, ten_cong_doan=None, phat_sinh=None, department_id=cv.department_id)
+        nguoi = []
+    else:
+        khoan, ten_cong_doan = repo.khoan_cua_cong_viec(cv)
+        o_khoan, cac_phat_sinh = chuan_hoa_khi_ghi(
+            db, khoan=khoan, ten_cong_doan=ten_cong_doan, phat_sinh=phat_sinh,
+            department_id=cv.department_id, tuy_chon=tuy_chon, mat_in=mat_in,
+            # Bậc giá (Bài in) chọn từ quy cách in của lệnh — chỉ đọc khi công đoạn chia bậc.
+            qc=quy_cach_cua_viec(db, cv) if khoan is not None and khoan.bac_gia else None,
+        )
+        nguoi = chot_nguoi(db, cv, nguoi_ids, ngay_cua_me(bat_dau))
 
     batch = SanXuatBatch(
         cong_viec_id=cv.id,
@@ -367,6 +391,7 @@ def tao_batch(
         tot=tot_f,
         hong=hong_f,
         don_vi=don_vi_batch,
+        ngay_lam=ngay_lam,
         mo_ta_loi=(mo_ta_loi or "").strip() or None,
         ghi_chu=(ghi_chu or "").strip() or None,
         created_by=getattr(user, "id", None),
@@ -677,7 +702,7 @@ def them_lot(
     cv = repo.cong_viec(batch.cong_viec_id)
     if cv is None:
         raise ValueError("Không tìm thấy công việc của batch.")
-    _gate(db, user, cv)
+    _gate(db, user, cv, xuong=quyen_xuong.GHI_SAN_LUONG)
 
     don_vi_lot_mac_dinh = (cv.don_vi_vao or batch.don_vi or "").strip()
     lot = _chuan_hoa_lot(

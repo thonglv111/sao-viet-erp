@@ -81,6 +81,9 @@ class GiayNguyen(Base):
     # lẫn nhau (tờ và kg). Tồn tách theo đơn vị gốc. Đơn giá `don_gia` chỉ thuộc `don_vi_gia`.
     # Đọc qua `kho_giay.don_vi_khai`. NULL = chỉ ĐVT chính.
     don_vi_them: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # TỶ LỆ ĐƠN VỊ CHUYỂN ĐỔI (mg 0528, spec 2026-12-15-quy-doi-don-vi-kieu-misa) — GIẤY KHÔNG BAO GIỜ CÓ:
+    # tờ và kg đổi qua khổ × định lượng (luật 24/10). Cột để cho đủ bộ với `VatTuInAn`, máy chủ từ chối ghi.
+    ty_le_them: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
     don_gia: Mapped[float] = mapped_column(Numeric(18, 2), nullable=False, server_default="0", default=0)
     gia_thi_truong: Mapped[float | None] = mapped_column(Numeric(18, 2), nullable=True)   # giá tham khảo thị trường
     kho_tinh_gia: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sa_true(), default=True)  # khổ này dùng để tính giá?
@@ -146,6 +149,11 @@ class VatTuInAn(Base):
     dvt_misa: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # ĐƠN VỊ THÊM (mg 0390) — như `GiayNguyen.don_vi_them`. Màn Thành phẩm (chung bảng) không khai.
     don_vi_them: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # TỶ LỆ ĐƠN VỊ CHUYỂN ĐỔI (mg 0528, spec 2026-12-15-quy-doi-don-vi-kieu-misa) — `{mã đơn vị: tỷ lệ}`:
+    # 1 đơn vị đó = bao nhiêu ĐVT chính (1 thùng = 50 cuộn). Khoá phải nằm trong `don_vi_them`; đơn vị
+    # trong `don_vi_them` mà vắng khoá là dòng CHƯA có tỷ lệ (nhóm tồn riêng như spec 10/10). Đơn vị có
+    # tỷ lệ nằm cùng nhóm tồn với ĐVT chính. Chỉ phép nhân, làm tròn 6 chữ số thập phân.
+    ty_le_them: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
     # BỎ quy cách đóng gói (`don_vi_dong_goi` / `he_so_dong_goi`, mg 0170 → gỡ 10/08/2026): khai
     # quy đổi hai nơi (ở đây và ở danh mục Đơn vị & quy đổi) là bắt người dùng nhớ luật vô ích.
     # Cần "thùng keo 20 kg" thì khai thẳng một đơn vị như vậy trong danh mục Đơn vị & quy đổi.

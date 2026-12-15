@@ -292,10 +292,13 @@ def quy_dong_mua_ve_kho(hang, line, so_luong=None, *, obj, info=None, gm=None, t
     ten = ten_dv or (lambda m: m)
     unit = (line.unit or "").strip().lower()
     try:
-        if loai == "vat_tu" and hang.can_ty_le(obj, unit, gm):
+        if loai == "vat_tu" and hang.la_don_vi_mat_hang(obj, unit, gm):
+            # Dòng của bảng Đơn vị chuyển đổi: tỷ lệ chép trên dòng thắng danh mục; chưa có cả hai thì không đoán.
             qd = float(line.quy_doi or 0)
-            chinh = (don_vi_khai(obj) or [""])[0]
-            return None if qd <= 0 or not chinh else (qty * qd, chinh, ten(chinh))
+            if qd <= 0 and hang.can_ty_le(obj, unit, gm):
+                return None
+            ra = hang.quy_ve_goc(loai, hid, unit, qty, info=info, obj=obj, ty_le_dong=qd or None)
+            return float(ra["sl_goc"]), ra["don_vi_goc"], ra.get("don_vi_goc_ten") or ten(ra["don_vi_goc"])
         ra = hang.quy_ve_goc(
             loai, hid, unit, qty, kho_rong=int(line.kho_rong or 0), kho_dai=int(line.kho_dai or 0),
             info=info, obj=obj)
@@ -2932,9 +2935,10 @@ class PurchaseService:
         return lines
 
     def _chot_don_vi_dong(self, lines, actor) -> None:
-        """Sau khi dòng đã đủ khổ (`_chot_noi_dong`): kiểm cách tính giá, bỏ tỷ lệ gửi cho dòng không cần,
-        và vật tư khác mua theo đơn vị chưa khai thì gom đơn vị đó vào Đơn vị thêm của vật tư NGAY TRONG
-        giao dịch lưu đơn — lưu hỏng thì danh mục không đổi (spec 2026-12-12 §1)."""
+        """Sau khi dòng đã đủ khổ (`_chot_noi_dong`): kiểm cách tính giá và đơn vị của dòng. Vật tư khác mua theo
+        dòng của bảng Đơn vị chuyển đổi mà `quy_doi` trống thì tỷ lệ danh mục chép vào dòng; đơn vị chưa khai ở
+        danh mục thì chặn (spec 2026-12-15 §2 luật 4, 6: máy chủ không tự gom đơn vị vào danh mục nữa — thêm
+        đơn vị đi qua `POST /mat-hang/vat_tu/{id}/don-vi-chuyen-doi`)."""
         from .vat_lieu_kho_service import VatLieuKhoError
 
         gm = None
@@ -2952,10 +2956,16 @@ class PurchaseService:
             try:
                 obj = self.hang.get("vat_tu", ln.hang_id)
                 gm = gm or self.hang.goc_mat_hang()
-                if not self.hang.can_ty_le(obj, ln.unit, gm):
+                if not self.hang.la_don_vi_mat_hang(obj, ln.unit, gm):
                     ln.quy_doi = None
+                    if self.hang.don_vi_la_chua_khai(obj, ln.unit, gm):
+                        raise PurchaseValidationError(
+                            f"Đơn vị “{self._ten_don_vi((ln.unit or '').strip().lower())}” chưa khai ở danh mục "
+                            f"cho “{obj.ten}”. Người quản lý danh mục khai ở bảng Đơn vị chuyển đổi, hoặc thêm "
+                            "ngay ở ô ĐVT của đơn.")
                     continue
-                self.hang.them_don_vi_them(ln.hang_id, ln.unit, actor=getattr(actor, "id", None), commit=False)
+                if not ln.quy_doi:
+                    ln.quy_doi = self.hang.ty_le_danh_muc(obj, ln.unit, gm)
             except VatLieuKhoError as e:
                 raise PurchaseValidationError(str(e)) from None
 
@@ -2993,23 +3003,19 @@ class PurchaseService:
         return nhan_don_vi(self._ten_dv_nap, ma)
 
     def _nap_so_kho(self, lines, hmap) -> dict[int, dict]:
-        """`so_luong_kho` + gợi ý tỷ lệ cho cả trang dòng, bảng đơn vị đọc MỘT lần, không N+1."""
+        """`so_luong_kho` cho cả trang dòng, bảng đơn vị đọc MỘT lần, không N+1."""
         out: dict[int, dict] = {}
         if self.hang is None or not hmap:
             return out
         cap = {(l.hang_loai, l.hang_id) for l in lines if l.hang_loai and l.hang_id}
         info_map = self.hang.don_vi_nhieu_mat_hang(cap, san=hmap) if cap else {}
         gm = self.hang.goc_mat_hang() if cap else None
-        cu = self.requests.ty_le_cac_dong_cu([c for c in cap if c[0] == "vat_tu"])
         for l in lines:
             if not (l.hang_loai and l.hang_id):
                 continue
             ra = self._so_kho_chi_tiet(l, hmap=hmap, info_map=info_map, gm=gm)
-            u = (l.unit or "").strip().lower()
-            goi_y = next((q for (lid, lo, hi, un, q) in cu
-                          if lid < (l.id or 10**12) and (lo, hi, un) == (l.hang_loai, l.hang_id, u)), None)
             out[l.id] = {"so": None if ra is None else ra[0], "ma": None if ra is None else ra[1],
-                         "ten": None if ra is None else ra[2], "goi_y": goi_y}
+                         "ten": None if ra is None else ra[2]}
         return out
 
     def _new_purchase_code(self) -> str:
@@ -4591,7 +4597,6 @@ class PurchaseService:
                     "so_luong_kho": sk.get("so"),
                     "don_vi_kho": sk.get("ma"),
                     "don_vi_kho_ten": sk.get("ten"),
-                    "ty_le_goi_y": sk.get("goi_y"),
                 }
             )
         loai_mua_cac, mua_cho_don = gop_mua_cho(

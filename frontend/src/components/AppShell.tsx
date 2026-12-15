@@ -61,6 +61,7 @@ const LenhSanXuatPage = lazy(() => import("../pages/LenhSanXuatPage").then((m) =
 const TheoDoiSanXuatPage = lazy(() =>
   import("../pages/TheoDoiSanXuatPage").then((m) => ({ default: m.TheoDoiSanXuatPage })));
 const ThueGiaCongPage = lazy(() => import("../pages/thue-gia-cong/ThueGiaCongPage").then((m) => ({ default: m.ThueGiaCongPage })));
+const SanXuatXuongPage = lazy(() => import("../pages/san-xuat-xuong/SanXuatXuongPage").then((m) => ({ default: m.SanXuatXuongPage })));
 const KeHoachVatTuPage = lazy(() => import("../pages/KeHoachVatTuPage").then((m) => ({ default: m.KeHoachVatTuPage })));
 const BaiGhep2Page = lazy(() => import("../pages/BaiGhep2Page").then((m) => ({ default: m.BaiGhep2Page })));
 const XepLichPage = lazy(() => import("../pages/XepLichPage").then((m) => ({ default: m.XepLichPage })));
@@ -126,6 +127,7 @@ import {
   Sidebar,
   type NavItem,
 } from "./Sidebar";
+import { mucToSanXuat } from "./mucToSanXuat";
 import { Topbar } from "./Topbar";
 import { MobileTabBar, bangMuc } from "./MobileTabBar";
 import { ChuongThongBao, nhacChuong } from "./ChuongThongBao";
@@ -1327,7 +1329,9 @@ export function AppShell() {
       mucKeHoach(kh.id, 1, tieuDe),
     );
   }
-  if (sanXuatDong.length) dynamicItems["to-san-xuat"] = sanXuatDong;
+  // Bật `san_xuat_tai_xuong` (In Hà Phương): không còn Kế hoạch từng bộ phận và Việc của tổ.
+  const mucTo = mucToSanXuat(sanXuatDong, phanHeTat);
+  if (mucTo.length) dynamicItems["to-san-xuat"] = mucTo;
   // Mục "Kho" chỉ cần `kho:read`; tab "Phiếu từ đề nghị" (cần create/view_stock) tự ẩn trong KhoPage.
   const hiddenIds = new Set<string>();
   // Bản cài không duyệt đơn mua (In Hà Phương): Mua hàng chốt đơn luôn, mục duyệt bên Kế toán ẩn. Màn vẫn
@@ -1577,6 +1581,9 @@ export function AppShell() {
         // Theo dõi THEO ĐƠN (12/10/2026), chỉ đọc. Ngăn một đơn do chính màn này mở; mã lệnh trong
         // ngăn điều hướng sang `lenh-san-xuat` (openHoSoLsxId) — màn không có deep-link riêng.
         return <TheoDoiSanXuatPage eventTick={tickCua("san_xuat")} navigate={navigate} />;
+      case "san-xuat-xuong":
+        // Sản xuất tại xưởng (In Hà Phương): màn theo LỆNH cho người nhập hộ cả xưởng.
+        return <SanXuatXuongPage eventTick={tickCua("san_xuat", "kho")} onXemCongViec={datCvDangMo} />;
       case "thue-gia-cong":
         return (
           <ThueGiaCongPage

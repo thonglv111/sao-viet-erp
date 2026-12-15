@@ -26,6 +26,7 @@ import { ChonNhieuTick } from "./fields/ChonNhieuTick";
 import { OChonTaiKhoan } from "./fields/OChonTaiKhoan";
 import { ODonViBanGia } from "./ODonViBanGia";
 import { ODonViNhieu } from "./ODonViNhieu";
+import { BangDonViChuyenDoi } from "./BangDonViChuyenDoi";
 import { OGiaBanTheoDvt } from "./OGiaBanTheoDvt";
 import { useNapTenDonVi } from "../tenDonVi";
 import { NhatKyTab } from "./nhat-ky/NhatKyTab";
@@ -39,7 +40,7 @@ import type {
 /** Ô mà GIÁ TRỊ là một MẢNG (bảng con / chọn nhiều) — khởi tạo `[]` và gửi lên nguyên mảng. */
 const KIEU_MANG = new Set<string>([
   "ref-multi", "nhom_may-multi", "bands", "may-cua-cong-doan",
-  "viec-phat-sinh", "to-multi", "vat-tu-chip", "don-vi-them", "tick-nhieu",
+  "viec-phat-sinh", "to-multi", "vat-tu-chip", "don-vi-them", "don-vi-chuyen-doi", "tick-nhieu",
 ]);
 
 /** Bỏ mục đã NGỪNG DÙNG khỏi một ô chọn — TRỪ mục bản ghi đang trỏ tới; mục đó ở lại, và mang
@@ -148,6 +149,11 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
       if ((f.type === "khach-hang" || f.type === "tai-khoan") && f.tenKey) init[f.tenKey] = existing?.[f.tenKey] ?? "";
       // Bảng "Đơn vị bán và giá" giữ thêm hai cột không có ô riêng trong `fields` — nạp kèm, không
       // thì mở sửa ra bảng trống và lưu là xoá mất đơn vị.
+      // Bảng Đơn vị chuyển đổi: tỷ lệ nằm ở cột `ty_le_them`, không có ô riêng trong `fields`.
+      if (f.type === "don-vi-chuyen-doi") {
+        const tl = existing?.ty_le_them;
+        init.ty_le_them = tl && typeof tl === "object" && !Array.isArray(tl) ? { ...(tl as Record<string, number>) } : {};
+      }
       if (f.type === "don-vi-ban-gia") {
         init.don_vi_gia = existing?.don_vi_gia ?? "";
         init.don_vi_them = Array.isArray(existing?.don_vi_them) ? existing.don_vi_them : [];
@@ -317,12 +323,12 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
     const khoa = khoaO(f.key);
     const hint = typeof f.hint === "function" ? f.hint(form) : f.hint;
     const laDonVi = config.prefix.includes("don-vi");
-    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "tick-nhieu" || f.type === "don-vi-ban-gia" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
+    const isFullWidth = f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "ref-multi" || f.type === "nhom_may-multi" || f.type === "vat-tu-chip" || f.type === "may-cua-cong-doan" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "to-multi" || f.type === "tick-nhieu" || f.type === "don-vi-ban-gia" || f.type === "don-vi-chuyen-doi" || f.key === "ghi_chu" || f.key === "ghi_chu_2" || f.key === "mo_ta";
     // "div" chứ không "label": khối này chứa NHIỀU input, bọc trong <label> là bấm đâu cũng nhảy
     // focus vào ô đầu tiên.
-    const Tag = f.type === "formula" || f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "don-vi-them" || f.type === "gia-ban-dvt" || f.type === "don-vi-ban-gia" || f.type === "khach-hang" || f.type === "tai-khoan" || f.type === "tick-nhieu" ? "div" : "label";
+    const Tag = f.type === "formula" || f.type === "bands" || f.type === "chuan_bi_khoan" || f.type === "lich_bao_tri" || f.type === "viec-phat-sinh" || f.type === "khoan-cong-doan" || f.type === "don-vi-them" || f.type === "don-vi-chuyen-doi" || f.type === "gia-ban-dvt" || f.type === "don-vi-ban-gia" || f.type === "khach-hang" || f.type === "tai-khoan" || f.type === "tick-nhieu" ? "div" : "label";
     return (
-      <Tag className={`rc-field${f.type === "checkbox" ? " rc-field--check" : ""}${isFullWidth ? " rc-field--full" : ""}${f.type === "don-vi-them" ? " rc-field--dvn" : ""}`} key={f.key}>
+      <Tag className={`rc-field${f.type === "checkbox" ? " rc-field--check" : ""}${f.type === "checkbox" && f.satNhan ? " rc-field--sat" : ""}${isFullWidth ? " rc-field--full" : ""}${f.type === "don-vi-them" ? " rc-field--dvn" : ""}`} key={f.key}>
         {cleanLabel && <span className="rc-field__label">{cleanLabel}{f.required ? " *" : ""}</span>}
         {f.type === "lich_bao_tri" ? (
           <LichBaoTriField value={Array.isArray(form[f.key]) ? (form[f.key] as LichBaoTriRow[]) : []}
@@ -477,6 +483,21 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
             batBuoc={f.donViBatBuoc}
             onChange={(v) => set(f.key, v)}
           />
+        ) : f.type === "don-vi-chuyen-doi" ? (
+          <BangDonViChuyenDoi
+            donVi={f.chiDoc ? (f.donViBatBuoc ?? []) : (Array.isArray(form[f.key]) ? (form[f.key] as string[]) : [])}
+            tyLe={f.chiDoc ? {} : ((form.ty_le_them as Record<string, number> | undefined) ?? {})}
+            chinh={(() => {
+              const ma = String(form[f.donViChinh ?? "don_vi_gia"] || existing?.don_vi_gia || (f.chiDoc ? "kg" : ""));
+              const d = (refData[f.refPrefix ?? ""] ?? []).find((x) => String(x.ma).trim().toLowerCase() === ma.trim().toLowerCase());
+              return { ma, ten: String(d?.ten || ma) };
+            })()}
+            danhMucDonVi={optsRef(f)}
+            chiDoc={f.chiDoc}
+            khoa={f.donViBatBuoc}
+            moTaKhoa={f.chiDoc && form.gsm ? `tính theo khổ của từng dòng và ${String(form.gsm)} gsm` : undefined}
+            onChange={(d, t) => { set(f.key, d); set("ty_le_them", t); }}
+          />
         ) : f.type === "don-vi-ban-gia" ? (
           <ODonViBanGia
             chinh={String(form.don_vi_gia ?? "")}
@@ -584,6 +605,14 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
         if (form.don_vi_gia) body.don_vi_gia = form.don_vi_gia;
         body.don_vi_them = Array.isArray(form.don_vi_them) ? form.don_vi_them : [];
         if (coGiaBan && v && typeof v === "object") body[f.key] = v;
+        continue;
+      }
+      // Giấy: bảng chỉ đọc, máy chủ tự giữ tờ và kg — không gửi gì lên.
+      if (f.type === "don-vi-chuyen-doi") {
+        if (!f.chiDoc) {
+          body[f.key] = Array.isArray(v) ? v : [];
+          body.ty_le_them = form.ty_le_them && typeof form.ty_le_them === "object" ? form.ty_le_them : {};
+        }
         continue;
       }
       if (KIEU_MANG.has(f.type ?? "")) { body[f.key] = Array.isArray(v) ? v : []; continue; }

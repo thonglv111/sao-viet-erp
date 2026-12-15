@@ -1963,7 +1963,7 @@ export function TaoYeuCauP2({
                   </div>
                   <dl className="kna-kv kna-kv--trai">
                     <dt>Công đoạn</dt><dd>{cv.lenh.congDoan}</dd>
-                    <dt>Tổ</dt><dd>{cv.lenh.to}</dd>
+                    {cv.lenh.to && <><dt>Tổ</dt><dd>{cv.lenh.to}</dd></>}
                     {cv.lenh.lan && (
                       <><dt>Lần</dt><dd>Lần {cv.lenh.lan.so}<small>{cv.lenh.lan.nguoi} lúc {ngayGioNgan(cv.lenh.lan.luc)}</small></dd></>
                     )}

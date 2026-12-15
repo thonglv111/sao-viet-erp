@@ -51,6 +51,7 @@ from ..quyen_to import MUC_CUA_TOI, VIEC_XAC_NHAN, gate_to_tron, nguoi_co_quyen
 from .kcs_checklist import checklist_gop, chuoi_gop, khoa_ket_qua, kiem_ket_qua
 from .nguoi_trong_me import nguoi_theo_me
 from .snapshot import the_da_chup
+from . import quyen_xuong
 from .thuc_thi import _moc
 
 # Dung sai làm tròn (cột Numeric(18,3)) — như san_luong.
@@ -561,7 +562,10 @@ def da_xem_loi(db: Session, *, user, loi_id: int) -> dict:
     loi = repo.loi(loi_id)
     if loi is None:
         raise ValueError("Không tìm thấy lỗi.")
-    gate_to_tron(db, getattr(user, "id", None), loi.to_chiu_id, VIEC_XAC_NHAN)
+    if quyen_xuong.dang_bat():
+        quyen_xuong.gate(db, user, quyen_xuong.XEM_LOI_KCS)  # Sản xuất tại xưởng: quản đốc bấm Đã xem
+    else:
+        gate_to_tron(db, getattr(user, "id", None), loi.to_chiu_id, VIEC_XAC_NHAN)
     kcs = repo.kcs_batch(loi.kcs_batch_id)
     if loi.phan_hoi_luc is None:
         loi.phan_hoi_by_id = getattr(user, "id", None)
@@ -653,7 +657,9 @@ def ket_qua_kcs_cong_viec(db: Session, user, cong_viec_id: int) -> dict:
     cv = repo.cong_viec(cong_viec_id)
     if cv is None:
         raise ValueError("Không tìm thấy công đoạn.")
-    if not xem_kcs(db, user):
+    if quyen_xuong.dang_bat() and not xem_kcs(db, user):
+        quyen_xuong.gate(db, user, quyen_xuong.XEM)     # Sản xuất tại xưởng: gác theo ô Xem của module
+    elif not xem_kcs(db, user):
         from .board import _loc_viec_cua_tho, _pham_vi_doc
 
         _q, muc = _pham_vi_doc(db, user, cv.department_id)

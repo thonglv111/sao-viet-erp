@@ -33,6 +33,7 @@ from ..deps import (
     require_permission,
     require_xem_kho_nao,
 )
+from ..services.san_xuat import quyen_xuong
 from ..services.quyen_kho import gia_lo_theo_man, kho_duoc, khoa_kho, xem_ton_kho
 from ..models.stock_voucher import VOUCHER_NHAP
 from ..phan_he import DIEU_CHUYEN_HAI_BUOC, tat
@@ -1183,13 +1184,15 @@ def ton_nhom_trang(
 @router.get("/lo/ton-khoa", response_model=list[TonKhoaRow])
 def ton_theo_khoa(
     svc: Service, db: Db, authz: Authz,
-    user: Annotated[User, Depends(require_xem_kho_nao((MODULE, "read")))],
+    user: Annotated[User, Depends(require_xem_kho_nao((MODULE, "read"), ("san_xuat_xuong", "request")))],
     hang_loai: str = Query(..., pattern="^(giay|vat_tu|khuon)$"),
     hang_id: int = Query(..., gt=0),
 ) -> list[TonKhoaRow]:
     """Tồn TOÀN XƯỞNG của một mặt hàng theo từng khoá đơn vị gốc + khổ — cột Tồn và gợi ý khổ ở form
     yêu cầu. Gộp mọi kho ⇒ cùng cửa với danh sách lô không truyền kho."""
-    _chan_neu_khong_xem_ton(db, authz, user, None)
+    # Người có ô Xin vật tư của "Sản xuất tại xưởng" (cờ bật) thấy tồn để xin cho đúng: chỉ số lượng, không tiền.
+    if not (quyen_xuong.dang_bat() and authz.can(user, "san_xuat_xuong", "request")):
+        _chan_neu_khong_xem_ton(db, authz, user, None)
     m = svc.hang.map_theo_cap([(hang_loai, hang_id)]).get((hang_loai, hang_id))
     dv_ten = {d.ma: d.ten for d in svc.hang.don_vi.all_active()}
     out = []

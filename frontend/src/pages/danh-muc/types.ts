@@ -19,7 +19,7 @@ export interface FieldDef {
   // `refPrefix` là tiền tố API có `/nguoi-phu-trach`, tên người đang chọn đọc ở `tenKey`.
   // `don-vi-them` = mảng MÃ đơn vị khai thêm cạnh ĐVT chính (Giấy · Vật tư khác, `ODonViNhieu`):
   // `refPrefix` trỏ danh mục Đơn vị, `donViChinh` là ô ĐVT chính cùng form.
-  type?: "text" | "number" | "date" | "select" | "checkbox" | "ref" | "ref-multi" | "ref-search" | "ref-search-ma" | "bands" | "nhom_may" | "nhom_may-multi" | "formula" | "vat-tu-chip" | "chuan_bi_khoan" | "lich_bao_tri" | "don_vi_toc_do" | "may-cua-cong-doan" | "viec-phat-sinh" | "khoan-cong-doan" | "to-multi" | "don-vi-them" | "gia-ban-dvt" | "don-vi-ban-gia" | "khach-hang" | "tai-khoan" | "tick-nhieu";
+  type?: "text" | "number" | "date" | "select" | "checkbox" | "ref" | "ref-multi" | "ref-search" | "ref-search-ma" | "bands" | "nhom_may" | "nhom_may-multi" | "formula" | "vat-tu-chip" | "chuan_bi_khoan" | "lich_bao_tri" | "don_vi_toc_do" | "may-cua-cong-doan" | "viec-phat-sinh" | "khoan-cong-doan" | "to-multi" | "don-vi-them" | "don-vi-chuyen-doi" | "gia-ban-dvt" | "don-vi-ban-gia" | "khach-hang" | "tai-khoan" | "tick-nhieu";
   /** Ô `select`: danh sách chọn. Nhận cả HÀM (như `hint`/`an`) cho menu mà nhãn đến MUỘN hơn
    *  lúc khai config — 5 chặng dòng giấy nạp từ `/api/don-vi/tram`, mảng dựng sẵn ở tầm module sẽ
    *  đóng băng lúc bảng còn rỗng. Hàm được gọi MỖI lần vẽ, nên vẽ lại là menu tự đầy. */
@@ -57,6 +57,8 @@ export interface FieldDef {
   refPrefix?: string;           // ref / ref-multi / ref-search: endpoint danh mục nguồn (đổ theo TÊN/MÃ)
   /** `don-vi-them`: mã đơn vị không bỏ được (Giấy: tờ + kg, 18/10/2026). */
   donViBatBuoc?: string[];
+  /** `don-vi-chuyen-doi`: bảng chỉ đọc (Giấy: tờ do máy giữ, không gửi lên khi lưu). `donViBatBuoc` là mã dòng khoá. */
+  chiDoc?: boolean;
   /** Query thêm khi nạp danh mục nguồn, vd `{ active: true }` — không lọc thì picker mời cả dòng
    *  đã ngừng dùng, người ta chọn xong bấm Lưu mới ăn lỗi từ server. */
   refParams?: Record<string, unknown>;
@@ -70,6 +72,8 @@ export interface FieldDef {
   hint?: string | ((form: Record<string, unknown>) => string);
   group?: string;               // nhóm section trong drawer
   showIf?: (form: Record<string, unknown>) => boolean;  // ẩn/hiện field theo giá trị khác
+  /** Ô bật/tắt (`checkbox`): công tắc đứng SÁT nhãn bên trái thay vì đẩy ra mép phải. */
+  satNhan?: boolean;
   default?: unknown;            // prefill khi TẠO MỚI (giá trị thật, không phải placeholder "0")
   /** Prefill khi TẠO MỚI, TÍNH TỪ form đang gõ — và tính LẠI mỗi khi form đổi, CHỪNG NÀO người
    *  khai chưa tự sửa ô này (sửa rồi, kể cả xoá trắng, thì máy thôi đụng vào).

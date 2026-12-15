@@ -3,7 +3,7 @@
 Vì sao có bảng này: cùng một số lượng, mỗi phân hệ gọi bằng một đơn vị khác. Bảng khoán của xưởng
 ghi **đ/m²** (cán/phủ) hoặc **đ/tấn** (cắt), lệnh sản xuất đếm **tờ**, kho giấy cân **kg**, mua hàng
 đặt theo **ram**. Trước đây mỗi chỗ tự giữ hệ số riêng (`lsx_cong_doan.he_so_quy_doi`,
-`material.don_vi_phu`, `stock_request_lines.he_so_quy_doi`) — nhiều nguồn thì sớm muộn lệch nhau,
+`ty_le_them` của mặt hàng, `stock_request_lines.he_so_quy_doi`) — nhiều nguồn thì sớm muộn lệch nhau,
 mà lệch ở đây là lệch TIỀN.
 
 MÔ HÌNH: bảng đơn vị chỉ là DANH SÁCH TÊN; mọi phép đổi nằm ở bảng CẶP `DonViQuyDoi` — "1 tấn =
@@ -16,7 +16,8 @@ CÔNG THỨC (`DonViQuyDoi.cong_thuc`), số ra lúc chạy. Máy không bao gi�
 nối — thiếu đường hay thiếu biến đều trả "không đổi được", không đoán.
 
 KHÔNG khai ở đây thứ phụ thuộc từng mặt hàng ("1 thùng keo = 3 kg" khác "1 thùng mực = ? kg") —
-chỗ đó là `material.don_vi_phu` + `he_so_quy_doi`, đã có. Đừng làm hai nơi.
+chỗ đó là cột `ty_le_them` của Vật tư khác (mg 0528, bảng Đơn vị chuyển đổi của mặt hàng), đã có.
+Đừng làm hai nơi: máy chủ chặn khai ở mặt hàng đơn vị đã đổi được qua cặp ở đây.
 """
 from __future__ import annotations
 

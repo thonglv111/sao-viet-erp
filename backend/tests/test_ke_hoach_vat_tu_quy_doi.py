@@ -58,3 +58,13 @@ def test_keo_dat_thung_co_ty_le_thi_du_chua_co_ty_le_van_thieu(db, svc, customer
     db.commit()
     svc.__dict__.pop("_nho_quy_kho", None)
     assert _thieu_keo(svc, vt) == pytest.approx(0, abs=1e-6)   # 10 thùng × 15 = 150 kg ≥ 100
+
+
+def test_dang_mua_theo_thung_bu_nhu_cau_kg_theo_danh_muc(db, svc, customer):
+    """Danh mục khai 1 thùng = 15 kg: đơn mua 10 thùng không gõ tỷ lệ trên dòng vẫn bù 150 kg nhu cầu."""
+    vt = _keo_can_100kg(db, customer, "KEO-KH2")
+    vt.ty_le_them = {"thung": 15}
+    db.commit()
+    _phieu_mua(db, hang=("vat_tu", vt.id), so_luong=10, unit="thung", ngay_ve=MAI)
+    svc.__dict__.pop("_nho_quy_kho", None)
+    assert _thieu_keo(svc, vt) == pytest.approx(0, abs=1e-6)

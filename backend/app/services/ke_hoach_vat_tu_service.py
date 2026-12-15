@@ -363,6 +363,8 @@ class KeHoachVatTuService:
 
         nho = self.__dict__.setdefault("_nho_quy_kho", {})
         cap = (ln.hang_loai, int(ln.hang_id))
+        if self._obj(cap) is None:        # danh mục chưa nạp mặt hàng này: không nhớ kết quả rỗng
+            return None
         if cap not in nho:        # bảng đơn vị đọc MỘT lần cho mọi mặt hàng đã nạp, không theo từng dòng
             objs = {k: v for k, v in getattr(self, "_objs", {}).items() if v is not None}
             objs.setdefault(cap, self._obj(cap))
@@ -402,7 +404,9 @@ class KeHoachVatTuService:
 
     def _sl_mua(self, ln, hang: tuple, so: float) -> dict:
         """`_ve_goc` của số `so` của dòng đơn mua vào ô `hang`: ô theo đơn vị kho thì dùng số đã quy."""
-        if hang != self._khoa_rieng(ln):
+        # Vật tư khác thì dòng của bảng đơn vị chuyển đổi (thùng ra kg) cùng nhóm tồn với đơn vị kho nhưng vẫn
+        # phải đổi số: không chỉ khi khoá khác.
+        if hang != self._khoa_rieng(ln) or ln.hang_loai == "vat_tu":
             ra = self._quy_kho(ln, so)
             if ra is not None:
                 return {"sl": ra[0], "don_vi_goc": ra[1], "don_vi_goc_ten": ra[2],

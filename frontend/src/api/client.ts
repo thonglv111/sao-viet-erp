@@ -1966,9 +1966,13 @@ export interface SxBatch {
   id: number;
   bat_dau: string;
   ket_thuc: string;
+  /** Ngày làm ghi tay (Sản xuất tại xưởng); null = lần ghi thường. Giờ bắt đầu/kết thúc chỉ là giờ nhập thật. */
+  ngay_lam?: string | null;
   tong: number;
   tot: number;
   hong: number;
+  /** Tên tài khoản đã ghi mẻ (máy chủ gán). */
+  nguoi_nhap?: string | null;
   don_vi: string | null;
   mo_ta_loi: string | null;
   ghi_chu: string | null;
@@ -2515,6 +2519,8 @@ export interface SxBatchIn {
   tuy_chon?: Record<string, number>;
   /** Lệnh in AB: mặt máy chạy lần này — bậc giá theo số màu mặt đó. */
   mat_in?: "a" | "b" | null;
+  /** Ngày làm thực tế `YYYY-MM-DD` (Sản xuất tại xưởng): trống = hôm nay; máy chủ chặn ngày sau hôm nay. */
+  ngay_lam?: string | null;
 }
 export interface SxBanGiaoDeXuatIn {
   dich_cong_viec_id: number;           // một trong các chặng sau theo routing
@@ -12312,6 +12318,11 @@ export interface DonViDungDuoc {
    *  gốc này — hai đơn vị khai riêng không quy đổi lẫn nhau. */
   goc?: string;
   goc_ten?: string;
+  /** Từ đâu ra hệ số: `goc` (đơn vị kho), `cap_chung` (cặp quy đổi chung), `giay` (khổ và định lượng),
+   *  `mat_hang` (dòng của bảng Đơn vị chuyển đổi ở danh mục). */
+  nguon?: "goc" | "cap_chung" | "giay" | "mat_hang" | "dong";
+  /** Tỷ lệ khai ở danh mục cho đơn vị này (1 thùng = 50 cuộn); chỉ có khi danh mục đã khai. */
+  ty_le_danh_muc?: number;
 }
 
 export interface DonViCuaMatHang {
@@ -12324,8 +12335,6 @@ export interface DonViCuaMatHang {
   ds: DonViDungDuoc[];
   /** Vì sao `ds` rỗng — UI hiện nguyên câu này thay vì im lặng khoá ô. */
   ly_do: string | null;
-  /** Vật tư khác: tỷ lệ của lần mua gần nhất theo từng đơn vị mua (mã thường), chữ mờ gợi ý ô tỷ lệ. */
-  ty_le_cu?: Record<string, number>;
 }
 
 export interface StockVoucherLine {
@@ -18000,6 +18009,14 @@ export const api = {
         if (theo.kho_dai) qs.set("kho_dai", String(theo.kho_dai));
       }
       return authed<SoGiaOut>(`/api/supplier-items/so-gia?${qs.toString()}`, token);
+    },
+    /** Thêm một đơn vị chuyển đổi vào danh mục Vật tư khác ngay từ ô ĐVT của đơn mua (tên đơn vị phải có
+     *  sẵn ở danh mục Đơn vị). Trả danh sách đơn vị mới của mặt hàng; 409 là người khác vừa thêm trước. */
+    themDonViChuyenDoi(token: string, hangLoai: HangLoai, hangId: number, donVi: string, tyLe: number): Promise<DonViCuaMatHang> {
+      return authed<DonViCuaMatHang>(
+        `/api/vat-lieu-kho/mat-hang/${hangLoai}/${hangId}/don-vi-chuyen-doi`, token,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ don_vi: donVi, ty_le: tyLe }) },
+      );
     },
     /** Gắn/đổi ẢNH minh hoạ mặt hàng (chỉ vai có quyền sửa danh mục dm_giay/dm_vat_tu). */
     uploadAnh(token: string, hangLoai: HangLoai, hangId: number, file: File): Promise<{ anh_url: string | null }> {

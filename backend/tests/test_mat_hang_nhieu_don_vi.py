@@ -70,9 +70,9 @@ def test_chan_khai_don_vi_cung_nhom(client):
     _don_vi()
     vt = _tao_vt(client, h)
     r = _sua(client, h, VT, vt, don_vi_them=["tan"])
-    assert r.status_code == 422 and "nằm trong nhóm" in r.text, r.text
+    assert r.status_code == 422 and "“tấn” đã đổi được sang “kg”" in r.text, r.text
     r = _sua(client, h, VT, vt, don_vi_them=["to", "ram"])
-    assert r.status_code == 422 and "“ram” đã nằm trong nhóm của “tờ”" in r.text, r.text
+    assert r.status_code == 422 and "“ram” đã đổi được sang “tờ”" in r.text, r.text
     # Trùng ĐVT chính thì lặng lẽ bỏ, không lỗi.
     r = _sua(client, h, VT, vt, don_vi_them=["kg", "thung"])
     assert r.status_code == 200 and r.json()["don_vi_them"] == ["thung"], r.text

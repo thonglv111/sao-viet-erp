@@ -452,7 +452,7 @@ function TuyChonGhi({ ds, gt, onDoi }: {
 // ở đó là nói sai việc, tổ sẽ đi tìm bàn giao không tồn tại. Cùng chữ với câu máy chủ chặn.
 /** Câu dưới thanh trần: số nhận từ đâu, quy đổi, trừ lỗi KCS (10/10/2026) — "Đã nhận từ In 1.000 × 2
  *  = 2.000, trừ 200 KCS bắt lỗi còn 1.800" / "Kế hoạch nhận 175 × 2 = 350" (bước đầu chuỗi). */
-function nguonTranGhi(t: SxTranGhi): string {
+export function nguonTranGhi(t: SxTranGhi): string {
   const quyDoi = Math.abs(t.he_so - 1) > 1e-9 ? ` × ${num(t.he_so)} = ${num(t.toi_da_nhan)}` : "";
   const dau = t.dau_chuoi
     ? `Kế hoạch nhận ${num(t.da_nhan)}`
@@ -1741,11 +1741,20 @@ const VT_CTA: Record<VtFormMode, { txt: string; icon: "send" | "pencil" | "plus"
 };
 
 export function VatTuSection({
-  chiTiet, canAssign, busy, exec, tenTo,
+  chiTiet, canAssign, busy, exec, tenTo, dauDuong, kieuXuong, giua, tenBuoc, tomTat,
 }: {
   chiTiet: SxWorkItemChiTiet; canAssign: boolean; busy: boolean; exec: ThsxExec;
   /** Tên tổ của bàn — đường dẫn "Bàn tổ … ›" và dòng Tổ của form Kho. */
   tenTo?: string;
+  /** Đầu đường dẫn của form Kho; mặc định "Việc của tổ …". Màn Sản xuất tại xưởng truyền tên màn. */
+  dauDuong?: string;
+  /** Màn Sản xuất tại xưởng: khối đứng ở cấp LỆNH — tiêu đề "Vật tư của lệnh", nút Yêu cầu trả kho, bảng
+   *  vật tư do màn tự vẽ (`giua`, đủ mọi bước), nút chỉ gửi cho công đoạn đang chọn (`tenBuoc`). */
+  kieuXuong?: boolean;
+  giua?: ReactNode;
+  tenBuoc?: string;
+  /** Màn Sản xuất tại xưởng: chữ tóm tắt cạnh tiêu đề khối, vd "2/3 đủ". */
+  tomTat?: string;
 }) {
   const { token } = useAuth();
   const [formMode, setFormMode] = useState<VtFormMode | null>(null);
@@ -1805,19 +1814,50 @@ export function VatTuSection({
 
   return (
     <>
+    {kieuXuong ? (
+      // Trang một lệnh của xưởng: danh sách tích do màn vẽ (`giua`), chân khối có đúng hai nút. Không bảng đề
+      // nghị và phiếu kho đầy đủ: người nhập hộ chỉ cần biết món nào đủ, món nào chờ kho.
+      <section className="sxx-khoi sxx-vtk" aria-label="Vật tư">
+        <div className="sxx-khoi__dau">
+          <Icon name="box" size={18} />
+          <h2>Vật tư</h2>
+          <span className="sxx-gian" />
+          {tomTat && <span className="sxx-khoi__tom">{tomTat}</span>}
+        </div>
+        {cap.du_lieu_cu && (
+          <div className="thsx-bao thsx-bao--vang thsx-b-bao" role="status">
+            Dữ liệu lịch sử (trước 31/08/2026): công đoạn chưa từng gửi đề nghị nên phiếu đang lấy theo lệnh sản xuất cũ.
+          </div>
+        )}
+        {giua}
+        {canAssign && (
+          <div className="sxx-vtk__chan">
+            {cta != null && (
+              <Button variant="secondary" onClick={() => setFormMode(cta)} disabled={busy} aria-haspopup="dialog">
+                <Icon name="plus" size={16} />Xin vật tư
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setFormMode("nhap_lai")} disabled={busy} aria-haspopup="dialog">
+              <Icon name="rotateCcw" size={16} />Trả vật tư thừa
+            </Button>
+          </div>
+        )}
+      </section>
+    ) : (
     <section className="thsx-b-sec">
       <div className="thsx-b-sec__dau">
-        <h3 className="thsx-b-sec__h">Vật tư theo kế hoạch</h3>
+        <h3 className="thsx-b-sec__h">{kieuXuong ? "Vật tư của lệnh" : "Vật tư theo kế hoạch"}</h3>
         {/* Thay băng ba ô số: vài thẻ nhỏ, chỉ hiện thẻ có việc phải lo. */}
-        {tongMatHang > 0 && <span className="thsx-b-mo3">{tongMatHang} món</span>}
-        {chuaXin > 0 && <span className="thsx-b-canh">{chuaXin} chưa xin</span>}
-        {choKho > 0 && <span className="thsx-b-mo3">{choKho} chờ kho</span>}
-        {khoLech > 0 && <span className="thsx-b-loi">{khoLech} kho xuất lệch</span>}
+        {kieuXuong && tenBuoc && <span className="thsx-b-mo3">Yêu cầu gửi cho {tenBuoc}</span>}
+        {!kieuXuong && tongMatHang > 0 && <span className="thsx-b-mo3">{tongMatHang} món</span>}
+        {!kieuXuong && chuaXin > 0 && <span className="thsx-b-canh">{chuaXin} chưa xin</span>}
+        {!kieuXuong && choKho > 0 && <span className="thsx-b-mo3">{choKho} chờ kho</span>}
+        {!kieuXuong && khoLech > 0 && <span className="thsx-b-loi">{khoLech} kho xuất lệch</span>}
         {canAssign && (
           <span className="thsx-b-sec__phai">
             {/* Trả vật tư thừa về kho — logic chung mọi vật tư, mở được bất kể đã xin hay chưa. */}
             <Button variant="secondary" onClick={() => setFormMode("nhap_lai")} disabled={busy} aria-haspopup="dialog">
-              {VT_CTA.nhap_lai.txt}
+              {kieuXuong ? "Yêu cầu trả kho" : VT_CTA.nhap_lai.txt}
             </Button>
             {cta != null && (
               <Button variant="accent" onClick={() => setFormMode(cta)} disabled={busy} aria-haspopup="dialog">
@@ -1834,7 +1874,7 @@ export function VatTuSection({
         </div>
       )}
 
-      {cap.doi_chieu.length === 0 ? (
+      {kieuXuong ? giua : cap.doi_chieu.length === 0 ? (
         <p className="thsx-b-trong">
           Công đoạn này không có nhu cầu vật tư theo kế hoạch.
           <small>Vẫn gửi đề nghị được nếu tổ cần xin thêm.</small>
@@ -1862,6 +1902,7 @@ export function VatTuSection({
         </div>
       )}
     </section>
+    )}
 
       {formMode != null && createPortal(
         // Form Yêu cầu nhập xuất của Kho, mở từ công việc. PORTAL ra `body` vì `.thsx-panel--open` có
@@ -1876,7 +1917,7 @@ export function VatTuSection({
             token={token ?? ""}
             canRequest
             tuCongViec={{
-              ...dungTuCongViec(chiTiet.cong_viec, cap, formMode, formMode === "sua" ? lanSua : null, tenTo ?? ""),
+              ...dungTuCongViec(chiTiet.cong_viec, cap, formMode, formMode === "sua" ? lanSua : null, tenTo ?? "", dauDuong),
               // Dòng thêm tay: đơn vị lần trước của chính mặt hàng đó, khỏi lật đơn vị cả hàng đối chiếu.
               dvtGoiY: (hl, id) => vtDvtLanTruoc(cap.cac_de_nghi, hl, id),
               onGui: (p) => guiVatTu(formMode, p),
@@ -1890,9 +1931,11 @@ export function VatTuSection({
 
     {/* Đề nghị và phiếu kho: mỗi yêu cầu tổ gửi kho MỘT dòng, phiếu kho của chính nó nằm ở cột Phiếu
         kho cùng dòng (11/10/2026, phương án B). Không kể lại từng món — bấm dòng mới mở ra. */}
+    {!kieuXuong && (
     <section className="thsx-b-sec">
       <div className="thsx-b-sec__dau">
         <h3 className="thsx-b-sec__h">Đề nghị và phiếu kho</h3>
+        {kieuXuong && tenBuoc && <span className="thsx-b-mo3">của {tenBuoc}</span>}
         {cap.cac_de_nghi.length > 0 && <span className="thsx-b-mo3">{cap.cac_de_nghi.length} yêu cầu xuất</span>}
         {nhapLai.length > 0 && <span className="thsx-b-mo3">{nhapLai.length} yêu cầu nhập</span>}
       </div>
@@ -1939,6 +1982,7 @@ export function VatTuSection({
         </div>
       )}
     </section>
+    )}
 
     {/* CÙNG ngăn của màn Kho, chỉ đọc — từ đề nghị bấm sang phiếu đã lập ngay trong lớp. Portal ra
         `body` vì ngăn bàn tổ có `transform`; lớp tự bắt Esc để không đóng luôn cả ngăn bàn tổ. */}
@@ -2387,6 +2431,7 @@ function vtDongCv(
  *    xuất), số đầu 0 — tổ chỉ gõ số trả về; dòng để 0 không đi, vẫn thêm tay được món khác (11/10/2026). */
 export function dungTuCongViec(
   cv: SxWorkItem, cap: SxVatTuCap, mode: VtFormMode, lanSua: SxVatTuCapLan | null, toTen: string,
+  dauDuong?: string,
 ):Omit<TuCongViec, "onGui"> {
   const nhapLai = mode === "nhap_lai";
   const kh = new Map(cap.ke_hoach.map((k) => [vtKhoa(k), k]));
@@ -2442,8 +2487,9 @@ export function dungTuCongViec(
   const nguoi = lanSua?.created_by_ten ?? "";
   return {
     duongDan: [
-      ["Việc của tổ", toTen].filter(Boolean).join(" "),
-      cv.nguon_ma ? `${cv.ten_cong_doan} của ${cv.nguon_ma}` : cv.ten_cong_doan,
+      dauDuong ?? ["Việc của tổ", toTen].filter(Boolean).join(" "),
+      // Màn xưởng đi từ lệnh xuống: "Sản xuất tại xưởng › LSX… › In offset › Tạo mới".
+      ...(dauDuong ? [cv.nguon_ma ?? "", cv.ten_cong_doan].filter(Boolean) : [cv.nguon_ma ? `${cv.ten_cong_doan} của ${cv.nguon_ma}` : cv.ten_cong_doan]),
       mode === "sua" ? "Sửa yêu cầu" : "Tạo mới",
     ].join(" › "),
     tieuDe: nhapLai ? "Yêu cầu nhập kho"

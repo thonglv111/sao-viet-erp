@@ -70,3 +70,20 @@ def test_khong_lo_nao_co_ty_le_thi_khong_co_thung(client):
     _vat_tu("KEO")
     assert _them(client, kho_id, h, ma="KEO", dvt="kg", so_luong=146, don_gia=40_000).status_code == 200
     assert "thung" not in _xem(client, kho_id, h)
+
+
+def test_xem_ton_theo_thung_dung_ty_le_danh_muc(client):
+    """Danh mục khai 1 thùng = 50 kg: tồn 3.360 kg xem được 67,2 thùng, không cần lô nào mang tỷ lệ."""
+    from tests.test_danh_muc_http_contract import _admin
+
+    kho_id, h = _moc(client)
+    vid = _vat_tu("KEO")
+    assert _them(client, kho_id, h, ma="KEO", dvt="kg", so_luong=3360, don_gia=40_000).status_code == 200
+    adm = _admin(client)
+    r = client.put(f"/api/vat-lieu-kho/vat-tu-in-an/{vid}", headers=adm, json={
+        "ma": "KEO", "ten": "Vật tư KEO", "don_vi_gia": "kg", "don_vi_them": ["thung"],
+        "ty_le_them": {"thung": 50}})
+    assert r.status_code == 200, r.text
+    dv = _xem(client, kho_id, h)
+    assert dv["thung"]["he_so"] == 50 and dv["thung"]["ty_le"] == 50
+    assert round(3360 / dv["thung"]["he_so"], 2) == 67.2

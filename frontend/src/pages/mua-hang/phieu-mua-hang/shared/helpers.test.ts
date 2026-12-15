@@ -254,3 +254,36 @@ describe("đổi sang đơn vị khác nhóm trên form mua (keo 150 kg, 40.000 
     expect(doiDonViForm(keo, ds, "tan")).toMatchObject({ unit: "tan", quantity: 0.15, expected_unit_price: 40_000_000 });
   });
 });
+
+describe("dòng bảng Đơn vị chuyển đổi có tỷ lệ danh mục (chỉ khâu: 1 thùng = 50 cuộn)", () => {
+  const dv = (ma: string, he: number, extra: Partial<DonViDungDuoc> = {}): DonViDungDuoc =>
+    ({ ma, ten: ma, he_so: he, he_so_ve_goc: he, la_goc: ma === "cuon", dien_giai: "", goc: "cuon", nguon: "mat_hang", ...extra });
+  const ds = [dv("cuon", 1, { nguon: "goc" }), dv("thung", 50, { ty_le_danh_muc: 50 }), dv("hop", 10, { ty_le_danh_muc: 10 }),
+    dv("kien", 1, { goc: "kien", nguon: "goc", la_goc: false })];
+  const chinh = { ma: "cuon", ten: "cuộn" };
+  const dong: any = { hang_loai: "vat_tu", unit: "cuon", quantity: 3500, expected_unit_price: 9000 };
+
+  it("canTyLe false khi danh mục đã khai tỷ lệ, true khi chưa khai", () => {
+    expect(canTyLe({ hang_loai: "vat_tu", unit: "thung" }, ds, "cuon")).toBe(false);
+    expect(canTyLe({ hang_loai: "vat_tu", unit: "kien" }, ds, "cuon")).toBe(true);
+    // Dòng yêu cầu ghi đơn vị bằng TÊN: đã đúng đơn vị kho thì không đòi tỷ lệ.
+    expect(canTyLe({ hang_loai: "vat_tu", unit: "cuộn" }, [{ ...ds[0], ten: "cuộn" }, ...ds.slice(1)], "cuon")).toBe(false);
+  });
+
+  it("đổi cuộn sang thùng: chép tỷ lệ 50, số 70, giá 450.000", () => {
+    expect(doiDonViForm(dong, ds, "thung")).toMatchObject({ unit: "thung", quy_doi: 50, quantity: 70, expected_unit_price: 450_000 });
+  });
+
+  it("thùng 70 ra 3.500 cuộn theo tỷ lệ chép; tỷ lệ gõ lại 48 thì ra 3.360", () => {
+    const l = { hang_loai: "vat_tu" as const, unit: "thung", quantity: 70, quy_doi: 50 };
+    expect(soKhoUoc(l, ds, chinh)).toMatchObject({ so: 3500, ten: "cuộn" });
+    expect(soKhoUoc({ ...l, quy_doi: 48 }, ds, chinh)?.so).toBe(3360);
+    expect(soKhoUoc({ ...l, quy_doi: null }, ds, chinh)?.so).toBe(3500);          // dòng cũ chưa chép: lấy danh mục
+  });
+
+  it("đang mua thùng với tỷ lệ 48 mà đổi lại cuộn: quy theo 48, bỏ tỷ lệ", () => {
+    const l: any = { hang_loai: "vat_tu", unit: "thung", quantity: 70, quy_doi: 48, expected_unit_price: 432_000 };
+    expect(doiDonViForm(l, ds, "cuon")).toMatchObject({ unit: "cuon", quy_doi: null, quantity: 3360, expected_unit_price: 9000 });
+  });
+});
+

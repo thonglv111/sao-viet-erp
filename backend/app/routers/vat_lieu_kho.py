@@ -28,7 +28,7 @@ from ..repositories.purchase_repo import SupplierRepository
 from ..repositories.rbac_repo import RoleRepository
 from ..repositories.vat_lieu_kho_repo import VatLieuKhoRepository
 from ..schemas.vat_lieu_kho import (
-    DonViCuaMatHangOut, DonViNhieuMatHangOut, GiayGiaVersionIn, GiayGiaVersionRow,
+    DonViCuaMatHangOut, DonViNhieuMatHangOut, ThemDonViChuyenDoiIn, GiayGiaVersionIn, GiayGiaVersionRow,
     GiayIn, GiayRow, HangThuongMaiIn, HangThuongMaiRow, ListOut, MatHangRow, ThanhPhamIn,
     ThanhPhamRow, TonTheoKhoRow, VatLieuAnhOut,
     VatTuIn, VatTuRow,
@@ -319,20 +319,33 @@ def don_vi_cua_mat_hang(
             hang_loai, hang_id, goc=(goc or "").strip().lower() or None))
     except (VatLieuKhoNotFound, VatLieuKhoValidationError) as e:
         raise loi_http(e) from None
-    _gan_ty_le_cu(db, [ra])
     return ra
 
 
-def _gan_ty_le_cu(db: Session, ds: list[DonViCuaMatHangOut]) -> None:
-    """Gợi ý tỷ lệ lần mua gần nhất của vật tư khác, MỘT câu hỏi cho cả danh sách."""
-    cap = [(r.hang_loai, r.hang_id) for r in ds if r.hang_loai == "vat_tu"]
-    if not cap:
-        return
-    from ..repositories.purchase_repo import PurchaseRequestRepository
+@router.post("/mat-hang/{hang_loai}/{hang_id}/don-vi-chuyen-doi", response_model=DonViCuaMatHangOut,
+             name="them_don_vi_chuyen_doi")
+def them_don_vi_chuyen_doi(
+    hang_loai: str,
+    hang_id: int,
+    payload: ThemDonViChuyenDoiIn,
+    svc: Service,
+    user: CurrentUser,
+    authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
+) -> DonViCuaMatHangOut:
+    """Thêm một dòng bảng Đơn vị chuyển đổi của mặt hàng ngay từ ô ĐVT của đơn mua (spec 2026-12-15 §6).
 
-    theo = {(r.hang_loai, r.hang_id): r for r in ds}
-    for _lid, lo, hi, un, q in PurchaseRequestRepository(db).ty_le_cac_dong_cu(cap):   # mới trước cũ sau
-        theo[(lo, hi)].ty_le_cu.setdefault(un, q)
+    Cùng quyền sửa danh mục của màn đó (`dm_vat_tu:update` cho Vật tư khác), vì đây là sửa danh mục. Người chỉ
+    có quyền Mua hàng nhận 403 và ô ĐVT hiện câu nhờ người quản lý danh mục."""
+    modul = MODULE_BY_KIND.get(hang_loai)
+    if modul is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Loại mặt hàng không hợp lệ.")
+    if not authz.can(user, modul, "update"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền sửa danh mục mặt hàng này.")
+    try:
+        return DonViCuaMatHangOut(**svc.them_don_vi_chuyen_doi(
+            hang_loai, hang_id, payload.don_vi, payload.ty_le, actor=user.id))
+    except CatalogError as e:
+        raise loi_http(e) from None
 
 
 @router.get("/mat-hang/don-vi-lo", response_model=DonViNhieuMatHangOut,
@@ -358,7 +371,6 @@ def don_vi_nhieu_mat_hang(
     if len(caps) > 500:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Tối đa 500 mặt hàng một lượt.")
     items = [DonViCuaMatHangOut(**r) for r in svc.don_vi_nhieu_mat_hang(caps).values()]
-    _gan_ty_le_cu(db, items)
     return DonViNhieuMatHangOut(items=items)
 
 

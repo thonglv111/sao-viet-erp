@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Generic, Literal, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -58,6 +58,8 @@ class GiayIn(BaseModel):
     don_vi_gia: str | None = None
     # Đơn vị khai thêm ngoài ĐVT chính (mg 0390). Vắng = không đụng; [] / None = chỉ ĐVT chính.
     don_vi_them: list[str] | None = None
+    # Giấy KHÔNG có tỷ lệ (luật 24/10): gửi khác rỗng ⇒ 422. Có ở đây để câu lỗi nói đúng chuyện.
+    ty_le_them: dict[str, Any] | None = None
     # None = ô giá bị che (người sửa không có ô Xem giá) — router giữ giá cũ (L-SX-39).
     don_gia: float | None = Field(default=0, ge=0)
     gia_thi_truong: float | None = None
@@ -79,6 +81,7 @@ class GiayRow(BaseModel):
     don_vi_gia: str | None = None
     # Đơn vị khai thêm ngoài ĐVT chính (mg 0390) — mỗi đơn vị một nhóm quy đổi, không cùng nhóm.
     don_vi_them: list[str] | None = None
+    ty_le_them: dict[str, float] | None = None
     # Tên đơn vị để BẢNG đọc được ("bản kẽm" thay vì mã `kem`) — router gán, không có trong DB.
     don_vi_ten: str | None = None
     # None = người xem không có ô Xem giá (máy chủ che, L-SX-39).
@@ -113,6 +116,8 @@ class VatTuIn(BaseModel):
     don_vi_gia: str | None = None
     # Đơn vị khai thêm ngoài ĐVT chính (mg 0390). Vắng = không đụng; [] / None = chỉ ĐVT chính.
     don_vi_them: list[str] | None = None
+    # Tỷ lệ đơn vị chuyển đổi `{mã đơn vị: tỷ lệ}` (mg 0528): 1 đơn vị đó = bao nhiêu ĐVT chính. Vắng = không đụng.
+    ty_le_them: dict[str, Any] | None = None
     don_gia: float = Field(default=0, ge=0)
     ghi_chu: str | None = None
     cong_thuc_gia: str | None = None
@@ -131,6 +136,7 @@ class VatTuRow(BaseModel):
     don_vi_gia: str | None = None
     # Đơn vị khai thêm ngoài ĐVT chính (mg 0390) — mỗi đơn vị một nhóm quy đổi, không cùng nhóm.
     don_vi_them: list[str] | None = None
+    ty_le_them: dict[str, float] | None = None
     # Tên đơn vị cho BẢNG đọc được — router gán, không có trong DB.
     don_vi_ten: str | None = None
     don_gia: float
@@ -278,6 +284,10 @@ class DonViDungDuocRow(BaseModel):
     # Hàng khác / giấy đã chọn một họ: None.
     goc: str | None = None
     goc_ten: str | None = None
+    # Hệ số này đến từ đâu (spec 2026-12-15 §4): "goc" · "cap_chung" (module Đơn vị và quy đổi) · "mat_hang"
+    # (bảng Đơn vị chuyển đổi của mặt hàng). `ty_le_danh_muc`: tỷ lệ khai ở danh mục, chỉ dòng "mat_hang".
+    nguon: str | None = None
+    ty_le_danh_muc: float | None = None
 
 
 class DonViCuaMatHangOut(BaseModel):
@@ -290,9 +300,12 @@ class DonViCuaMatHangOut(BaseModel):
     ds: list[DonViDungDuocRow] = []
     # Vì sao danh sách rỗng — UI hiện nguyên câu này thay vì im lặng khoá ô.
     ly_do: str | None = None
-    # Tỷ lệ của lần mua gần nhất theo từng đơn vị mua (mã thường → 1 đơn vị = bao nhiêu ĐVT chính), cho chữ mờ gợi ý
-    # ở ô "1 thùng = ? kg". Chỉ gợi ý, không tự điền. Chỉ vật tư khác.
-    ty_le_cu: dict[str, float] = {}
+
+
+class ThemDonViChuyenDoiIn(BaseModel):
+    """Thêm một dòng của bảng Đơn vị chuyển đổi ngay từ ô ĐVT của đơn mua (spec 2026-12-15 §6)."""
+    don_vi: str = Field(min_length=1, max_length=50)
+    ty_le: float = Field(gt=0)
 
 
 class DonViNhieuMatHangOut(BaseModel):

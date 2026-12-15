@@ -3622,7 +3622,7 @@ function ComponentModal({
                 return (
                   <div className="tg-khuon">
                     <div className="tg-khuon__head">
-                      <span className="tg-khuon__title">Phí khuôn</span>
+                      <span className="tg-khuon__title">Phí khuôn &amp; phim</span>
                       <span className="tg-khuon__note">một lần, không chia theo số lượng</span>
                     </div>
                     {daos.map(({ f, dao }) => (
@@ -3640,7 +3640,7 @@ function ComponentModal({
                     <div className="tg-khuon__foot">
                       {/* Σ cộng SỐNG theo lúc gõ: hai bước có thể dùng chung một con dao, gõ cả hai
                           ô là tính tiền hai lần cho một con — tổng phồng lên thì thấy ngay. */}
-                      <span>Σ phí khuôn</span>
+                      <span>Σ phí khuôn &amp; phim</span>
                       <b>{fmt(Math.round(tong))} <small>đ</small></b>
                     </div>
                     <p className="tg-khuon__hint">
@@ -4082,7 +4082,7 @@ function ComponentModal({
                 {dsKhuon.length > 0 && (
                   <>
                     <div className="tg-sheetrow tg-sheetrow--group">
-                      <span>Phí khuôn <small>một lần</small></span>
+                      <span>Phí khuôn &amp; phim <small>một lần</small></span>
                       <SoDv so={fmt(Math.round(tienKhuon))} dv="đ" />
                     </div>
                     {dsKhuon.map((d, i) => (

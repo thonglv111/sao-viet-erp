@@ -80,6 +80,8 @@ interface PermissionsCtx {
 // `thuong_mai`, `giao_hang_hp`: chỉ In Hà Phương có, máy chủ coi là TẮT khi bản cài không khai `PHAN_HE_BAT`.
 export type PhanHe = "luong" | "khoan" | "hoa_hong" | "giao_hang" | "tai_san" | "cham_cong" | "sua_chua" | "ke_gia"
   | "thuong_mai" | "giao_hang_hp" | "duyet_don_mua" | "thue_gia_cong"
+  // Chỉ In Hà Phương (15/12/2026): một người nhập hộ cả xưởng — màn "Sản xuất tại xưởng" thay Kế hoạch và Việc của tổ.
+  | "san_xuat_tai_xuong"
   // Chỉ In Hà Phương (18/11/2026), bật bằng PHAN_HE_BAT: sắp xếp theo giấy ở Kế hoạch tổ, chuyển kho thành phẩm,
   // ghi sản lượng từng người.
   | "sap_xep_giay" | "chuyen_kho_tp" | "san_luong_tung_nguoi"

@@ -66,7 +66,7 @@ class SanXuatSanLuongRepository:
         )
 
     def me_vua_ghi(self, *, cong_viec_id: int, created_by: int | None, bat_dau, ket_thuc,
-                   tong: float, tot: float, hong: float, tu_luc) -> SanXuatBatch | None:
+                   tong: float, tot: float, hong: float, tu_luc, ngay_lam=None) -> SanXuatBatch | None:
         """Mẻ Y HỆT (cùng việc, cùng người, cùng cửa sổ giờ, cùng số) ghi từ `tu_luc` trở lại đây.
 
         `bat_dau`/`ket_thuc` = None ⇒ không so giờ: giờ do máy chủ lấy lúc bấm thì lượt gửi lại
@@ -80,6 +80,8 @@ class SanXuatSanLuongRepository:
             SanXuatBatch.hong == hong,
             SanXuatBatch.created_at >= tu_luc,
         ]
+        if ngay_lam is not None:
+            dk.append(SanXuatBatch.ngay_lam == ngay_lam)
         if bat_dau is not None:
             dk.append(SanXuatBatch.bat_dau == bat_dau)
         if ket_thuc is not None:

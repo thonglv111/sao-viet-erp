@@ -69,11 +69,11 @@ DANH_MUC: tuple[DanhMuc, ...] = (
     # `app.phan_he.MODULE_CUA_PHAN_HE`.
     DanhMuc("hang_thuong_mai", "hang_thuong_mai", "Hàng thương mại", "hang-thuong-mai"),
     # `khuon_be` KHÔNG có tiền tố `dm_` — chuỗi này đã cấp quyền trong DB thật, đổi cần migration.
-    # NHÃN "Khuôn & khung" (04/09/2026) → "Khuôn" (18/09/2026, chủ đổi). Từ 01/10/2026 chỉ còn khuôn
+    # NHÃN "Khuôn & khung" (04/09/2026) → "Khuôn" (18/09/2026) → "Khuôn & phim" (15/12/2026: có cả FIM). Từ 01/10/2026 chỉ còn khuôn
     # bế để khai mới; dòng ép kim / khung lụa cũ vẫn đọc được. Chỉ chữ hiển thị đổi (menu ·
     # ma trận quyền · nhãn module), KHOÁ giữ nguyên. `seed_modules` chạy mỗi lần khởi động và tự
     # đồng bộ `modules.label` theo dòng này (mg 0261 chỉ đổi nhãn đời trước).
-    DanhMuc("khuon_be", "khuon_be", "Khuôn", "khuon-be", model="models.khuon_be:KhuonBe"),
+    DanhMuc("khuon_be", "khuon_be", "Khuôn & phim", "khuon-be", model="models.khuon_be:KhuonBe"),
     DanhMuc("kho_hang", "dm_kho_hang", "Khai báo kho", "khai-bao-kho"),
     # Hạng mục kiểm KCS: khai theo cây Giai đoạn → Công đoạn → hạng mục (mg `0285`), màn riêng
     # `KcsKhaiBaoPage` chứ không dùng nền danh mục phẳng. `model=` để bộ đếm "còn ai dùng không"

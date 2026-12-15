@@ -21,7 +21,9 @@ def test_ha_phuong_khai_thi_bat(monkeypatch):
                         "thuong_mai, giao_hang_hp, sap_xep_giay, chuyen_kho_tp, san_luong_tung_nguoi,"
                         " chep_hang_khach_khac, loc_theo_lien_he, dieu_chuyen_hai_buoc, app_dien_thoai")
     # In Hà Phương không bật ảnh khuôn mặt (spec 08/12/2026), nhãn mặt giả và xuất kho âm nên chúng vẫn nằm trong tập tắt.
-    assert phan_he_tat() == frozenset({"luong", "giao_hang", "khuon_mat", "nhan_mat_gia", "xuat_kho_am"})
+    # `san_xuat_tai_xuong` cũng chưa bật ở đây (bật riêng khi xưởng chuyển sang một người nhập).
+    assert phan_he_tat() == frozenset({"luong", "giao_hang", "khuon_mat", "nhan_mat_gia", "xuat_kho_am",
+                                       "san_xuat_tai_xuong"})
     assert not module_bi_tat("hang_thuong_mai") and not module_bi_tat("xe_giao_hang")
 
 

@@ -111,13 +111,53 @@ def khoa_dong(hang_loai: str, hang_id: int, goc: str | None, kho_rong=0, kho_dai
     return ("giay", int(hang_id), _goc(goc), kr, kd)
 
 
-def don_vi_khai(obj) -> list[str]:
-    """Danh sách đơn vị KHAI ở danh mục của một mã: ĐVT chính (`don_vi_gia`) rồi `don_vi_them`, chữ
-    thường, bỏ rỗng / trùng. Mỗi đơn vị là gốc của một nhóm quy đổi (spec 2026-10-10 nhiều ĐVT)."""
+def don_vi_khai_day_du(obj) -> list[str]:
+    """MỌI đơn vị khai ở danh mục của một mã: ĐVT chính rồi `don_vi_them`, chữ thường, bỏ rỗng / trùng —
+    kể cả đơn vị đã có tỷ lệ. Dùng khi kiểm và liệt kê dòng của bảng Đơn vị chuyển đổi; còn nhóm tồn
+    thì dùng `don_vi_khai`."""
     ra: list[str] = []
     for u in [getattr(obj, "don_vi_gia", None), *(getattr(obj, "don_vi_them", None) or [])]:
         g = _goc(u)
         if g and g not in ra:
+            ra.append(g)
+    return ra
+
+
+class DanhSachKhai(list):
+    """Danh sách nhóm đơn vị (`don_vi_khai`) mang kèm bảng tỷ lệ của mặt hàng (`ty_le`), để mọi nơi gọi
+    `GocMatHang.goc(dvt, khai)` hiểu đơn vị có tỷ lệ cùng nhóm với ĐVT chính mà không phải truyền thêm
+    tham số ở từng chỗ (spec 2026-12-15-quy-doi-don-vi-kieu-misa §4). Cắt lát (`khai[:1]`) trả list thường."""
+
+    ty_le: dict[str, float]
+
+    def __init__(self, it=(), ty_le: dict[str, float] | None = None) -> None:
+        super().__init__(it)
+        self.ty_le = dict(ty_le or {})
+
+
+def ty_le_cua(obj) -> dict[str, float]:
+    """Bảng tỷ lệ đơn vị chuyển đổi `{mã: tỷ lệ}` của mặt hàng; rỗng khi chưa khai (giấy luôn rỗng)."""
+    ra: dict[str, float] = {}
+    for k, v in (getattr(obj, "ty_le_them", None) or {}).items():
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        if _goc(k) and f > 0:
+            ra[_goc(k)] = f
+    return ra
+
+
+def don_vi_khai(obj) -> list[str]:
+    """Danh sách NHÓM đơn vị KHAI ở danh mục của một mã: ĐVT chính (`don_vi_gia`) rồi các đơn vị thêm CHƯA
+    có tỷ lệ, chữ thường, bỏ rỗng / trùng. Mỗi phần tử là gốc của một nhóm quy đổi (spec 2026-10-10 nhiều
+    ĐVT). Đơn vị đã có tỷ lệ (`ty_le_them`, mg 0528) KHÔNG đứng đây: nó nằm cùng nhóm với ĐVT chính qua cạnh
+    của mặt hàng. Muốn mọi dòng của bảng thì `don_vi_khai_day_du`."""
+    ty_le = ty_le_cua(obj)
+    ra = DanhSachKhai(ty_le=ty_le)
+    for i, u in enumerate([getattr(obj, "don_vi_gia", None), *(getattr(obj, "don_vi_them", None) or [])]):
+        g = _goc(u)
+        if g and g not in ra and (i == 0 or g not in ty_le):
             ra.append(g)
     return ra
 
@@ -152,18 +192,31 @@ class GocMatHang:
             self._ho[g] = frozenset({_goc(d["ma"]) for d in ds} | ten | {g})
         return self._ho[g]
 
-    def goc(self, dvt: str | None, khai) -> str | None:
-        """`khai`: danh sách đơn vị đã khai (`don_vi_khai`). ĐVT trống ⇒ ĐVT chính."""
+    def goc(self, dvt: str | None, khai, ty_le: dict[str, float] | None = None) -> str | None:
+        """`khai`: danh sách đơn vị đã khai (`don_vi_khai`). ĐVT trống ⇒ ĐVT chính. `ty_le`: bảng tỷ lệ của
+        mặt hàng (vắng ⇒ lấy từ `khai.ty_le` nếu `khai` đến từ `don_vi_khai`): đơn vị có tỷ lệ, hay đơn vị đổi
+        được sang nó qua cặp chung, cùng nhóm với ĐVT chính (đơn vị đầu của `khai`)."""
         ds = [g for g in (_goc(u) for u in (khai or [])) if g]
         m = _goc(dvt)
         if not m:
             return ds[0] if ds else None
         if la_ma_to_giay(m):
             m = DON_VI_TO_KHO
+        ty = ty_le if ty_le is not None else getattr(khai, "ty_le", None)
+        if ty and ds:
+            m = self.ma_cua(m)
+            for t in ty:
+                if m == _goc(t) or m in self.ho(t):
+                    return ds[0]
         for u in ds:
             if m == u or m in self.ho(u):
                 return u
         return None
+
+    def ma_cua(self, m: str) -> str:
+        """Mã đơn vị của `m` (nhận cả TÊN "thùng"); lạ thì giữ nguyên."""
+        d = self._dvs.get(m)
+        return _goc(d["ma"]) if d and d.get("ma") else m
 
     def cung_nhom(self, a: str | None, b: str | None) -> bool:
         """Hai đơn vị cùng một nhóm quy đổi (khai thêm đơn vị cùng nhóm là thừa — bị chặn)."""

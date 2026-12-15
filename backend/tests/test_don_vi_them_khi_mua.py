@@ -1,106 +1,79 @@
-"""Lập đơn mua chọn đơn vị chưa khai thì Đơn vị thêm của vật tư khác tự có đơn vị đó
-(spec 2026-12-12-quy-doi-don-vi-mua-hang §1). Không cột mới, dùng `don_vi_them` sẵn có."""
+"""Thêm đơn vị chuyển đổi NGAY TỪ Ô ĐVT của đơn mua (spec 2026-12-15-quy-doi-don-vi-kieu-misa §2 luật 5 6, §6).
+
+`POST /api/vat-lieu-kho/mat-hang/vat_tu/{id}/don-vi-chuyen-doi {don_vi, ty_le}` ghi một dòng vào bảng của mặt
+hàng, qua đúng bộ kiểm của danh mục, có nhật ký, trả danh sách đơn vị nạp lại. Thay hành vi cũ "lưu đơn tự gom
+đơn vị vào Đơn vị thêm" (mg 0522).
+"""
 from __future__ import annotations
 
-import pytest
-
-from app.db import SessionLocal
-from app.models.vat_lieu_kho import VatTuInAn
-from app.services.vat_lieu_kho_service import VatLieuKhoService, VatLieuKhoValidationError
 from tests.test_danh_muc_http_contract import _admin
-from tests.test_mat_hang_nhieu_don_vi import _don_vi, _tao_vt
+from tests.test_mat_hang_nhieu_don_vi import GIAY, _don_vi, _tao_vt
+from tests.test_purchases_api import _buyer_token
 
 
-def _svc(db) -> VatLieuKhoService:
-    from app.repositories.audit_repo import AuditLogRepository
-    from app.repositories.don_vi_do_repo import DonViDoRepository
-    from app.repositories.vat_lieu_kho_repo import VatLieuKhoRepository
-
-    return VatLieuKhoService(VatLieuKhoRepository(db), DonViDoRepository(db), AuditLogRepository(db))
+def _url(vid: int, loai: str = "vat_tu") -> str:
+    return f"/api/vat-lieu-kho/mat-hang/{loai}/{vid}/don-vi-chuyen-doi"
 
 
-def test_them_don_vi_them_khong_trung_va_co_nhat_ky(client):
+def test_them_tai_cho_ghi_danh_muc_va_nhat_ky(client):
     h = _admin(client)
     _don_vi()
     vt = _tao_vt(client, h, ma="ZZKEO1")
-    db = SessionLocal()
-    try:
-        svc = _svc(db)
-        assert svc.them_don_vi_them(vt["id"], "thung", actor=None) is True
-        assert svc.them_don_vi_them(vt["id"], "Thùng", actor=None) is False      # đã khai (tên quy về mã)
-        db.commit()
-        db.expire_all()
-        assert svc.get("vat_tu", vt["id"]).don_vi_them == ["thung"]
-    finally:
-        db.close()
-    r = client.get("/api/audit-logs", headers=h)
-    if r.status_code == 200:
-        assert "Đơn vị thêm" in r.text
+    r = client.post(_url(vt["id"]), json={"don_vi": "thùng", "ty_le": 20}, headers=h)
+    assert r.status_code == 200, r.text
+    ds = {d["ma"]: d for d in r.json()["ds"]}
+    assert ds["thung"]["he_so_ve_goc"] == 20 and ds["thung"]["ty_le_danh_muc"] == 20, ds["thung"]
+    row = client.get(f"/api/vat-lieu-kho/vat-tu-in-an/{vt['id']}", headers=h).json()
+    assert row["don_vi_them"] == ["thung"] and row["ty_le_them"] == {"thung": 20.0}
+    nk = client.get(f"/api/nhat-ky-danh-muc/vat_tu/{vt['id']}", headers=h)
+    assert nk.status_code == 200 and "1 thùng = 20 kg" in nk.text, nk.text
 
 
-def test_don_vi_doi_duoc_sang_dvt_chinh_khong_them(client):
+def test_dong_da_co_don_vi_chua_ty_le_thi_dien_ty_le(client):
+    h = _admin(client)
+    _don_vi()
+    vt = _tao_vt(client, h, ma="ZZKEO1B", don_vi_them=["thung"])
+    r = client.post(_url(vt["id"]), json={"don_vi": "thung", "ty_le": 15}, headers=h)
+    assert r.status_code == 200, r.text
+    row = client.get(f"/api/vat-lieu-kho/vat-tu-in-an/{vt['id']}", headers=h).json()
+    assert row["don_vi_them"] == ["thung"] and row["ty_le_them"] == {"thung": 15.0}
+
+
+def test_them_lan_hai_tra_409(client):
     h = _admin(client)
     _don_vi()
     vt = _tao_vt(client, h, ma="ZZKEO2")
-    db = SessionLocal()
-    try:
-        svc = _svc(db)
-        assert svc.them_don_vi_them(vt["id"], "tan", actor=None) is False
-        assert svc.them_don_vi_them(vt["id"], "kg", actor=None) is False
-        assert svc.get("vat_tu", vt["id"]).don_vi_them in (None, [])
-    finally:
-        db.close()
+    assert client.post(_url(vt["id"]), json={"don_vi": "thung", "ty_le": 20}, headers=h).status_code == 200
+    r = client.post(_url(vt["id"]), json={"don_vi": "thung", "ty_le": 25}, headers=h)
+    assert r.status_code == 409 and "đã có tỷ lệ 20" in r.text, r.text
+    row = client.get(f"/api/vat-lieu-kho/vat-tu-in-an/{vt['id']}", headers=h).json()
+    assert row["ty_le_them"] == {"thung": 20.0}              # người sau không đè người trước
 
 
-def test_ma_la_hoac_ngung_dung_bao_loi(client):
+def test_khong_quyen_sua_danh_muc_bi_403(client):
     h = _admin(client)
     _don_vi()
     vt = _tao_vt(client, h, ma="ZZKEO3")
-    db = SessionLocal()
-    try:
-        svc = _svc(db)
-        with pytest.raises(VatLieuKhoValidationError):
-            svc.them_don_vi_them(vt["id"], "khongcothat", actor=None)
-        from app.models.don_vi_do import DonViDo
-        d = db.query(DonViDo).filter(DonViDo.ma == "thung").first()
-        d.active = False
-        db.commit()
-        with pytest.raises(VatLieuKhoValidationError):
-            svc.them_don_vi_them(vt["id"], "thung", actor=None)
-    finally:
-        db.close()
+    mua = {"Authorization": f"Bearer {_buyer_token()}"}
+    r = client.post(_url(vt["id"]), json={"don_vi": "thung", "ty_le": 20}, headers=mua)
+    assert r.status_code == 403, r.text
+    row = client.get(f"/api/vat-lieu-kho/vat-tu-in-an/{vt['id']}", headers=h).json()
+    assert not row["don_vi_them"]
 
 
-def test_thanh_pham_va_hang_thuong_mai_khong_them(client):
-    _admin(client)
-    _don_vi()
-    db = SessionLocal()
-    try:
-        tp = VatTuInAn(ma="ZZTP", ten="TP", don_vi_gia="kg", la_thanh_pham=True)
-        tm = VatTuInAn(ma="ZZTM", ten="TM", don_vi_gia="kg", la_hang_thuong_mai=True)
-        db.add_all([tp, tm])
-        db.commit()
-        svc = _svc(db)
-        assert svc.them_don_vi_them(tp.id, "thung", actor=None) is False
-        assert svc.them_don_vi_them(tm.id, "thung", actor=None) is False
-        assert svc.can_ty_le(tp, "thung") is False
-    finally:
-        db.close()
-
-
-def test_can_ty_le(client):
+def test_cung_nhom_bi_422(client):
     h = _admin(client)
     _don_vi()
-    vt = _tao_vt(client, h, ma="ZZKEO4", don_vi_them=["thung"])
-    g = client.post("/api/vat-lieu-kho/giay", json={"ma": "ZZGG", "ten": "G", "gsm": 150}, headers=h).json()
-    db = SessionLocal()
-    try:
-        svc = _svc(db)
-        obj = svc.get("vat_tu", vt["id"])
-        assert svc.can_ty_le(obj, "kg") is False
-        assert svc.can_ty_le(obj, "tan") is False
-        assert svc.can_ty_le(obj, "thung") is True
-        assert svc.can_ty_le(obj, "") is False
-        assert svc.can_ty_le(svc.get("giay", g["id"]), "thung") is False
-    finally:
-        db.close()
+    vt = _tao_vt(client, h, ma="ZZKEO4")
+    r = client.post(_url(vt["id"]), json={"don_vi": "tan", "ty_le": 1000}, headers=h)
+    assert r.status_code == 422 and "đã đổi được sang “kg”" in r.text, r.text
+
+
+def test_ty_le_khong_duong_va_giay_bi_chan(client):
+    h = _admin(client)
+    _don_vi()
+    vt = _tao_vt(client, h, ma="ZZKEO5")
+    assert client.post(_url(vt["id"]), json={"don_vi": "thung", "ty_le": 0}, headers=h).status_code == 422
+    g = client.post(GIAY, json={"ma": "ZZG5", "ten": "Giấy ZZ", "gsm": 150}, headers=h).json()
+    r = client.post(_url(g["id"], "giay"), json={"don_vi": "thung", "ty_le": 5}, headers=h)
+    assert r.status_code == 422 and "Giấy" in r.text, r.text

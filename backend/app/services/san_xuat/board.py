@@ -45,7 +45,7 @@ from ..quyen_to import (
 from ..gio_xuong import lich_hien_thi, thuc_te_hien_thi, ve_utc_that
 from ..kho_giay import DON_VI_TO_KHO, co_don_vi_goc, khoa_dong, nhan_kho
 from ..may_trang_thai import bao_hong_dang_mo
-from . import dau_vao, loc_ban_to, routing_dai, viec_khoan
+from . import dau_vao, loc_ban_to, quyen_xuong, routing_dai, viec_khoan
 from .khuon import ds_khuon
 from .khuon_xuat_tra import lam_giau as lam_giau_khuon
 from .nguoi_ghi import ung_vien_ghi
@@ -1287,6 +1287,19 @@ def _mo_ta_cong_thuc_khoan(ct: str | None, tuy_chon: list | None) -> dict:
     }
 
 
+def vat_tu_cap_cua_viec(db: Session, cv, sl=None) -> dict:
+    """Chỉ khối `vat_tu_cap` của MỘT công việc — đúng số `chi_tiet_cong_viec` trả, không dựng cả drawer.
+
+    Màn "Sản xuất tại xưởng" cần khối này cho từng bước của lệnh; dựng cả drawer mỗi bước thì tốn
+    hàng trăm câu SQL. Nguồn số vẫn là `_vat_tu_cap` (một chỗ duy nhất).
+    """
+    sl = sl or SanXuatSanLuongRepository(db)
+    cac_dn = SanXuatVatTuRepository(db).cac_de_nghi(cv.id)
+    req_ids = [d.stock_request_id for d in cac_dn if d.stock_request_id]
+    _vouchers, du_lieu_cu = sl.voucher_xuat_cua_cong_viec(cv, req_ids)
+    return _vat_tu_cap(db, sl, _kh_service(db, _hang_service(db)), cv, cac_dn, du_lieu_cu)
+
+
 def chi_tiet_cong_viec(
     db: Session, user: User, authz: AuthorizationService, *, cong_viec_id: int,
     chi_xem: bool = False,
@@ -1304,7 +1317,12 @@ def chi_tiet_cong_viec(
     # `chi_xem`: người gọi (Kế hoạch bộ phận) đã gác theo BỘ PHẬN của việc — việc chưa giao chưa có
     # tổ nên gác theo tổ không dùng được. Ngăn trả quyền rỗng: mọi nút ghi của tổ tự khoá.
     q = None
-    if not chi_xem:
+    xuong = False
+    if not chi_xem and quyen_xuong.dang_bat():
+        # Sản xuất tại xưởng: gác theo ô Xem của module, không theo dòng quyền tổ.
+        quyen_xuong.gate(db, user, quyen_xuong.XEM)
+        xuong = True
+    elif not chi_xem:
         q, muc = _pham_vi_doc(db, user, cv.department_id)
         if muc == MUC_CUA_TOI and not _loc_viec_cua_tho(db, user, [cv]):
             raise PermissionError("Chỉ xem được việc đã giao cho mình.")
@@ -1336,6 +1354,8 @@ def chi_tiet_cong_viec(
                                          cv.department_id)
                 if khoan_hien_tai is not None and khoan_hien_tai.bac_gia else [])
     batches = sl.cac_batch(cv.id)
+    # Người nhập mẻ = tài khoản đã bấm ghi (server gán, không ô gõ tay).
+    _ten_nguoi_ghi = SanXuatKcsRepository(db).ten_nguoi({b.created_by for b in batches if b.created_by})
     _tong_tot_cv = sl.tong_tot(cv.id)
     # Lượng tổ này THẬT SỰ nhận được (bàn giao đã xác nhận về đây) — mốc chấm rút theo nó, xem
     # `_con_thieu`. None = không ai giao cho (bước đầu chuỗi) ⇒ giữ mốc kế hoạch.
@@ -1486,7 +1506,8 @@ def chi_tiet_cong_viec(
         "trang_thai": cv.trang_thai,
         "version": cv.version,
         # Bốn quyền chi tiết của người đang xem trên CHÍNH việc này — drawer bật/tắt nút theo đây.
-        "quyen": quyen_tren_viec(db, user.id, cv, q=q) if q is not None else {},
+        "quyen": (quyen_xuong.quyen_tren_viec(db, user) if xuong
+                  else quyen_tren_viec(db, user.id, cv, q=q) if q is not None else {}),
         # MỨC của từng quyền ở tổ này ("all" | "own"; không có khoá = không được cấp). `quyen` tắt
         # vì hai lý do khác nhau — không được cấp, hoặc chỉ "Của tôi" mà việc chưa giao cho mình —
         # và drawer phải nói đúng lý do nào, không thì người đã bật quyền đọc thấy "cần quyền".
@@ -1582,9 +1603,11 @@ def chi_tiet_cong_viec(
                     # rồi bị dán nhãn UTC, lệch đúng 7 tiếng so với phiên chạy/chấm công).
                     "bat_dau": thuc_te_hien_thi(b.bat_dau),
                     "ket_thuc": thuc_te_hien_thi(b.ket_thuc),
+                    "ngay_lam": b.ngay_lam,
                     "tong": float(b.tong),
                     "tot": float(b.tot),
                     "hong": float(b.hong),
+                    "nguoi_nhap": _ten_nguoi_ghi.get(b.created_by) if b.created_by else None,
                     "don_vi": b.don_vi,
                     "mo_ta_loi": b.mo_ta_loi,
                     "ghi_chu": b.ghi_chu,

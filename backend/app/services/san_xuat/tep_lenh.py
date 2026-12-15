@@ -16,6 +16,7 @@ from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_thuc_thi_repo import SanXuatThucThiRepository
 from ..lsx_dinh_kem import LsxDinhKemService
 from ..quyen_to import MUC_CUA_TOI
+from . import quyen_xuong
 from .board import _loc_viec_cua_tho, _pham_vi_doc
 
 
@@ -28,9 +29,12 @@ def tep_cua_cong_viec(db: Session, user: User, *, cong_viec_id: int) -> list[dic
     cv = SanXuatThucThiRepository(db).cong_viec(cong_viec_id)
     if cv is None or not repo.goi_dang_phat_hanh(cv.goi_id):
         raise ValueError("Không tìm thấy công việc.")
-    _q, muc = _pham_vi_doc(db, user, cv.department_id)
-    if muc == MUC_CUA_TOI and not _loc_viec_cua_tho(db, user, [cv]):
-        raise PermissionError("Chỉ xem được việc đã giao cho mình.")
+    if quyen_xuong.dang_bat():
+        quyen_xuong.gate(db, user, quyen_xuong.XEM)     # Sản xuất tại xưởng: gác theo ô Xem của module
+    else:
+        _q, muc = _pham_vi_doc(db, user, cv.department_id)
+        if muc == MUC_CUA_TOI and not _loc_viec_cua_tho(db, user, [cv]):
+            raise PermissionError("Chỉ xem được việc đã giao cho mình.")
 
     lsx_ids = repo.lsx_ids_cua_bai_ghep({cv.bai_ghep_id}) if cv.bai_ghep_id else {cv.lsx_id}
     return _nhom_tep(db, repo, lsx_ids)

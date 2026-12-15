@@ -2732,7 +2732,7 @@ function AllocRow({
   const soKhoHien = isNhap ? soNhapKho(block) : null;
   const soKhoBox = isNhap && l.so_nhap_kho && block.cap > 0 ? (
     <label className="kna-o-truong kna-o-truong--so">
-      <span>Số nhập kho{l.so_nhap_kho.bat_buoc && block.soKho == null ? <> <em>*</em></> : null}</span>
+      <span>Số {l.so_nhap_kho.ten} thực nhận{l.so_nhap_kho.bat_buoc && block.soKho == null ? <> <em>*</em></> : null}</span>
       <div className="kna-o-truong__hang">
         <DecimalInput
           className={`kna-o kna-o--nho kna-o--so${soKhoHien == null ? " kna-o--loi" : ""}`}
@@ -2741,6 +2741,11 @@ function AllocRow({
           aria-label={`Số nhập kho ${block.matLabel}, tính bằng ${l.so_nhap_kho.ten}`}
         />
         <span className="kna-dv">{l.so_nhap_kho.ten}</span>
+        {l.so_nhap_kho.ty_le != null && (
+          <span className="kna-dv" title="Tỷ lệ lấy từ đơn mua hoặc danh mục Vật tư khác">
+            Theo tỷ lệ 1 {dvtYc} = {fmtQty(l.so_nhap_kho.ty_le)} {l.so_nhap_kho.ten}. Đếm thấy khác thì sửa, tồn kho ghi theo số này.
+          </span>
+        )}
       </div>
     </label>
   ) : null;

@@ -80,6 +80,7 @@ from .routers import (
     cong_doan_tag,
     lenh_san_xuat,
     thue_gia_cong,
+    san_xuat_xuong,
     theo_doi_san_xuat,
     tai_san,
     muc_thu_chi,
@@ -255,6 +256,7 @@ app.include_router(san_xuat.router)          # bàn Thực hiện sản xuất t
 app.include_router(cong_doan_tag.router)     # nhãn gán cho bước công đoạn — dùng chung LSX + Bài ghép (module quyền `san_xuat`)
 app.include_router(lenh_san_xuat.router)    # màn Lệnh sản xuất (danh sách + KPI) — module quyền `lenh_san_xuat`, phạm vi theo NGƯỜI BÁN
 app.include_router(thue_gia_cong.router)    # Thuê gia công (spec 2026-11-13) — module `thue_gia_cong`
+app.include_router(san_xuat_xuong.router)  # Sản xuất tại xưởng (In Hà Phương) — cờ `san_xuat_tai_xuong`
 app.include_router(theo_doi_san_xuat.router)  # màn Theo dõi sản xuất (Kanban) — module quyền `theo_doi_san_xuat`, cột lấy động từ danh mục cong_doan (Ruling C113)
 app.include_router(tai_san.router)            # sổ tài sản cố định + CCDC (module quyền `tai_san`; không còn kỳ chốt từ 08/09/2026)
 app.include_router(muc_thu_chi.router)        # danh mục Mục thu chi (module quyền `dm_muc_thu_chi`)

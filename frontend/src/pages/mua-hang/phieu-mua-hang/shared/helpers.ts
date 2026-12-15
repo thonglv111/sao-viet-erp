@@ -130,15 +130,29 @@ export function donGiaDvt(line: Pick<PurchaseRequestLineInput, "expected_unit_pr
   return (gia * (Number(line.kho_rong) || 0) * (Number(line.kho_dai) || 0)) / 1_000_000;
 }
 
-/** Dòng cần tỷ lệ "1 <đơn vị mua> = ? <đơn vị chính>": vật tư khác, đơn vị mua không cùng họ với ĐVT chính. */
+/** Dòng của bảng Đơn vị chuyển đổi mà danh mục ĐÃ khai tỷ lệ (thùng = 50 cuộn): tỷ lệ chép lên dòng, không phải gõ. */
+export function dongBangDanhMuc(
+  ds: DonViDungDuoc[] | undefined,
+  ma: string | null | undefined,
+): DonViDungDuoc | null {
+  const k = maDv(ma);
+  const d = k ? ds?.find((x) => maDv(x.ma) === k) : undefined;
+  return d && d.nguon === "mat_hang" && (d.ty_le_danh_muc ?? 0) > 0 ? d : null;
+}
+
+/** Dòng cần tỷ lệ "1 <đơn vị mua> = ? <đơn vị chính>": vật tư khác, đơn vị mua không cùng họ với ĐVT chính
+ *  (dòng bảng mặt hàng mà danh mục CHƯA khai tỷ lệ; đã khai thì dòng tự lấy, không cần gõ). */
 export function canTyLe(
   line: Pick<FormLine, "hang_loai" | "unit">,
   ds: DonViDungDuoc[] | undefined,
   chinh: string | null | undefined,
 ): boolean {
-  const u = maDv(line.unit);
   const c = maDv(chinh);
-  if (line.hang_loai !== "vat_tu" || !u || !c || !ds) return false;
+  if (line.hang_loai !== "vat_tu" || !maDv(line.unit) || !c || !ds) return false;
+  // Dòng yêu cầu có thể ghi đơn vị bằng TÊN ("cuộn") còn danh mục ghi bằng mã ("cuon"): quy về mã trước khi so,
+  // không thì dòng đã đúng đơn vị kho vẫn hiện ô "1 cuộn = [ ]" cho tới khi chọn nhà cung cấp.
+  const t = maDv(line.unit);
+  const u = maDv(ds.find((d) => maDv(d.ma) === t || maDv(d.ten) === t)?.ma) || t;
   return u !== c && traDonVi(ds, u)?.goc !== c;
 }
 
@@ -152,8 +166,9 @@ export function soKhoUoc(
   const qty = Number(line.quantity) || 0;
   if (!(qty > 0)) return null;
   if (line.hang_loai === "vat_tu") {
-    const qd = Number(line.quy_doi) || 0;
-    if (!chinh || !(qd > 0) || !canTyLe(line, ds, chinh.ma)) return null;
+    const dm = dongBangDanhMuc(ds, line.unit);
+    const qd = Number(line.quy_doi) > 0 ? Number(line.quy_doi) : dm?.ty_le_danh_muc ?? 0;
+    if (!chinh || !(qd > 0) || !(dm || canTyLe(line, ds, chinh.ma))) return null;
     return { so: qty * qd, ten: chinh.ten, chu_so: 3 };
   }
   const kr = Number(line.kho_rong) || 0;
@@ -308,14 +323,22 @@ export function doiDonViForm(
   if (goc && tGoc && nhomMoi && nhomMoi === tGoc.goc) {                       // về lại nhóm số đề nghị
     const heMoi = traDonVi(ds, ma)!.heSo;
     const lai: Partial<FormLine> = {
-      unit: maTrue, quy_doi: null, so_tu_dien: false, de_nghi: null,
+      unit: maTrue, quy_doi: dongBangDanhMuc(ds, ma)?.ty_le_danh_muc ?? null, so_tu_dien: false, de_nghi: null,
       quantity: Math.round((goc.so * tGoc.heSo / heMoi) * 1000) / 1000,
     };
     if (!line.gia_tu_sua && (Number(line.gia_chinh) || 0) > 0) lai.expected_unit_price = Math.round(line.gia_chinh! * heMoi);
     return lai;
   }
-  const cung = doiDonViDong(line, ds, ma);
-  if (cung) return { ...cung, quy_doi: null };
+  // Dòng đang mua theo thùng với tỷ lệ gõ khác danh mục (48): quy số và giá theo 48 chứ không theo 50.
+  const dangBang = dongBangDanhMuc(ds, line.unit);
+  const dsDong = dangBang && Number(line.quy_doi) > 0 && Number(line.quy_doi) !== dangBang.ty_le_danh_muc
+    ? ds!.map((x) => (x === dangBang ? { ...x, he_so_ve_goc: Number(line.quy_doi) } : x))
+    : ds;
+  const cung = doiDonViDong(line, dsDong, ma);
+  if (cung) {
+    // Sang một dòng của bảng mặt hàng có tỷ lệ danh mục: chép tỷ lệ lên dòng; sang đơn vị khác: bỏ tỷ lệ cũ.
+    return { ...cung, quy_doi: dongBangDanhMuc(ds, ma)?.ty_le_danh_muc ?? null };
+  }
   const cu = traDonVi(ds, line.unit);
   const gia = Number(line.expected_unit_price) || 0;
   return {

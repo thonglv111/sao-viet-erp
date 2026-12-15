@@ -48,6 +48,7 @@ from .. import may_to
 from ..may_trang_thai import NHAN as NHAN_TT_MAY
 from ..may_trang_thai import TT_RANH, trang_thai_may
 from ..quyen_to import VIEC_THUC_HIEN, gate_to
+from . import quyen_xuong
 from .dau_vao import bang_dv_viec, kiem_bat_dau
 from .khuon import ds_khuon, ma_khuon
 from .tinh_trang_nguoi import di_lam_nhieu, hom_nay, kiem_di_lam
@@ -76,9 +77,16 @@ def _lay_cong_viec(repo: SanXuatThucThiRepository, cong_viec_id: int, *,
     return cv
 
 
-def _gate(db: Session, user, cv: SanXuatCongViec, viec: str = VIEC_THUC_HIEN) -> None:
+def _gate(db: Session, user, cv: SanXuatCongViec, viec: str = VIEC_THUC_HIEN, *,
+          xuong: str | None = None) -> None:
     """Người bấm phải có quyền `viec` trên tổ của công việc (dòng quyền theo tổ, mg 0302). Mức
-    "Của tôi" chỉ qua khi công việc đang giao cho chính họ."""
+    "Của tôi" chỉ qua khi công việc đang giao cho chính họ.
+
+    Bật phân hệ `san_xuat_tai_xuong` (In Hà Phương): gác theo ô của module `san_xuat_xuong` thay cho dòng
+    quyền theo tổ. `xuong` chọn ô; không truyền thì suy từ `viec` (`quyen_xuong.TU_VIEC_TO`)."""
+    if quyen_xuong.dang_bat():
+        quyen_xuong.gate(db, user, xuong or quyen_xuong.TU_VIEC_TO.get(viec, quyen_xuong.DIEU_HANH))
+        return
     gate_to(db, getattr(user, "id", None), cv.department_id, viec, cong_viec_id=cv.id)
 
 
@@ -139,6 +147,8 @@ def giao_ca_to(db: Session, cv: SanXuatCongViec) -> None:
     ngoài và việc không có tổ thì bỏ qua. Không audit từng người — phát hành đã có dòng lịch sử."""
     if not cv.department_id or cv.loai_buoc == BUOC_THUE_NGOAI or cv.tgc_viec_id is not None:
         return
+    if quyen_xuong.dang_bat():
+        return  # Sản xuất tại xưởng: không giao thợ, kế toán nhập sản lượng hộ.
     repo = SanXuatThucThiRepository(db)
     la_khoan = thuoc_khoi_san_xuat(db, cv.department_id)
     for emp in repo.nhan_vien_cua_to(cv.department_id):
@@ -270,17 +280,20 @@ def bat_dau(
     if cv.trang_thai not in (CV_PHAT_HANH, CV_TAM_DUNG):
         raise ValueError("Chỉ công việc đang chờ hoặc tạm dừng mới bắt đầu/tiếp tục được.")
 
-    roster = repo.phan_cong_hoat_dong(cv.id)
-    if not roster:
-        # Cùng chữ chân drawer bàn tổ (`ThsxDrawer`).
-        raise ValueError("Cần giao ít nhất 1 thợ mới bắt đầu được.")
+    if quyen_xuong.dang_bat():
+        roster = []  # Sản xuất tại xưởng: không đòi thợ, không mở khoảng tham gia.
+    else:
+        roster = repo.phan_cong_hoat_dong(cv.id)
+        if not roster:
+            # Cùng chữ chân drawer bàn tổ (`ThsxDrawer`).
+            raise ValueError("Cần giao ít nhất 1 thợ mới bắt đầu được.")
 
-    # Người nghỉ hôm nay (nghỉ dài hạn / đình chỉ / nghỉ phép đã duyệt) không mở khoảng tham gia.
-    emps = [e for pc in roster if (e := repo.nhan_vien(pc.employee_id)) is not None]
-    di_lam = di_lam_nhieu(db, emps, hom_nay())
-    roster = [pc for pc in roster if pc.employee_id in di_lam]
-    if not roster:
-        raise ValueError("Người được giao đều nghỉ hôm nay — giao thêm người đi làm rồi mới bắt đầu được.")
+        # Người nghỉ hôm nay (nghỉ dài hạn / đình chỉ / nghỉ phép đã duyệt) không mở khoảng tham gia.
+        emps = [e for pc in roster if (e := repo.nhan_vien(pc.employee_id)) is not None]
+        di_lam = di_lam_nhieu(db, emps, hom_nay())
+        roster = [pc for pc in roster if pc.employee_id in di_lam]
+        if not roster:
+            raise ValueError("Người được giao đều nghỉ hôm nay — giao thêm người đi làm rồi mới bắt đầu được.")
 
     # Cổng BƯỚC GHÉP (§10.2): công việc có cạnh phụ thuộc đổ vào (bài ghép gộp nhiều nhánh) chỉ
     # chạy được khi MỌI nhánh nguồn đã có bàn giao XÁC NHẬN số dương vào đây. Công việc một nhánh

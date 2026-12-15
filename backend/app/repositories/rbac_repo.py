@@ -478,6 +478,15 @@ class RoleRepository:
             ).scalars()
         )
 
+    def user_ids_co_o(self, module_key: str, cot: str) -> list[int]:
+        """Tài khoản mà vai bật ô `cot` (vd `can_record_output`) của module `module_key`, phạm vi nào cũng được."""
+        stmt = (
+            select(User.id)
+            .join(RolePermission, RolePermission.role_id == User.role_id)
+            .where(RolePermission.module_key == module_key, getattr(RolePermission, cot).is_(True))
+        )
+        return sorted({uid for (uid,) in self.db.execute(stmt).all()})
+
     def kho_notify_user_ids(self, *, bo_phan_id: int | None, creator_id: int | None) -> list[int]:
         """User ids NÊN nhận tín hiệu 'việc kho mới' cho yêu cầu ở phòng `bo_phan_id`.
 

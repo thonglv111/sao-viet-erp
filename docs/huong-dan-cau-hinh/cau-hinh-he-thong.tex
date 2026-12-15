@@ -129,7 +129,7 @@ cuối cùng là Công đoạn.
 Mũi tên trong sơ đồ nghĩa là ô đầu phải có trước thì ô sau mới chọn được. Ví dụ Tiêu chí KCS khai theo từng
 công đoạn nên cần Công đoạn trước.
 
-Bốn danh mục không nằm trong sơ đồ vì không chặn bước nào. Thành phẩm tự sinh khi chốt đơn hàng bán. Khuôn: phiếu
+Bốn danh mục không nằm trong sơ đồ vì không chặn bước nào. Thành phẩm tự sinh khi chốt đơn hàng bán. Khuôn \& phim: phiếu
 tính giá cho chọn khuôn có sẵn của khách và gõ phí các khuôn làm mới, bước lệnh sản xuất lấy lại danh sách đó. Khai báo kho: kho thành phẩm có sẵn, các
 kho khác khai trước khi nhập kho lần đầu. Mục thu chi: mục của phần mềm có sẵn, mục riêng thêm khi cần.
 
@@ -859,7 +859,7 @@ TNCN} khi \oo{Nhập Excel} hồ sơ cũng đổi được ô này cho nhiều n
 \begin{boicanh}
 Năm danh mục đầu (mục \ref{danh-muc-don-vi} đến \ref{danh-muc-cong-doan}) là nguyên liệu của tính giá và lệnh
 sản xuất: phiếu tính giá lấy giá giấy, vật tư, công đoạn từ đây; lệnh sản xuất lấy máy, tốc độ, định mức vật tư từ
-đây. Khai theo đúng thứ tự: Đơn vị trước, Công đoạn sau cùng, vì công đoạn trỏ tới máy và tổ. Khuôn và
+đây. Khai theo đúng thứ tự: Đơn vị trước, Công đoạn sau cùng, vì công đoạn trỏ tới máy và tổ. Khuôn \& phim và
 Thành phẩm không cần khai trước. Danh mục của kho, KCS, thu chi ở chương \ref{danh-muc-phong}.
 \end{boicanh}
 
@@ -885,6 +885,12 @@ Mã giấy, vật tư khác, thành phẩm và hàng thương mại dài tối �
 \oo{dài quá 50 ký tự} kèm số ký tự đang có. Dòng chân \oo{Số dòng = \ldots} mà MISA chép vào cuối file
 được bỏ qua, không tính là một dòng dữ liệu.
 
+Cột \oo{ĐVT thêm} của Vật tư khác ghi cả tỷ lệ: các đơn vị cách nhau dấu chấm phẩy, mỗi đơn vị viết dạng
+\oo{thùng=15} (một thùng bằng 15 đơn vị chính, số thập phân dùng dấu phẩy). Ví dụ \oo{thùng=15; lon=2,5; hộp}.
+Đơn vị viết không có dấu bằng thì để trống tỷ lệ, và nếu vật tư đã có tỷ lệ cho đơn vị đó thì giữ nguyên. Đơn vị đã
+đổi được với đơn vị chính ở danh mục \oo{Đơn vị \& quy đổi} thì dòng báo lỗi. Xuất Excel ghi lại đúng dạng này. Cột
+này chỉ có ở Vật tư khác; Giấy không có tỷ lệ.
+
 Màn \oo{Giấy} và \oo{Vật tư khác} có thêm \oo{Xuất MISA} và \oo{Nhập từ MISA}. Hai nút này dùng file
 \oo{Danh mục vật tư} của MISA, gồm cả giấy lẫn vật tư khác. MISA không phân biệt hai loại, nên mã chưa có trong
 phần mềm phải ghi cột \oo{Loại hàng} ngay sau cột ĐVT, là \oo{Giấy} hoặc \oo{Vật tư khác}. File tải bằng
@@ -908,7 +914,7 @@ Tính giá (mục \ref{kinh-doanh-quyen}) vẫn thấy cột \oo{Đơn giá}, v�
 giấy. Lịch sử giá thì chỉ \oo{Xem giá} của Giấy mới mở được.
 \end{itemize}
 
-Năm màn ở cuối nhóm (\oo{Thành phẩm}, \oo{Khuôn}, \oo{Khai báo kho}, \oo{Tiêu chí KCS},
+Năm màn ở cuối nhóm (\oo{Thành phẩm}, \oo{Khuôn \& phim}, \oo{Khai báo kho}, \oo{Tiêu chí KCS},
 \oo{Mục thu chi}) chỉ có \oo{Xem} và \oo{Thao tác}, không có quyền chi tiết.
 
 \Needspace*{12\baselineskip}
@@ -942,6 +948,11 @@ Ví dụ đơn vị cm\textsuperscript{2}. Ở mục \oo{Thêm quy đổi mới}
 Quy đổi khai ở một đơn vị thì đơn vị kia tự thấy. Trong ảnh, quy đổi m\textsuperscript{2} và
 cm\textsuperscript{2} khai ở m\textsuperscript{2}, nên cm\textsuperscript{2} hiện ở dòng \oo{Quy đổi từ đơn vị
 khác}, không cần khai lại.}
+
+Quy đổi khai ở đây áp cho mọi mặt hàng. Tỷ lệ riêng của một vật tư (thùng bằng 15 kg của keo này, 12 kg của keo
+khác) khai ở bảng \oo{Đơn vị chuyển đổi} của Vật tư khác (mục \ref{danh-muc-vat-tu}). Hai nơi không khai chung một cặp:
+cặp đã khai ở đây thì vật tư không khai lại, và ngược lại phần mềm không cho khai ở đây một cặp mà vật tư nào đang
+dùng riêng.
 
 Hai đơn vị \oo{kg} và \oo{tờ} là đơn vị bắt buộc của giấy: không xoá, không ngừng dùng, không đổi mã được, quy đổi
 của chúng vẫn sửa được. Ở cột \oo{Quy đổi} của bảng, chip màu cam là quy đổi theo công thức (ví dụ tờ ra kg phụ
@@ -1009,7 +1020,10 @@ Không có ô chọn đơn vị, phần mềm tự gán theo loại. Giấy có 
 Sóng có hai đơn vị m\textsuperscript{2} và tờ, đổi qua lại theo khổ tờ: nhập kho hay mua sóng ghi bằng
 m\textsuperscript{2} thì kho tự ra số tờ, ví dụ tờ 720 × 1.020 là 0,7344 m\textsuperscript{2}.
 
-\so{4} Tab \oo{Công thức tính giá} (ảnh dưới).}
+\so{4} \oo{Đơn vị chuyển đổi}: bảng chỉ đọc. Giấy chỉ có hai đơn vị kg và tờ, tờ tính theo khổ của từng dòng và
+định lượng, nên không khai tỷ lệ thùng hay kiện như Vật tư khác.
+
+\so{5} Tab \oo{Công thức tính giá} (ảnh dưới).}
 
 \canh{0.5}{46-giay-cong-thuc.png}{%
 \so{1} Ô công thức. Dòng \oo{Chèn toán tử} có phép tính và hàm như \oo{round}, \oo{max}, \oo{if}. Chế độ
@@ -1029,12 +1043,19 @@ phiếu tính giá, một công thức ra lượng tiêu hao để lệnh sản 
 \canh{0.5}{47-vat-tu.png}{%
 Bấm \oo{Thêm vật tư khác}, hoặc mở một dòng có sẵn.
 
-\so{1} \oo{Đơn vị tính}: đơn vị chính. Đơn giá của vật tư tính theo đơn vị này.
+\so{1} \oo{Đơn vị tính chính}: đơn vị kho đếm. Đơn giá của vật tư tính theo đơn vị này.
 
-\so{2} \oo{Đơn vị thêm}: đơn vị kho hoặc nhà cung cấp còn dùng, ví dụ thùng, cuộn. Giá theo đơn vị thêm lấy ở
-bảng giá nhà cung cấp. Đơn vị thêm cũng là đơn vị đặt mua: lúc lập đơn mua chọn \q{thùng}, gõ \q{1 thùng = 15 kg} một
-lần ở dòng đặt, kho vẫn đếm theo đơn vị chính. Tỷ lệ chỉ ghi trên đơn mua và phiếu nhập kho, không khai ở đây. Gõ
-thêm một đơn vị mới ở đơn mua thì nó tự vào danh sách này.
+\so{2} \oo{Đơn vị chuyển đổi}: thùng, hộp, lon\ldots{} mà nhà cung cấp bán hoặc kho nhận. Gõ tên đơn vị ở dòng trống cuối
+bảng, bấm \oo{Enter}, rồi gõ \oo{Bằng bao nhiêu} đơn vị chính, ví dụ \q{thùng} bằng 15 kg, và bấm \oo{Enter} để xuống dòng
+mới. Tỷ lệ khai một lần ở đây, đơn mua, phiếu nhập kho, tồn kho và kế hoạch vật tư đều lấy lại, không phải gõ nữa.
+Đơn vị đã đổi được với đơn vị chính ở danh mục \oo{Đơn vị \& quy đổi} (ví dụ tấn với kg) thì không khai ở đây, phần
+mềm báo ngay. Đơn vị để trống tỷ lệ thì đơn mua gõ tay trên từng dòng.
+
+Ở đơn mua, ô \oo{ĐVT} gõ để tìm. Đơn vị chưa có thì bấm \oo{Enter} ở dòng \oo{Thêm \ldots{} vào danh mục}, gõ tỷ lệ,
+bấm \oo{Enter} là xong, đơn vị tự vào bảng này. Người không có quyền sửa danh mục Vật tư khác chỉ thấy dòng nhắc nhờ
+người quản lý khai. Muốn mua lần này theo tỷ lệ khác thì bấm hình bút cạnh chip tỷ lệ trên dòng đặt; tỷ lệ đó chỉ
+áp cho dòng đơn ấy, chip hiện thêm chữ \oo{khác danh mục}. Phiếu nhập kho điền sẵn số kho theo tỷ lệ, đếm thấy khác
+thì sửa, tồn kho ghi theo số đã sửa.
 
 \so{3} \oo{Chip riêng của vật tư}: con số người tính giá phải nhập cho riêng vật tư này. Ví dụ \q{Diện tích phủ UV
 (\%)} thành biến \q{ty\_le\_phu} dùng trong hai công thức.
@@ -1072,9 +1093,9 @@ phận nhận việc rồi chọn một trong các tổ được tick của mìn
 \canh{0.5}{50-cong-doan-may.png}{%
 Kéo xuống:
 
-\so{1} \oo{Bước này cần khuôn}: bật nếu bước này dùng khuôn.
+\so{1} Nhóm \oo{Khuôn \& phim}, ô \oo{Bước này cần khuôn}: bật nếu bước này dùng khuôn hoặc phim.
 
-\so{2} \oo{Loại khuôn}: tick một hay nhiều loại trong bốn loại Khuôn bế đứt, Khuôn bế nổi, Khuôn ép kim, FIM.
+\so{2} \oo{Loại khuôn}: bấm chọn một hay nhiều loại trong bốn loại Khuôn bế đứt, Khuôn bế nổi, Khuôn ép kim, FIM.
 Bước ép kim kèm bế nổi thì tick cả hai.
 
 \so{3} \oo{Máy chạy được công đoạn này}: máy hiện theo tổ đã tick ở trên. Tốc độ chỉ đọc, muốn sửa thì sửa ở
@@ -1148,7 +1169,7 @@ sản lượng. Công thức dùng được biến khoán (mục \ref{phu-luc-ch
 đứt có thể viết \texttt{sl\_ghi / max(1, so\_con) * don\_gia\_khoan}: số tờ bế nhân đơn giá khoán.
 
 \Needspace*{20\baselineskip}
-\subsection{Khuôn}\label{danh-muc-khuon}
+\subsection{Khuôn \& phim}\label{danh-muc-khuon}
 
 \begin{boicanh}
 Kho khuôn của xưởng, gồm bốn loại: Khuôn bế đứt, Khuôn bế nổi, Khuôn ép kim và FIM. Mỗi khuôn làm riêng cho hình
@@ -1160,7 +1181,7 @@ không tick thì chỉ nhận mua giấy và vật tư. Khuôn mới mua qua nú
 \end{boicanh}
 
 \canh{0.45}{57-khuon.png}{%
-\duong{Cấu hình danh mục > Khuôn}, bấm \oo{Thêm khuôn}.
+\duong{Cấu hình danh mục > Khuôn \& phim}, bấm \oo{Thêm khuôn \& phim}.
 
 \so{1} \oo{Tên}: tên sản phẩm của khuôn, ví dụ Khuôn bế hộp mỹ phẩm 8×8×12.
 

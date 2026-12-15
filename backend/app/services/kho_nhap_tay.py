@@ -1181,7 +1181,10 @@ class KhoNhapTayService:
                         continue
                     hs = float(d.get("he_so_ve_goc") or 0)
                     if hs > 0:
-                        ds.append({"ma": d["ma"], "ten": d.get("ten") or d["ma"], "he_so": hs})
+                        muc = {"ma": d["ma"], "ten": d.get("ten") or d["ma"], "he_so": hs}
+                        if d.get("nguon") == "mat_hang" and d.get("ty_le_danh_muc"):
+                            muc["ty_le"] = float(d["ty_le_danh_muc"])     # "9 thùng và 11 kg lẻ"
+                        ds.append(muc)
             m = hang.get((k[0], k[1]))
             gsm = getattr(m, "gsm", None) if k[0] == "giay" else None
             if k[0] == "giay" and k[4] == DON_VI_TO_KHO and la_kho_to(k[2], k[3]) and gsm:
@@ -1197,7 +1200,8 @@ class KhoNhapTayService:
         return ra
 
     def _don_vi_mua_xem(self, k: tuple, lots, da_co: set) -> list[dict]:
-        """Đơn vị MUA của lô (thùng của keo tính kg) làm đơn vị xem: `he_so` = số đơn vị gốc trong 1 đơn vị mua.
+        """Đơn vị MUA của lô (thùng của keo tính kg) làm đơn vị xem, CHỈ cho đơn vị chưa có tỷ lệ ở danh mục (đơn vị
+        có tỷ lệ đã nằm trong `don_vi_xem` theo tỷ lệ danh mục): `he_so` = số đơn vị gốc trong 1 đơn vị mua.
         Mỗi lô giữ tỷ lệ của nó nên nhiều tỷ lệ thì `he_so` là trung bình điều hoà theo số còn lại (14,73 thùng =
         146 ÷ 15 + 100 ÷ 20); lô chưa có tỷ lệ tính theo tỷ lệ đó. `ty_le` chỉ có khi mọi lô cùng một tỷ lệ, để
         máy khách hiện "9 thùng và 11 kg lẻ". Không lô nào mang tỷ lệ thì không có đơn vị này."""

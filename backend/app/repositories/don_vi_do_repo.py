@@ -185,6 +185,17 @@ class DonViDoRepository(CatalogRepo):
     def get_cap(self, cap_id: int):
         return self.db.get(DonViQuyDoi, cap_id)
 
+    def mat_hang_co_ty_le(self) -> list[tuple[str, str, list[str]]]:
+        """Mặt hàng có bảng Đơn vị chuyển đổi: `[(tên, ĐVT chính, [mã đơn vị đã khai tỷ lệ])]`, một truy vấn
+        (spec 2026-12-15 §3: chặn cặp chung nối hai đơn vị cùng nằm trong bảng của một mặt hàng)."""
+        ra: list[tuple[str, str, list[str]]] = []
+        for ten, chinh, ty in self.db.execute(
+                select(VatTuInAn.ten, VatTuInAn.don_vi_gia, VatTuInAn.ty_le_them)
+                .where(VatTuInAn.ty_le_them.is_not(None))):
+            if isinstance(ty, dict) and ty:
+                ra.append((ten, (chinh or "").strip().lower(), [str(k).strip().lower() for k in ty]))
+        return ra
+
     def find_cap(self, tu_id: int, den_id: int):
         """Cặp giữa hai đơn vị theo CHIỀU NÀO CŨNG TÍNH — khai `tấn → kg` rồi khai tiếp `kg → tấn`
         là hai dòng nói cùng một chuyện, sớm muộn lệch nhau."""

@@ -183,3 +183,62 @@ def test_giay_mua_kg_gõ_so_to_thuc_nhan(client, auth_headers):
         assert (lo.don_vi_goc, round(float(lo.sl_ban_dau), 4), lo.don_vi_mua) == ("to", round(so["so"] - 3, 4), None)
     finally:
         db.close()
+
+
+def _dat_ty_le_danh_muc(client, vid, ty_le):
+    """Sửa danh mục Vật tư khác: thùng = `ty_le` kg (bảng Đơn vị chuyển đổi)."""
+    from tests.test_danh_muc_http_contract import _admin
+
+    h = _admin(client)
+    vt = client.get(f"/api/vat-lieu-kho/vat-tu-in-an/{vid}", headers=h).json()
+    r = client.put(f"/api/vat-lieu-kho/vat-tu-in-an/{vid}", headers=h, json={
+        "ma": vt["ma"], "ten": vt["ten"], "don_vi_gia": "kg", "don_vi_them": ["thung"],
+        "ty_le_them": {"thung": ty_le}})
+    assert r.status_code == 200, r.text
+
+
+def test_phieu_nhap_dien_san_tu_ty_le_danh_muc(client, auth_headers):
+    # Đơn mua lập khi danh mục chưa khai tỷ lệ và dòng không gõ: dòng yêu cầu nhập trống tỷ lệ.
+    vid, _, (dot,) = _den_dot_giao(client, auth_headers, "ZZKEO-N5", quy_doi=None)
+    _dat_ty_le_danh_muc(client, vid, 15)
+    kho_id, _ = _setup(client)
+    req_id = _yeu_cau_cua_dot(dot)
+    tk = _login(client, "t_thukho")
+    ln = client.get(f"{BASE}/de-nghi/{req_id}", headers=tk).json()["lines"][0]
+    assert ln["so_nhap_kho"] == {"so": 150.0, "ty_le": 15.0, "don_vi": "kg", "ten": "kg", "bat_buoc": False}
+    _, r = _lap_phieu(client, kho_id, req_id)           # không gõ số: điền sẵn từ danh mục
+    assert r.status_code == 201, r.text
+    _ghi_so(client, r.json()["id"])
+    assert float(_lo_cua(vid)[0].sl_ban_dau) == 150.0
+
+
+def test_yeu_cau_xuat_theo_thung_ghi_so_kg(client, auth_headers):
+    vid, _, (dot,) = _den_dot_giao(client, auth_headers, "ZZKEO-N6")
+    _dat_ty_le_danh_muc(client, vid, 15)
+    kho_id, _ = _setup(client)
+    _, r = _lap_phieu(client, kho_id, _yeu_cau_cua_dot(dot))
+    assert r.status_code == 201, r.text
+    _ghi_so(client, r.json()["id"])
+    (lo,) = _lo_cua(vid)
+    tk = _login(client, "t_thukho")
+    r = client.post(f"{BASE}/de-nghi", headers=_login(client, "t_denghi"), json={
+        "loai": "XUAT", "kho_id": kho_id, "lines": [
+            {"hang_loai": "vat_tu", "hang_id": vid, "dvt": "thung", "sl_de_nghi": 2}]})
+    assert r.status_code == 201, r.text
+    xl = r.json()["lines"][0]
+    assert xl["don_vi_goc"] == "kg"
+    r2 = client.post(f"{BASE}/phieu", headers=tk, json={"request_id": r.json()["id"], "kho_id": kho_id, "lines": [
+        {"request_line_id": xl["id"], "so_luong": 2, "lot_id": lo.id}]})
+    assert r2.status_code == 201, r2.text
+    _ghi_so(client, r2.json()["id"])
+    assert float(_lo_cua(vid)[0].sl_con_lai) == 120.0        # 2 thùng × 15 kg = 30 kg
+
+
+def test_doi_ty_le_danh_muc_khong_dung_don_da_luu(client, auth_headers):
+    vid = _vat_tu("ZZKEO-N7", ty_le=15)
+    ncc = _ncc(client, auth_headers, "vat_tu", vid, "Keo ZZKEO-N7")
+    r = _gui(client, auth_headers, ncc, [_dong("vat_tu", vid, "Keo ZZKEO-N7", "thung", 10, 600_000)])
+    assert r.status_code == 201, r.text
+    _dat_ty_le_danh_muc(client, vid, 20)
+    ln = client.get(f"/api/purchase-requests/{r.json()['id']}", headers=auth_headers).json()["lines"][0]
+    assert (ln["quy_doi"], ln["so_luong_kho"]) == (15, 150)  # đơn đã chép 15, danh mục đổi 20 không đụng

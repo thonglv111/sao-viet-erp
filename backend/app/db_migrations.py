@@ -21702,6 +21702,38 @@ MIGRATIONS.append(("0524_ma_giay_vat_tu_khong_phan_biet_hoa_thuong",
                    _migrate_ma_giay_vat_tu_khong_phan_biet_hoa_thuong))
 
 
+def _migrate_san_xuat_xuong_module(db: Session) -> None:
+    """0525 (15/12/2026) — module `san_xuat_xuong` (Sản xuất tại xưởng, chỉ In Hà Phương) vào bảng `modules`.
+
+    Không chép quyền cho vai nào: quản đốc và kế toán do người quản trị tick ở ma trận. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "modules" not in set(insp.get_table_names()):
+        return
+    db.execute(text(
+        "INSERT INTO modules (key, label, created_at) "
+        "SELECT 'san_xuat_xuong', 'Sản xuất tại xưởng', CURRENT_TIMESTAMP "
+        "WHERE NOT EXISTS (SELECT 1 FROM modules WHERE key = 'san_xuat_xuong')"))
+    db.commit()
+
+
+MIGRATIONS.append(("0525_san_xuat_xuong_module", _migrate_san_xuat_xuong_module))
+
+
+def _migrate_san_xuat_batch_ngay_lam(db: Session) -> None:
+    """0526 (15/12/2026) — cột `san_xuat_batch.ngay_lam` (DATE): ngày làm theo tờ giấy kế toán nhập hộ.
+    Chỉ có giá trị khi bật phân hệ `san_xuat_tai_xuong`; lần ghi cũ để NULL. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "san_xuat_batch" not in set(insp.get_table_names()):
+        return
+    if "ngay_lam" in _existing_columns(insp, "san_xuat_batch"):
+        return
+    db.execute(text("ALTER TABLE san_xuat_batch ADD COLUMN ngay_lam DATE"))
+    db.commit()
+
+
+MIGRATIONS.append(("0526_san_xuat_batch_ngay_lam", _migrate_san_xuat_batch_ngay_lam))
+
+
 def _migrate_vat_tu_ma_snapshot_rong_50(db: Session) -> None:
     """0527 (15/12/2026) — nới `vat_tu_ma_snapshot` từ 30 lên 50 ký tự ở `lsx_cong_doan_vat_tu` và
     `bai_ghep_cong_doan_vat_tu`.
@@ -21719,3 +21751,65 @@ def _migrate_vat_tu_ma_snapshot_rong_50(db: Session) -> None:
 
 
 MIGRATIONS.append(("0527_vat_tu_ma_snapshot_rong_50", _migrate_vat_tu_ma_snapshot_rong_50))
+
+
+def _migrate_ty_le_don_vi_chuyen_doi(db: Session) -> None:
+    """0528 (15/12/2026) — cột `ty_le_them JSON` ở `giay_nguyen` và `vat_tu_in_an` (tỷ lệ đơn vị chuyển
+    đổi kiểu MISA, spec 2026-12-15-quy-doi-don-vi-kieu-misa §5).
+
+    `{mã đơn vị: tỷ lệ}`: 1 thùng = 50 cuộn. Khoá nằm trong `don_vi_them`; đơn vị vắng khoá là dòng chưa
+    có tỷ lệ. Backfill CHỈ cho Vật tư khác (không thành phẩm, không hàng thương mại), từ `quy_doi` của
+    dòng mua mới nhất theo đơn vị đó; bỏ qua đơn vị còn lô tồn đếm riêng (`don_vi_goc` = đơn vị đó),
+    vì gộp vào nhóm ĐVT chính mà không quy lại lô thì thẻ kho lệch (luật 14). Giấy không backfill.
+    Chỉ ghi dòng `ty_le_them IS NULL` nên chạy lại không đè. Raw SQL đích danh cột, đọc cột trước
+    lệnh ghi đầu."""
+    insp = inspect(db.get_bind())
+    bang = set(insp.get_table_names())
+    cot = {t: _existing_columns(insp, t) for t in ("giay_nguyen", "vat_tu_in_an") if t in bang}
+    for t, cols in cot.items():
+        if "ty_le_them" not in cols:
+            db.execute(text(f"ALTER TABLE {t} ADD COLUMN ty_le_them JSON"))
+    db.commit()
+    if "vat_tu_in_an" not in bang or "purchase_request_lines" not in bang:
+        return
+    co_lo = "stock_lots" in bang
+    dien = bo_qua = 0
+    ung_vien = db.execute(text(
+        "SELECT id, don_vi_them FROM vat_tu_in_an WHERE ty_le_them IS NULL AND don_vi_them IS NOT NULL "
+        "AND COALESCE(la_thanh_pham, :f) = :f AND COALESCE(la_hang_thuong_mai, :f) = :f"
+    ), {"f": False}).fetchall()
+    for vid, don_vi_them in ung_vien:
+        if isinstance(don_vi_them, str):
+            try:
+                don_vi_them = json.loads(don_vi_them)
+            except ValueError:
+                continue
+        if not isinstance(don_vi_them, list) or not don_vi_them:
+            continue
+        ket: dict[str, float] = {}
+        for u in don_vi_them:
+            ma = str(u or "").strip().lower()
+            if not ma:
+                continue
+            if co_lo and db.execute(text(
+                "SELECT 1 FROM stock_lots WHERE hang_loai = 'vat_tu' AND hang_id = :h "
+                "AND lower(don_vi_goc) = :u AND sl_con_lai > 0 LIMIT 1"), {"h": vid, "u": ma}).first():
+                bo_qua += 1
+                continue
+            ten = db.execute(text("SELECT lower(ten) FROM don_vi_do WHERE ma = :u"), {"u": ma}).scalar() \
+                if "don_vi_do" in bang else None
+            qd = db.execute(text(
+                "SELECT quy_doi FROM purchase_request_lines WHERE hang_loai = 'vat_tu' AND hang_id = :h "
+                "AND lower(unit) IN (:u, :t) AND quy_doi IS NOT NULL AND quy_doi > 0 "
+                "ORDER BY id DESC LIMIT 1"), {"h": vid, "u": ma, "t": ten or ma}).scalar()
+            if qd:
+                ket[ma] = round(float(qd), 6)
+        if ket:
+            db.execute(text("UPDATE vat_tu_in_an SET ty_le_them = :j WHERE id = :i AND ty_le_them IS NULL"),
+                       {"j": json.dumps(ket), "i": vid})
+            dien += 1
+    db.commit()
+    print(f"[0528] ty_le_them: điền {dien} mã, bỏ qua {bo_qua} đơn vị còn lô tồn đếm riêng")
+
+
+MIGRATIONS.append(("0528_ty_le_don_vi_chuyen_doi", _migrate_ty_le_don_vi_chuyen_doi))

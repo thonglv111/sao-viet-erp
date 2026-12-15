@@ -16,6 +16,7 @@ KHÔNG có ở đây, cố ý: nhật ký sửa đổi, phiên bản giá giấy
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from sqlalchemy import select
@@ -166,6 +167,97 @@ def _tach_danh_sach(gt: Any, _ctx: NguCanh) -> list[str]:
     return [t.strip() for t in str(gt or "").split(",") if t.strip()]
 
 
+def _doc_so_ty_le(chu: str) -> float | None:
+    """"12,5" ⇒ 12.5, "1.000" ⇒ 1000 (số kiểu Việt). Không phải số dương ⇒ None."""
+    s = chu.strip().replace(" ", "")
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
+        s = s.replace(".", "")
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    return v if v > 0 and v == v and v != float("inf") else None
+
+
+def doc_o_dvt_them(chu: str) -> list[tuple[str, float | None]]:
+    """Ô "ĐVT thêm" → `[(chữ đơn vị, tỷ lệ hoặc None)]`. Dạng mới `thùng=15; hộp; kiện=12,5` (có `;` hoặc `=`
+    thì tách bằng `;`, dấu phẩy là thập phân); dạng cũ `thùng, hộp` chỉ tên thì tách bằng dấu phẩy. Tỷ lệ
+    không phải số lớn hơn 0 ⇒ `ValueError` kể rõ đơn vị."""
+    s = str(chu or "").strip()
+    if not s:
+        return []
+    phan = s.split(";") if (";" in s or "=" in s) else s.split(",")
+    ra: list[tuple[str, float | None]] = []
+    for p in phan:
+        ten, dau, so = p.partition("=")
+        ten = ten.strip()
+        if not ten:
+            continue
+        if not dau:
+            ra.append((ten, None))
+            continue
+        v = _doc_so_ty_le(so)
+        if v is None:
+            raise ValueError(f'Tỷ lệ "{so.strip()}" của đơn vị "{ten}" phải là số lớn hơn 0.')
+        ra.append((ten, v))
+    return ra
+
+
+class _DanhSachCoTyLe(list):
+    """Danh sách mã đơn vị mang theo `ty_le` của ô vừa đọc; hook `_vat_tu_truoc_khi_ghi` tách hai field."""
+    ty_le: dict
+
+
+def _ma_dvt(t: str, ctx: NguCanh) -> str:
+    co = ctx.nho("dvt_ma", lambda: {(d.ma or "").strip().lower()
+                                    for d in DonViDoRepository(ctx.db).all_rows()})
+    nguoc = ctx.nho("dvt_ma_theo_ten", lambda: DonViDoRepository(ctx.db).ma_theo_ten())
+    return t if t.lower() in co else nguoc.get(t.lower()) or quy_dvt(t, ctx)
+
+
+def _doc_dvt_them_vat_tu(gt: Any, ctx: NguCanh) -> list[str]:
+    """Ô "ĐVT thêm" của Vật tư khác: tên đơn vị kèm tỷ lệ tuỳ chọn (`thùng=15; hộp`)."""
+    ra = _DanhSachCoTyLe()
+    ra.ty_le = {}
+    for ten, v in doc_o_dvt_them(str(gt or "")):
+        ma = _ma_dvt(ten, ctx)
+        ra.append(ma)
+        if v is not None:
+            ra.ty_le[ma] = v
+    return ra
+
+
+def _ghi_dvt_them_vat_tu(obj: Any, ctx: NguCanh) -> str:
+    """Xuất `thùng=15; hộp`: tên đơn vị như `_ghi_dvt_them`, tỷ lệ kiểu Việt sau dấu `=`."""
+    from .quy_doi_service import _so
+
+    ty_le = getattr(obj, "ty_le_them", None) or {}
+    ten = ctx.nho("dvt_ten_theo_ma", lambda: DonViDoRepository(ctx.db).ten_theo_ma())
+    nguoc = ctx.nho("dvt_ma_theo_ten", lambda: DonViDoRepository(ctx.db).ma_theo_ten())
+    ra = []
+    for m in getattr(obj, "don_vi_them", None) or []:
+        nhan = ten.get(m)
+        chu = nhan if nhan and nguoc.get(nhan.strip().lower()) == m else m
+        ra.append(f"{chu}={_so(ty_le[m])}" if ty_le.get(m) else chu)
+    return "; ".join(ra)
+
+
+def _vat_tu_truoc_khi_ghi(du_lieu: dict, _ctx: NguCanh, cu) -> dict:
+    """Tách ô "ĐVT thêm" thành `don_vi_them` + `ty_le_them`. Đơn vị ghi không kèm tỷ lệ giữ tỷ lệ đang lưu
+    (file đời cũ chỉ có tên); đơn vị có `=` thì thắng. Luật còn lại do `_kiem_don_vi_them` của service."""
+    ds = du_lieu.get("don_vi_them")
+    ty_le = getattr(ds, "ty_le", None)
+    if ty_le is None:
+        return du_lieu
+    ds = list(ds)
+    giu = {k: v for k, v in (getattr(cu, "ty_le_them", None) or {}).items() if k in ds}
+    du_lieu["don_vi_them"] = ds
+    du_lieu["ty_le_them"] = {**giu, **ty_le} or None
+    return du_lieu
+
+
 def _doc_dvt_them(gt: Any, ctx: NguCanh) -> list[str]:
     """Ô "ĐVT thêm" nhận cả nhãn lẫn mã; nhãn quy về mã ngay lúc đọc để file vừa xuất nạp lại không bị
     tính là "sửa" (so mã đang lưu với nhãn). Chữ lạ để nguyên cho service báo đúng chữ người gõ."""
@@ -278,7 +370,7 @@ KHO_HANG = CatalogExcelSpec(
 # ======================================================================================
 
 KHUON_BE = CatalogExcelSpec(
-    loai="khuon_be", tieu_de="Khuôn bế", repo_cls=KhuonBeRepository,
+    loai="khuon_be", tieu_de="Khuôn & phim", repo_cls=KhuonBeRepository,
     cot=(
         Cot("Mã", "ma"),
         Cot("Tên", "ten", rong=32),
@@ -414,12 +506,14 @@ VAT_TU = CatalogExcelSpec(
         Cot("Mã", "ma"),
         Cot("Tên", "ten", rong=32),
         Cot("Đơn vị giá", "don_vi_gia", rong=14, doc=_doc_don_vi_gia),
-        Cot("ĐVT thêm", "don_vi_them", rong=16, doc=_doc_dvt_them, ghi=_ghi_dvt_them),
+        Cot("ĐVT thêm", "don_vi_them", rong=24, doc=_doc_dvt_them_vat_tu, ghi_dong=_ghi_dvt_them_vat_tu),
         Cot("Ghi chú", "ghi_chu", rong=32),
         CO_ACTIVE,
     ),
     # Không có ô nhập trên form (15/10/2026) — bày ra Excel là mời sửa thứ không ai thấy ở màn; cột vắng mặt khi nhập thì giữ nguyên giá trị cũ.
-    loai_tru=frozenset({"cong_thuc_gia", "cong_thuc_dinh_muc", "don_gia"}),
+    # `ty_le_them` đi cùng cột "ĐVT thêm" (`thùng=15; hộp`), không có cột riêng.
+    loai_tru=frozenset({"cong_thuc_gia", "cong_thuc_dinh_muc", "don_gia", "ty_le_them"}),
+    truoc_khi_ghi=_vat_tu_truoc_khi_ghi,
     cot_don_vi=("Đơn vị giá", "ĐVT thêm"),
 )
 

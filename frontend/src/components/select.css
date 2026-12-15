@@ -292,3 +292,12 @@
   align-items: center;
 }
 
+
+/* Chân tuỳ biến của danh sách (prop `chan`): ngăn cách bằng đường kẻ mảnh, nằm cuối popover. */
+.sel__chan {
+  margin: 4px -4px -4px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--rule-soft, #e2e8f0);
+  list-style: none;
+  cursor: default;
+}

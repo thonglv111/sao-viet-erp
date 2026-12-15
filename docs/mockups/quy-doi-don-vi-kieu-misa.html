@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Quy đổi đơn vị kiểu MISA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Be Vietnam Pro";font-weight:400;src:url("../../frontend/src/assets/fonts/be-vietnam-pro-400.woff2") format("woff2")}
+@font-face{font-family:"Be Vietnam Pro";font-weight:500;src:url("../../frontend/src/assets/fonts/be-vietnam-pro-500.woff2") format("woff2")}
+@font-face{font-family:"Be Vietnam Pro";font-weight:600;src:url("../../frontend/src/assets/fonts/be-vietnam-pro-600.woff2") format("woff2")}
+@font-face{font-family:"Be Vietnam Pro";font-weight:700;src:url("../../frontend/src/assets/fonts/be-vietnam-pro-700.woff2") format("woff2")}
+
+/* Token chép từ frontend/src/styles/tokens.css */
+:root{
+  --paper:#f8fafc; --canvas:#ffffff; --ink:#0f172a; --ash:#475569; --ash-2:#64748b;
+  --rust:#c5400a; --rust-deep:#8a2d07; --paper-contrast:#f8fafc;
+  --rule:#cbd5e1; --rule-soft:#e2e8f0; --rule-hair:#f1f5f9; --charcoal:#0f172a; --on-charcoal:#f8fafc;
+  --tt-vang-bg:#fef3c7; --tt-vang-fg:#b45309; --tt-vang-dot:#f59e0b;
+  --tt-do-bg:#fee2e2; --tt-do-fg:#b91c1c; --tt-do-dot:#ef4444;
+  --tt-la-bg:#dcfce7; --tt-la-fg:#15803d; --tt-la-dot:#22c55e;
+  --ff-sans:"Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --r-2:4px; --r-3:6px; --r-5:10px; --r-6:12px;
+  --shadow-lg:0 14px 34px rgba(20,19,15,.17);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--ff-sans);font-size:var(--fs-sm);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+svg.ic{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- Khung trình bày của mockup (không phải UI app) ---------- */
+.mk-dau{max-width:1376px;margin:0 auto;padding:28px 0 8px}
+.mk-dau h1{margin:0;font-size:var(--fs-xl);font-weight:600}
+.mk-dau p{margin:6px 0 0;color:var(--ash);font-size:var(--fs-md);max-width:900px;line-height:1.5}
+.mk-khung{max-width:1376px;margin:0 auto;padding:24px 0 28px}
+.mk-khung + .mk-khung{border-top:1px solid var(--rule-soft)}
+.mk-khung > h2{margin:0 0 4px;font-size:var(--fs-lg);font-weight:600}
+.mk-khung > .mk-y{margin:0 0 16px;color:var(--ash);font-size:var(--fs-sm);line-height:1.5;max-width:980px}
+.mk-so{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.mk-hinh{margin:0;min-width:0}
+.mk-hinh + .mk-hinh{margin-top:0}
+.mk-doc > .mk-hinh + .mk-hinh{margin-top:24px}
+.mk-nhan{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:var(--fs-sm);color:var(--ash)}
+.mk-nhan b{font-weight:500;color:var(--ink);background:var(--rule-soft);border-radius:var(--r-2);padding:1px 8px;font-size:var(--fs-xs)}
+.mk-nhan b.sau{background:var(--ink);color:var(--paper)}
+/* Sân khấu: nền mờ như lúc ngăn mở đè lên trang, ngăn bám mép phải. */
+.mk-san{background:rgba(15,23,42,.24);border-radius:var(--r-5);padding:20px 0 20px 20px;display:flex;justify-content:flex-end;overflow:hidden}
+.mk-san--giua{justify-content:center;padding:28px 20px}
+.mk-san--trang{background:var(--canvas);border:1px solid var(--rule-soft);padding:20px;justify-content:flex-start;display:block;overflow:visible}
+.mk-ghi{margin:8px 0 0;font-size:var(--fs-xs);color:var(--ash-2);line-height:1.5}
+
+/* ---------- Ngăn danh mục (pages/danh-muc/components/Drawer + rebuild-catalog.css) ---------- */
+.rc-drawer{width:100%;background:var(--canvas);border-left:1px solid var(--rule-soft);border-radius:var(--r-6) 0 0 var(--r-6);
+  display:flex;flex-direction:column;box-shadow:var(--shadow-lg);overflow:hidden}
+.rc-drawer__head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:16px 20px;
+  border-bottom:1px solid var(--rule-soft);background:var(--paper);border-top:4px solid var(--rust)}
+.rc-drawer__kicker{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--rust)}
+.rc-drawer__title{font-size:18px;font-weight:500;margin:3px 0 0;letter-spacing:-.02em}
+.rc-drawer__x{width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:none;color:var(--ash);border-radius:50%}
+.rc-drawer__body{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.rc-drawer__foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--rule-soft);background:var(--paper)}
+.rc-drawer__tabs{display:flex;gap:4px;background:var(--rule-hair);padding:4px;border-radius:10px;border:1px solid var(--rule-soft)}
+.rc-drawer__tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:0;background:transparent;
+  color:var(--ash);font:inherit;font-weight:500;font-size:13px;border-radius:7px;white-space:nowrap}
+.rc-drawer__tab.is-active{background:#fff;color:var(--rust);box-shadow:0 2px 8px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.04)}
+.rc-card-section{background:var(--canvas);border:1px solid var(--rule-soft);border-radius:var(--r-5);padding:16px 20px;
+  box-shadow:0 1px 4px rgba(0,0,0,.03);display:flex;flex-direction:column;gap:12px}
+.rc-card-section__title{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--rust);
+  border-bottom:1px solid var(--rule-soft);padding-bottom:8px;margin-bottom:4px}
+.rc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.rc-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rc-field--full{grid-column:span 2}
+.rc-field__label{font-size:12.5px;font-weight:500}
+.rc-field__label em{color:#8a1f1f;font-style:normal;margin-left:2px}
+.rc-field__hint{font-size:11px;color:var(--ash);line-height:1.4}
+.rc-input{padding:8px 12px;font:inherit;font-size:13px;color:var(--ink);background:var(--canvas);border:1px solid var(--rule);border-radius:8px;width:100%;
+  min-height:38px;display:flex;align-items:center}
+.rc-input--chon{justify-content:space-between;gap:8px}
+.rc-input--chon .ic{color:var(--ash)}
+.rc-input--ro{background:rgba(138,134,118,.04);border-color:var(--rule-soft);color:var(--ash)}
+.rc-dvn__o{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 6px}
+.rc-dvn__the{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 2px 0 9px;border:1px solid var(--rule-soft);border-radius:6px;
+  background:var(--rule-hair);font-size:13px}
+.rc-dvn__bo{width:20px;height:20px;display:inline-grid;place-items:center;color:var(--ash)}
+.rc-dvn__bo .ic{width:12px;height:12px}
+.rc-dvn__nut{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;color:var(--ash-2);font-size:12.5px}
+.rc-dvn__nut .ic{width:13px;height:13px}
+
+/* ĐVT chính + chip đơn vị chuyển đổi bên cạnh (kiểu MISA). */
+.dvc-chinh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dvc-chinh .rc-input{width:240px;flex:none}
+.dvc-chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--rule-soft);
+  background:var(--rule-hair);font-size:var(--fs-xs);color:var(--ash)}
+/* Bảng đơn vị chuyển đổi trong thẻ danh mục. */
+.dvc-goi{margin:0;font-size:var(--fs-xs);color:var(--ash-2);line-height:1.5}
+.dvc-o{display:flex;align-items:center;justify-content:space-between;gap:6px;height:30px;padding:0 8px 0 10px;border:1px solid var(--rule);
+  border-radius:6px;background:var(--canvas);font-size:var(--fs-sm)}
+.dvc-o .ic{color:var(--ash-2);width:13px;height:13px}
+.dvc-o--so{justify-content:flex-end}
+.dvc-mo{color:var(--ash-2)}
+.dvc-xoa{width:28px;height:28px;display:inline-grid;place-items:center;color:var(--ash-2);border-radius:6px}
+.ycf-them{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px dashed var(--rule);border-radius:6px;
+  background:none;color:var(--ash-2);font:inherit;font-size:var(--fs-xs);align-self:flex-start}
+
+/* ---------- Nút (styles/global.css) ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:var(--ff-sans);font-size:13px;font-weight:500;
+  border-radius:var(--r-3);border:1px solid transparent;padding:8px 14px;white-space:nowrap}
+.btn--primary{background:var(--ink);color:var(--paper-contrast)}
+.btn--accent{background:var(--rust);color:var(--paper-contrast)}
+.btn--ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
+
+/* ---------- Ngăn phải kế toán / mua / kho (ke-toan.css .kt-ngan) ---------- */
+.kt-ngan{width:1180px;max-width:100%;background:var(--canvas);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;color:var(--ink);
+  border-radius:var(--r-5) 0 0 var(--r-5);overflow:visible}
+.kt-ngan__dau{padding:14px 24px 14px;border-bottom:1px solid var(--rule-soft);border-radius:var(--r-5) 0 0 0}
+.kt-ngan__dong1{display:flex;align-items:center;gap:8px;color:var(--ash-2);font-size:var(--fs-sm);min-height:32px}
+.kt-ngan__duong{display:flex;align-items:center;gap:6px}
+.kt-ngan__duong .ic{color:var(--rule)}
+.kt-ngan__nut{margin-left:auto;display:flex;gap:2px;align-items:center;color:var(--ash)}
+.kt-ngan__nut span{width:32px;height:32px;display:inline-grid;place-items:center}
+.kt-ngan__tieu{display:flex;align-items:center;gap:12px;margin-top:6px}
+.kt-ngan__tieu h2{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.01em}
+.kt-ngan__than{padding:20px 24px 32px;display:grid;gap:20px;align-content:start}
+.kt-ngan__than--xam{background:var(--paper)}
+.kt-ngan__chan{border-top:1px solid var(--rule-soft);padding:12px 24px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--canvas);
+  border-radius:0 0 0 var(--r-5)}
+.dfa-nguon__nut{font:inherit;font-size:var(--fs-sm);padding:2px 12px;border-radius:999px;border:1px solid var(--rule-soft);background:var(--rule-hair);color:var(--ash)}
+
+/* Ô nhập khuôn A (kho-ngan-a.css) */
+.kna-o-truong{display:block;min-width:0}
+.kna-o-truong > span{display:block;font-size:12.5px;font-weight:500;color:var(--ash);margin-bottom:5px}
+.kna-o-truong > span em{color:var(--tt-do-fg);font-style:normal}
+.kna-o{height:34px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;font:inherit;font-size:var(--fs-sm);background:var(--canvas);
+  width:100%;color:var(--ink);display:flex;align-items:center}
+.kna-o--so{justify-content:flex-end}
+.kna-o--nho{height:28px;padding:0 8px;border-color:var(--rule-soft);border-radius:6px;font-size:12.5px}
+.kna-mo{color:var(--ash-2)}
+.kna-so{white-space:nowrap}
+.kna-dv{font-size:var(--fs-xs);color:var(--ash-2);margin-left:4px}
+.kna-luoi{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px;align-items:start}
+.kna-cot{display:flex;flex-direction:column;gap:16px;min-width:0}
+.kna-the{background:var(--canvas);border:1px solid var(--rule-soft);border-radius:var(--r-6);min-width:0;overflow:hidden}
+.kna-the__dau{display:flex;align-items:center;gap:10px;padding:14px 18px 0}
+.kna-the__dau h3{margin:0;font-size:var(--fs-md);font-weight:600}
+.kna-the__phai{margin-left:auto;font-size:var(--fs-sm);color:var(--ash-2)}
+.kna-the__than{padding:12px 18px 16px}
+.kna-lien{font-size:var(--fs-xs);font-weight:500;color:var(--rust)}
+.kna-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;margin:0;font-size:var(--fs-sm)}
+.kna-kv dt{color:var(--ash-2)}
+.kna-kv dd{margin:0;text-align:right;font-weight:400}
+.kna-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;background:var(--rule-hair);border:1px solid var(--rule-soft);
+  font-size:11.5px;color:var(--ash);white-space:nowrap}
+.kna-hang{display:flex;gap:8px;align-items:center;min-width:0}
+.kna-hang__anh{width:26px;height:26px;border-radius:6px;background:var(--paper);border:1px solid var(--rule-soft);display:grid;place-items:center;color:var(--ash-2);flex:none}
+.kna-hang__anh .ic{width:14px;height:14px}
+.kna-phu{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;padding:2px 0 8px}
+.kna-phu__goi{font-size:var(--fs-xs);color:var(--ash-2);padding-bottom:6px}
+.kna-o-truong__hang{display:flex;align-items:center;gap:6px}
+.kna-o-truong__hang .kna-o{width:110px;flex:0 0 110px}
+
+/* Lưới (components/luoi-ds.css) */
+.lds-bang{background:var(--canvas);border:1px solid var(--rule-soft);border-radius:10px}
+.kna-the > .lds-bang{margin-top:8px;border:0;border-radius:0}
+.lds-g{border-collapse:collapse;width:100%;table-layout:fixed}
+.lds-g th,.lds-g td{border-right:1px solid var(--rule-hair);border-bottom:1px solid var(--rule-hair);padding:8px;font-size:13px;text-align:left;
+  font-weight:400;color:var(--ink);vertical-align:middle}
+.lds-g th:last-child,.lds-g td:last-child{border-right:0}
+.lds-g th{background:var(--paper);color:var(--ash-2);font-weight:500;font-size:12px;border-bottom:1px solid var(--rule-soft);height:32px;padding:6px 8px;white-space:nowrap}
+.lds-g th.n,.lds-g td.n{text-align:right}
+.lds-g tbody tr:last-child > td{border-bottom:0}
+.lds-g tr.lds-cong td{background:var(--paper)}
+.lds-g tr.kna-bang__phu > td{background:var(--paper);padding-top:4px}
+
+/* Bảng lập đơn mua (don-form-a.css) */
+.dfa-chung{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start}
+.dfa-ten{display:flex;align-items:center;gap:10px}
+.dfa-ten input{margin:0;accent-color:var(--ink)}
+.dfa-ten__than{min-width:0;flex:1}
+.dfa-ten__chu{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dfa-phu{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:var(--fs-xs);color:var(--ash-2)}
+.dfa-the-nho{flex:none;font:inherit;font-size:11.5px;line-height:18px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:var(--rule-hair);color:var(--ash-2);white-space:nowrap}
+.dfa-the-nho--bam{cursor:pointer}
+.dfa-nccb{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 8px 0 10px;font-size:var(--fs-sm);color:var(--ink);
+  background:var(--canvas);border:1px solid var(--rule);border-radius:var(--r-2)}
+.dfa-nccb__chu{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dfa-nccb .ic{color:var(--ash-2);width:13px;height:13px}
+.ycf-gi{display:flex;align-items:center;gap:6px;height:30px;width:100%;border:1px solid var(--rule);border-radius:8px;padding:0 8px;background:#fff;justify-content:flex-end}
+.dfa-duoi{font-size:var(--fs-xs);color:var(--ash-2);margin-top:3px;white-space:nowrap}
+.dfa-vat{height:30px;width:62px;padding:0 6px;border:1px solid var(--rule);border-radius:8px;display:flex;align-items:center;justify-content:space-between;font-size:var(--fs-sm)}
+.dfa-vat .ic{width:12px;height:12px;color:var(--ash-2)}
+.dfa-nut-tuy{width:28px;height:28px;display:inline-grid;place-items:center;border-radius:7px;color:var(--ash-2)}
+.dfa-se-tao{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:2px;border-bottom:1px solid var(--rule-hair);font-size:var(--fs-sm)}
+.dfa-don{display:inline-flex;align-items:baseline;gap:8px;padding:2px 10px;border-radius:8px;border:1px solid var(--rule-soft);background:var(--canvas);white-space:nowrap}
+.dfa-don .kna-mo{font-size:var(--fs-xs)}
+.dfa-se-tao__tong{margin-left:auto;display:inline-flex;align-items:baseline;gap:10px;white-space:nowrap}
+.dfa-se-tao__tong .kna-so{font-size:15px}
+.ycf-xt{display:inline-flex;align-items:center;gap:12px;font-size:var(--fs-sm);color:var(--ash)}
+.rc__spacer{flex:1}
+
+/* Ô ĐVT mới: ô chọn của app (components/select.css) đội lốt ô nhập của bảng. */
+.sel{position:relative;width:100%}
+.sel__trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;height:30px;padding:0 8px 0 10px;
+  font-size:var(--fs-sm);background:#fff;border:1px solid var(--rule);border-radius:var(--r-2)}
+.sel__trigger.is-open{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.1)}
+.sel__caret{color:var(--ash-2);font-size:11px}
+.sel__trigger.is-open .sel__caret{transform:rotate(180deg);color:#4f46e5}
+.sel__list{position:absolute;z-index:5;top:calc(100% + 4px);left:0;min-width:100%;width:max-content;list-style:none;margin:0;padding:4px;background:#fff;
+  border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 25px -5px rgba(15,23,42,.12),0 0 0 1px rgba(0,0,0,.02);text-align:left}
+.sel__opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px}
+.sel__opt.is-active{background:#f1f5f9}
+.sel__opt.is-selected{background:rgba(99,102,241,.08)}
+.sel__opt-stack{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.sel__opt-label{font-size:13px;color:#0f172a;white-space:nowrap}
+.sel__opt.is-selected .sel__opt-label{color:#4338ca;font-weight:500}
+.sel__opt-sub{font-size:11px;line-height:1.3;color:var(--ash-2);white-space:nowrap}
+.sel__opt.is-selected .sel__opt-sub{color:#6366f1}
+.sel__opt-check{margin-left:10px;color:#4f46e5;font-size:13px}
+.sel__hanh-dong{margin:4px -4px -4px;padding:9px 14px;border-radius:0;background:#fff;border-top:1px solid #f1f5f9}
+.sel__hanh-dong-dau{width:14px;text-align:center;font-size:15px;line-height:1;color:var(--ash-2)}
+
+/* Tỷ lệ của dòng, dưới ô ĐVT. */
+.dvt-tyle{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:0 6px;height:22px;border-radius:5px;border:1px solid transparent;
+  background:var(--rule-hair);font-size:var(--fs-xs);color:var(--ash);white-space:nowrap}
+.dvt-tyle .ic{width:11px;height:11px;color:var(--ash-2)}
+.dvt-tyle--sua{background:none;padding:0;height:auto;gap:4px;color:var(--ash-2)}
+.dvt-tyle__o{width:36px;height:24px;padding:0 6px;border:1px solid var(--ink);border-radius:6px;display:inline-flex;align-items:center;justify-content:flex-end;
+  color:var(--ink);font-size:var(--fs-xs)}
+.dvt-khac{display:inline-flex;align-items:center;gap:5px;margin-top:4px;height:20px;padding:0 8px;border-radius:999px;background:var(--tt-vang-bg);
+  color:var(--tt-vang-fg);font-size:11px;white-space:nowrap}
+.dvt-khac::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--tt-vang-dot)}
+
+/* Ô chọn gốc của trình duyệt (màn hiện tại) — vẽ lại để so. */
+.goc-sel{height:30px;width:72px;border:1px solid #767676;border-radius:3px;background:#fff;display:flex;align-items:center;justify-content:space-between;
+  padding:0 4px 0 6px;font-family:"Segoe UI",system-ui,sans-serif;font-size:13px;color:#000}
+.goc-sel .ic{width:11px;height:11px;stroke-width:2.5}
+.goc-ds{position:absolute;left:0;top:31px;z-index:5;min-width:128px;background:#fff;border:1px solid #767676;font-family:"Segoe UI",system-ui,sans-serif;
+  font-size:13px;color:#000;box-shadow:2px 2px 4px rgba(0,0,0,.2)}
+.goc-ds div{padding:2px 6px;white-space:nowrap}
+.goc-ds div.on{background:#0078d7;color:#fff}
+.goc-o{height:30px;width:140px;border:1px solid var(--rule);border-radius:8px;padding:0 8px;display:flex;align-items:center;color:var(--ash-2);font-size:var(--fs-sm)}
+.goc-tyle{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:var(--fs-xs);color:var(--ash-2)}
+.goc-tyle span.o{width:52px;height:26px;border:1px solid var(--rule);border-radius:6px}
+.mk-buoc{display:flex;gap:28px;margin-top:16px;align-items:flex-start}
+.mk-buoc > div{display:flex;flex-direction:column;gap:6px}
+.mk-buoc .mk-buoc__chu{font-size:var(--fs-xs);color:var(--ash-2)}
+
+/* Hộp thoại (components/confirm-dialog.css) */
+.cdlg{width:460px;background:var(--canvas);border:1px solid var(--rule);border-radius:var(--r-5);overflow:visible;
+  box-shadow:0 24px 48px -12px rgba(15,23,42,.25)}
+.cdlg__head{padding:16px 20px;border-bottom:1px solid var(--rule-soft);background:linear-gradient(180deg,var(--paper) 0%,var(--canvas) 100%);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:var(--r-5) var(--r-5) 0 0}
+.cdlg__title{font-size:16px;font-weight:500}
+.cdlg__close{width:32px;height:32px;display:inline-grid;place-items:center;color:var(--ash)}
+.cdlg__body{padding:20px;display:flex;flex-direction:column;gap:14px}
+.cdlg__foot{display:flex;justify-content:flex-end;gap:12px;padding:14px 20px;background:var(--paper);border-top:1px solid var(--rule-soft);border-radius:0 0 var(--r-5) var(--r-5)}
+.tdc-hang{display:flex;align-items:center;gap:10px;font-size:var(--fs-md)}
+.tdc-hang .sel{width:150px}
+.tdc-hang .sel__trigger{height:38px;font-size:var(--fs-md);border-radius:8px}
+.tdc-so{width:110px;height:38px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:flex-end;font-size:var(--fs-md)}
+.tdc-so--dang{border-color:var(--rust);box-shadow:0 0 0 4px rgba(100,116,139,.12)}
+.tdc-cau{margin:0;padding:10px 12px;border-radius:8px;background:var(--rule-hair);font-size:var(--fs-sm);color:var(--ash);line-height:1.5}
+.tdc-cau--trong{background:none;border:1px dashed var(--rule);color:var(--ash-2)}
+.tdc-nhan{font-size:12.5px;color:var(--ash);font-weight:500}
+.sel__tim{margin:-4px -4px 4px;padding:6px;border-bottom:1px solid #f1f5f9}
+.sel__tim span{display:block;height:30px;padding:0 10px;line-height:28px;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc;color:var(--ash-2);font-size:13px}
+.sel__tim span.dang{background:#fff;border-color:#4f46e5;color:var(--ink)}
+.cdlg__btn-tat{background:var(--rule-soft);color:var(--ash-2)}
+
+/* Lưới sửa kiểu MISA: mỗi ô là ô gõ, không hộp lồng; ô đang gõ có viền rust + quầng slate. */
+.lg{border-collapse:collapse;width:100%;table-layout:fixed}
+.lg th{background:var(--paper);color:var(--ash-2);font-weight:500;font-size:12px;height:32px;padding:6px 10px;text-align:left;white-space:nowrap;
+  border-bottom:1px solid var(--rule-soft);border-right:1px solid var(--rule-hair)}
+.lg th.n{text-align:right}
+.lg th:last-child,.lg td:last-child{border-right:0}
+.lg td{padding:0;height:34px;border-bottom:1px solid var(--rule-hair);border-right:1px solid var(--rule-hair);font-size:13px;vertical-align:middle;position:relative}
+.lg tbody tr:last-child td{border-bottom:0}
+.lg-o{display:flex;align-items:center;height:34px;padding:0 10px;white-space:nowrap;overflow:hidden}
+.lg-o--so{justify-content:flex-end}
+.lg-o--dang{box-shadow:inset 0 0 0 1.5px var(--rust),0 0 0 3px rgba(100,116,139,.14);background:#fff;z-index:2;position:relative}
+.lg-o--dang::after{content:"";width:1px;height:16px;background:var(--ink);margin-left:1px;animation:none}
+.lg-o--goi{color:var(--rule)}
+.lg-o--mo{color:var(--ash-2)}
+.lg-o--khoa{color:var(--ash-2);gap:6px}
+.lg-o--khoa .ic{width:12px;height:12px}
+.lg-xoa{width:100%;height:34px;display:grid;place-items:center;color:var(--ash-2)}
+.lg-xoa .ic{width:13px;height:13px}
+.lg-ds{position:absolute;z-index:6;top:calc(100% + 2px);left:0;min-width:180px;list-style:none;margin:0;padding:4px;background:#fff;border:1px solid #e2e8f0;
+  border-radius:10px;box-shadow:0 10px 25px -5px rgba(15,23,42,.12)}
+.lg-ds li{padding:7px 10px;border-radius:7px;font-size:13px}
+.lg-ds li.on{background:#f1f5f9}
+.lg-ds li small{display:block;font-size:11px;color:var(--ash-2)}
+.lg-phim{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0;font-size:var(--fs-xs);color:var(--ash-2)}
+.lg-phim kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;background:#fff;color:var(--ash);margin-right:4px}
+
+/* Dòng thêm tại chỗ ở chân danh sách ô ĐVT. */
+.sel__them{margin:4px -4px -4px;padding:10px 12px 10px;border-top:1px solid #f1f5f9;background:#fff;border-radius:0 0 12px 12px}
+.sel__them-dau{font-size:11px;color:var(--ash-2);margin-bottom:6px;white-space:nowrap}
+.sel__them-hang{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.sel__them-o{height:28px;min-width:44px;padding:0 8px;border:1px solid var(--rule);border-radius:6px;display:inline-flex;align-items:center;justify-content:flex-end}
+.sel__them-o.dang{border-color:var(--rust);box-shadow:0 0 0 3px rgba(100,116,139,.14)}
+.sel__them-o.dang::after{content:"";width:1px;height:14px;background:var(--ink);margin-left:1px}
+.sel__them-phim{margin-left:6px;color:var(--ash-2);font-size:11px}
+.sel__them-phim kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;color:var(--ash)}
+.sel__trong{padding:8px 10px;font-size:12.5px;color:var(--ash-2)}
+
+/* Bảng đếm thao tác. */
+.dem{border-collapse:collapse;width:100%;max-width:1100px;background:var(--canvas);border:1px solid var(--rule-soft);border-radius:10px;overflow:hidden}
+.dem th,.dem td{padding:9px 12px;border-bottom:1px solid var(--rule-hair);border-right:1px solid var(--rule-hair);font-size:13px;text-align:left;vertical-align:top;line-height:1.5}
+.dem th{background:var(--paper);color:var(--ash-2);font-weight:500;font-size:12px}
+.dem th:last-child,.dem td:last-child{border-right:0}
+.dem tr:last-child td{border-bottom:0}
+.dem td.so{text-align:right;white-space:nowrap;font-size:15px;width:72px}
+.dem ol{margin:0;padding-left:18px;color:var(--ash)}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  </defs>
+</svg>
+
+<header class="mk-dau">
+  <h1>Quy đổi đơn vị kiểu MISA</h1>
+  <p>Ví dụ xuyên suốt: vật tư Chỉ khâu, đơn vị kho là cuộn, mua theo thùng, 1 thùng = 50 cuộn. Tỷ lệ khai một lần ở danh mục; đơn mua, phiếu nhập, phiếu xuất, yêu cầu mua và tồn kho cùng đọc từ đó. Bản 15/12: bảng đơn vị chuyển đổi gõ như lưới MISA, thêm đơn vị mới ngay trong ô ĐVT của đơn mua bằng một bước. Số thao tác ở khung 5.</p>
+</header>
+
+<!-- ======================= KHUNG 1 ======================= -->
+<section class="mk-khung" id="khung-1">
+  <h2>1. Danh mục Vật tư khác, form sửa Chỉ khâu</h2>
+  <p class="mk-y">Hiện tại ô Đơn vị thêm chỉ lưu tên đơn vị, không có tỷ lệ. Sau khi đổi, mỗi đơn vị thêm là một dòng của bảng Đơn vị chuyển đổi, có tỷ lệ về cuộn.</p>
+  <div class="mk-so">
+    <figure class="mk-hinh">
+      <figcaption class="mk-nhan"><b>Hiện tại</b></figcaption>
+      <div class="mk-san">
+        <div class="rc-drawer">
+          <header class="rc-drawer__head">
+            <div><div class="rc-drawer__kicker">Chỉnh sửa</div><h2 class="rc-drawer__title">Chỉ khâu</h2></div>
+            <span class="rc-drawer__x"><svg class="ic"><use href="#i-x"/></svg></span>
+          </header>
+          <div class="rc-drawer__body">
+            <div class="rc-drawer__tabs">
+              <span class="rc-drawer__tab is-active"><svg class="ic"><use href="#i-file"/></svg>Khai báo thông tin</span>
+              <span class="rc-drawer__tab">Công thức tính giá</span>
+              <span class="rc-drawer__tab">Công thức định mức</span>
+              <span class="rc-drawer__tab">Nhật ký</span>
+            </div>
+            <section class="rc-card-section">
+              <div class="rc-card-section__title">Thông số</div>
+              <div class="rc-grid">
+                <div class="rc-field"><span class="rc-field__label">Mã <em>*</em></span><div class="rc-input">VT-CK-01</div></div>
+                <div class="rc-field"><span class="rc-field__label">Tên <em>*</em></span><div class="rc-input">Chỉ khâu</div></div>
+                <div class="rc-field"><span class="rc-field__label">Đơn vị tính (ĐVT)</span><div class="rc-input rc-input--chon">cuộn<svg class="ic"><use href="#i-down"/></svg></div></div>
+                <div class="rc-field"><span class="rc-field__label">Đơn vị thêm</span>
+                  <div class="rc-input rc-dvn__o">
+                    <span class="rc-dvn__the">thùng<span class="rc-dvn__bo"><svg class="ic"><use href="#i-x"/></svg></span></span>
+                    <span class="rc-dvn__the">hộp<span class="rc-dvn__bo"><svg class="ic"><use href="#i-x"/></svg></span></span>
+                    <span class="rc-dvn__nut"><svg class="ic"><use href="#i-plus"/></svg>Thêm</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="rc-card-section">
+              <div class="rc-card-section__title">Ghi chú</div>
+              <div class="rc-field"><span class="rc-field__label">Ghi chú</span><div class="rc-input dvc-mo">Chỉ polyester khâu bao</div></div>
+            </section>
+          </div>
+          <footer class="rc-drawer__foot">
+            <span class="btn btn--ghost">Hủy</span><span class="btn btn--primary">Lưu thay đổi</span>
+          </footer>
+        </div>
+      </div>
+      <p class="mk-ghi">Biết Chỉ khâu có thùng và hộp, nhưng không biết một thùng bao nhiêu cuộn.</p>
+    </figure>
+
+    <figure class="mk-hinh">
+      <figcaption class="mk-nhan"><b class="sau">Sau khi đổi</b></figcaption>
+      <div class="mk-san">
+        <div class="rc-drawer">
+          <header class="rc-drawer__head">
+            <div><div class="rc-drawer__kicker">Chỉnh sửa</div><h2 class="rc-drawer__title">Chỉ khâu</h2></div>
+            <span class="rc-drawer__x"><svg class="ic"><use href="#i-x"/></svg></span>
+          </header>
+          <div class="rc-drawer__body">
+            <div class="rc-drawer__tabs">
+              <span class="rc-drawer__tab is-active"><svg class="ic"><use href="#i-file"/></svg>Khai báo thông tin</span>
+              <span class="rc-drawer__tab">Công thức tính giá</span>
+              <span class="rc-drawer__tab">Công thức định mức</span>
+              <span class="rc-drawer__tab">Nhật ký</span>
+            </div>
+            <section class="rc-card-section">
+              <div class="rc-card-section__title">Thông số</div>
+              <div class="rc-grid">
+                <div class="rc-field"><span class="rc-field__label">Mã <em>*</em></span><div class="rc-input">VT-CK-01</div></div>
+                <div class="rc-field"><span class="rc-field__label">Tên <em>*</em></span><div class="rc-input">Chỉ khâu</div></div>
+                <div class="rc-field"><span class="rc-field__label">Đơn vị tính chính, kho đếm theo đơn vị này</span>
+                  <div class="rc-input rc-input--chon">cuộn<svg class="ic"><use href="#i-down"/></svg></div>
+                </div>
+              </div>
+            </section>
+            <section class="rc-card-section">
+              <div class="rc-card-section__title">Đơn vị chuyển đổi</div>
+              <p class="dvc-goi">Khai khi mua, nhập hoặc xuất Chỉ khâu theo đơn vị khác cuộn. Đơn mua và phiếu kho tự lấy tỷ lệ ở đây.</p>
+              <div class="lds-bang" style="overflow:visible">
+                <table class="lg">
+                  <colgroup><col style="width:150px"><col style="width:150px"><col><col style="width:40px"></colgroup>
+                  <thead><tr><th>Đơn vị</th><th class="n">Bằng bao nhiêu cuộn</th><th>Mô tả</th><th aria-label="Xoá"></th></tr></thead>
+                  <tbody>
+                    <tr><td><div class="lg-o">thùng</div></td><td><div class="lg-o lg-o--so">50</div></td><td><div class="lg-o lg-o--mo">1 thùng = 50 cuộn</div></td><td><span class="lg-xoa"><svg class="ic"><use href="#i-trash"/></svg></span></td></tr>
+                    <tr><td><div class="lg-o">hộp</div></td><td><div class="lg-o lg-o--so">10</div></td><td><div class="lg-o lg-o--mo">1 hộp = 10 cuộn</div></td><td><span class="lg-xoa"><svg class="ic"><use href="#i-trash"/></svg></span></td></tr>
+                    <tr><td><div class="lg-o lg-o--dang">ki</div>
+                        <ul class="lg-ds"><li class="on">kiện<small>trong danh mục Đơn vị</small></li></ul></td>
+                      <td><div class="lg-o lg-o--so"></div></td><td><div class="lg-o lg-o--goi">Gõ tỷ lệ, mô tả tự hiện</div></td><td></td></tr>
+                    <tr><td><div class="lg-o lg-o--goi">Gõ đơn vị</div></td><td></td><td></td><td></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="lg-phim" style="margin-top:42px"><span><kbd>Enter</kbd><kbd>Tab</kbd>chọn đơn vị và sang ô kế</span><span><kbd>Enter</kbd>ở ô tỷ lệ xuống dòng trống</span><span><kbd>Shift</kbd><kbd>Tab</kbd>lùi một ô</span></p>
+            </section>
+            <section class="rc-card-section">
+              <div class="rc-card-section__title">Ghi chú</div>
+              <div class="rc-field"><span class="rc-field__label">Ghi chú</span><div class="rc-input dvc-mo">Chỉ polyester khâu bao</div></div>
+            </section>
+          </div>
+          <footer class="rc-drawer__foot">
+            <span class="btn btn--ghost">Hủy</span><span class="btn btn--primary">Lưu thay đổi</span>
+          </footer>
+        </div>
+      </div>
+      <p class="mk-ghi">Bảng luôn có một dòng trống ở cuối, gõ vào là thành dòng mới và dòng trống khác hiện ra; không có nút Thêm. Ô Đơn vị gõ tìm trong danh mục Đơn vị, chỉ hiện đơn vị khác nhóm với cuộn mà Chỉ khâu chưa khai. Tỷ lệ chỉ là phép nhân, cho số lẻ (1 kiện = 12,5 kg). Mô tả máy tự viết. Xoá hết chữ ở ô Đơn vị hoặc bấm thùng rác là bỏ dòng. Lưu cùng nút Lưu thay đổi của ngăn.</p>
+    </figure>
+  </div>
+
+  <figure class="mk-hinh" style="margin-top:24px;max-width:860px">
+    <figcaption class="mk-nhan"><b class="sau">Sau, giấy</b>Giấy C150: tờ và kg có sẵn, tỷ lệ theo khổ và định lượng</figcaption>
+    <div class="mk-san mk-san--trang">
+      <section class="rc-card-section" style="box-shadow:none">
+        <div class="rc-card-section__title">Đơn vị chuyển đổi</div>
+        <div class="lds-bang">
+          <table class="lg">
+            <colgroup><col style="width:150px"><col style="width:150px"><col><col style="width:40px"></colgroup>
+            <thead><tr><th>Đơn vị</th><th class="n">Bằng bao nhiêu kg</th><th>Mô tả</th><th aria-label="Xoá"></th></tr></thead>
+            <tbody>
+              <tr><td><div class="lg-o lg-o--khoa"><svg class="ic"><use href="#i-lock"/></svg>tờ</div></td><td><div class="lg-o lg-o--so lg-o--mo">theo khổ</div></td><td><div class="lg-o lg-o--mo">tính theo khổ của từng dòng và 150 gsm</div></td><td></td></tr>
+              <tr><td><div class="lg-o lg-o--goi">Gõ đơn vị</div></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <p class="mk-ghi">Dòng tờ do máy giữ, không sửa không xoá: một tờ nặng bao nhiêu tuỳ khổ, nên không có một con số chung. Ram và tấn đã đổi được qua tờ và kg nên không khai ở đây. Dòng trống cuối cho giấy mua theo đơn vị khác (kiện, pallet) là điểm chờ chủ dự án chốt, vì 24/10 đã chốt giấy chỉ có tờ và kg.</p>
+  </figure>
+</section>
+
+<!-- ======================= KHUNG 2 ======================= -->
+<section class="mk-khung" id="khung-2">
+  <h2>2. Lập đơn từ yêu cầu, dòng Chỉ khâu</h2>
+  <p class="mk-y">Yêu cầu xin 3.500 cuộn, nhà cung cấp bán theo thùng. Người lập đơn đổi ĐVT sang thùng ngay trên dòng.</p>
+
+  <div class="mk-doc">
+    <!-- 2.0 hiện tại -->
+    <figure class="mk-hinh" id="khung-2-hien-tai">
+      <figcaption class="mk-nhan"><b>Hiện tại</b>Ô ĐVT là ô chọn gốc của trình duyệt, chỉ có cuộn và Thêm đơn vị…</figcaption>
+      <div class="mk-san mk-san--trang">
+        <div class="lds-bang">
+          <table class="lds-g">
+            <colgroup><col><col style="width:124px"><col style="width:210px"><col style="width:92px"><col style="width:112px"><col style="width:132px"><col style="width:80px"><col style="width:116px"><col style="width:44px"></colgroup>
+            <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+            <tbody>
+              <tr style="height:92px">
+                <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                <td><span class="dfa-the-nho">Không khổ</span></td>
+                <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                <td style="vertical-align:top"><div style="position:relative">
+                  <div class="goc-sel">cuộn<svg class="ic"><use href="#i-down"/></svg></div>
+                  <div class="goc-ds"><div class="on">cuộn</div><div>Thêm đơn vị…</div></div>
+                </div></td>
+                <td class="n"><div class="ycf-gi">3500</div></td>
+                <td class="n"><div class="ycf-gi">9.000</div></td>
+                <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                <td class="n kna-so">34.020.000</td>
+                <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mk-buoc">
+          <div><span class="mk-buoc__chu">Bấm Thêm đơn vị… thì hiện ô gõ tên</span><span class="goc-o">Gõ tên đơn vị</span></div>
+          <div><span class="mk-buoc__chu">Gõ đúng tên thùng mới hiện ô tỷ lệ</span>
+            <div><div class="goc-sel" style="width:92px">thùng<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="goc-tyle">1 thùng =<span class="o"></span>cuộn</div></div></div>
+          <div><span class="mk-buoc__chu">Tỷ lệ gõ ở đây chỉ lưu trên dòng đơn này, lần mua sau chỉ hiện mờ làm gợi ý</span></div>
+        </div>
+      </div>
+    </figure>
+
+    <!-- 2a -->
+    <figure class="mk-hinh" id="khung-2a">
+      <figcaption class="mk-nhan"><b class="sau">Sau (a)</b>Bấm ô ĐVT: con trỏ ở ô tìm, thấy cuộn và mọi đơn vị chuyển đổi đã khai, kèm tỷ lệ</figcaption>
+      <div class="mk-san mk-san--trang" style="padding-bottom:200px">
+        <div class="lds-bang">
+          <table class="lds-g">
+            <colgroup><col><col style="width:124px"><col style="width:200px"><col style="width:150px"><col style="width:112px"><col style="width:132px"><col style="width:80px"><col style="width:116px"><col style="width:44px"></colgroup>
+            <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                <td><span class="dfa-the-nho">Không khổ</span></td>
+                <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                <td><div class="sel">
+                  <div class="sel__trigger is-open"><span>cuộn</span><span class="sel__caret">▾</span></div>
+                  <ul class="sel__list" style="min-width:220px">
+                    <li class="sel__tim"><span class="dang" style="color:var(--ash-2)">Gõ tìm hoặc thêm đơn vị</span></li>
+                    <li class="sel__opt is-selected"><span class="sel__opt-stack"><span class="sel__opt-label">cuộn</span><span class="sel__opt-sub">đơn vị kho</span></span><span class="sel__opt-check">✓</span></li>
+                    <li class="sel__opt is-active"><span class="sel__opt-stack"><span class="sel__opt-label">thùng</span><span class="sel__opt-sub">1 thùng = 50 cuộn</span></span></li>
+                    <li class="sel__opt"><span class="sel__opt-stack"><span class="sel__opt-label">hộp</span><span class="sel__opt-sub">1 hộp = 10 cuộn</span></span></li>
+                  </ul>
+                </div></td>
+                <td class="n"><div class="ycf-gi">3.500</div></td>
+                <td class="n"><div class="ycf-gi">9.000</div></td>
+                <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                <td class="n kna-so">34.020.000</td>
+                <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="mk-ghi">Danh sách chỉ có đơn vị của Chỉ khâu: cuộn, đơn vị cùng nhóm với cuộn nếu bảng quy đổi chung có, và các dòng của bảng Đơn vị chuyển đổi. Không còn mục Thêm đơn vị chuyển đổi… mở hộp riêng: gõ tên một đơn vị chưa có là thêm được ngay ở đây (khung 3).</p>
+    </figure>
+
+    <!-- 2b -->
+    <figure class="mk-hinh" id="khung-2b">
+      <figcaption class="mk-nhan"><b class="sau">Sau (b)</b>Đã chọn thùng: tỷ lệ lấy từ danh mục, số lượng và đơn giá đều quy ra cuộn ngay dưới ô</figcaption>
+      <div class="mk-san">
+        <div class="kt-ngan">
+          <div class="kt-ngan__dau">
+            <div class="kt-ngan__dong1">
+              <span class="kt-ngan__duong">Mua hàng<svg class="ic"><use href="#i-right"/></svg>Lập đơn từ yêu cầu</span>
+              <span class="kt-ngan__nut"><span><svg class="ic"><use href="#i-max"/></svg></span><span><svg class="ic"><use href="#i-x"/></svg></span></span>
+            </div>
+            <div class="kt-ngan__tieu"><h2>Đơn mua hàng mới</h2><span class="dfa-nguon__nut">Từ YCMH-0412</span></div>
+          </div>
+          <div class="kt-ngan__than kt-ngan__than--xam">
+            <div class="dfa-chung">
+              <label class="kna-o-truong"><span>Ngày cần hàng <em>*</em></span><div class="kna-o">22/12/2026</div></label>
+              <label class="kna-o-truong"><span>Nội dung, mục đích <em>*</em></span><div class="kna-o">Mua vật tư đóng gói tháng 12</div></label>
+            </div>
+            <div class="lds-bang">
+              <table class="lds-g">
+                <colgroup><col><col style="width:110px"><col style="width:190px"><col style="width:150px"><col style="width:112px"><col style="width:124px"><col style="width:78px"><col style="width:112px"><col style="width:44px"></colgroup>
+                <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                    <td><span class="dfa-the-nho">Không khổ</span></td>
+                    <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                    <td><div class="sel"><div class="sel__trigger"><span>thùng</span><span class="sel__caret">▾</span></div></div>
+                      <span class="dvt-tyle" title="Bấm để sửa tỷ lệ riêng cho dòng này">1 thùng = 50 cuộn<svg class="ic"><use href="#i-pen"/></svg></span></td>
+                    <td class="n"><div class="ycf-gi">70</div><div class="dfa-duoi">= 3.500 cuộn</div></td>
+                    <td class="n"><div class="ycf-gi">450.000</div><div class="dfa-duoi">9.000/cuộn</div></td>
+                    <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                    <td class="n kna-so">34.020.000</td>
+                    <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+                  </tr>
+                  <tr>
+                    <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Băng keo hai mặt 5 cm</div></div></div></td>
+                    <td><span class="dfa-the-nho">Không khổ</span></td>
+                    <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                    <td><div class="sel"><div class="sel__trigger"><span>cuộn</span><span class="sel__caret">▾</span></div></div></td>
+                    <td class="n"><div class="ycf-gi">20</div></td>
+                    <td class="n"><div class="ycf-gi">18.000</div></td>
+                    <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                    <td class="n kna-so">388.800</td>
+                    <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+                  </tr>
+                  <tr>
+                    <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Keo sữa dán hộp</div></div></div></td>
+                    <td><span class="dfa-the-nho">Không khổ</span></td>
+                    <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                    <td><div class="sel"><div class="sel__trigger"><span>kg</span><span class="sel__caret">▾</span></div></div></td>
+                    <td class="n"><div class="ycf-gi">25</div></td>
+                    <td class="n"><div class="ycf-gi">42.000</div></td>
+                    <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                    <td class="n kna-so">1.134.000</td>
+                    <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+                  </tr>
+                  <tr class="lds-cong">
+                    <td colspan="4" class="kna-mo">Cộng theo đơn vị kho</td>
+                    <td class="n"><div class="kna-so">3.520 cuộn</div><div class="kna-so">25 kg</div></td>
+                    <td colspan="4"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="kt-ngan__chan">
+            <div class="dfa-se-tao">
+              <span class="kna-mo">Sẽ tạo</span>
+              <span class="dfa-don"><span>Minh Phát</span><span class="kna-mo">3 món</span><span class="kna-so">35.542.800</span></span>
+              <span class="dfa-se-tao__tong"><span class="kna-mo">Tổng</span><span class="kna-so">35.542.800 đ</span></span>
+            </div>
+            <span class="ycf-xt">Lưu xong mỗi đơn ở trạng thái Nháp.</span>
+            <span class="rc__spacer"></span>
+            <span class="btn btn--ghost">Huỷ</span><span class="btn btn--accent">Lưu đơn</span>
+          </div>
+        </div>
+      </div>
+      <p class="mk-ghi">Đổi cuộn sang thùng thì máy chia 3.500 cuộn cho 50 ra 70 thùng, thành tiền giữ nguyên. Dòng Cộng theo đơn vị kho là số kho sẽ nhận khi hàng về.</p>
+    </figure>
+
+    <!-- 2c -->
+    <figure class="mk-hinh" id="khung-2c">
+      <figcaption class="mk-nhan"><b class="sau">Sau (c)</b>Nhà cung cấp lần này đóng 48 cuộn một thùng: sửa tỷ lệ ngay trên dòng</figcaption>
+      <div class="mk-san mk-san--trang">
+        <div class="lds-bang">
+          <table class="lds-g">
+            <colgroup><col><col style="width:124px"><col style="width:200px"><col style="width:150px"><col style="width:112px"><col style="width:132px"><col style="width:80px"><col style="width:116px"><col style="width:44px"></colgroup>
+            <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                <td><span class="dfa-the-nho">Không khổ</span></td>
+                <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                <td><div class="sel"><div class="sel__trigger"><span>thùng</span><span class="sel__caret">▾</span></div></div>
+                  <span class="dvt-tyle dvt-tyle--sua">1 thùng =<span class="dvt-tyle__o">48</span>cuộn</span>
+                  <span class="dvt-khac" title="Danh mục: 1 thùng = 50 cuộn. Tỷ lệ 48 chỉ áp cho dòng đơn này.">khác danh mục</span></td>
+                <td class="n"><div class="ycf-gi">70</div><div class="dfa-duoi">= 3.360 cuộn</div></td>
+                <td class="n"><div class="ycf-gi">450.000</div><div class="dfa-duoi">9.375/cuộn</div></td>
+                <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                <td class="n kna-so">34.020.000</td>
+                <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="mk-ghi">Tỷ lệ sửa chỉ ở dòng đơn này, danh mục vẫn 50. Rê chuột vào chip để xem tỷ lệ danh mục. Phiếu nhập từ đơn này dùng 48.</p>
+    </figure>
+  </div>
+</section>
+
+<!-- ======================= KHUNG 3 ======================= -->
+<section class="mk-khung" id="khung-3">
+  <h2>3. Thêm đơn vị mới ngay trong ô ĐVT, một bước</h2>
+  <p class="mk-y">Lần đầu mua Chỉ khâu theo kiện, danh mục chưa có kiện. Không mở hộp riêng: gõ tên ở ô tìm của ô ĐVT, Enter, gõ tỷ lệ, Enter. Danh mục có thêm dòng kiện, dòng đơn tự chọn kiện và quy số lượng.</p>
+  <div class="mk-doc">
+    <figure class="mk-hinh" id="khung-3a">
+      <figcaption class="mk-nhan"><b class="sau">Đang gõ</b>Gõ “ki”, Enter chọn kiện của danh mục Đơn vị, con trỏ sang ô tỷ lệ, gõ 20</figcaption>
+      <div class="mk-san mk-san--trang" style="padding-bottom:210px">
+        <div class="lds-bang">
+          <table class="lds-g">
+            <colgroup><col><col style="width:124px"><col style="width:200px"><col style="width:150px"><col style="width:112px"><col style="width:132px"><col style="width:80px"><col style="width:116px"><col style="width:44px"></colgroup>
+            <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                <td><span class="dfa-the-nho">Không khổ</span></td>
+                <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                <td><div class="sel">
+                  <div class="sel__trigger is-open"><span>cuộn</span><span class="sel__caret">▾</span></div>
+                  <ul class="sel__list" style="min-width:260px">
+                    <li class="sel__tim"><span class="dang">ki</span></li>
+                    <li class="sel__trong">Chỉ khâu chưa có đơn vị nào khớp “ki”.</li>
+                    <li class="sel__them">
+                      <div class="sel__them-dau">Thêm vào danh mục Chỉ khâu</div>
+                      <div class="sel__them-hang">1 kiện =<span class="sel__them-o dang">20</span>cuộn<span class="sel__them-phim"><kbd>Enter</kbd> lưu</span></div>
+                    </li>
+                  </ul>
+                </div></td>
+                <td class="n"><div class="ycf-gi">3.500</div></td>
+                <td class="n"><div class="ycf-gi">9.000</div></td>
+                <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                <td class="n kna-so">34.020.000</td>
+                <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="mk-ghi">Chữ gõ khớp nhiều đơn vị của danh mục Đơn vị (kiện, kíp) thì chân danh sách liệt kê từng cái, mũi tên lên xuống để chọn, Enter chốt. Chữ không khớp đơn vị nào thì chân danh sách báo “Chưa có đơn vị này trong danh mục Đơn vị”. Đơn vị cùng nhóm với cuộn hoặc đã khai thì không hiện ở chân. Người không được sửa danh mục Vật tư khác chỉ thấy câu “Chỉ khâu chưa có đơn vị này, nhờ người quản lý danh mục khai”. Esc thoát, không lưu gì.</p>
+    </figure>
+
+    <figure class="mk-hinh" id="khung-3b">
+      <figcaption class="mk-nhan"><b class="sau">Sau Enter</b>Danh mục có 1 kiện = 20 cuộn, dòng đã chọn kiện, 3.500 cuộn quy ra 175 kiện</figcaption>
+      <div class="mk-san mk-san--trang">
+        <div class="lds-bang">
+          <table class="lds-g">
+            <colgroup><col><col style="width:124px"><col style="width:200px"><col style="width:150px"><col style="width:112px"><col style="width:132px"><col style="width:80px"><col style="width:116px"><col style="width:44px"></colgroup>
+            <thead><tr><th>Vật tư</th><th>Khổ</th><th>Nhà cung cấp</th><th>ĐVT</th><th class="n">Số lượng</th><th class="n">Đơn giá</th><th class="n">VAT</th><th class="n">Thành tiền</th><th></th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="dfa-ten"><input type="checkbox" checked><div class="dfa-ten__than"><div class="dfa-ten__chu">Chỉ khâu</div></div></div></td>
+                <td><span class="dfa-the-nho">Không khổ</span></td>
+                <td><span class="dfa-nccb"><span class="dfa-nccb__chu">Vật tư in Minh Phát</span><svg class="ic"><use href="#i-down"/></svg></span></td>
+                <td><div class="sel"><div class="sel__trigger"><span>kiện</span><span class="sel__caret">▾</span></div></div>
+                  <span class="dvt-tyle" title="Bấm để sửa tỷ lệ riêng cho dòng này">1 kiện = 20 cuộn<svg class="ic"><use href="#i-pen"/></svg></span></td>
+                <td class="n"><div class="ycf-gi">175</div><div class="dfa-duoi">= 3.500 cuộn</div></td>
+                <td class="n"><div class="ycf-gi">180.000</div><div class="dfa-duoi">9.000/cuộn</div></td>
+                <td class="n"><div class="dfa-vat">8 %<svg class="ic"><use href="#i-down"/></svg></div></td>
+                <td class="n kna-so">34.020.000</td>
+                <td><span class="dfa-nut-tuy"><svg class="ic"><use href="#i-plus"/></svg></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="mk-ghi">Enter thứ hai ghi dòng kiện vào bảng Đơn vị chuyển đổi của Chỉ khâu ngay lúc đó (ghi nhật ký danh mục), không chờ lưu đơn; huỷ đơn thì kiện vẫn còn ở danh mục. Số lượng quy theo luật cũ: 3.500 cuộn ÷ 20 = 175 kiện, làm tròn lên; giá 9.000 × 20 = 180.000 đ/kiện; thành tiền giữ nguyên.</p>
+    </figure>
+  </div>
+</section>
+
+<!-- ======================= KHUNG 4 ======================= -->
+<section class="mk-khung" id="khung-4">
+  <h2>4. Phiếu nhập kho, dòng Chỉ khâu theo thùng</h2>
+  <p class="mk-y">Hàng về theo đơn ở khung 2. Thủ kho nhập theo thùng, thấy ngay số cuộn sẽ vào tồn và sửa được số cuộn đếm thực tế.</p>
+  <figure class="mk-hinh">
+    <div class="mk-san">
+      <div class="kt-ngan">
+        <div class="kt-ngan__dau">
+          <div class="kt-ngan__dong1">
+            <span class="kt-ngan__duong">Kho<svg class="ic"><use href="#i-right"/></svg>Yêu cầu nhập xuất<svg class="ic"><use href="#i-right"/></svg>YCNX-0907</span>
+            <span class="kt-ngan__nut"><span><svg class="ic"><use href="#i-max"/></svg></span><span><svg class="ic"><use href="#i-x"/></svg></span></span>
+          </div>
+          <div class="kt-ngan__tieu"><h2>Lập phiếu nhập</h2></div>
+        </div>
+        <div class="kt-ngan__than kt-ngan__than--xam">
+          <div class="kna-luoi">
+            <div class="kna-cot">
+              <div class="kna-the">
+                <div class="kna-the__dau"><h3>Vật tư nhập</h3><span class="kna-the__phai"><span class="kna-lien">Nhập đủ theo yêu cầu</span></span></div>
+                <div class="lds-bang">
+                  <table class="lds-g">
+                    <colgroup><col><col style="width:84px"><col style="width:80px"><col style="width:112px"><col style="width:84px"><col style="width:100px"><col style="width:80px"><col style="width:96px"></colgroup>
+                    <thead><tr><th>Vật tư</th><th class="n">Yêu cầu</th><th class="n">Tồn</th><th class="n">Nhập</th><th>Vị trí cất</th><th>Hạn dùng</th><th class="n">Đơn giá</th><th class="n">Thành tiền</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td><div class="kna-hang"><span class="kna-hang__anh"><svg class="ic"><use href="#i-box"/></svg></span><span style="white-space:nowrap">Chỉ khâu</span><span class="kna-tag">VT-CK-01</span></div></td>
+                        <td class="n"><span class="kna-so">70</span><span class="kna-dv">thùng</span></td>
+                        <td class="n"><span class="kna-so">120</span><span class="kna-dv">cuộn</span></td>
+                        <td class="n"><div style="display:flex;align-items:center;gap:4px;justify-content:flex-end"><span class="kna-o kna-o--nho kna-o--so" style="width:62px">70</span><span class="kna-dv" style="margin:0">thùng</span></div></td>
+                        <td><span class="kna-o kna-o--nho kna-mo">Kệ, ô</span></td>
+                        <td><span class="kna-o kna-o--nho kna-mo">dd/mm/yyyy</span></td>
+                        <td class="n kna-so">450.000</td>
+                        <td class="n kna-so">31.500.000</td>
+                      </tr>
+                      <tr class="kna-bang__phu">
+                        <td colspan="8">
+                          <div class="kna-phu">
+                            <label class="kna-o-truong"><span>Số cuộn thực nhận <em>*</em></span>
+                              <div class="kna-o-truong__hang"><span class="kna-o kna-o--nho kna-o--so">3.500</span><span class="kna-dv">cuộn</span></div>
+                            </label>
+                            <span class="kna-phu__goi">Theo danh mục 70 thùng = 3.500 cuộn. Đếm thấy khác thì sửa, tồn kho ghi theo số này.</span>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="kna-the">
+                <div class="kna-the__dau"><h3>Chứng từ gốc</h3></div>
+                <div class="kna-the__than"><span class="kna-mo">Thêm ảnh hoặc PDF hoá đơn, phiếu giao của nhà cung cấp. Không bắt buộc.</span></div>
+              </div>
+            </div>
+            <div class="kna-cot">
+              <div class="kna-the">
+                <div class="kna-the__dau"><h3>Phiếu kho</h3></div>
+                <div class="kna-the__than">
+                  <dl class="kna-kv">
+                    <dt>Kho</dt><dd>Kho vật tư</dd>
+                    <dt>Đơn mua</dt><dd>DMH-0381</dd>
+                    <dt>Nhà cung cấp</dt><dd>Vật tư in Minh Phát</dd>
+                    <dt>Ngày nhập</dt><dd>15/12/2026</dd>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="kt-ngan__chan">
+          <span class="ycf-xt">Ghi xong, tồn Chỉ khâu tăng 3.500 cuộn.</span>
+          <span class="rc__spacer"></span>
+          <span class="btn btn--ghost">Huỷ</span><span class="btn btn--accent">Ghi phiếu nhập</span>
+        </div>
+      </div>
+    </div>
+    <p class="mk-ghi">Đơn mua ở khung 2c đã sửa tỷ lệ 48 thì dòng này điền sẵn 3.360 cuộn. Phiếu xuất, yêu cầu mua và báo cáo tồn đi qua cùng một hàm quy đổi nên số luôn khớp nhau.</p>
+  </figure>
+</section>
+
+<!-- ======================= KHUNG 5 ======================= -->
+<section class="mk-khung" id="khung-5">
+  <h2>5. Số thao tác trước và sau</h2>
+  <p class="mk-y">Một thao tác là một lần bấm chuột, một lượt gõ chữ hoặc số, hoặc một phím Enter, Tab. Ngăn và đơn mua đã mở sẵn. Bản trước là mockup ngày 12/12 có hộp Thêm đơn vị chuyển đổi hai bước.</p>
+  <table class="dem">
+    <colgroup><col style="width:220px"><col><col style="width:72px"><col><col style="width:72px"></colgroup>
+    <thead><tr><th>Việc</th><th>Bản trước</th><th class="n">Số</th><th>Bản mới</th><th class="n">Số</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Khai kiện = 20 cuộn cho Chỉ khâu ở danh mục</td>
+        <td><ol><li>Bấm Thêm đơn vị chuyển đổi</li><li>Bấm ô Đơn vị</li><li>Bấm kiện</li><li>Bấm ô Tỷ lệ</li><li>Gõ 20</li><li>Bấm Lưu thay đổi</li></ol></td>
+        <td class="so">6</td>
+        <td><ol><li>Bấm ô Đơn vị của dòng trống</li><li>Gõ “ki”</li><li>Enter, sang ô tỷ lệ</li><li>Gõ 20</li><li>Bấm Lưu thay đổi</li></ol></td>
+        <td class="so">5</td>
+      </tr>
+      <tr>
+        <td>Khai kiện = 20 cuộn ngay từ đơn mua, dòng tự chọn kiện</td>
+        <td><ol><li>Bấm ô ĐVT</li><li>Bấm Thêm đơn vị chuyển đổi…</li><li>Bấm ô Chọn đơn vị</li><li>Bấm kiện</li><li>Bấm ô tỷ lệ</li><li>Gõ 20</li><li>Bấm Lưu vào danh mục</li></ol></td>
+        <td class="so">7</td>
+        <td><ol><li>Bấm ô ĐVT</li><li>Gõ “ki”</li><li>Enter, sang ô tỷ lệ</li><li>Gõ 20</li><li>Enter</li></ol></td>
+        <td class="so">5</td>
+      </tr>
+      <tr>
+        <td>Lập dòng mua 70 thùng từ yêu cầu 3.500 cuộn, thùng đã khai</td>
+        <td><ol><li>Bấm ô ĐVT</li><li>Bấm thùng, số lượng tự ra 70</li></ol></td>
+        <td class="so">2</td>
+        <td><ol><li>Bấm ô ĐVT</li><li>Bấm thùng, số lượng tự ra 70</li></ol></td>
+        <td class="so">2</td>
+      </tr>
+      <tr>
+        <td>Lập dòng mua 70 thùng, thùng chưa khai</td>
+        <td>Như dòng hai rồi số lượng tự ra 70</td>
+        <td class="so">7</td>
+        <td>Như dòng hai rồi số lượng tự ra 70</td>
+        <td class="so">5</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="mk-ghi" style="max-width:1100px">App đang chạy (12/12) lần đầu mua theo thùng cũng 5 thao tác (bấm ô ĐVT, chọn Thêm đơn vị…, gõ thùng, bấm ô tỷ lệ, gõ 50), nhưng tỷ lệ chỉ nằm trên dòng đơn nên lần mua sau vẫn 4 thao tác (bấm ô ĐVT, chọn thùng, bấm ô tỷ lệ, gõ 50). Bản mới lần sau còn 2, vì tỷ lệ đã nằm ở danh mục.</p>
+</section>
+
+</body>
+</html>

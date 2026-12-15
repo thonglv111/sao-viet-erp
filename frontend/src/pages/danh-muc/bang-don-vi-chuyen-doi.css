@@ -1,0 +1,133 @@
+/* Bảng "Đơn vị chuyển đổi" của danh mục Vật tư khác và Giấy (spec 2026-12-15, mục 7): lưới ô liền như MISA.
+   Mỗi ô là ô gõ không hộp lồng; ô đang gõ viền --rust cùng quầng slate. Không overflow:hidden ở lưới để
+   danh sách gợi ý thò ra ngoài. */
+.bdv { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bdv__mota { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ash-2, #5c584d); }
+.bdv__luoi {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border: 1px solid var(--rule-soft, #e2e8f0);
+  border-radius: 10px;
+}
+.bdv__luoi th {
+  height: 32px;
+  padding: 6px 10px;
+  background: var(--paper, #f8fafc);
+  color: var(--ash-2, #5c584d);
+  font-weight: 500;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--rule-soft, #e2e8f0);
+  border-right: 1px solid var(--rule-hair, #f1f5f9);
+}
+.bdv__luoi th.bdv__n { text-align: right; }
+.bdv__luoi th:last-child, .bdv__luoi td:last-child { border-right: 0; }
+.bdv__luoi td {
+  position: relative;
+  height: 34px;
+  padding: 0;
+  font-size: 13px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--rule-hair, #f1f5f9);
+  border-right: 1px solid var(--rule-hair, #f1f5f9);
+}
+.bdv__luoi tbody tr:last-child td { border-bottom: 0; }
+.bdv__c1 { width: 30%; }
+.bdv__c2 { width: 26%; }
+.bdv__c4 { width: 44px; }
+
+.bdv__o {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink, #14130f);
+  outline: none;
+}
+.bdv__o--so { text-align: right; }
+.bdv__o::placeholder { color: var(--rule, #d8d2c0); }
+.bdv__o:focus {
+  position: relative;
+  z-index: 2;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--rust, #c5400a), 0 0 0 3px rgba(100, 116, 139, 0.14);
+}
+/* Dòng chưa có tỷ lệ: ô tỷ lệ trống viền vàng, nhắc đơn mua gõ trên dòng. */
+.bdv__o--thieu { box-shadow: inset 0 0 0 1.5px var(--tt-vang-dot, #f59e0b); }
+.bdv__chu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--ash-2, #5c584d);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bdv__chu--so { justify-content: flex-end; }
+.bdv__chu--goi { color: var(--rule, #d8d2c0); }
+.bdv__xoa {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--ash-2, #5c584d);
+  cursor: pointer;
+}
+.bdv__xoa:hover { background: var(--rule-hair, #f1f5f9); color: var(--ink, #14130f); }
+
+.bdv__ds {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 2px);
+  left: 0;
+  min-width: 200px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
+}
+.bdv__ds li {
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bdv__ds li.is-on { background: #f1f5f9; }
+.bdv__ds small { display: block; font-size: 11px; color: var(--ash-2, #5c584d); }
+.bdv__ds .bdv__khong { color: var(--ash, #6b665b); cursor: default; }
+
+.bdv__phim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: var(--fs-xs, 12px);
+  color: var(--ash-2, #5c584d);
+}
+.bdv__phim kbd {
+  margin-right: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--rule, #d8d2c0);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ash, #6b665b);
+  font: inherit;
+  font-size: 11px;
+}

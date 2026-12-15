@@ -172,7 +172,8 @@ def _so_nhap_kho(hang_svc, req, ln, m) -> SoNhapKhoOut | None:
         return None
     from ..repositories.don_vi_do_repo import nhan_don_vi
 
-    ty = float(ln.quy_doi) if ln.quy_doi else None
+    # Tỷ lệ chép trên dòng yêu cầu, không có thì tỷ lệ danh mục (cùng hàm quy đổi với phiếu).
+    ty = float(ln.quy_doi) if ln.quy_doi else hang_svc.ty_le_danh_muc(m, ln.dvt)
     return SoNhapKhoOut(
         so=round(float(ln.sl_de_nghi) * ty, 4) if ty else None, ty_le=ty, don_vi=ln.don_vi_goc,
         ten=nhan_don_vi(hang_svc.don_vi.ten_theo_ma(), ln.don_vi_goc), bat_buoc=ty is None,

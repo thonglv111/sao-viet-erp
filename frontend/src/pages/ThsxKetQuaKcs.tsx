@@ -24,7 +24,7 @@ import { nhanChangLenh, nhanDonVi } from "./lsxBuoc";
 import "./kcs/kcs.css";
 
 export function ThsxKetQuaKcs({
-  congViecId, kcsTick, loiChoXem, onXem, donViTinh,
+  congViecId, kcsTick, loiChoXem, onXem, donViTinh, anNeuTrong,
 }: {
   congViecId: number;
   kcsTick?: number;
@@ -34,6 +34,8 @@ export function ThsxKetQuaKcs({
   onXem?: (loiIds: number[]) => void;
   /** Đơn vị tính của sản phẩm trên lệnh: chặng Thành phẩm gọi bằng chữ này (`nhanChangLenh`). */
   donViTinh?: string | null;
+  /** Màn Sản xuất tại xưởng: chưa có lỗi nào (hoặc đang tải) thì không vẽ khối, khỏi một dòng "không có". */
+  anNeuTrong?: boolean;
 }) {
   const { token } = useAuth();
   const [data, setData] = useState<SxKcsCongViec | null>(null);
@@ -75,6 +77,7 @@ export function ThsxKetQuaKcs({
   const tong = dong.reduce((t, d) => t + d.l.so_luong, 0);
   // Cùng một đơn vị thì kèm đơn vị vào tổng; lẫn đơn vị (lỗi bắt ở nhiều bước) thì chỉ đếm số lỗi.
   const dv = new Set(dong.map((d) => d.l.don_vi ?? d.lk.don_vi));
+  if (anNeuTrong && dong.length === 0 && !cuoi) return null;
   const nhanTong = dv.size === 1
     ? `${tong.toLocaleString("vi-VN")} ${nhanDonVi([...dv][0])}`
     : `${dong.length} lỗi`;

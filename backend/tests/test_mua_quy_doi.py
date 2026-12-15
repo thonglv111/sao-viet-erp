@@ -19,11 +19,14 @@ from tests.test_purchases_api import (  # noqa: F401 - fixture dùng lại
 HAN = (date.today() + timedelta(days=30)).isoformat()
 
 
-def _vat_tu(ma="ZZKEO-QD") -> int:
+def _vat_tu(ma="ZZKEO-QD", ty_le=None) -> int:
+    """Keo kg có dòng thùng trong bảng Đơn vị chuyển đổi: `ty_le` điền thì danh mục khai sẵn 1 thùng = `ty_le` kg,
+    để trống là dòng chưa có tỷ lệ (đơn mua gõ trên dòng)."""
     _don_vi()
     db = SessionLocal()
     try:
-        vt = VatTuInAn(ma=ma, ten=f"Keo {ma}", don_vi_gia="kg")
+        vt = VatTuInAn(ma=ma, ten=f"Keo {ma}", don_vi_gia="kg", don_vi_them=["thung"],
+                       ty_le_them={"thung": ty_le} if ty_le else None)
         db.add(vt)
         db.commit()
         return vt.id
@@ -75,17 +78,12 @@ def test_keo_mua_theo_thung_co_ty_le(client, auth_headers):
     assert r.status_code == 201, r.text
     ln = r.json()["lines"][0]
     assert (ln["quy_doi"], ln["so_luong_kho"], ln["don_vi_kho_ten"]) == (15, 150, "kg")
-    assert ln["gia_theo"] is None and ln["ty_le_goi_y"] is None
-    db = SessionLocal()
-    try:
-        assert db.get(VatTuInAn, vid).don_vi_them == ["thung"]
-    finally:
-        db.close()
-    # Lần hai cùng vật tư cùng đơn vị: gợi ý tỷ lệ lần trước.
+    assert ln["gia_theo"] is None and "ty_le_goi_y" not in ln
+    # Lần hai cùng vật tư cùng đơn vị, danh mục chưa khai tỷ lệ: không gợi ý, không đoán (người mua gõ trên dòng).
     r2 = _gui(client, auth_headers, ncc, [_dong("vat_tu", vid, "Keo ZZKEO-QD", "thung", 4, 600_000)])
     assert r2.status_code == 201, r2.text
     ln2 = r2.json()["lines"][0]
-    assert ln2["ty_le_goi_y"] == 15 and ln2["quy_doi"] is None and ln2["so_luong_kho"] is None
+    assert ln2["quy_doi"] is None and ln2["so_luong_kho"] is None
     # Đọc lại chi tiết vẫn ra.
     assert _don(client, auth_headers, r.json()["id"])["lines"][0]["so_luong_kho"] == 150
 
@@ -98,7 +96,7 @@ def test_ty_le_khong_hop_le_bi_chan(client, auth_headers):
         assert r.status_code == 422, (bad, r.text)
     db = SessionLocal()
     try:
-        assert not db.get(VatTuInAn, vid).don_vi_them
+        assert db.get(VatTuInAn, vid).ty_le_them is None       # lưu hỏng thì danh mục không đổi
     finally:
         db.close()
 
@@ -113,7 +111,7 @@ def test_ty_le_gui_cho_dong_khong_can_thi_bo_qua(client, auth_headers):
     assert (ln["so_luong_kho"], ln["don_vi_kho_ten"]) == (2000, "kg")        # tấn → kg theo bảng quy đổi
     db = SessionLocal()
     try:
-        assert not db.get(VatTuInAn, vid).don_vi_them                          # tấn đã đổi được, không thêm
+        assert db.get(VatTuInAn, vid).don_vi_them == ["thung"]                 # tấn đã đổi được, không thêm vào bảng
     finally:
         db.close()
 
@@ -135,7 +133,7 @@ def test_luu_hong_thi_danh_muc_khong_doi(client, auth_headers, monkeypatch):
         pass
     db = SessionLocal()
     try:
-        assert not db.get(VatTuInAn, vid).don_vi_them
+        assert db.get(VatTuInAn, vid).ty_le_them is None       # đơn không lưu được, danh mục vẫn như cũ
     finally:
         db.close()
 
@@ -188,5 +186,41 @@ def test_nguoi_chi_co_quyen_mua_hang_van_luu_duoc_don(client, auth_headers):
     db = SessionLocal()
     try:
         assert db.get(VatTuInAn, vid).don_vi_them == ["thung"]
+    finally:
+        db.close()
+
+
+def test_thung_co_ty_le_danh_muc_luu_don_tu_chep(client, auth_headers):
+    vid = _vat_tu("ZZKEO-QD6", ty_le=15)
+    ncc = _ncc(client, auth_headers, "vat_tu", vid, "Keo ZZKEO-QD6")
+    r = _gui(client, auth_headers, ncc, [_dong("vat_tu", vid, "Keo ZZKEO-QD6", "thung", 10, 600_000)])
+    assert r.status_code == 201, r.text
+    ln = r.json()["lines"][0]
+    assert (ln["quy_doi"], ln["so_luong_kho"], ln["don_vi_kho_ten"]) == (15, 150, "kg")
+    assert _don(client, auth_headers, r.json()["id"])["lines"][0]["quy_doi"] == 15
+
+
+def test_dong_sua_ty_le_khac_danh_muc_giu_so_dong(client, auth_headers):
+    vid = _vat_tu("ZZKEO-QD7", ty_le=15)
+    ncc = _ncc(client, auth_headers, "vat_tu", vid, "Keo ZZKEO-QD7")
+    r = _gui(client, auth_headers, ncc, [_dong("vat_tu", vid, "Keo ZZKEO-QD7", "thung", 10, 600_000, quy_doi=14)])
+    assert r.status_code == 201, r.text
+    ln = r.json()["lines"][0]
+    assert (ln["quy_doi"], ln["so_luong_kho"]) == (14, 140)
+    db = SessionLocal()
+    try:
+        assert db.get(VatTuInAn, vid).ty_le_them == {"thung": 15}   # sửa trên dòng không đổi danh mục
+    finally:
+        db.close()
+
+
+def test_don_vi_mat_hang_chua_khai_bi_chan(client, auth_headers):
+    vid = _vat_tu("ZZKEO-QD8")
+    ncc = _ncc(client, auth_headers, "vat_tu", vid, "Keo ZZKEO-QD8")
+    r = _gui(client, auth_headers, ncc, [_dong("vat_tu", vid, "Keo ZZKEO-QD8", "kien", 2, 1000, quy_doi=20)])
+    assert r.status_code == 422 and "chưa khai ở danh mục" in r.text, r.text
+    db = SessionLocal()
+    try:
+        assert db.get(VatTuInAn, vid).don_vi_them == ["thung"]      # danh mục không bị gom thêm
     finally:
         db.close()

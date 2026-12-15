@@ -216,6 +216,25 @@ class DonViDoService(CatalogService):
             f"còn bạn đang khai {_so(he_so)}. Sửa lại cho khớp, hoặc sửa cặp cũ trước."
         )
 
+    def _kiem_mat_hang_hai_duong(self, tu_ma: str, den_ma: str, bo_qua_cap_id: int | None = None) -> None:
+        """Chặn cặp CHUNG làm một mặt hàng có HAI cách đổi cho một cặp đơn vị (spec 2026-12-15 §3): sau khi
+        thêm cặp, hai mã trong {ĐVT chính} ∪ {đơn vị đã khai tỷ lệ} của một mặt hàng rơi vào cùng một cụm
+        đổi được. Kể tên mặt hàng để người khai biết sửa bảng nào."""
+        mat_hang = self.repo.mat_hang_co_ty_le()
+        if not mat_hang:
+            return
+        rows = list(self.repo.cap_rows(bo_qua_id=bo_qua_cap_id)) + [
+            {"tu_ma": tu_ma, "den_ma": den_ma, "he_so": 1.0}]
+        cum = cum_tinh(tu_ma, rows)
+        ten = self.repo.ten_theo_ma()
+        for ten_hang, chinh, khoa in mat_hang:
+            trong = [m for m in dict.fromkeys([chinh, *khoa]) if m and m in cum]
+            if len(trong) >= 2:
+                a, b = (ten.get(m) or m for m in trong[:2])
+                raise DonViDoValidationError(
+                    f"Cặp này làm {ten_hang} có hai cách đổi {a} sang {b}; sửa bảng Đơn vị chuyển đổi "
+                    "của mặt hàng trước.")
+
     def he_so_tu_chu(self, chu_ma: str, ma: str) -> float:
         """Hệ số nhân từ đơn vị CHỦ sang `ma` — đi trên đồ thị cặp TĨNH. 1.0 nếu không cần đổi."""
         if not chu_ma or chu_ma == ma:
@@ -252,6 +271,7 @@ class DonViDoService(CatalogService):
         if self.repo.find_cap(tu_id, den_id) is not None:
             raise DonViDoDuplicate(f"Đã có quy đổi {tu.ten} → {den.ten}.")
         self._kiem_mau_thuan(tu.ma, den.ma, he_so)
+        self._kiem_mat_hang_hai_duong(tu.ma, den.ma)
         obj = self.repo.create_cap(data)
         self._quen_cache()
         self._log(actor_id, "create_don_vi_cap", obj.id,
@@ -266,6 +286,7 @@ class DonViDoService(CatalogService):
         tu, den = self.get(obj.tu_id), self.get(obj.den_id)
         # Bỏ qua CHÍNH cặp đang sửa khi dò đường, không thì nó tự mâu thuẫn với bản cũ của mình.
         self._kiem_mau_thuan(tu.ma, den.ma, he_so, bo_qua_cap_id=obj.id)
+        self._kiem_mat_hang_hai_duong(tu.ma, den.ma, bo_qua_cap_id=obj.id)
         obj = self.repo.update_cap(obj, data)
         self._quen_cache()
         self._log(actor_id, "update_don_vi_cap", obj.id,

@@ -461,8 +461,6 @@ class PurchaseRequestLineOut(BaseModel):
     so_luong_kho: float | None = None
     don_vi_kho: str | None = None
     don_vi_kho_ten: str | None = None
-    #: Tỷ lệ của dòng mua gần nhất cùng vật tư cùng đơn vị — chỉ gợi ý, không tự điền.
-    ty_le_goi_y: float | None = None
 
 
 class LineFulfilmentOut(BaseModel):

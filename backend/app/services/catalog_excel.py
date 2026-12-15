@@ -115,6 +115,8 @@ class Cot:
     chi_doc: bool = False
     nhan_cu: tuple[str, ...] = ()
     chi_nhap: bool = False
+    ghi_dong: Callable[[Any, NguCanh], Any] | None = None
+    """Xuất ô từ CẢ BẢN GHI (không chỉ field của cột), cho ô gộp hai field như "ĐVT thêm" kèm tỷ lệ."""
 
     def vi_tri(self, tieu_de: list[str]) -> int | None:
         """Chỉ số cột trong tiêu đề — thử nhãn hiện hành trước, rồi tới các nhãn đời cũ."""
@@ -504,6 +506,8 @@ def xuat_excel(spec: CatalogExcelSpec, svc, *, chi_tieu_de: bool = False) -> byt
 
 
 def _o_xuat(cot: Cot, obj, ctx: NguCanh) -> Any:
+    if cot.ghi_dong is not None:
+        return _ep_kieu_ra(cot, cot.ghi_dong(obj, ctx))
     gt = getattr(obj, cot.field, None)
     if cot.ghi is not None:
         gt = cot.ghi(gt, ctx)
@@ -607,7 +611,12 @@ def _tach_dvt(nhan: str, gt: Any) -> list[str]:
     if nhan == "Giá bán":
         return [m.split(":", 1)[0].strip() for m in chu.split(";") if ":" in m and m.split(":", 1)[0].strip()]
     if nhan == "ĐVT thêm":
-        return [t.strip() for t in chu.split(",") if t.strip()]
+        from .catalog_excel_specs import doc_o_dvt_them
+
+        try:
+            return [ten for ten, _ in doc_o_dvt_them(chu)]
+        except ValueError:
+            return []       # ô hỏng báo lỗi lúc đọc dòng, không ở bước tự thêm đơn vị
     return [chu] if chu else []
 
 

@@ -3715,7 +3715,7 @@ dùng cho bình bài.
 
 **Purpose:** tờ giấy nguyên (khổ mua). Một row = một loại giấy cụ thể. (`chung_loai_giay_id` GỠ ở mg 0342 cùng danh mục Chủng loại giấy.) `dvt_misa` (`String(50)`, mg 0491) = ĐVT nguyên văn của file MISA, chỉ dùng khi xuất trả MISA (cùng nghĩa ở `vat_tu_in_an`).
 
-**Tất cả cột:** `id`, `ma`, `ten`, `kho_dai`, `kho_rong`, `gsm`, `loai`, `caliper_micron`, `tho`, `don_vi_gia`, `dvt_misa`, `don_vi_them`, `don_gia`, `gia_thi_truong`, `kho_tinh_gia`, `cong_thuc_gia`, `ghi_chu`, `anh_url`, `version_no`, `active`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `ma`, `ten`, `kho_dai`, `kho_rong`, `gsm`, `loai`, `caliper_micron`, `tho`, `don_vi_gia`, `dvt_misa`, `don_vi_them`, `ty_le_them`, `don_gia`, `gia_thi_truong`, `kho_tinh_gia`, `cong_thuc_gia`, `ghi_chu`, `anh_url`, `version_no`, `active`, `created_at`, `updated_at`.
 
 `gsm` (INTEGER, định lượng g/m²): NULL được từ mg `0475` (12/11/2026), không bắt buộc khai. Chỗ cần định lượng thì báo thiếu chứ không tự điền: quy kg ↔ tờ báo lỗi, tính giá ghi cảnh báo khi công thức dùng `dinh_luong`, khối Vật liệu đầu vào của lệnh bỏ phương án cuộn.
 
@@ -3733,6 +3733,8 @@ dùng cho bình bài.
 
 `don_vi_them` (JSON NULL, mg `0390`, 10/10/2026): mảng MÃ đơn vị khai thêm ngoài ĐVT chính `don_vi_gia`, có thứ tự. Mỗi đơn vị kéo cả nhóm quy đổi của nó (tờ ⇒ ram); hai đơn vị khai không cùng nhóm và không quy đổi lẫn nhau (tờ và kg). Tồn kho, cân đối, mua hàng tách theo đơn vị gốc (`kho_giay.GocMatHang`). Đơn giá `don_gia` chỉ thuộc `don_vi_gia`. NULL = chỉ ĐVT chính; mg 0390 backfill `["to"]` cho giấy có ĐVT chính ngoài họ tờ (trước đó họ tờ được ngầm cho mọi giấy).
 
+`ty_le_them` (JSON NULL, mg `0528`, 15/12/2026): `{mã đơn vị: tỷ lệ}` — GIẤY KHÔNG BAO GIỜ CÓ (máy chủ từ chối ghi): tờ và kg đổi qua khổ × định lượng, luật 24/10 giữ nguyên. Cột có để đủ bộ với `vat_tu_in_an`.
+
 `kho_dai`/`kho_rong` KHÔNG có ô nhập ở màn danh mục (bỏ 2026-07-21, khổ nhập ở phiếu tính giá) — chỉ seed ghi. Kho cố tình KHÔNG dùng hai cột này để quy đổi (chủ chốt 2026-08-08 "giấy chỉ đếm theo kg"): bơm khổ vào thì giấy seed đếm được tờ/ram còn giấy người dùng tự tạo (khổ = 0) thì không, cùng một màn hai cách cư xử. Muốn một loại giấy đếm theo tờ thì đặt `don_vi_gia = 'to'`, cặp cố định `1 ram = 500 tờ` chạy mà không cần khổ.
 
 ### `giay_gia_version`
@@ -3745,7 +3747,7 @@ dùng cho bình bài.
 
 **Purpose:** vật tư in ấn — danh mục PHẲNG (mực/kẽm/hoá chất/màng/keo… chung 1 bảng, phân biệt bằng tên) theo bảng xưởng: Mã · Tên · ĐVT · Giá · Ghi chú. Thay 2 bảng cũ `muc`+`ban_kem`.
 
-**Tất cả cột:** `id`, `ma`, `ten`, `don_vi_gia`, `dvt_misa`, `don_vi_them`, `don_vi_dong_goi`, `he_so_dong_goi`, `don_gia`, `cong_thuc_gia`, `cong_thuc_dinh_muc`, `ghi_chu`, `anh_url`, `active`, `created_at`, `updated_at`, `customer_id`, `la_thanh_pham`, `la_hang_thuong_mai`, `gia_ban_theo_dvt`, `order_id`, `order_line_id`, `cau_hinh_tai_ban`, `tai_ban_luc`.
+**Tất cả cột:** `id`, `ma`, `ten`, `don_vi_gia`, `dvt_misa`, `don_vi_them`, `ty_le_them`, `don_vi_dong_goi`, `he_so_dong_goi`, `don_gia`, `cong_thuc_gia`, `cong_thuc_dinh_muc`, `ghi_chu`, `anh_url`, `active`, `created_at`, `updated_at`, `customer_id`, `la_thanh_pham`, `la_hang_thuong_mai`, `gia_ban_theo_dvt`, `order_id`, `order_line_id`, `cau_hinh_tai_ban`, `tai_ban_luc`.
 
 `cau_hinh_tai_ban` (JSON nullable, mg `0394`, 11/10/2026): **CẤU HÌNH TÁI BẢN** của thành phẩm — list `ThanhPhanIn` (ruột + bìa… theo thứ tự dòng đơn) chụp ở lần CHỐT ĐƠN gần nhất có phiếu tính giá. Ô "Sản phẩm tái bản" của phiếu tính giá nạp lại từ đây, lọc theo KHÁCH. NULL = mã chưa từng chốt qua phiếu tính giá (khai tay / nhập Excel) — vẫn chọn được, chỉ gắn mã. mg `0394` chép một lần từ bảng cũ `san_pham_tai_ban`. `tai_ban_luc` (TIMESTAMPTZ nullable) = lúc chụp cấu hình đó.
 
@@ -3778,6 +3780,8 @@ dùng cho bình bài.
 `don_vi_gia` (mg 0170): **ĐƠN VỊ GỐC** — mã trong `don_vi_do`, NULL = chưa chọn. Xem ghi chú ở `giay_nguyen`.
 
 `don_vi_them` (JSON NULL, mg `0390`): đơn vị khai thêm, như ở `giay_nguyen`. Màn Thành phẩm (chung bảng) không khai cột này.
+
+`ty_le_them` (JSON NULL, mg `0528`, 15/12/2026): tỷ lệ đơn vị chuyển đổi kiểu MISA của Vật tư khác, `{mã đơn vị: tỷ lệ}` nghĩa là 1 đơn vị đó = tỷ lệ × ĐVT chính (`{"thung": 50}` với ĐVT chính cuộn). Khoá phải nằm trong `don_vi_them`; đơn vị trong `don_vi_them` mà vắng khoá là dòng CHƯA có tỷ lệ, vẫn là nhóm tồn riêng như spec 10/10. Đơn vị có tỷ lệ cùng nhóm tồn với ĐVT chính (`kho_giay.don_vi_khai` bỏ nó khỏi danh sách nhóm). Tỷ lệ > 0, làm tròn 6 chữ số, chỉ phép nhân. Thành phẩm và Hàng thương mại chưa dùng. mg 0528 backfill từ `quy_doi` của dòng mua mới nhất, bỏ qua đơn vị còn lô tồn đếm riêng. Đọc qua `VatLieuKhoService.quy_ve_goc`, không nhân tay ở nơi khác.
 
 `don_vi_dong_goi` + `he_so_dong_goi` (mg 0170) — **ĐÃ BỎ 10/08/2026, cột chết**: quy cách đóng gói riêng của món ("1 thùng = 3 kg"). Gỡ vì khai quy đổi ở hai nơi (đây và danh mục Đơn vị & quy đổi) là bắt người dùng nhớ luật vô ích; cần "thùng keo 20 kg" thì khai thẳng một đơn vị như vậy ở `don_vi_do` rồi chọn làm ĐVT. Đã gỡ khỏi model · schema · form · đồ thị quy đổi; hai cột để nguyên trong DB (dự án không có Alembic, không drop) nhưng KHÔNG còn code nào đọc/ghi.
 
@@ -4103,7 +4107,7 @@ Vì sao bỏ: cặp-mang-công-thức trả lời câu *"một tờ nặng mấy
 
 🔴 **`LsxService._luong_vat_tu` nay chỉ còn MỘT đường (18/08/2026): công thức của chính món.** Đường lùi "quy đổi từ đơn vị của BƯỚC sang đơn vị vật tư" (BFS trên bảng cặp) đã bỏ — kể cả khi hai đơn vị TRÙNG nhau. Bảng cặp chỉ chở quan hệ bất biến (`1 ram = 500 tờ`); "một tờ ăn mấy kg keo" đổi theo từng món nên thuộc về công thức của món. Chưa khai ⇒ bước lệnh để ô trống kèm câu chỉ chỗ khai, KHÔNG bịa số. Quy đổi ở `ke_hoach_vat_tu_service` thì GIỮ: bên đó chỉ đổi đơn vị đo của cùng một món (kế hoạch nghĩ theo tờ, kho đếm theo ram).
 
-Thứ phụ thuộc từng mặt hàng ("1 thùng keo = 3 kg" khác "1 thùng mực = ? kg") KHÔNG khai ở đây — chỗ đó là `material.don_vi_phu` + `he_so_quy_doi`.
+Thứ phụ thuộc từng mặt hàng ("1 thùng keo = 3 kg" khác "1 thùng mực = ? kg") KHÔNG khai ở đây — chỗ đó là cột `ty_le_them` của `vat_tu_in_an` (mg 0528, bảng Đơn vị chuyển đổi của mặt hàng). Hai nơi không chồng nhau: máy chủ chặn khai ở mặt hàng một đơn vị đã đổi được qua cặp chung, và chặn lưu cặp chung nối hai đơn vị cùng nằm trong bảng của một mặt hàng.
 
 | Column | Type | Key | Null | Default | Meaning |
 |---|---|---|---|---|---|
@@ -5605,6 +5609,7 @@ hoạt động trên một công việc; cho phép nhiều dòng `removed` để
 | `tot` | `Numeric(18,3)` | — | no | — | Sản lượng tốt (nền cho trần bàn giao). |
 | `hong` | `Numeric(18,3)` | — | no | `0` | Sản lượng hỏng. |
 | `don_vi` | `String(24)` | — | no | — | Đơn vị (mặc định đơn vị ra của công việc). |
+| `ngay_lam` | `Date` | — | yes | — | Ngày làm thực tế của lần ghi (mg `0526`, cờ `san_xuat_tai_xuong` của In Hà Phương): người nhập từ sổ giấy chọn ngày, trống = hôm nay, không được sau hôm nay. Chỉ lưu và hiển thị, báo cáo vẫn theo `bat_dau`. NULL = lần ghi ngoài chế độ này. |
 | `piece_rate_id` | `Integer` | IX | yes | — | **CÔNG VIỆC KHOÁN của mẻ** (18/09/2026, mg `0318`) — soft-ref `piece_rates.id`. Chủ xưởng: *"ghi mẻ đó nhưng cho công việc chứ không phải công đoạn nữa"*. Thợ chọn ĐÚNG MỘT trong các công việc khoán của tổ sở hữu bước (`san_xuat_cong_viec.department_id`). Nullable vì mẻ ghi trước bản này không suy ngược được; mẻ MỚI thì service BẮT BUỘC (`viec_khoan.chuan_hoa_khi_ghi`), và cổng "Sẵn sàng lập kế hoạch" đã chặn bước giao cho tổ chưa có việc khoán nào (`thieu_viec_khoan_to`). |
 | `khoan_cong_doan_id` | `Integer` | IX | yes | — | Soft-ref `cong_doan_khoan.id` của mẻ theo mô hình mới (mg `0326`). Mẻ mới tự lấy từ Công đoạn; mẻ legacy tiếp tục dùng `piece_rate_id`. Nullable để cấu hình có thể bị gỡ mà ảnh chụp lịch sử vẫn còn. |
 | `ten_khoan_snapshot` | `String(150)` | — | yes | — | Ảnh chụp tên công việc khoán lúc ghi mẻ. |
@@ -5621,7 +5626,7 @@ hoạt động trên một công việc; cho phép nhiều dòng `removed` để
 | `created_at` | `DateTime(timezone=True)` | — | no | now (UTC) | |
 | `updated_at` | `DateTime(timezone=True)` | — | no | now (UTC) | onupdate = now. |
 
-**Tất cả cột:** `id`, `cong_viec_id`, `bat_dau`, `ket_thuc`, `tong`, `tot`, `hong`, `don_vi`, `piece_rate_id`, `khoan_cong_doan_id`, `ten_khoan_snapshot`, `don_vi_khoan_snapshot`, `don_gia_khoan_snapshot`, `gia_co_dinh_khoan_snapshot`, `tuy_chon_khoan`, `cong_thuc_khoan_snapshot`, `bac_khoan_snapshot`, `mo_ta_loi`, `ghi_chu`, `version`, `created_by`, `created_at`, `updated_at`.
+**Tất cả cột:** `id`, `cong_viec_id`, `bat_dau`, `ket_thuc`, `tong`, `tot`, `hong`, `don_vi`, `ngay_lam`, `piece_rate_id`, `khoan_cong_doan_id`, `ten_khoan_snapshot`, `don_vi_khoan_snapshot`, `don_gia_khoan_snapshot`, `gia_co_dinh_khoan_snapshot`, `tuy_chon_khoan`, `cong_thuc_khoan_snapshot`, `bac_khoan_snapshot`, `mo_ta_loi`, `ghi_chu`, `version`, `created_by`, `created_at`, `updated_at`.
 
 **MỘT CHỦ** — tổ của bước. Mẻ hiện ở tab Sản lượng của MỌI tổ có người trong mẻ, CÙNG MỘT CON SỐ, chia hai mục: "Mẻ của tổ" (cộng vào tổng) và "Người của tổ đi làm ở tổ khác" (không cộng). Tầng chia sản lượng cho từng người (`san_xuat_phan_bo*`) ĐÃ DROP (mg `0322`).
 

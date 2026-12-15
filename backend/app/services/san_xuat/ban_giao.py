@@ -24,6 +24,7 @@ from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ..quyen_to import VIEC_XAC_NHAN, nguoi_co_quyen
 from .dau_vao import cung_to_cung_lsx
+from . import quyen_xuong
 from .thuc_thi import _gate, _kiem_version, _moc
 from .san_luong import _EPS
 
@@ -32,6 +33,10 @@ def _nguoi_nhan(db: Session, user, *department_ids: int | None) -> list[int]:
     """Người giữ quyền Xác nhận sản lượng (cả tổ) ở các tổ này — trừ chính người vừa bấm."""
     uid = getattr(user, "id", None)
     ket: set[int] = set()
+    if quyen_xuong.dang_bat():
+        ket.update(quyen_xuong.nguoi_nhan_ghi(db))
+        ket.discard(uid)
+        return sorted(ket)
     for d in department_ids:
         ket.update(nguoi_co_quyen(db, d, VIEC_XAC_NHAN))
     ket.discard(uid)
@@ -81,14 +86,17 @@ def lap_ban_giao(
     công không có tổ nào để gác theo dòng quyền tổ."""
     repo = SanXuatSanLuongRepository(db)
     cung_to = _la_cung_to(nguon_cv, dich_cv)
+    # Sản xuất tại xưởng: một người nhập hộ nên bàn giao khác tổ cũng tự xác nhận. `cung_to` vẫn lưu đúng
+    # sự thật (cổng Bắt đầu và trần ghi đọc `cung_to_cung_lsx`, không đổi).
+    tu_xac_nhan = cung_to or quyen_xuong.dang_bat()
     now = _moc()
     uid = getattr(user, "id", None)
     bg = SanXuatBanGiao(
         nguon_cong_viec_id=nguon_cv.id, dich_cong_viec_id=dich_cv.id, cung_to=cung_to,
         so_luong=so_luong, don_vi=don_vi,
-        trang_thai=BG_XAC_NHAN if cung_to else BG_DE_XUAT,
+        trang_thai=BG_XAC_NHAN if tu_xac_nhan else BG_DE_XUAT,
         de_xuat_by_id=uid, de_xuat_luc=now,
-        xac_nhan_by_id=uid if cung_to else None, xac_nhan_luc=now if cung_to else None,
+        xac_nhan_by_id=uid if tu_xac_nhan else None, xac_nhan_luc=now if tu_xac_nhan else None,
     )
     repo.add(bg)
     repo.flush()

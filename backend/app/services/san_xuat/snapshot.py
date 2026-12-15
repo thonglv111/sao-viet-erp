@@ -13,6 +13,7 @@ KHÔNG commit (người gọi — `release.py` — chủ giao dịch).
 """
 from __future__ import annotations
 
+from ...phan_he import SAN_XUAT_TAI_XUONG, tat as _phan_he_tat
 from ...models.san_xuat import (
     BUOC_MAY,
     BUOC_THUE_NGOAI,
@@ -285,7 +286,10 @@ def _hanh_ly(so: _SoPhatHanh, cd, *, lsx_id: int | None, bai_ghep_id: int | None
         "quy_cach_json": the_quy_cach(qc),
         # Bộ phận nhận (07/11/2026): bước Nội bộ tới khay Kế hoạch bộ phận, CHƯA có nhóm. Bước gia
         # công không qua bộ phận nào.
-        "bo_phan_id": (None if (cd.loai_buoc or BUOC_MAY) == BUOC_THUE_NGOAI
+        # Cờ `san_xuat_tai_xuong` (In Hà Phương): không khay bộ phận, không bước Giao — việc đi
+        # thẳng thành sẵn sàng, `department_id` giữ tổ khai ở routing (có thể để trống).
+        "bo_phan_id": (None if ((cd.loai_buoc or BUOC_MAY) == BUOC_THUE_NGOAI
+                                or not _phan_he_tat(SAN_XUAT_TAI_XUONG))
                        else so.bo_phan(getattr(cd, "department_id", None))),
     }
 

@@ -722,9 +722,11 @@ class BatchOut(BaseModel):
     id: int
     bat_dau: datetime
     ket_thuc: datetime
+    ngay_lam: date | None = None
     tong: float
     tot: float
     hong: float
+    nguoi_nhap: str | None = None
     don_vi: str
     mo_ta_loi: str | None = None
     ghi_chu: str | None = None
@@ -1127,6 +1129,8 @@ class BatchIn(BaseModel):
     tuy_chon: dict[str, float] = {}
     # Lệnh in AB: mặt máy chạy ở lần ghi này ("a" / "b") — bậc giá theo số màu mặt đó.
     mat_in: Literal["a", "b"] | None = None
+    # Ngày làm thực tế (In Hà Phương, cờ `san_xuat_tai_xuong`): trống ⇒ hôm nay; không được sau hôm nay.
+    ngay_lam: date | None = None
 
 
 class ThemLotIn(BaseModel):

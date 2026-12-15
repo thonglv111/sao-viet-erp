@@ -26,10 +26,10 @@ trắng). Mọi bảng mang `version` chống bấm trùng (trừ bảng LỊCH 
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint,
+    JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint,
     false as sa_false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -67,6 +67,9 @@ class SanXuatBatch(Base):
     tot: Mapped[float] = mapped_column(Numeric(18, 3), nullable=False)
     hong: Mapped[float] = mapped_column(Numeric(18, 3), nullable=False, server_default="0", default=0)
     don_vi: Mapped[str] = mapped_column(String(24), nullable=False)
+    # Ngày làm theo tờ giấy (15/12/2026, mg `0526`): chỉ có khi bật phân hệ `san_xuat_tai_xuong`, kế toán nhập
+    # hộ nên khác ngày nhập thật (`created_at`). NULL = lần ghi cũ.
+    ngay_lam: Mapped[date | None] = mapped_column(Date, nullable=True)
     # CÔNG VIỆC KHOÁN thế hệ cũ (18/09/2026, mg `0318`) — soft-ref `piece_rates`, chọn ở bàn tổ lúc
     # ghi. Từ 21/10/2026 lần ghi mới KHÔNG còn chọn việc khoán: cột này luôn NULL ở lần ghi mới, chỉ
     # còn để đọc lần ghi cũ. Tiền khoán đi qua `khoan_cong_doan_id` + các ảnh chụp bên dưới.

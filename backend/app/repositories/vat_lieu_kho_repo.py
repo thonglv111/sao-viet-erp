@@ -38,7 +38,7 @@ class _GiayRepo(CatalogRepo):
 class _VatTuRepo(CatalogRepo):
     model = VatTuInAn
     fields = ("ten", "don_vi_gia", "don_gia", "ghi_chu", "active", "cong_thuc_gia",
-              "cong_thuc_dinh_muc", "don_vi_them")
+              "cong_thuc_dinh_muc", "don_vi_them", "ty_le_them")
     commit_on_write = False
 
     def _base_select(self):

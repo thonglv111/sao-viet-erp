@@ -65,12 +65,16 @@ NHAN_MAT_GIA = "nhan_mat_gia"
 # hàng nhập sau tự bù. Mặc định TẮT; bật bằng `PHAN_HE_BAT` có tên này HOẶC env `XUAT_KHO_AM=true` (deploy.yml,
 # Sao Việt Nhật staging lẫn production). Tắt thì kho chặn xuất quá tồn như cũ.
 XUAT_KHO_AM = "xuat_kho_am"
-CHI_BAT_KHI_KHAI = frozenset({XUAT_KHO_AM, NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
+# Sản xuất tại xưởng (15/12/2026, docs/superpowers/plans/2026-12-15-san-xuat-tai-xuong-hp.md): CHỈ In Hà Phương,
+# bật bằng `PHAN_HE_BAT`. Một mục "Sản xuất tại xưởng" thay Kế hoạch và Việc của tổ: quản đốc xem, xin vật tư,
+# Bắt đầu/Tạm dừng/Kết thúc; kế toán nhập sản lượng từ tờ giấy. Tắt thì Sao Việt Nhật y nguyên.
+SAN_XUAT_TAI_XUONG = "san_xuat_tai_xuong"
+CHI_BAT_KHI_KHAI = frozenset({SAN_XUAT_TAI_XUONG, XUAT_KHO_AM, NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})
 CAC_PHAN_HE = (LUONG, KHOAN, HOA_HONG, GIAO_HANG, TAI_SAN, CHAM_CONG, SUA_CHUA, KE_GIA, THUONG_MAI,
                GIAO_HANG_HP, DUYET_DON_MUA, THUE_GIA_CONG, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT,
-               NHAN_MAT_GIA, XUAT_KHO_AM)
+               NHAN_MAT_GIA, XUAT_KHO_AM, SAN_XUAT_TAI_XUONG)
 
 # Module quyền mất hẳn khi tắt phân hệ. `khoan` / `hoa_hong` không có module riêng — chúng nằm
 # trong màn khác nên tắt bằng cờ ở service và giao diện.
@@ -87,6 +91,7 @@ MODULE_CUA_PHAN_HE: dict[str, frozenset[str]] = {
     THUONG_MAI: frozenset({"hang_thuong_mai", "bao_gia_thuong_mai", "don_ban_thuong_mai"}),
     GIAO_HANG_HP: frozenset({"xe_giao_hang"}),
     THUE_GIA_CONG: frozenset({"thue_gia_cong"}),
+    SAN_XUAT_TAI_XUONG: frozenset({"san_xuat_xuong"}),
 }
 
 

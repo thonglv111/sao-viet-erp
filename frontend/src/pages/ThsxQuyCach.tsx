@@ -61,11 +61,11 @@ export function dongQuyCach(qc: SxQuyCachThe): [string, string, string][] {
 /** `trongNgan` = ngăn công việc bàn tổ (phương án B): mục "Quy cách" khuôn `.thsx-b-sec`, nhãn
  *  không dấu ":", không vẽ ghi chú kỹ thuật (ngăn để mục "Ghi chú kỹ thuật" riêng sau Kế hoạch).
  *  Form kiểm KCS giữ thẻ cũ. */
-export function ThsxQuyCachThe({ qc, trongNgan = false }: { qc: SxQuyCachThe; trongNgan?: boolean }) {
+export function ThsxQuyCachThe({ qc, trongNgan = false, tieuDe }: { qc: SxQuyCachThe; trongNgan?: boolean; tieuDe?: string }) {
   return (
     <div className={trongNgan ? "thsx-b-sec thsx-b-qc" : "thsx-card"}>
       {trongNgan ? (
-        <h3 className="thsx-b-sec__h">Quy cách</h3>
+        <h3 className="thsx-b-sec__h">{tieuDe ?? "Quy cách"}</h3>
       ) : (
         <div className="thsx-psec__h">
           <Icon name="layers" size={14} />

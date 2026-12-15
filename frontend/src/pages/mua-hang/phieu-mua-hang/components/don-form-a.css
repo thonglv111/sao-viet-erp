@@ -9,7 +9,7 @@
 .dfa-duoi { font-size: var(--fs-xs); color: var(--ash-2); margin-top: 3px; }
 .dfa-tyle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dfa-tyle .dfa-ty-le { width: 52px; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--rule); border-radius: 6px; font: inherit; }
-.dfa-duoi--1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dfa-duoi--1 { overflow-wrap: anywhere; }       /* xuống dòng, không cắt chữ */
 /* Ô số lượng chờ gõ lại sau khi đổi ĐVT theo NCC. */
 .ycf-gi.dfa-gi--cho { border-color: var(--tt-vang-dot); background: var(--tt-vang-bg); }
 .ycf-gi.dfa-gi--cho input::placeholder { color: var(--tt-vang-fg); opacity: .7; }
@@ -79,8 +79,8 @@
 .dfa-chung--sua { grid-template-columns: minmax(0, 1.2fr) 180px 180px minmax(0, 1.4fr); }
 @container (max-width: 760px) { .dfa-chung, .dfa-chung--sua { grid-template-columns: minmax(0, 1fr); } }
 .dfa-chung small { font-size: var(--fs-xs); }
-.lds-bang.dfa-bang .lds-g.dfa-g tbody td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
-.dfa-g .dfa-ten { align-items: center; }
+.lds-bang.dfa-bang .lds-g.dfa-g tbody td { vertical-align: top; padding-top: 8px; padding-bottom: 8px; }
+.dfa-g .dfa-ten { align-items: flex-start; }
 .dfa-ten__than { min-width: 0; flex: 1; }
 .dfa-ten__chu { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dfa-phu { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; overflow: hidden;
@@ -162,3 +162,82 @@
 .dgd-han { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule-soft); }
 .dgd-han__dong { display: flex; justify-content: space-between; gap: 12px; }
 .dgd-han .mh-canh { align-items: flex-start; font-size: 12.5px; }
+
+/* Ô ĐVT đơn mua: chip tỷ lệ dưới ô, khối thêm đơn vị tại chỗ, dòng cộng theo đơn vị kho (spec 2026-12-15). */
+.dvt-dm { min-width: 0; }
+.dvt-dm__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--rule-hair, #f1f5f9);
+  color: var(--ash-2, #5c584d);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+/* Tỷ lệ dưới ô ĐVT: MỘT dòng chữ nhỏ xám, bút sửa ngay sau, không hộp nền. */
+.dvt-dm__dong { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.dvt-dm__chip--vang {
+  padding: 0 8px;
+  background: var(--tt-vang-bg, #fef3c7);
+  color: var(--tt-vang-fg, #b45309);
+}
+.dvt-dm__but {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ash-2, #5c584d);
+  cursor: pointer;
+}
+.dvt-dm__but:hover { background: var(--rule-soft, #e2e8f0); color: var(--ink, #14130f); }
+/* Khối thêm đơn vị nổi trong danh sách thả xuống của ô ĐVT (chân của Select). */
+.dvt-dm__list { min-width: 270px !important; }
+.dvt-dm__them { outline: none; }
+.dvt-dm__goiy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dvt-dm__goiy-nut {
+  height: 26px; padding: 0 10px; border: 1px solid var(--rule, #d8d2c0); border-radius: 6px;
+  background: #fff; font: inherit; font-size: 13px; cursor: pointer;
+}
+.dvt-dm__goiy-nut:hover { background: var(--rule-hair, #f1f5f9); }
+.dvt-dm__tieu { margin-bottom: 4px; font-size: 11px; color: var(--ash-2, #5c584d); }
+.dvt-dm__ghi { font-size: var(--fs-xs); color: var(--ash-2, #5c584d); }
+.dvt-dm__hang { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; font-size: 13px; }
+.dvt-dm__phim { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--ash-2, #5c584d); }
+.dvt-dm__phim kbd {
+  padding: 0 5px;
+  border: 1px solid var(--rule, #d8d2c0);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ash, #6b665b);
+}
+.dvt-dm__ds { margin: 0; padding: 0; list-style: none; }
+.dvt-dm__ds li { padding: 5px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.dvt-dm__ds li.is-on { background: #f1f5f9; }
+.dvt-dm__loi { margin-top: 4px; font-size: var(--fs-xs); color: var(--tt-do-fg, #b91c1c); }
+.dfa-cong-kho td { padding: 8px 10px; border-top: 1px solid var(--rule-soft, #e2e8f0); color: var(--ash-2, #5c584d); font-size: 13px; }
+.dfa-cong-kho td.n { text-align: right; color: var(--ink, #14130f); }
+
+.dfa-th-dvt { min-width: 168px; }
+.dfa-vat.sel__trigger { height: 30px; padding: 0 8px; width: 72px; font-size: var(--fs-sm); }
+.dfa-vat--dvt.sel__trigger { width: 100%; }
+.dvt-dm__hang .dfa-ty-le { width: 56px; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--rule); border-radius: 6px; font: inherit; font-size: 13px; }
+.dvt-dm__hang .dfa-ty-le:focus { outline: 2px solid var(--tt-cam-dot, #c2410c); outline-offset: -1px; }
+
+/* Luật căn hàng của dòng đơn mua: MỌI ô bám mép trên, ô nhập và ô chọn cùng cao 30px, chữ trần (tên, Không khổ,
+   Thành tiền, nút +) canh vào đúng dải 30px đầu của dòng để cùng một đường kẻ với ô ĐVT. */
+.dfa-g .dfa-ten > input[type="checkbox"] { margin-top: 8px; }
+.dfa-g .dfa-ten__chu { line-height: 30px; }
+.dfa-g td > .dfa-the-nho { margin-top: 6px; }
+.dfa-g td.n > span { display: block; line-height: 30px; }
+.dfa-g .dfa-nut-tuy { margin-top: 1px; }
+.dfa-duoi { line-height: 18px; margin-top: 3px; }
+.dfa-tyle { min-height: 18px; }
+.dfa-g td .dfa-vat--dvt + .dfa-tyle, .dfa-g td .dfa-duoi { text-align: inherit; }

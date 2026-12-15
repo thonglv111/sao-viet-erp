@@ -2314,16 +2314,24 @@ select.tg-input--sm {
   gap: 12px;
   padding: 3px 0;
 }
-/* Tên bước + loại dao xuống dòng dưới: tên công đoạn do người dùng đặt, dài ngắn tuỳ ý — để cùng
-   hàng thì ô nhập bị đẩy lệch mỗi dòng một chỗ, mắt hết dò được cột số. */
+/* Tên bước và loại dao CÙNG MỘT DÒNG (tên công đoạn do người dùng đặt, dài thì cắt "…" chứ không xuống
+   dòng): hai ô tick bên phải nằm đúng hàng ngang với tên, không lơ lửng giữa hai dòng chữ. */
 .tg-khuon__ten {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
   font-size: 13px;
   color: var(--ink);
 }
+.tg-khuon__ten-chu {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tg-khuon__ten em {
+  flex: none;
   font-style: normal;
   font-size: 11px;
   color: var(--ash);
@@ -3311,28 +3319,50 @@ select.tg-input--sm {
   font-size: 11px;
   color: var(--ash);
 }
+/* Lưới khuôn làm mới: nhãn cột và ô cùng MỘT khuôn cột (header dùng chính `.tg-khuon__dong`), mọi ô cao
+   32px bám chung mép trên, nút xoá nằm giữa chiều cao ô. Cột chữ (Loại) căn trái, cột số căn phải. */
 .tg-khuon__dong {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 2px 0;
 }
 .tg-khuon__moi--mot .tg-khuon__dong {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 28px;
 }
+/* Nhãn cột: chữ nằm đúng mép chữ trong ô bên dưới (ô đệm ngang 10px + viền 1px). */
 .tg-khuon__dong--dau {
   font-size: 11px;
   color: var(--ash);
   text-align: right;
+  padding-top: 0;
+  padding-bottom: 0;
 }
-.tg-khuon__dong .tg-khuon__num,
-.tg-khuon__loai {
+.tg-khuon__dong--dau > span {
+  padding: 0 11px 0 0;
+}
+.tg-khuon__dong--dau > .tg-khuon__cot-chu {
+  padding: 0 0 0 11px;
+  text-align: left;
+}
+.tg-khuon__dong .tg-khuon__num {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
 }
-.tg-khuon__loai {
-  min-height: 28px;
+.tg-khuon__dong .tg-khuon__num::placeholder {
+  color: var(--ash-2);
+}
+/* Ô Loại là `Select` dùng chung, đội lốt ô nhập của khối: cùng cao, cùng viền với ba ô số. */
+.tg-khuon__dong .sel__trigger.tg-khuon__loai {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
   font-size: 13px;
   border: 1px solid var(--rule);
   border-radius: var(--r-2);
@@ -3340,12 +3370,16 @@ select.tg-input--sm {
   color: var(--ink);
 }
 .tg-khuon__xoa {
+  display: grid;
+  place-items: center;
   width: 28px;
-  height: 28px;
+  height: 32px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--ash);
   font-size: 16px;
+  line-height: 1;
   cursor: pointer;
 }
 .tg-khuon__xoa:hover {

@@ -317,11 +317,19 @@ class StockVoucherService:
                     raise StockVoucherError(f"{self._ten_hang(rl.hang_loai, rl.hang_id)}: số nhập kho phải lớn hơn 0.")
                 if tay is not None:
                     so_kho = float(tay)
-                elif rl.quy_doi:
-                    so_kho = qty * float(rl.quy_doi)
                 else:
-                    raise StockVoucherError(
-                        f"“{self._ten_hang(rl.hang_loai, rl.hang_id)}”: nhập số {ten_kho} vào kho.")
+                    # Một hàm quy đổi duy nhất: tỷ lệ chép trên dòng yêu cầu, rơi về tỷ lệ danh mục (spec 2026-12-15 §4).
+                    from .vat_lieu_kho_service import VatLieuKhoError
+
+                    try:
+                        ra = self.hang.quy_ve_goc("vat_tu", rl.hang_id, rl.dvt, qty,
+                                                  ty_le_dong=float(rl.quy_doi) if rl.quy_doi else None)
+                    except VatLieuKhoError:
+                        ra = None
+                    if ra is None or (ra.get("don_vi_goc") or "").strip().lower() != (rl.don_vi_goc or "").strip().lower():
+                        raise StockVoucherError(
+                            f"“{self._ten_hang(rl.hang_loai, rl.hang_id)}”: nhập số {ten_kho} vào kho.")
+                    so_kho = float(ra["sl_goc"])
                 qd = {"sl_goc": round(so_kho, 4), "don_vi_goc": rl.don_vi_goc}
             else:
                 qd = self._quy_doi(rl, qty, kr, kd, theo_kho=ghi_kho_o_phieu and rl.id not in co_chon_lo)

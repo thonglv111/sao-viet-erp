@@ -580,6 +580,12 @@ O_QUYEN_GAC_O_SERVICE: set[tuple[str, str]] = {
     ("kcs", "read"),                  # san_xuat/kcs.xem_kcs — màn KCS, báo cáo mọi tổ, ảnh lỗi
     ("kcs", "create"),                # san_xuat/kcs.gate_kcs — ghi lần kiểm, gửi nhập kho, đóng đủ
     ("kcs", "close_short"),           # san_xuat/dong_lenh.duoc_dong_thieu
+    # Sản xuất tại xưởng (In Hà Phương): bốn ô gác ở service, `quyen_xuong.gate` — điều hành,
+    # ghi sản lượng, xin vật tư, đã xem lỗi KCS.
+    ("san_xuat_xuong", "update"),
+    ("san_xuat_xuong", "record_output"),
+    ("san_xuat_xuong", "request"),
+    ("san_xuat_xuong", "manage_status"),
 }
 
 
@@ -757,15 +763,21 @@ def require_quyen_to(viec: str = "read", *hoac: tuple[str, str], cho_dong_kho: b
     Dòng theo tổ là dòng ĐỘNG (`to_sx_<id>`), không đăng ký vào `O_QUYEN_DUOC_GAC` — ô của nó sống
     theo cây phòng ban, không theo registry."""
     O_QUYEN_DUOC_GAC.update(hoac)
+    # Sản xuất tại xưởng (cờ `san_xuat_tai_xuong`): người có ô Xem của module qua cổng THÔ; ô cụ thể (Điều hành,
+    # Ghi sản lượng, Xin vật tư, Đã xem lỗi KCS) do service gác ở `thuc_thi._gate` / `kcs.da_xem_loi`.
+    O_QUYEN_DUOC_GAC.add(("san_xuat_xuong", "read"))
 
     def dependency(
         user: CurrentUser,
         db: Annotated[Session, Depends(get_db)],
         authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
     ) -> User:
+        from .phan_he import tat
         from .services.quyen_to import quyen_to_cua
 
         if any(authz.can(user, k, a) for k, a in hoac) or quyen_to_cua(db, user).co_viec(viec):
+            return user
+        if not tat("san_xuat_tai_xuong") and authz.can(user, "san_xuat_xuong", "read"):
             return user
         if cho_dong_kho:
             from .services.quyen_kho import xem_kho_nao

@@ -78,6 +78,7 @@ NHAN: dict[str, str] = {
     "don_vi_gia": "ĐVT",
     "dvt_misa": "ĐVT bên MISA",        # Giấy, Vật tư khác (mg 0491)
     "don_vi_them": "Đơn vị thêm",
+    "ty_le_them": "Tỷ lệ đơn vị chuyển đổi",
     "don_vi_dong_goi": "Đơn vị đóng gói",
     "quy_cach": "Quy cách",
     "so_luong_dong_goi": "SL đóng gói",
@@ -291,7 +292,7 @@ TIEN = frozenset({"don_gia", "gia", "don_gia_kg", "don_gia_to", "đon_gia", "uni
 # Cột giữ MÃ đơn vị của danh mục Đơn vị & quy đổi — nhật ký in TÊN ("tờ", "bản kẽm"), không in mã
 # ("to", "kem"): người đọc hiểu "đ/to" là chữ "to". `don_vi_toc_do` lưu `<mã>_gio`, xem `_ten_don_vi`.
 DON_VI_MA = frozenset({"unit", "don_vi_gia", "don_vi_vao", "don_vi_ra", "don_vi_san_luong",
-                       "don_vi_toc_do", "don_vi_them"})
+                       "don_vi_toc_do", "don_vi_them", "ty_le_them"})
 
 # Ô CHỌN lưu MÃ → chữ đang hiện trong ô chọn trên màn (`rebuildCatalogConfigs.tsx`). Không có bảng
 # này thì Nhật ký in thẳng mã ("Loại khuon_ep → khuon_be"). Khoá theo
@@ -661,6 +662,18 @@ def mo_ta_thay_doi(truoc: dict[str, Any], sau: dict[str, Any], *,
         if isinstance(cu, dict) or isinstance(moi, dict):
             d_cu = cu if isinstance(cu, dict) else {}
             d_moi = moi if isinstance(moi, dict) else {}
+            if truong == "ty_le_them":
+                # Mỗi dòng của bảng Đơn vị chuyển đổi thành một câu "1 thùng = 20 kg" (spec 2026-12-15 §6).
+                chinh = nhan_don_vi(bang, sau.get("don_vi_gia") or "") if sau.get("don_vi_gia") else ""
+                for k in [*d_moi, *(k for k in d_cu if k not in d_moi)]:
+                    if not _khac(d_cu.get(k), d_moi.get(k)):
+                        continue
+                    dv = nhan_don_vi(bang, k)
+                    if _rong(d_moi.get(k)):
+                        dong.append(f"{nhan}: bỏ tỷ lệ của {dv}")
+                    else:
+                        dong.append(f"{nhan}: 1 {dv} = {_chu(d_moi.get(k))} {chinh}".rstrip())
+                continue
             for k in [*d_moi, *(k for k in d_cu if k not in d_moi)]:
                 if not _khac(d_cu.get(k), d_moi.get(k)):
                     continue
