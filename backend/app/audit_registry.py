@@ -74,8 +74,8 @@ _HD += _dong("kinh_doanh", "bao_gia", {
     "quote_attach_delete": "Xoá tệp đính kèm báo giá",
     "quote_item_image_set": "Gắn ảnh cho dòng báo giá",
     "quote_item_image_clear": "Gỡ ảnh khỏi dòng báo giá",
-    "quote_exception_approved": "Duyệt báo giá đặc thù",
-    "quote_exception_rejected": "Từ chối báo giá đặc thù",
+    "quote_exception_approved": "Duyệt báo giá",
+    "quote_exception_rejected": "Từ chối báo giá",
     # `transition_<trạng thái đích>` — một mã cho mỗi ô của vòng đời báo giá.
     "transition_draft": "Báo giá → Nháp",
     "transition_pending_approval": "Báo giá → Chờ duyệt",

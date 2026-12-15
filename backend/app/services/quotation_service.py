@@ -195,7 +195,7 @@ def _chan_markup(pricing: dict) -> None:
     nhầm số — báo rõ thay vì để Postgres nổ 500 (bấm thử 25/10/2026, L-VAI-27)."""
     if round(abs(float(pricing.get("margin_percent") or 0)), 2) > 999.99:
         raise QuotationValidationError(
-            "Giá bán cho markup vượt 999,99 %. Kiểm tra lại số đã gõ.")
+            "Giá bán cho biên lợi nhuận vượt 999,99 %. Kiểm tra lại số đã gõ.")
 
 
 class QuotationForbidden(QuotationError):

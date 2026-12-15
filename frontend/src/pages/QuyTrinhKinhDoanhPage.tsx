@@ -265,6 +265,11 @@ export function QuyTrinhKinhDoanhPage({
   const laDT = useLaDienThoai();
   const tat = useTat();
   const coTM = !tat("thuong_mai");
+  // Sao Việt Nhật (không có thương mại): báo giá nào cũng phải trình duyệt; Hà Phương chỉ báo giá đặc thù.
+  const moTaCua = (b: Buoc) =>
+    (b.id === "baogia" && tat("thuong_mai")
+      ? "Một phiếu tính giá ra đúng một báo giá. Báo giá nào cũng phải trình duyệt, được duyệt mới in và gửi khách."
+      : b.moTa);
   const [loaiQT, setLoaiQT] = useState<"sx" | "tm">(docLoai);
   const xemTM = coTM && loaiQT === "tm";
   // Bật thương mại thì thanh bên gọi đơn còn lại là "Đơn hàng sản xuất": nút mở màn gọi theo đúng tên đó.
@@ -406,7 +411,7 @@ export function QuyTrinhKinhDoanhPage({
                     {BO_PHAN.find((x) => x.key === b.boPhan)!.nhan}
                   </span>
                   <strong className="qtkd-dt__ten">{b.ten}</strong>
-                  {b.moTa && <p className="qtkd-dt__mota">{b.moTa}</p>}
+                  {moTaCua(b) && <p className="qtkd-dt__mota">{moTaCua(b)}</p>}
                   {b.man && (moDuoc(b.man) ? (
                     <button type="button" className="qtkd-dt__mo" onClick={() => navigate(b.man!)}>
                       Mở {nhanMan(b.tenMan)}
@@ -537,7 +542,7 @@ export function QuyTrinhKinhDoanhPage({
                 </button>
               </div>
               <h3 className="qtkd__the-ten">{nutChon.stt}. {nutChon.ten}</h3>
-              <p className="qtkd__the-mota">{nutChon.moTa}</p>
+              <p className="qtkd__the-mota">{moTaCua(nutChon)}</p>
               {nutChon.man && (moDuoc(nutChon.man) ? (
                 <button type="button" className="qtkd__mo" onClick={() => navigate(nutChon.man!)}>
                   Mở {nhanMan(nutChon.tenMan)}

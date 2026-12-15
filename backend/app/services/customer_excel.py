@@ -105,8 +105,8 @@ COT: tuple[Cot, ...] = (
     Cot("Số ngày nợ tối đa", "payment_term_days", "so_nguyen", rong=18, tai_chinh=True),
     Cot("Chiết khấu tối thiểu (%)", "discount_min_pct", "phan_tram", rong=20, tai_chinh=True),
     Cot("Chiết khấu tối đa (%)", "discount_max_pct", "phan_tram", rong=20, tai_chinh=True),
-    Cot("Markup tối thiểu (%)", "markup_min_pct", "phan_tram", rong=20, tai_chinh=True),
-    Cot("Markup tối đa (%)", "markup_max_pct", "phan_tram", rong=20, tai_chinh=True),
+    Cot("Biên lợi nhuận tối thiểu (%)", "markup_min_pct", "phan_tram", rong=20, tai_chinh=True),
+    Cot("Biên lợi nhuận tối đa (%)", "markup_max_pct", "phan_tram", rong=20, tai_chinh=True),
 )
 
 KHOA_TAI_CHINH = tuple(c.khoa for c in COT if c.tai_chinh)
@@ -205,8 +205,8 @@ DOC_TAI_CHINH = {
     "payment_term_days": ("Số ngày nợ tối đa", _so_nguyen),
     "discount_min_pct": ("Chiết khấu tối thiểu", _phan_tram),
     "discount_max_pct": ("Chiết khấu tối đa", _phan_tram),
-    "markup_min_pct": ("Markup tối thiểu", _phan_tram),
-    "markup_max_pct": ("Markup tối đa", _phan_tram),
+    "markup_min_pct": ("Biên lợi nhuận tối thiểu", _phan_tram),
+    "markup_max_pct": ("Biên lợi nhuận tối đa", _phan_tram),
 }
 
 

@@ -34,7 +34,7 @@ _LABELS = {
     EXC_LOW_MARGIN: "Biên lợi nhuận thấp",
     EXC_BELOW_COST: "Bán dưới giá vốn",
     EXC_DISCOUNT_OUT: "Chiết khấu ngoài mức cho phép của khách",
-    EXC_MARKUP_OUT: "Markup ngoài mức cho phép của khách",
+    EXC_MARKUP_OUT: "Biên lợi nhuận ngoài mức cho phép của khách",
     EXC_KE_OUT: "Kê ngoài mức cho phép của khách",
 }
 

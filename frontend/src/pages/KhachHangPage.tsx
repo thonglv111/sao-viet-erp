@@ -1814,7 +1814,7 @@ function FinancialPolicyCard({
   const mu = [docSoVN(f.markup_min_pct), docSoVN(f.markup_max_pct)];
   const nguoc = (r: (number | null)[]) => r[0] != null && r[1] != null && r[0] > r[1];
   const loiCk = nguoc(ck) ? "Chiết khấu tối thiểu đang lớn hơn tối đa." : ck.some((v) => v != null && v > 100) ? "Chiết khấu không quá 100%." : null;
-  const loiMu = nguoc(mu) ? "Markup tối thiểu đang lớn hơn tối đa." : null;
+  const loiMu = nguoc(mu) ? "Biên lợi nhuận tối thiểu đang lớn hơn tối đa." : null;
   const ke = [docSoVN(f.ke_min_pct), docSoVN(f.ke_max_pct)];
   const loiKe = !coKe ? null : nguoc(ke) ? "Kê tối thiểu đang lớn hơn tối đa." : ke.some((v) => v != null && v > 100) ? "Kê không quá 100%." : null;
   const thueKe = docSoVN(f.ke_thue_tndn_pct);
@@ -1881,7 +1881,7 @@ function FinancialPolicyCard({
             <span>{rangeText(customer.discount_min_pct, customer.discount_max_pct)}</span>
           </div>
           <div className="kh__fin-row">
-            <span className="kh__fin-label" title="Markup = lợi nhuận / giá vốn — đúng ô Markup% trên báo giá">Markup (trên giá vốn)</span>
+            <span className="kh__fin-label" title="Biên lợi nhuận = lợi nhuận / giá vốn — đúng ô Lợi nhuận % trên báo giá">Biên lợi nhuận (trên giá vốn)</span>
             <span>{rangeText(customer.markup_min_pct, customer.markup_max_pct)}</span>
           </div>
           {coKe && (
@@ -1939,15 +1939,15 @@ function FinancialPolicyCard({
               {loiCk && <p className="kh__fin-loi" role="alert">{loiCk}</p>}
             </div>
             <div className="kh__fin-dong">
-              <span className="kh__fin-nhan" title="Markup = lợi nhuận / giá vốn — đúng ô Markup% trên báo giá">
-                Markup trên giá vốn
+              <span className="kh__fin-nhan" title="Biên lợi nhuận = lợi nhuận / giá vốn — đúng ô Lợi nhuận % trên báo giá">
+                Biên lợi nhuận trên giá vốn
               </span>
               <span className="kh__fin-cum">
                 <OSoChinhSach value={f.markup_min_pct} onChange={(v) => set("markup_min_pct", v)}
-                  donVi="%" thapPhan loi={!!loiMu} ariaLabel="Markup tối thiểu" placeholder="Từ" />
+                  donVi="%" thapPhan loi={!!loiMu} ariaLabel="Biên lợi nhuận tối thiểu" placeholder="Từ" />
                 <span className="kh__fin-phu">đến</span>
                 <OSoChinhSach value={f.markup_max_pct} onChange={(v) => set("markup_max_pct", v)}
-                  donVi="%" thapPhan loi={!!loiMu} ariaLabel="Markup tối đa" placeholder="Đến" />
+                  donVi="%" thapPhan loi={!!loiMu} ariaLabel="Biên lợi nhuận tối đa" placeholder="Đến" />
               </span>
               {loiMu && <p className="kh__fin-loi" role="alert">{loiMu}</p>}
             </div>

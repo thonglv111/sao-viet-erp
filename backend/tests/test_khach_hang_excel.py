@@ -73,7 +73,7 @@ def test_mau_excel_RONG_va_du_cot(client):
     assert "Mã" not in tieu_de and "Mã KH" not in tieu_de
     assert tieu_de[0] == "Tên khách hàng"
     # Admin có `set_credit_terms` ⇒ mẫu kèm cả khối tài chính.
-    assert "Hạn mức công nợ (đ)" in tieu_de and "Markup tối đa (%)" in tieu_de
+    assert "Hạn mức công nợ (đ)" in tieu_de and "Biên lợi nhuận tối đa (%)" in tieu_de
     assert "_meta" in wb.sheetnames               # dấu nhận diện màn
 
 
@@ -744,11 +744,11 @@ def test_co_quyen_sua_TAI_CHINH_qua_file_xuat(client):
 
     def sua(wb, ws, cot, dong):
         ws.cell(row=dong[kh["code"]], column=cot["Hạn mức công nợ (đ)"], value=12000000)
-        ws.cell(row=dong[kh["code"]], column=cot["Markup tối đa (%)"], value=25)
+        ws.cell(row=dong[kh["code"]], column=cot["Biên lợi nhuận tối đa (%)"], value=25)
 
     kq = _nhap(client, token, _sua(_xuat(client, token), sua), "commit").json()
     assert kq["hop_le"] and kq["cap_nhat"] == 1, kq["loi"]
-    assert {x["cot"] for x in kq["thay_doi"]} == {"Hạn mức công nợ (đ)", "Markup tối đa (%)"}
+    assert {x["cot"] for x in kq["thay_doi"]} == {"Hạn mức công nợ (đ)", "Biên lợi nhuận tối đa (%)"}
     ct = _chi_tiet(client, token, kh["id"])
     assert ct["credit_limit"] == 12000000 and ct["markup_max_pct"] == 25
 

@@ -342,11 +342,15 @@ export function BaoGiaPage({
   const cotHien = luoi.rongHien(luoi.xep(COT_BG).filter((c) => hien(c.key)).map((c) => (c.key === "ngay" ? { ...c, label: nhanNgay } : c)));
   const viTriGia = cotHien.findIndex((c) => c.key === "gia");
   const muc = tabTrangThai.map((t) => ({ ...t, mau: t.key ? MAU_TRANG_THAI[t.key] : undefined }));
+  // Sao Việt Nhật (mọi báo giá phải duyệt): thanh chip chỉ còn "Chờ duyệt", bấm lần nữa thì bỏ lọc. Các
+  // trạng thái khác vẫn chọn được trong ô Trạng thái của nút Lọc (dùng nguyên `tabTrangThai`).
+  const chiChoDuyet = tatPhanHe("thuong_mai");
+  const mucChip = chiChoDuyet ? muc.filter((m) => m.key === "pending_approval") : muc;
 
   return (
     <main className="rdx-quote lds">
       <header className="lds-dau">
-        <h1 className="lds-dau__ten">{loaiMan === "in_an" ? "Báo giá in ấn" : "Báo giá thương mại"}</h1>
+        <h1 className="lds-dau__ten">{laTM ? "Báo giá thương mại" : "Báo giá in ấn"}</h1>
         {/* Báo giá in ấn LUÔN khởi từ 1 Phiếu tính giá (1 PTG → 1 BG): nút này sang màn Tính giá, ở đó
             bấm "Báo giá →" để tạo/mở báo giá. Báo giá thương mại soạn thẳng ở trang Soạn báo giá. */}
         <div className="lds-dau__nut">
@@ -365,7 +369,10 @@ export function BaoGiaPage({
       </header>
 
       <section className="lds-loc">
-        <LocNhanhTrangThai muc={muc} dang={statusFilter} onChon={datTrangThai} />
+        {mucChip.length > 0 && (
+          <LocNhanhTrangThai muc={mucChip} dang={statusFilter}
+            onChon={(k) => datTrangThai(chiChoDuyet && k === statusFilter ? "" : k)} />
+        )}
         <div className="lds-loc__thanh tl-thanh" role="search">
           <OTim
             value={q}
@@ -1520,7 +1527,7 @@ export function QuotationDetailView({
             <Button
               variant="accent"
               disabled={busy || !d.customer_id}
-              title={!d.customer_id ? "Vui lòng chọn khách hàng trước" : (d.status === "approved" ? "Giám đốc đã duyệt — gửi báo giá cho khách" : undefined)}
+              title={!d.customer_id ? "Vui lòng chọn khách hàng trước" : (d.status === "approved" ? "Đã duyệt — gửi báo giá cho khách" : undefined)}
               onClick={() => doTransition("sent")}
             ><Send size={15} /> Gửi khách</Button>
           )}

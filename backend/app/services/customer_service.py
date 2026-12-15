@@ -231,12 +231,12 @@ class CustomerService:
         MARKUP = lợi nhuận / giá vốn — cổng đặc thù của báo giá soi trục này (xem exception_gate)."""
         dmin = self._validate_pct(discount_min_pct, "Chiết khấu tối thiểu")
         dmax = self._validate_pct(discount_max_pct, "Chiết khấu tối đa")
-        mmin = self._validate_pct(markup_min_pct, "Markup tối thiểu")
-        mmax = self._validate_pct(markup_max_pct, "Markup tối đa")
+        mmin = self._validate_pct(markup_min_pct, "Biên lợi nhuận tối thiểu")
+        mmax = self._validate_pct(markup_max_pct, "Biên lợi nhuận tối đa")
         if dmin is not None and dmax is not None and dmin > dmax:
             raise CustomerValidationError("Chiết khấu tối thiểu không được lớn hơn tối đa.")
         if mmin is not None and mmax is not None and mmin > mmax:
-            raise CustomerValidationError("Markup tối thiểu không được lớn hơn tối đa.")
+            raise CustomerValidationError("Biên lợi nhuận tối thiểu không được lớn hơn tối đa.")
         return dict(
             discount_min_pct=dmin, discount_max_pct=dmax,
             markup_min_pct=mmin, markup_max_pct=mmax,
