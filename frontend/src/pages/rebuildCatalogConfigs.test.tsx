@@ -82,10 +82,13 @@ describe("ô ĐVT lấy từ danh mục Đơn vị", () => {
     expect(f.refParams?.active).toBeUndefined();
   });
 
-  it("giấy không có ô đơn vị nào — máy chủ tự điền kg + tờ (24/10/2026)", () => {
+  it("giấy không có ô đơn vị sửa được — máy chủ tự điền kg + tờ (24/10/2026); bảng Đơn vị chuyển đổi chỉ đọc (15/12/2026)", () => {
     const keys = CFG_GIAY.fields.map((x) => x.key);
     expect(keys).not.toContain("don_vi_gia");
-    expect(keys).not.toContain("don_vi_them");
+    // Bảng của Giấy chỉ để xem: tờ do máy giữ, không có dòng trống để gõ, không gửi gì lên khi lưu.
+    const bang = CFG_GIAY.fields.find((x) => x.key === "don_vi_them");
+    expect(bang?.type).toBe("don-vi-chuyen-doi");
+    expect(bang?.chiDoc).toBe(true);
   });
 });
 

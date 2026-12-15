@@ -210,13 +210,6 @@ class _DanhSachCoTyLe(list):
     ty_le: dict
 
 
-def _ma_dvt(t: str, ctx: NguCanh) -> str:
-    co = ctx.nho("dvt_ma", lambda: {(d.ma or "").strip().lower()
-                                    for d in DonViDoRepository(ctx.db).all_rows()})
-    nguoc = ctx.nho("dvt_ma_theo_ten", lambda: DonViDoRepository(ctx.db).ma_theo_ten())
-    return t if t.lower() in co else nguoc.get(t.lower()) or quy_dvt(t, ctx)
-
-
 def _doc_dvt_them_vat_tu(gt: Any, ctx: NguCanh) -> list[str]:
     """Ô "ĐVT thêm" của Vật tư khác: tên đơn vị kèm tỷ lệ tuỳ chọn (`thùng=15; hộp`)."""
     ra = _DanhSachCoTyLe()
