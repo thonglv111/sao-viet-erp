@@ -735,11 +735,6 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
                 : `${config.nhanMa ?? "Mã"} hợp lệ!`}
             </span>
           )}
-          {isEdit && config.choSuaMa && (
-            <span style={{ fontSize: "12px", marginTop: "1px", color: "var(--ink-3, #6b6b6b)" }}>
-              Lệnh sản xuất và bài ghép đã lập vẫn giữ mã cũ.
-            </span>
-          )}
         </label>
         <label className="rc-field">
           <span className="rc-field__label">Tên <em>*</em></span>
