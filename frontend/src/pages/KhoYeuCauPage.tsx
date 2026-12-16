@@ -1685,6 +1685,8 @@ interface AllocBlock {
   thieu: number;
   /** XUẤT: dòng này được xuất quá tồn không (máy chủ quyết). */
   duocAm: boolean;
+  /** XUẤT: dòng này được lấy NHIỀU HƠN số còn phải cấp (máy chủ quyết, `line.duoc_vuot`). */
+  duocVuot: boolean;
   /** XUẤT: số xuất quá tồn, ĐƠN VỊ GỐC. Gửi thành dòng phiếu không chọn lô. */
   am: number;
   donGia: string;
@@ -1736,6 +1738,28 @@ function toLotPick(a: StockAllocationLine, catalog: StockLot[]): LotPick {
     khach_hang: a.khach_hang ?? null,
     canh_bao: a.canh_bao ?? null,
     chua_gia_goc: !!a.chua_gia_goc,
+  };
+}
+
+/** Lô còn hàng nhưng máy không tự chọn (đã đủ số xin): hiện trong bảng lô với số lấy 0. */
+function lotTuTonKho(x: StockLot): LotPick {
+  return {
+    lot_id: x.id,
+    ma_lo: x.ma_lo,
+    voucher_ma: x.voucher_ma ?? null,
+    ngay_nhap: x.ngay_nhap,
+    hsd: x.hsd,
+    vi_tri: x.vi_tri ?? null,
+    sl_con_lai: x.sl_con_lai,
+    so_luong: 0,
+    don_vi_goc: x.don_vi_goc ?? "",
+    kho_rong: x.kho_rong ?? 0,
+    kho_dai: x.kho_dai ?? 0,
+    don_gia_nhap: x.don_gia_nhap ?? null,
+    order_ma: null,
+    khach_hang: null,
+    canh_bao: null,
+    chua_gia_goc: false,
   };
 }
 
@@ -1894,6 +1918,7 @@ function VoucherCreateDrawer({
       lots: [],
       thieu: 0,
       duocAm: false,
+      duocVuot: !!l.duoc_vuot,
       am: 0,
       // Đơn giá NHẬP LẤY TỪ YÊU CẦU (người yêu cầu khai) — kho chỉ đọc, không sửa.
       donGia: l.don_gia != null ? String(l.don_gia) : "",
@@ -1949,6 +1974,12 @@ function VoucherCreateDrawer({
           if (b && r.alloc) {
             // Tự lấy lô theo FIFO/FEFO (goiYLo) — chỉ đọc, người dùng không chọn/sửa lô.
             b.lots = r.alloc.lines.map((a) => toLotPick(a, r.lots));
+            // Được lấy nhiều hơn số xin thì phải chọn được MỌI lô còn hàng của mặt hàng, không chỉ các lô
+            // máy tự chọn cho đủ số xin: lô mặc định hết mà thủ kho cần lấy thêm thì lấy ở lô khác.
+            if (b.line.duoc_vuot) {
+              const daCo = new Set(b.lots.map((x) => x.lot_id));
+              b.lots = [...b.lots, ...r.lots.filter((x) => !daCo.has(x.id) && x.sl_con_lai > 0).map(lotTuTonKho)];
+            }
             b.thieu = r.alloc.thieu;
             // Được xuất quá tồn thì mặc định cấp đủ: phần lô thiếu thành số xuất quá tồn.
             b.duocAm = !!r.alloc.duoc_xuat_am;
@@ -1995,7 +2026,8 @@ function VoucherCreateDrawer({
       // phải quy mốc về gốc rồi mới so, không thì vật tư có quy đổi (vd xin ram, lô lưu tờ) bị ép
       // "SL lấy" về 0 khi sửa tay (others gốc đã vượt sl_con_lai yêu cầu).
       const capGoc = b.line.sl_con_lai * (b.heSoVeGoc || 1);
-      if (others + next > capGoc) {
+      // Dòng được lấy nhiều hơn số xin: chỉ còn trần tồn của lô, không kéo số về mốc duyệt.
+      if (!b.duocVuot && others + next > capGoc) {
         next = Math.max(0, capGoc - others);
         warn = `Chỉ được cấp ${fmtQty(capGoc)} theo duyệt — muốn cấp thêm phải tạo yêu cầu mới.`;
       }
@@ -2003,7 +2035,7 @@ function VoucherCreateDrawer({
         ...b,
         touched: true,
         // Lấy thêm từ lô thì phần quá tồn co lại cho khỏi vượt số duyệt.
-        am: Math.min(b.am, Math.max(0, capGoc - others - next)),
+        am: b.duocVuot ? b.am : Math.min(b.am, Math.max(0, capGoc - others - next)),
         warn,
         warnLotId: warn ? lotId : null,
         lots: b.lots.map((x) => (x.lot_id === lotId ? { ...x, so_luong: next } : x)),
@@ -2015,7 +2047,7 @@ function VoucherCreateDrawer({
     patch(lineId, (b) => {
       const tran = Math.max(0, b.line.sl_con_lai * (b.heSoVeGoc || 1) - (tongLay(b) - b.am));
       const value = Number.isFinite(raw) ? Math.max(0, raw) : 0;
-      const qua = value > tran + 1e-9;
+      const qua = !b.duocVuot && value > tran + 1e-9;
       return {
         ...b,
         touched: true,
@@ -2129,7 +2161,7 @@ function VoucherCreateDrawer({
         return `"${b.matLabel}" chưa có khổ, ghi khổ rồi mới xuất quá tồn được.`;
       if (isNhap && b.cap > 0 && b.line.so_nhap_kho && !(soNhapKho(b) ?? 0))
         return `"${b.matLabel}": nhập số ${b.line.so_nhap_kho.ten} vào kho.`;
-      if (capped > b.line.sl_con_lai + 1e-9)
+      if (!b.duocVuot && capped > b.line.sl_con_lai + 1e-9)
         return "Ứng vượt số đã duyệt. Muốn cấp thêm thì phải tạo yêu cầu mới.";
       // Cấp/nhập ÍT HƠN còn phải cấp → bắt buộc LÝ DO (kho phản hồi).
       if (capped > 0 && capped < b.line.sl_con_lai - 1e-9 && !b.lyDo.trim())
@@ -2224,7 +2256,7 @@ function VoucherCreateDrawer({
 
   // XUẤT: kho gõ thẳng tổng ở ô "Cấp lần này" (đơn vị yêu cầu) — máy chia lại vào lô, không quá số duyệt.
   function capXuat(lineId: number, v: number) {
-    patch(lineId, (b) => rotLo(b, Math.max(0, Math.min(v, b.line.sl_con_lai)) * (b.heSoVeGoc || 1)));
+    patch(lineId, (b) => rotLo(b, Math.max(0, b.duocVuot ? v : Math.min(v, b.line.sl_con_lai)) * (b.heSoVeGoc || 1)));
   }
 
   const dongCan = blocks.filter((b) => b.line.sl_con_lai > 0);
@@ -2886,6 +2918,12 @@ function AllocRow({
               onChange={(n) => onCap(n ?? 0)}
               aria-label={`Số lượng cấp ${block.matLabel}, còn phải cấp ${fmtQty(l.sl_con_lai)} ${dvtYc}`}
             />
+          )}
+          {/* Lấy nhiều hơn số còn phải cấp: chỉ nói một câu, không cảnh báo, không chặn Lưu. */}
+          {!isNhap && !settled && cappedTon - l.sl_con_lai > 1e-9 && (
+            <div className="kna-hang__phu" style={{ justifyContent: "flex-end" }}>
+              Nhiều hơn yêu cầu {fmtQty(Math.round((cappedTon - l.sl_con_lai) * 1000) / 1000)} {dvtYc}
+            </div>
           )}
         </td>
         {!isNhap && (

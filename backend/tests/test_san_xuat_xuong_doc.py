@@ -220,3 +220,34 @@ def test_lan_can_khong_loc_trang_thai_cho_cung_ket_qua_hai_duong(db, hai_lenh):
     assert gon == day_du
     r = xuong.lan_can(db, _xem(db), loc, day_du[0])
     assert r["vi_tri"] == 1 and r["sau_id"] == (day_du[1] if len(day_du) > 1 else None)
+
+
+def test_loc_khach_hang_va_so_dem_theo_khach(db, hai_lenh, customer):
+    """Điều kiện Khách hàng của nút Lọc (15/12/2026): lọc ở máy chủ, số mỗi khách đếm trên tập đã lọc
+    nhưng bỏ chính điều kiện khách — chọn khách không làm số của khách khác về 0."""
+    _to, a, b = hai_lenh
+    u = _xem(db)
+    r = xuong.danh_sach(db, u, xuong.Loc())
+    assert r["khach_loc"] == [{"id": customer.id, "ten": customer.name, "so": 2}]
+    assert all(d["ngay_tao"] is not None for d in r["items"])
+    r = xuong.danh_sach(db, u, xuong.Loc(khach_hang_id=customer.id))
+    assert {d["lsx_id"] for d in r["items"]} == {a.id, b.id}
+    r = xuong.danh_sach(db, u, xuong.Loc(khach_hang_id=customer.id + 9999))
+    assert r["total"] == 0 and r["facets"]["tong"] == 0
+    assert r["khach_loc"][0]["so"] == 2
+    # Lệnh trước / sau đi đúng tập đã lọc theo khách.
+    assert xuong.lan_can(db, u, xuong.Loc(khach_hang_id=customer.id + 9999), a.id)["vi_tri"] is None
+
+
+def test_loc_cong_doan_dang_lam(db, hai_lenh):
+    to, a, b = hai_lenh
+    u = _xem(db)
+    r = xuong.danh_sach(db, u, xuong.Loc())
+    ten = {d["lsx_id"]: d["buoc_dang_lam"]["ten"] for d in r["items"]}
+    assert sum(g["so"] for g in r["buoc_loc"]) == 2
+    assert {g["ten"] for g in r["buoc_loc"]} == set(ten.values())
+    r = xuong.danh_sach(db, u, xuong.Loc(buoc=ten[a.id]))
+    assert a.id in {d["lsx_id"] for d in r["items"]}
+    assert all(d["buoc_dang_lam"]["ten"] == ten[a.id] for d in r["items"])
+    assert xuong.danh_sach(db, u, xuong.Loc(buoc="Không có công đoạn này"))["total"] == 0
+    assert xuong.lan_can(db, u, xuong.Loc(buoc="Không có công đoạn này"), a.id)["vi_tri"] is None

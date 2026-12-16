@@ -15,6 +15,9 @@ export function useLocMan<T>(
   /** Khoá nhớ riêng khi MỘT màn có nhiều tab danh sách, mỗi tab một bộ lọc (vd Chấm công: Nhật
    *  ký / Đi muộn / Chỉnh công) — không có thì tab này nhận nhầm bộ lọc của tab kia. */
   khoaNho: string = man,
+  /** Bỏ phần không nên nhớ khi lấy lại từ bộ nhớ (vd lệnh đang mở: vào lại màn từ thanh bên phải ra danh
+   *  sách). URL vẫn thắng nguyên vẹn. */
+  khiLayLai?: (t: T) => T,
 ): [T, (t: T) => void] {
   // URL thắng bộ nhớ: mở từ link / tải lại trang thì thấy đúng bộ lọc trên link.
   const [tt, setTt] = useState<T>(() => {
@@ -24,7 +27,9 @@ export function useLocMan<T>(
       nho.set(khoaNho, t);
       return t;
     }
-    return (nho.get(khoaNho) as T | undefined) ?? macDinh;
+    const daNho = nho.get(khoaNho) as T | undefined;
+    if (daNho === undefined) return macDinh;
+    return khiLayLai ? khiLayLai(daNho) : daNho;
   });
   useDongBoUrl(man, lenUrl(tt));
   const dat = useCallback(

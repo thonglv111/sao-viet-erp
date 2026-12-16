@@ -1,36 +1,40 @@
-// Hộp "Ghi sản lượng" của màn Sản xuất tại xưởng — kế toán nhập từ tờ giấy xưởng gửi lên.
-// Khác BatchForm của bàn tổ: không người làm, không giờ, không khoán; thêm NGÀY LÀM (ngày ghi trên tờ).
-// Bố cục bám ảnh tham khảo: Ngày làm một hàng, Số tốt và Số hỏng cạnh nhau, rồi Ghi chú.
-// Trần, cổng đầu vào, ngày sau hôm nay và mọi câu lỗi đều do máy chủ trả, hộp chỉ hiện nguyên văn.
-import { useState } from "react";
-import type { SxKetQuaNhanh, SxTranGhi } from "../../api/client";
+// Ghi sản lượng TẠI CHỖ (15/12/2026): kế toán chép từ tờ giấy xưởng gửi lên ngay dưới số liệu của bước, không mở
+// hộp. Một dải: ngày, Tốt, Hỏng, ghi chú, nút Ghi; nhãn nằm trong ô, số còn ghi được là chữ mờ trong ô Tốt. Ghi xong ô số trống lại, ngày giữ nguyên, con trỏ
+// về ô Số tốt để chép tờ tiếp theo. Trần (`conGhi`) do máy chủ tính; gõ quá thì báo ngay và khoá nút, máy chủ vẫn
+// là nơi chặn cuối cùng (câu lỗi của máy chủ hiện nguyên văn dưới hàng ô).
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ChonNgay, ymdCuaNgay } from "../../components/ChonNgay";
 import { OGoDinhDang } from "../../components/OGoDinhDang";
+import { Icon } from "../../components/Icons";
 import { nhanChangLenh } from "../lsxBuoc";
 import { num } from "../keHoachSxShared";
-import { ThsxHop } from "../thsx/ThsxHop";
 import type { HanhDongXuong } from "./useHanhDongXuong";
 
-const toNum = (s: string) => {
+/** "1.250" / "1250,5" thành số; chữ rỗng thành NaN. */
+export function docSo(s: string): number {
+  if (s.trim() === "") return NaN;
   const n = Number(s.replace(/\./g, "").replace(",", "."));
   return Number.isFinite(n) ? n : NaN;
-};
+}
 
-export function HopGhiSanLuongXuong({
-  congViecId, tenBuoc, donVi, donViTinhLenh, tranGhi, ngayMacDinh, hd, onDong, onXong,
-}: {
+/** Đọc hai ô số của hàng ghi. Hỏng để trống là 0. `vuot` > 0 khi số tốt quá số còn ghi được máy chủ báo. */
+export function kiemGhi(soChu: string, hongChu: string, conGhi: number | null) {
+  const tot = docSo(soChu);
+  const hong = hongChu.trim() === "" ? 0 : docSo(hongChu);
+  const daGo = Number.isFinite(tot) && tot >= 0 && Number.isFinite(hong) && hong >= 0 && tot + hong > 0;
+  const vuot = conGhi != null && Number.isFinite(tot) && tot > conGhi + 1e-9 ? tot - conGhi : 0;
+  return { tot, hong, daGo, vuot };
+}
+
+export function GhiSanLuongTaiCho({ congViecId, donVi, donViTinhLenh, conGhi, ngayMacDinh, hd, onDaGhi }: {
   congViecId: number;
-  tenBuoc: string;
   donVi: string | null;
   /** Đơn vị tính của sản phẩm trên lệnh — chặng thành phẩm gọi bằng chữ này. */
   donViTinhLenh?: string | null;
-  tranGhi: SxTranGhi | null;
-  /** Ngày làm của lần ghi trước trong phiên nhập — nhập liền nhiều tờ cùng ngày khỏi chọn lại. */
+  conGhi: number | null;
   ngayMacDinh?: string;
   hd: HanhDongXuong;
-  onDong: () => void;
-  /** Ghi xong: `ngay` giữ cho lần ghi tiếp. */
-  onXong: (ketQua: SxKetQuaNhanh[], ngay: string) => void;
+  onDaGhi: (ngay: string) => void;
 }) {
   const homNay = ymdCuaNgay(new Date());
   const [ngay, setNgay] = useState(ngayMacDinh || homNay);
@@ -38,72 +42,55 @@ export function HopGhiSanLuongXuong({
   const [hong, setHong] = useState("");
   const [ghiChu, setGhiChu] = useState("");
   const [loi, setLoi] = useState<string | null>(null);
+  const oSo = useRef<HTMLInputElement>(null);
 
-  const donViHienThi = donVi ? nhanChangLenh(donVi, donViTinhLenh) : "";
-  const n = toNum(so);
-  const h = hong.trim() === "" ? 0 : toNum(hong);
-  const daGo = so.trim() !== "" && Number.isFinite(n) && n >= 0 && Number.isFinite(h) && h >= 0;
+  const dv = donVi ? nhanChangLenh(donVi, donViTinhLenh) : "";
+  const { tot, hong: h, daGo, vuot } = kiemGhi(so, hong, conGhi);
+  const duocGhi = daGo && vuot === 0 && !!ngay && !hd.busy;
 
   async function luu() {
-    if (!daGo || hd.busy) return;
+    if (!duocGhi) return;
     setLoi(null);
     const r = await hd.ghiSanLuong(congViecId, {
-      tong: n + h, tot: n, hong: h, don_vi: donVi, ghi_chu: ghiChu.trim() || null, ngay_lam: ngay,
+      tong: tot + h, tot, hong: h, don_vi: donVi, ghi_chu: ghiChu.trim() || null, ngay_lam: ngay,
     });
-    if ("loi" in r) setLoi(r.loi);
-    else onXong(r.ketQua, ngay);
+    if ("loi" in r) { setLoi(r.loi); return; }
+    setSo(""); setHong(""); setGhiChu("");
+    onDaGhi(ngay);
+    oSo.current?.focus();
   }
+  const enter = (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void luu(); } };
 
+  const goiY = conGhi != null ? `còn ${num(conGhi)}` : undefined;
   return (
-    <ThsxHop
-      tieuDe="Ghi sản lượng"
-      phuDe={tenBuoc}
-      co="hep"
-      nutChinh="Ghi"
-      nutChinhKhoa={!daGo}
-      dangGui={hd.busy}
-      loi={loi}
-      phimTat="Ctrl + Enter để ghi"
-      onPhimTat={luu}
-      onDong={onDong}
-      onChinh={luu}
-    >
-      <div className="sxx-ghi">
-        <label className="sxx-ghi__o">
-          <span>Ngày làm</span>
-          <ChonNgay value={ngay} onChange={setNgay} max={homNay} required aria-label="Ngày làm" />
-        </label>
-        <div className="sxx-ghi__hai">
-          <label className="sxx-ghi__o">
-            <span>Số tốt</span>
-            <span className="sxx-ghi__ovuong">
-              <OGoDinhDang
-                className="sxx-ghi__so" inputMode="decimal" autoFocus value={so}
-                aria-label="Số tốt"
-                onChange={(e) => setSo(e.target.value.replace(/[^\d.,]/g, ""))}
-              />
-              {donViHienThi && <span className="sxx-ghi__dv">{donViHienThi}</span>}
-            </span>
-          </label>
-          <label className="sxx-ghi__o">
-            <span>Số hỏng <small>không bắt buộc</small></span>
-            <span className="sxx-ghi__ovuong">
-              <OGoDinhDang
-                className="sxx-ghi__so" inputMode="decimal" value={hong} aria-label="Số hỏng" placeholder="0"
-                onChange={(e) => setHong(e.target.value.replace(/[^\d.,]/g, ""))}
-              />
-              {donViHienThi && <span className="sxx-ghi__dv">{donViHienThi}</span>}
-            </span>
-          </label>
-        </div>
-        {tranGhi && (
-          <p className="sxx-ghi__tran">Còn ghi được {num(tranGhi.con_ghi_duoc)} {donViHienThi}. Số hỏng không tính vào số này.</p>
-        )}
-        <label className="sxx-ghi__o">
-          <span>Ghi chú <small>không bắt buộc</small></span>
-          <textarea rows={2} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} aria-label="Ghi chú" />
-        </label>
-      </div>
-    </ThsxHop>
+    <form className="sxx-ghi" aria-label="Ghi sản lượng" onSubmit={(e) => { e.preventDefault(); void luu(); }}>
+      <span className="sxx-ghi__ngay">
+        <ChonNgay value={ngay} onChange={setNgay} max={homNay} required aria-label="Ngày làm" title="Ngày làm" />
+      </span>
+      <label className={`sxx-ghi__khung sxx-ghi__khung--so${vuot > 0 ? " sai" : ""}`}
+        title={conGhi != null ? `Còn ghi được ${num(conGhi)} ${dv}` : undefined}>
+        <span className="sxx-ghi__nhan">Tốt</span>
+        <OGoDinhDang ref={oSo} className="sxx-ghi__so" inputMode="decimal" value={so} aria-label="Số tốt" placeholder={goiY}
+          onKeyDown={enter} onChange={(e) => setSo(e.target.value.replace(/[^\d.,]/g, ""))} />
+        {dv && <span className="sxx-ghi__dv">{dv}</span>}
+      </label>
+      <label className="sxx-ghi__khung sxx-ghi__khung--so">
+        <span className="sxx-ghi__nhan">Hỏng</span>
+        <OGoDinhDang className="sxx-ghi__so" inputMode="decimal" value={hong} aria-label="Số hỏng" placeholder="0"
+          onKeyDown={enter} onChange={(e) => setHong(e.target.value.replace(/[^\d.,]/g, ""))} />
+        {dv && <span className="sxx-ghi__dv">{dv}</span>}
+      </label>
+      <label className="sxx-ghi__khung sxx-ghi__khung--gc">
+        <input className="sxx-ghi__chu" value={ghiChu} aria-label="Ghi chú" placeholder="Ghi chú" onKeyDown={enter}
+          onChange={(e) => setGhiChu(e.target.value)} />
+      </label>
+      <button type="submit" className="sxx-nut sxx-nut--toi sxx-ghi__nut" disabled={!duocGhi}>
+        <Icon name="edit" size={15} /><span>{hd.busy ? "Đang ghi…" : "Ghi sản lượng"}</span>
+      </button>
+      {vuot > 0 && (
+        <p className="sxx-ghi__goi sai" role="alert">Quá {num(vuot)} {dv} so với số còn ghi được ({num(conGhi ?? 0)} {dv}).</p>
+      )}
+      {loi && <p className="sxx-ghi__goi sai" role="alert">{loi}</p>}
+    </form>
   );
 }

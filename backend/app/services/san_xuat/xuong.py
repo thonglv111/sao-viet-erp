@@ -49,6 +49,9 @@ class Loc:
     co_viec_can_ghi: bool = False
     cho_vat_tu: bool = False
     loi_kcs_cho_xem: bool = False
+    # Điều kiện của nút Lọc (15/12/2026): khách hàng của đơn, tên công đoạn ĐANG LÀM (bước hiện tại).
+    khach_hang_id: int | None = None
+    buoc: str | None = None
     tu_ngay: date | None = None
     den_ngay: date | None = None
     moc: str = "tao"
@@ -169,7 +172,9 @@ def _soi(db: Session, bc: BoiCanh, song: list[int]) -> dict[int, _Info]:
     return ra
 
 
-def _dat(info: _Info, loc: Loc, *, bo_trang_thai: bool = False, bo_chip: bool = False) -> bool:
+def _dat(info: _Info, loc: Loc, *, bo_trang_thai: bool = False, bo_chip: bool = False,
+         khach: dict[int, tuple[int, str]] | None = None, lsx_id: int | None = None,
+         bo_khach: bool = False, bo_buoc: bool = False) -> bool:
     if not bo_trang_thai and loc.trang_thai and info.trang_thai not in loc.trang_thai:
         return False
     if not bo_chip:
@@ -179,7 +184,28 @@ def _dat(info: _Info, loc: Loc, *, bo_trang_thai: bool = False, bo_chip: bool = 
             return False
         if loc.loi_kcs_cho_xem and not info.loi_kcs_cho_xem:
             return False
+    if not bo_khach and loc.khach_hang_id is not None:
+        if khach is None or (khach.get(lsx_id) or (None,))[0] != loc.khach_hang_id:
+            return False
+    if not bo_buoc and loc.buoc and (info.buoc_ten or "") != loc.buoc:
+        return False
     return True
+
+
+def _khach_cua(db: Session, ids: list[int]) -> dict[int, tuple[int, str]]:
+    """{lsx_id: (id khách, tên khách)} của đơn gốc — một câu cho cả tập (lọc và đếm theo khách)."""
+    if not ids:
+        return {}
+    from ...models.customer import Customer
+    from ...models.order import Order
+
+    rows = db.execute(
+        select(Lsx.id, Customer.id, Customer.name)
+        .join(Order, Order.id == Lsx.order_id)
+        .join(Customer, Customer.id == Order.customer_id)
+        .where(Lsx.id.in_(ids))
+    ).all()
+    return {int(i): (int(c), n or "") for i, c, n in rows}
 
 
 def _khoa(nhe: LenhNhe, sap_xep: str) -> tuple:
@@ -202,8 +228,11 @@ def _loc_va_sap(db: Session, loc: Loc, *, can_thong_tin: bool = True):
     )).scalars())
     nhe, da_giao_het = ds_lenh._tach_da_giao_het(db, ids)
     song = [i for i in ids if i not in da_giao_het]
+    khach = _khach_cua(db, ids)
     if not can_thong_tin:
         sap = loc.sap_xep if loc.sap_xep in SAP_XEP else "gap"
+        if loc.khach_hang_id is not None:
+            ids = [i for i in ids if (khach.get(i) or (None,))[0] == loc.khach_hang_id]
         return sorted(ids, key=lambda i: _khoa(nhe[i], sap)), nhe, {}, None, set(song), {}
     bc = boi_canh.nap(db, song)
     info = _soi(db, bc, song)
@@ -216,20 +245,34 @@ def _loc_va_sap(db: Session, loc: Loc, *, can_thong_tin: bool = True):
         "tong": 0, TT_DANG_LAM: 0, TT_TAM_DUNG: 0, TT_CHUA_BAT_DAU: 0, TT_HOAN_THANH: 0,
         "co_viec_can_ghi": 0, "cho_vat_tu": 0, "loi_kcs_cho_xem": 0,
     }
+    dem_khach: dict[int, list] = {}
+    dem_buoc: dict[str, int] = {}
+    kw = {"khach": khach}
     for i in ids:
         f = info[i]
-        # Mỗi số bỏ chiều lọc CỦA CHÍNH NÓ: chip trạng thái đếm khi áp ba chip nhanh, chip nhanh
-        # đếm khi áp trạng thái — bấm một chip không làm số của chip kia nhảy lung tung.
-        if _dat(f, loc, bo_trang_thai=True):
+        # Mỗi số bỏ chiều lọc CỦA CHÍNH NÓ: chip trạng thái đếm khi áp các điều kiện khác, khách đếm khi áp
+        # trạng thái... — chọn một điều kiện không làm số của điều kiện kia nhảy lung tung.
+        if _dat(f, loc, bo_trang_thai=True, lsx_id=i, **kw):
             facets["tong"] += 1
             facets[f.trang_thai] += 1
-        if _dat(f, loc, bo_chip=True):
+        if _dat(f, loc, bo_chip=True, lsx_id=i, **kw):
             for k in ("co_viec_can_ghi", "cho_vat_tu", "loi_kcs_cho_xem"):
                 if getattr(f, k):
                     facets[k] += 1
-    loc_ids = [i for i in ids if _dat(info[i], loc)]
+        if i in khach and _dat(f, loc, bo_khach=True, lsx_id=i, **kw):
+            cid, ten = khach[i]
+            dem_khach.setdefault(cid, [ten, 0])[1] += 1
+        if f.buoc_ten and _dat(f, loc, bo_buoc=True, lsx_id=i, **kw):
+            dem_buoc[f.buoc_ten] = dem_buoc.get(f.buoc_ten, 0) + 1
+    gia_tri = {
+        "khach": sorted(({"id": cid, "ten": t, "so": n} for cid, (t, n) in dem_khach.items()),
+                        key=lambda d: (-d["so"], d["ten"])),
+        "buoc": sorted(({"ten": t, "so": n} for t, n in dem_buoc.items()), key=lambda d: (-d["so"], d["ten"])),
+    }
+    loc_ids = [i for i in ids if _dat(info[i], loc, lsx_id=i, **kw)]
     sap = loc.sap_xep if loc.sap_xep in SAP_XEP else "gap"
     loc_ids.sort(key=lambda i: _khoa(nhe[i], sap))
+    facets["_gia_tri"] = gia_tri  # type: ignore[assignment]
     return loc_ids, nhe, info, bc, set(song), facets
 
 
@@ -247,6 +290,7 @@ def _dong(bc: BoiCanh, i: int, f: _Info) -> dict:
         "don_vi": lsx.don_vi_tinh,
         "han_giao": lsx.han_giao_khach,
         "gap": bool(lsx.is_rush),
+        "ngay_tao": lsx.created_at,
         # Lệnh đã xong hết không còn bước đang làm: vẫn nói "xong 5/5" thay vì để trống.
         "buoc_dang_lam": ({"ten": f.buoc_ten or "", "vi_tri": f"xong {f.xong}/{f.tong}"} if f.tong else None),
         "trang_thai": f.trang_thai,
@@ -262,6 +306,7 @@ def danh_sach(db: Session, user, loc: Loc, *, page: int = 1, page_size: int = PA
     page = max(1, page)
     page_size = max(1, min(page_size, PAGE_SIZE_TOI_DA))
     ids, _nhe, info, bc, song, facets = _loc_va_sap(db, loc)
+    gia_tri = facets.pop("_gia_tri")
     dau = (page - 1) * page_size
     trang = ids[dau:dau + page_size]
     ngoai = [i for i in trang if i not in song]
@@ -276,13 +321,17 @@ def danh_sach(db: Session, user, loc: Loc, *, page: int = 1, page_size: int = PA
         "page": page,
         "page_size": page_size,
         "facets": facets,
+        # Giá trị của điều kiện Khách hàng / Công đoạn đang làm trong nút Lọc, kèm số lệnh (tập đã lọc,
+        # bỏ chính điều kiện đó).
+        "khach_loc": gia_tri["khach"],
+        "buoc_loc": gia_tri["buoc"],
     }
 
 
 def lan_can(db: Session, user, loc: Loc, lsx_id: int) -> dict:
     """Lệnh liền trước / liền sau trong ĐÚNG tập đã lọc + sắp của danh sách (qua ranh trang)."""
     quyen_xuong.gate(db, user, quyen_xuong.XEM)
-    can = bool(loc.trang_thai or loc.co_viec_can_ghi or loc.cho_vat_tu or loc.loi_kcs_cho_xem)
+    can = bool(loc.trang_thai or loc.co_viec_can_ghi or loc.cho_vat_tu or loc.loi_kcs_cho_xem or loc.buoc)
     ids, *_ = _loc_va_sap(db, loc, can_thong_tin=can)
     if lsx_id not in ids:
         return {"vi_tri": None, "tong": len(ids), "truoc_id": None, "sau_id": None}

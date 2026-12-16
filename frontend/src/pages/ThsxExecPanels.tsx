@@ -1819,10 +1819,21 @@ export function VatTuSection({
       // nghị và phiếu kho đầy đủ: người nhập hộ chỉ cần biết món nào đủ, món nào chờ kho.
       <section className="sxx-khoi sxx-vtk" aria-label="Vật tư">
         <div className="sxx-khoi__dau">
-          <Icon name="box" size={18} />
-          <h2>Vật tư</h2>
-          <span className="sxx-gian" />
+          <h2 className="sxx-khoi__tieu">Vật tư</h2>
           {tomTat && <span className="sxx-khoi__tom">{tomTat}</span>}
+          <span className="sxx-gian" />
+          {/* Hai nút ở đầu khối, gửi cho công đoạn đang chọn (`tenBuoc`): không thêm hàng chân khối. */}
+          {canAssign && cta != null && (
+            <Button variant="secondary" onClick={() => setFormMode(cta)} disabled={busy} aria-haspopup="dialog"
+              title={tenBuoc ? `Xin vật tư cho ${tenBuoc}` : undefined}>
+              <Icon name="plus" size={16} />Xin vật tư{tenBuoc ? ` cho ${tenBuoc}` : ""}
+            </Button>
+          )}
+          {canAssign && (
+            <Button variant="secondary" onClick={() => setFormMode("nhap_lai")} disabled={busy} aria-haspopup="dialog">
+              <Icon name="rotateCcw" size={16} />Trả vật tư thừa
+            </Button>
+          )}
         </div>
         {cap.du_lieu_cu && (
           <div className="thsx-bao thsx-bao--vang thsx-b-bao" role="status">
@@ -1830,18 +1841,6 @@ export function VatTuSection({
           </div>
         )}
         {giua}
-        {canAssign && (
-          <div className="sxx-vtk__chan">
-            {cta != null && (
-              <Button variant="secondary" onClick={() => setFormMode(cta)} disabled={busy} aria-haspopup="dialog">
-                <Icon name="plus" size={16} />Xin vật tư
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => setFormMode("nhap_lai")} disabled={busy} aria-haspopup="dialog">
-              <Icon name="rotateCcw" size={16} />Trả vật tư thừa
-            </Button>
-          </div>
-        )}
       </section>
     ) : (
     <section className="thsx-b-sec">

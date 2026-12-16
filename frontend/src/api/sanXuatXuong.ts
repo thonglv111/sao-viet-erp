@@ -15,6 +15,7 @@ export interface LenhXuongDong {
   don_vi: string | null;
   han_giao: string | null;
   gap: boolean;
+  ngay_tao: string | null;
   /** `ten` rỗng khi lệnh đã xong hết (không còn bước đang làm): chỉ còn "xong 5/5". */
   buoc_dang_lam: { ten: string; vi_tri: string } | null;
   trang_thai: TrangThaiLenhXuong;
@@ -31,6 +32,9 @@ export interface LenhXuongList {
   page: number;
   page_size: number;
   facets: Record<string, number>;
+  /** Giá trị điều kiện Khách hàng / Công đoạn đang làm của nút Lọc, kèm số lệnh (máy chủ đếm). */
+  khach_loc?: { id: number; ten: string; so: number }[];
+  buoc_loc?: { ten: string; so: number }[];
 }
 
 /** Bộ lọc danh sách — cũng là bộ lọc của `lan-can`, để Trước/Sau đi đúng tập đang xem. */
@@ -40,6 +44,8 @@ export interface LocLenhXuong {
   co_viec_can_ghi?: boolean;
   cho_vat_tu?: boolean;
   loi_kcs_cho_xem?: boolean;
+  khach_hang_id?: number;
+  buoc?: string;
   tu_ngay?: string;
   den_ngay?: string;
   moc?: "tao" | "han_giao";
@@ -126,6 +132,8 @@ function thamSo(loc: LocLenhXuong, them: Record<string, string | number | undefi
   if (loc.co_viec_can_ghi) s.set("co_viec_can_ghi", "true");
   if (loc.cho_vat_tu) s.set("cho_vat_tu", "true");
   if (loc.loi_kcs_cho_xem) s.set("loi_kcs_cho_xem", "true");
+  if (loc.khach_hang_id != null) s.set("khach_hang_id", String(loc.khach_hang_id));
+  if (loc.buoc) s.set("buoc", loc.buoc);
   if (loc.tu_ngay) s.set("tu_ngay", loc.tu_ngay);
   if (loc.den_ngay) s.set("den_ngay", loc.den_ngay);
   if (loc.moc) s.set("moc", loc.moc);

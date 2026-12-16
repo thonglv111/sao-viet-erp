@@ -5,7 +5,7 @@ import { useNapTenDonVi } from "../tenDonVi";
 import { useCallback, useMemo } from "react";
 import type { LocLenhXuong, TrangThaiLenhXuong } from "../../api/sanXuatXuong";
 import { useLocMan } from "../thanh-loc/useLocMan";
-import { khoangKy, kyLenUrl, kyTuUrl, type KyDS } from "../thanh-loc/ky-danh-sach";
+import { khoangKy, kyLenUrl, kyTuUrl, soLenUrl, soTuUrl, type KyDS } from "../thanh-loc/ky-danh-sach";
 import { ChiTietLenhXuong } from "./ChiTietLenhXuong";
 import { DanhSachLenhXuong, MOC_XUONG } from "./DanhSachLenhXuong";
 import "../rebuild-catalog.css";
@@ -17,17 +17,21 @@ export interface ManXuong {
   lsx: number | null;
   q: string;
   tt: TrangThaiLenhXuong[];
-  ghi: boolean;
-  vt: boolean;
-  kcs: boolean;
-  /** Kỳ lọc theo hạn giao khách (hoặc ngày tạo lệnh). */
+  /** Điều kiện "Cần lo" của nút Lọc: có việc cần ghi / chờ vật tư / lỗi KCS chờ xem (một lúc một cái). */
+  lo?: CanLo;
+  /** Khách hàng của đơn gốc. */
+  khach?: number;
+  /** Tên công đoạn đang làm (bước hiện tại của lệnh). */
+  buoc?: string;
+  /** Kỳ lọc theo ngày tạo lệnh (hoặc hạn giao khách). */
   ky: KyDS;
 }
 
-const MOC_MAC_DINH = "han_giao";
-const MAN_TRONG: ManXuong = {
-  lsx: null, q: "", tt: [], ghi: false, vt: false, kcs: false, ky: { loai: "tat_ca", moc: MOC_MAC_DINH },
-};
+export type CanLo = "ghi" | "vt" | "kcs";
+const CAN_LO: CanLo[] = ["ghi", "vt", "kcs"];
+
+const MOC_MAC_DINH = "tao";
+export const MAN_TRONG: ManXuong = { lsx: null, q: "", tt: [], ky: { loai: "tat_ca", moc: MOC_MAC_DINH } };
 const TRANG_THAI_HOP_LE: TrangThaiLenhXuong[] = ["chua_bat_dau", "dang_lam", "tam_dung", "hoan_thanh"];
 
 const docMan = (p: URLSearchParams): ManXuong => {
@@ -37,9 +41,9 @@ const docMan = (p: URLSearchParams): ManXuong => {
     q: p.get("q") ?? "",
     tt: (p.get("tt") ?? "").split(",").filter((t): t is TrangThaiLenhXuong =>
       (TRANG_THAI_HOP_LE as string[]).includes(t)),
-    ghi: p.get("ghi") === "1",
-    vt: p.get("vt") === "1",
-    kcs: p.get("kcs") === "1",
+    lo: (CAN_LO as string[]).includes(p.get("lo") ?? "") ? (p.get("lo") as CanLo) : undefined,
+    khach: soTuUrl(p.get("khach")),
+    buoc: p.get("buoc") || undefined,
     ky: kyTuUrl(p, MOC_XUONG.map(([m]) => m), MOC_MAC_DINH),
   };
 };
@@ -47,9 +51,9 @@ const ghiMan = (m: ManXuong) => ({
   lsx: m.lsx != null ? String(m.lsx) : undefined,
   q: m.q || undefined,
   tt: m.tt.length ? m.tt.join(",") : undefined,
-  ghi: m.ghi ? "1" : undefined,
-  vt: m.vt ? "1" : undefined,
-  kcs: m.kcs ? "1" : undefined,
+  lo: m.lo,
+  khach: soLenUrl(m.khach),
+  buoc: m.buoc || undefined,
   ...kyLenUrl(m.ky, MOC_MAC_DINH),
 });
 
@@ -60,15 +64,21 @@ export function locTuMan(m: ManXuong): LocLenhXuong {
     ...(k ? { tu_ngay: k.tu, den_ngay: k.den, moc: m.ky.moc as "tao" | "han_giao" } : {}),
     q: m.q || undefined,
     trang_thai: m.tt.length ? m.tt : undefined,
-    co_viec_can_ghi: m.ghi || undefined,
-    cho_vat_tu: m.vt || undefined,
-    loi_kcs_cho_xem: m.kcs || undefined,
+    co_viec_can_ghi: m.lo === "ghi" || undefined,
+    cho_vat_tu: m.lo === "vt" || undefined,
+    loi_kcs_cho_xem: m.lo === "kcs" || undefined,
+    khach_hang_id: m.khach,
+    buoc: m.buoc,
   };
 }
 
+const boLenhDangMo = (m: ManXuong): ManXuong => ({ ...m, lsx: null });
+
 export function SanXuatXuongPage({ eventTick, onXemCongViec }: { eventTick?: number; onXemCongViec?: (id: number | null) => void }) {
   useNapTenDonVi();   // nhãn đơn vị/chặng ("tờ in", "thành phẩm") — không nạp thì hiện mã thô "to", "cai"
-  const [man, setMan] = useLocMan("san-xuat-xuong", MAN_TRONG, docMan, ghiMan);
+  // Bộ nhớ theo màn chỉ giữ bộ lọc, không giữ lệnh đang mở: vào từ thanh bên luôn ra danh sách. Chỉ URL có
+  // sẵn `lsx` (dán link, F5, Lệnh trước / sau) mới mở thẳng một lệnh.
+  const [man, setMan] = useLocMan("san-xuat-xuong", MAN_TRONG, docMan, ghiMan, "san-xuat-xuong", boLenhDangMo);
   const loc = useMemo(() => locTuMan(man), [man]);
   const moLenh = useCallback((id: number | null) => setMan({ ...man, lsx: id }), [man, setMan]);
 

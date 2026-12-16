@@ -40,37 +40,56 @@ xong tự đề xuất giao sang bước sau (`_tu_de_xuat_giao`), khác tổ th
 - Lần ghi có ô Ngày làm theo tờ giấy (hiện máy chủ không cho lùi giờ); người nhập và giờ nhập thật vẫn do máy ghi.
 - Gác quyền theo tổ (`quyen_to`) không áp vì việc không có tổ ⇒ thay bằng dòng quyền của module mới.
 
-## Giao diện đã chốt: bản bám ảnh tham khảo (15/12/2026)
+## Giao diện đã chốt (15/12/2026, làm thẳng trong code)
 
-Sau hai vòng làm gọn bị chê (càng xa ảnh tham khảo càng tệ), chủ dự án chốt bản bám sát ba ảnh `ban-tham-khao-*.png`:
-mockup `docs/mockups/san-xuat-tai-xuong-bam-anh.html`, ảnh `ba-lenh-1440.png`, `ba-lenh-375.png`, `ba-hop-ghi-1440.png`.
-Chủ dự án: "mọi thứ oki", trừ quy cách in.
+Bản bám ảnh tham khảo (thẻ công đoạn ngang, khung Thao tác bên phải, hộp Ghi sản lượng, thanh nút dính đáy trên điện
+thoại) đã bỏ: chủ dự án chê to, thưa, nhiều khoảng trắng. Bản hiện tại làm thẳng trong code, mật độ ngang danh sách lệnh
+(chữ 13 đến 14px, số chỉ nhỉnh hơn chữ một chút, đệm khối 12 đến 16px). Ảnh: `docs/mockups/tham-khao-san-xuat-mot-nguoi-nhap/that-moi-*.png`.
+Không tràn ngang từ 375 đến 1920px, kể cả trình duyệt phóng 125%.
+
+Vào màn từ thanh bên luôn ra danh sách. Chỉ đường dẫn có sẵn `lsx` (dán link, tải lại trang, Lệnh trước / sau) mới mở
+thẳng một lệnh; bộ nhớ theo màn chỉ giữ bộ lọc, không giữ lệnh đang mở.
+
+Danh sách lệnh theo khuôn chung mọi danh sách bản ghi: hàng lọc nhanh trạng thái kèm số (Tất cả, Chưa bắt đầu, Đang
+làm, Tạm dừng, Hoàn thành), ô tìm, nút kỳ (mặc định Mọi thời gian, mốc Ngày tạo lệnh hoặc Hạn giao khách), nút Lọc với
+Trạng thái, Cần lo (Có việc cần ghi, Chờ vật tư, Lỗi KCS chờ xem), Khách hàng, Công đoạn đang làm, mỗi giá trị kèm số;
+nút Cột (ẩn, xếp, kéo rộng, ghim cột). Cột: Mã lệnh (thẻ Gấp), Ngày tạo, Sản phẩm, Khách hàng, Số lượng, Hạn giao, Bước
+đang làm (kèm "xong 2/7"), Trạng thái (kèm thẻ Lỗi KCS), Vật tư, Ghi chú. Tìm, lọc, đếm, phân trang ở máy chủ; chân bảng
+`PhanTrangDayDu`, 25 dòng một trang.
 
 Trang một lệnh, từ trên xuống:
 
-1. Hàng đầu: Quay lại danh sách, Lệnh trước, Lệnh sau.
-2. Đầu lệnh khối tối (`--charcoal`): chip trạng thái, tên sản phẩm to, mã lệnh, Đơn hàng, Khách hàng; bên phải hai ô
-   Số lượng và Hạn giao (kèm "còn N ngày").
-3. Cột trái, khối Công đoạn: thẻ ngang có mũi tên nối; thẻ xong nền xanh cả thẻ (giữ như ảnh, chủ đồng ý), thẻ đang
-   chọn viền cam đủ bốn cạnh, thẻ chưa làm nhạt. Trên thẻ: số thứ tự, trạng thái bằng chữ, tên bước, TỔ khai ở quy
-   trình (không bịa máy), một mốc (Kết thúc / Bắt đầu / Chờ hàng từ bước trước). Không chip "N công đoạn".
-   Dưới thẻ là phần của bước đang chọn: Đã nhận, Đã làm, Hỏng (nói một lần, đơn vị đúng đầu vào); lưu ý của bước nếu có;
-   lỗi KCS do bước gây nếu có; các lần ghi. Mục trống không hiện.
-   Bước đầu chuỗi không ai giao sang: ô đầu ghi "Kế hoạch nhận" (số theo lệnh), không ghi "Đã nhận". Hỏng chỉ tô
-   đỏ khi lớn hơn 0. Vật tư chip Đủ thì không kèm câu "Còn thiếu".
-4. Cột phải, khung Thao tác: In phiếu công nghệ (nút cam), Bắt đầu hoặc Kết thúc <bước> (nút tối, của quản đốc),
-   Ghi sản lượng (nút viền, của kế toán). Nút bị chặn có lý do ngắn ngay dưới. Không Tạm dừng, không "Ghi và sang
-   bước sau".
-5. Khối Vật tư kiểu danh sách tích: ô dấu tích, tên món kèm thẻ nhỏ định lượng/khổ, dòng phụ là câu ("Đã xuất 220 tờ
-   ngày 15/12"), chip Đủ / Chờ kho cuối dòng, tóm tắt "2/3 đủ". Dưới là Xin vật tư và Trả vật tư thừa.
-6. Quy cách in: GIỮ khuôn cũ đang có (lưới thông số + hàng Mực in có chip C M Y K và Pantone theo mặt, `ThsxQuyCach`),
-   không dùng danh sách nhãn-giá trị của mockup. Đặt toàn chiều rộng dưới Vật tư.
-7. Tệp của lệnh chỉ hiện khi có tệp.
+1. Đầu lệnh khối tối: Danh sách lệnh, vị trí "2/213", Lệnh trước, Lệnh sau (theo danh sách đang lọc, qua được trang);
+   tên sản phẩm, mã lệnh, thẻ Gấp, Đơn hàng, Khách hàng; Số lượng, Hạn giao kèm chip "quá N ngày" (đỏ), "đến hạn hôm
+   nay" hoặc "còn N ngày" khi còn 3 ngày trở xuống (vàng); nút cam In phiếu công nghệ. Không chip trạng thái lệnh.
+2. Khối Công đoạn: tuyến nút tròn nối vạch ngắn, các bước sát nhau và dồn trái. Nút xanh lá có dấu tích là Xong, nút xanh
+   lam là Đang làm, nút vàng biểu tượng dừng là Tạm dừng, nút viền đậm là Có hàng, nút viền đứt là chưa có hàng, nút
+   tím là Gia công ngoài. Chấm đỏ khi có lỗi KCS chưa xem. Bước đang chọn viền cam. Mở lệnh tự chọn bước: người có
+   quyền Bắt đầu thấy bước đã có hàng mà chưa bắt đầu, rồi tới bước đang làm; người chỉ ghi thấy bước đang làm. Kết
+   thúc xong tự chọn bước cần làm tiếp.
+3. Phần của bước đang chọn, ngay dưới tuyến:
+   - Một hàng đầu: tên bước, tổ, Bắt đầu / Kết thúc lúc nào, Đã nhận (bước đầu chuỗi ghi "Kế hoạch nhận"), Đã làm,
+     Hỏng (chỉ khi lớn hơn 0), và nút Bắt đầu / Tiếp tục / Kết thúc (nút không nhắc tên bước). Bắt đầu bị chặn thì nút mờ,
+     lý do ngắn đứng cạnh nút.
+   - Lưu ý của bước (ghi chú kỹ thuật, ghi chú kế hoạch, dặn dò) nếu có.
+   - Dải ghi tại chỗ khi bước đang làm hoặc tạm dừng và người có quyền ghi: ngày làm (không quá hôm nay), ô Tốt có chữ
+     mờ "còn N", ô Hỏng, ô Ghi chú, nút Ghi sản lượng. Nhãn nằm trong ô, không hộp xám. Gõ quá số còn ghi được thì ô
+     viền đỏ, hiện một dòng "Quá … so với số còn ghi được (…)" và khoá nút. Enter là ghi. Ghi xong ô số trống lại,
+     ngày giữ nguyên, con trỏ về ô Tốt. Bước chưa bắt đầu thì người chỉ ghi thấy câu "Chờ quản đốc bấm Bắt đầu…".
+   - Các lần ghi (ngày, Tốt, Hỏng, ghi chú, người nhập) và KCS. Màn rộng hai khối này cạnh nhau, hẹp thì xếp dọc. KCS
+     một dòng tóm tắt (Lỗi, Đạt, Đã đề nghị nhập kho), mỗi lỗi một dòng (mô tả, số, Bắt ở bước nào nếu bắt ở bước sau,
+     người kiểm, ngày, chip "chưa xem" khi chưa xem, ảnh nhỏ bấm ra xem trước). Không lặp "tổ ghi tốt" vì đã có Đã làm.
+     Mở bước là các lỗi chưa xem được ghi đã xem (người có quyền xem lỗi KCS).
+   - Bước thuê ngoài chỉ có một câu: theo dõi ở màn Thuê gia công.
+4. Vật tư: tiêu đề kèm "Đủ cả" hoặc "N/M món đủ", hai nút ở đầu khối: "Xin vật tư cho <bước đang chọn>" và "Trả vật tư
+   thừa". Một dòng một món: ô tích, tên kèm thẻ khổ và bước dùng, câu tình trạng ("Đã xuất 643 tờ"), chip Đủ / Chờ kho /
+   Kho cấp thiếu…
+5. Quy cách in: giữ khuôn cũ (`ThsxQuyCach`), toàn chiều rộng.
+6. Tệp của lệnh chỉ hiện khi có tệp.
 
-Hộp Ghi sản lượng: Ngày làm, Số tốt (kèm đơn vị), Số hỏng (không bắt buộc), Ghi chú, Huỷ / Ghi.
-Điện thoại: đầu lệnh xếp dọc, thẻ công đoạn cuộn ngang tự tới thẻ đang chọn, khung Thao tác thành thanh dính đáy
-(nút in chỉ biểu tượng, Kết thúc / Bắt đầu, Ghi sản lượng).
-Danh sách lệnh giữ như bản đã code.
+Điện thoại: đầu lệnh xếp dọc, In phiếu công nghệ thành nút ngang hết bề rộng; Lệnh trước / sau chỉ còn mũi tên; tuyến
+cuộn ngang tự tới bước đang chọn; nút Bắt đầu / Kết thúc và nút Ghi sản lượng hết bề rộng, nằm ngay trong phần của bước
+(không còn thanh dính đáy); dải ghi xếp hai hàng (ngày; Tốt, Hỏng; ghi chú; nút).
 
 ## Làm gọn lại (15/12/2026, vòng trung gian, đã thay bằng mục trên)
 

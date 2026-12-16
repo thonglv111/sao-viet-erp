@@ -10621,6 +10621,9 @@ export interface StockRequestLine {
   sl_duyet: number;
   sl_da_ung: number;
   sl_con_lai: number;
+  /** Máy chủ quyết dòng này được xuất VƯỢT số còn phải cấp (vật tư cấp cho sản xuất, xuất nội bộ).
+   *  false / vắng = phải đúng số còn phải cấp. Màn hình chỉ đọc cờ, không tự đoán loại yêu cầu. */
+  duoc_vuot?: boolean;
   /** Kho đã CHỐT thực xuất bao nhiêu (điều chỉnh phiếu xuất). Null = kho CHƯA điều chỉnh lần
    *  nào — khác hẳn 0 (đã chốt là không xuất gì). Có giá trị → hiện "thực xuất N / yêu cầu M"
    *  thay vì "còn thiếu". */
@@ -10701,6 +10704,8 @@ export interface StockRequest {
   /** Kho BẮT BUỘC của phiếu: đề nghị có thành phẩm ⇒ id Kho thành phẩm (thành phẩm chỉ vào / ra kho
    *  đó) — màn lập phiếu khoá ô kho. null = kho chọn tự do. */
   kho_bat_buoc_id?: number | null;
+  /** Có ít nhất một dòng được xuất vượt số còn phải cấp (xem `StockRequestLine.duoc_vuot`). */
+  duoc_xuat_vuot?: boolean;
   /** Yêu cầu SINH TỪ đề nghị cấp vật tư công đoạn — ba trường đều null với yêu cầu kho THƯỜNG
    *  (không do sản xuất lập), khỏi phải phân nhánh ở FE. */
   /** GIỜ cần thật (từ đề nghị sản xuất). `ngay_can` chỉ có DATE nên không diễn đạt được ca chiều. */

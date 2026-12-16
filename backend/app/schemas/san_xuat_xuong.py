@@ -13,6 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from .loc_danh_sach import LuaChonLoc
+
 
 class BuocDangLamOut(BaseModel):
     ten: str = ""
@@ -29,6 +31,7 @@ class LenhXuongDongOut(BaseModel):
     don_vi: str | None = None
     han_giao: date | None = None
     gap: bool = False
+    ngay_tao: datetime | None = None
     buoc_dang_lam: BuocDangLamOut | None = None
     trang_thai: str
     vat_tu_muc: str | None = None
@@ -37,12 +40,20 @@ class LenhXuongDongOut(BaseModel):
     ghi_chu: str | None = None
 
 
+class BuocLocOut(BaseModel):
+    """Một giá trị của điều kiện "Công đoạn đang làm": tên công đoạn và số lệnh đang ở công đoạn đó."""
+    ten: str
+    so: int = 0
+
+
 class LenhXuongListOut(BaseModel):
     items: list[LenhXuongDongOut]
     total: int
     page: int
     page_size: int
     facets: dict[str, int]
+    khach_loc: list[LuaChonLoc] = []
+    buoc_loc: list[BuocLocOut] = []
 
 
 class LanCanOut(BaseModel):

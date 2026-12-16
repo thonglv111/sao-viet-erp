@@ -50,6 +50,7 @@ from ..services.kho_giay import (
     DON_VI_M2, DON_VI_TO_KHO, co_don_vi_goc, khoa_ton_cua, la_kho_to, to_tu_kg, to_tu_m2,
 )
 from ..services.kho_thanh_pham import hang_thanh_pham, id_kho_thanh_pham
+from ..services.kho_xuat_vuot import duoc_xuat_vuot
 from ..services.mua_cho import mua_cho_cua_dong, mua_cho_theo_dot
 from ..services.quyen_kho import xem_ton_kho
 from ..services.rbac_service import AuthorizationService
@@ -351,8 +352,13 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
     dot = ten_map.get("dot", {}).get(getattr(req, "purchase_delivery_id", None))
     trip_id = getattr(req, "delivery_trip_id", None)
     giao = ten_map.get("giao", {}).get(trip_id) if trip_id else None
+    # Cờ "được xuất vượt" do MỘT hàm ở máy chủ quyết; màn hình chỉ đọc.
+    tp_set = ten_map.get("tp", set())
+    for ln, ln_out in zip(req.lines, lines):
+        ln_out.duoc_vuot = duoc_xuat_vuot(db, req, ln, thanh_pham=tp_set)
     return StockRequestOut(
         id=req.id, ma=req.ma, loai=req.loai,
+        duoc_xuat_vuot=any(x.duoc_vuot for x in lines),
         nguoi_tao_id=req.nguoi_tao_id,
         nguoi_tao_ten=ten_map["user"].get(req.nguoi_tao_id),
         bo_phan_id=req.bo_phan_id, bo_phan_ten=ten_map["dept"].get(req.bo_phan_id),

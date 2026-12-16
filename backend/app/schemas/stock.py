@@ -166,6 +166,9 @@ class StockRequestLineOut(BaseModel):
     ghi_chu: str | None = None
     # Tính, không lưu — xem models/stock_request.py.
     sl_con_lai: float = 0.0
+    # Dòng này được xuất VƯỢT số còn phải cấp (luật ở `services/kho_xuat_vuot`): máy chủ quyết, màn hình
+    # chỉ đọc cờ. False = phải đúng chứng từ (giao khách, điều chuyển, thành phẩm…).
+    duoc_vuot: bool = False
     # Kho đã CHỐT thực xuất bao nhiêu (điều chỉnh phiếu xuất — spec-de-nghi-cap-vat-tu-cong-doan
     # §5.5). NULL = kho CHƯA điều chỉnh lần nào, KHÁC hẳn 0 (đã chốt là không xuất gì).
     sl_chot_thuc_xuat: float | None = None
@@ -205,6 +208,8 @@ class StockRequestOut(BaseModel):
     updated_at: datetime
     # Id phiếu ĐANG CHỜ GHI SỔ (nếu có) — FE đổi nút "Lập phiếu" thành "Xem phiếu", chống tạo trùng.
     open_voucher_id: int | None = None
+    # Có ít nhất một dòng được xuất vượt số còn phải cấp — xem `StockRequestLineOut.duoc_vuot`.
+    duoc_xuat_vuot: bool = False
     # ĐIỀU CHUYỂN KHO (mig 0203): yêu cầu NHẬP đích có `kho_nguon_id` ⇒ là YÊU CẦU ĐIỀU CHUYỂN
     # (FE hiện nhãn "Điều chuyển từ «kho_nguon_ten»", đơn giá phiếu nhập khoá). `xuat_voucher_id` =
     # phiếu xuất nguồn đã ghi sổ (truy cặp đi–đến).

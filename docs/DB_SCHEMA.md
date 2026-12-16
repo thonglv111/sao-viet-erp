@@ -6694,7 +6694,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 
 > Bốn con số chạy theo thứ tự `sl_de_nghi → sl_duyet → sl_da_ung`; **"còn lại" =
 > `sl_duyet − sl_da_ung`, TÍNH chứ không lưu** — lưu thành cột thứ 4 là mời sai lệch.
-> Service chặn cứng không cho ứng vượt `sl_duyet`.
+> Service chặn cứng không cho ứng vượt `sl_duyet`, trừ yêu cầu xuất vật tư cho sản xuất và yêu cầu xuất nội bộ thường (cờ `duoc_xuat_vuot`, thủ kho được giao hơn số duyệt, không cần lý do).
 
 | Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
 |---|---|---|---|---|---|

@@ -38,6 +38,7 @@ from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.kho_khoa_so_repo import KhoKhoaSoRepository
 from ..repositories.kho_ky_ton_repo import KhoKyTonRepository
 from ..repositories.stock_lot_repo import goc_cua
+from .kho_xuat_vuot import duoc_xuat_vuot
 from .kho_giay import DON_VI_TO_KHO, chuan_kho, co_don_vi_goc, co_kho, khoa_dong, khoa_ton, nhan_kho
 from ..storage import get_storage, key_from_url, url_from_key
 from ..phan_he import CHUYEN_KHO_TP, XUAT_KHO_AM, tat
@@ -389,14 +390,15 @@ class StockVoucherService:
         if lo_xuat:
             self._chan_lo_khac_khach(req.id, lo_xuat)
 
-        # Luật 2: không ứng vượt số đã duyệt. + Cấp/nhập THIẾU (SL < còn phải cấp) phải có LÝ DO.
+        # Luật 2: không ứng vượt số đã duyệt (trừ xuất vật tư cho sản xuất / xuất nội bộ, xem
+        # `kho_xuat_vuot`). + Cấp/nhập THIẾU (SL < còn phải cấp) phải có LÝ DO.
+        thanh_pham = self._thanh_pham_cua(req)
         for rl_id, qty in wanted.items():
             rl = lines_by_id[rl_id]
             con_lai = self.request_service.con_lai(rl)
-            if qty > con_lai + 1e-9:
-                raise StockVoucherError(
-                    "Ứng vượt số đã duyệt. Muốn cấp thêm thì phải tạo yêu cầu mới."
-                )
+            self._kiem_ung_vuot(
+                req, rl, qty, thanh_pham,
+                "Ứng vượt số đã duyệt. Muốn cấp thêm thì phải tạo yêu cầu mới.")
             if qty < con_lai - 1e-9:
                 ld = ly_do_by_rl.get(rl_id)
                 if not ld:
@@ -444,6 +446,25 @@ class StockVoucherService:
         self.request_service.mark_in_progress(req, nguoi_bam=user.id)
         self._nhat_ky(user, "kho_phieu_lap", voucher)
         return voucher
+
+    def _thanh_pham_cua(self, req) -> set:
+        """Khoá `(hang_loai, hang_id)` là thành phẩm trong các dòng của yêu cầu (tra một lần cho cả phiếu)."""
+        from .kho_thanh_pham import hang_thanh_pham
+
+        return hang_thanh_pham(self.vouchers.db, [(rl.hang_loai, rl.hang_id) for rl in req.lines])
+
+    def _kiem_ung_vuot(self, req, rl, qty: float, thanh_pham: set, loi: str) -> None:
+        """MỘT cửa chặn "ứng vượt số còn phải cấp", dùng cho cả lập phiếu lẫn ghi sổ.
+
+        Vượt chỉ được khi `duoc_xuat_vuot` (vật tư cấp cho sản xuất / xuất nội bộ) VÀ dòng còn phần
+        phải cấp. Dòng đã cấp đủ (`con_lai` = 0) thì phiếu nháp thứ hai không ghi thêm được, y như trước:
+        yêu cầu đã Hoàn tất rồi, muốn lấy thêm thì tạo yêu cầu mới."""
+        con_lai = self.request_service.con_lai(rl)
+        if qty <= con_lai + 1e-9:
+            return
+        if con_lai > 1e-9 and duoc_xuat_vuot(self.vouchers.db, req, rl, thanh_pham=thanh_pham):
+            return
+        raise StockVoucherError(loi)
 
     def _chan_thanh_pham_ngoai_kho(self, req, loai: str, kho_id: int) -> None:
         """Thành phẩm chỉ vào / ra Kho thành phẩm (12/10/2026, `kho_thanh_pham`).
@@ -786,13 +807,12 @@ class StockVoucherService:
         wanted: dict[int, float] = {}
         for ln in v.lines:
             wanted[ln.request_line_id] = wanted.get(ln.request_line_id, 0.0) + float(ln.so_luong)
+        thanh_pham = self._thanh_pham_cua(req)
         for rl_id, qty in wanted.items():
             rl = lines_by_id.get(rl_id)
             if rl is None:
                 raise StockVoucherError("Dòng phiếu trỏ vào yêu cầu khác.")
-            con_lai = self.request_service.con_lai(rl)
-            if qty > con_lai + 1e-9:
-                raise StockVoucherError("Ứng vượt số đã duyệt — không ghi sổ được.")
+            self._kiem_ung_vuot(req, rl, qty, thanh_pham, "Ứng vượt số đã duyệt — không ghi sổ được.")
 
         if v.loai == VOUCHER_NHAP and not (v.dieu_chuyen or req.dieu_chuyen):
             # Khuôn vào kho là MỘT cái và chỉ khi chưa nằm trong kho nào: hai phiếu nháp cùng một khuôn,

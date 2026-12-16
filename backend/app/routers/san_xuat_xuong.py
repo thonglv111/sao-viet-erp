@@ -31,6 +31,8 @@ def _loc(
     co_viec_can_ghi: bool = False,
     cho_vat_tu: bool = False,
     loi_kcs_cho_xem: bool = False,
+    khach_hang_id: int | None = None,
+    buoc: Annotated[str | None, Query(max_length=200)] = None,
     tu_ngay: date | None = None,
     den_ngay: date | None = None,
     moc: Annotated[str, Query(pattern="^(tao|han_sx|han_giao)$")] = "tao",
@@ -39,6 +41,7 @@ def _loc(
     return xuong.Loc(
         q=q, trang_thai=[t for t in (trang_thai or []) if t in xuong.TRANG_THAI],
         co_viec_can_ghi=co_viec_can_ghi, cho_vat_tu=cho_vat_tu, loi_kcs_cho_xem=loi_kcs_cho_xem,
+        khach_hang_id=khach_hang_id, buoc=(buoc or "").strip() or None,
         tu_ngay=tu_ngay, den_ngay=den_ngay, moc=moc, sap_xep=sap_xep,
     )
 

@@ -68,7 +68,7 @@ Mỗi **dòng** đề nghị giữ 4 số: `SL đề nghị` → `SL duyệt` �
 
 - Phiếu tạo bằng cách **chọn đề nghị đã duyệt** → dòng tự đổ ra, khoá mã hàng, chỉ sửa số lượng.
 - **1 đề nghị ↔ nhiều phiếu** (cấp nhiều đợt), `SL đã ứng` cộng dồn.
-- **Chặn cứng: không cho ứng vượt `SL duyệt`.** Muốn thêm → tạo đề nghị mới (BRD §2.5 b8).
+- **Xuất vượt `SL duyệt`:** yêu cầu xuất vật tư (giấy, vật tư khác) cho sản xuất và yêu cầu xuất nội bộ thường được vượt, cả lúc lập phiếu lẫn ghi sổ, không cần lý do (thủ kho giao theo ram, theo bao). Máy chủ báo cờ `duoc_xuat_vuot` để màn lập phiếu biết, quy tắc ở `services/kho_xuat_vuot.py`. Vẫn **chặn cứng** với phiếu nhập, điều chuyển kho, giao hàng cho khách, hàng thương mại, giao vật tư gia công, khuôn và dòng thành phẩm: muốn thêm → tạo đề nghị mới (BRD §2.5 b8). Vượt thì yêu cầu vẫn `Hoàn tất`; không lấy quá số còn của lô; phần quá tồn theo cờ `xuat_kho_am`.
 - Ứng đủ hết dòng → đề nghị tự chuyển `Hoàn tất`; còn dở → `Đã cấp một phần`.
 
 **Mọi phiếu bắt buộc có đề nghị.** Luật này khớp BRD — mỗi loại phiếu đã có sẵn chứng từ
