@@ -163,6 +163,9 @@ services:
         condition: service_healthy
     environment:
       APP_ENV: production                # bật guard bắt buộc JWT_SECRET mạnh
+      # Giờ Việt Nam: giờ xưởng (`services/gio_xuong.py`), giờ in trên phiếu và mọi `date.today()` lấy theo
+      # đồng hồ container. Không đặt thì container chạy UTC: giờ chậm 7 tiếng, từ 0h đến 7h sáng vẫn là hôm qua.
+      TZ: Asia/Ho_Chi_Minh
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       JWT_SECRET: ${JWT_SECRET}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-15}
