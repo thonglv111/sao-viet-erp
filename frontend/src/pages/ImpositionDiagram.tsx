@@ -3,7 +3,7 @@
 // để hình luôn khớp số con thật. con=0 (khổ TP > khổ in) → cảnh báo đỏ "không vừa". SVG thuần,
 // viewBox theo khổ (mm), token repo (rust accent), KHÔNG emoji.
 import "./ImpositionDiagram.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type BinhBaiOut } from "../api/client";
 import { useAuth } from "../auth/useAuth";
 
@@ -72,6 +72,54 @@ function luoiTay(
   return best ? { cols: best.cols, rows: best.rows, xoay: best.xoay } : null;
 }
 
+/** Ngưỡng ẩn tai: khi cạnh NGẮN của một con vẽ ra dưới chừng này (px trên màn) thì bỏ tai dán và tai
+ *  chống bụi, chỉ giữ thân + hai nắp — nhiều con thì nét dày, tai chỉ làm rối. */
+const NGUONG_AN_TAI_PX = 70;
+
+/** Một con HỘP vẽ ở dạng TRẢI PHẲNG, toạ độ cục bộ: u dọc tấm_rộng (nắp | thân | nắp), v dọc tấm_dài
+ *  (tai dán, rồi 4 mặt dài – rộng – dài – rộng). Mọi kích thước lấy từ server (piece_dai/piece_rong,
+ *  long_mm) và props; KHÔNG tự tính lại công thức trải.
+ *  Nắp đầu trái nằm trên mặt dài thứ nhất, nắp đầu phải trên mặt dài thứ hai (khác mặt nhau) để hai con
+ *  quay 180° lồng được vào nhau; tai chống bụi nằm trên hai mặt rộng. */
+function HopTrai({ td, tr, dai, rong, cao, anTai }: {
+  td: number; tr: number; dai: number; rong: number; cao: number; anTai: boolean;
+}) {
+  const L = Math.max((tr - cao) / 2, 0); // phần nắp = phần lồng (server: 0,9 × rộng)
+  const tai = Math.max(td - 2 * (dai + rong), 0); // tai dán
+  const x1 = L, x2 = L + cao;
+  const P = [tai, tai + dai, tai + dai + rong, tai + 2 * dai + rong, td]; // mép các mặt dọc v
+  const nap = 0.55 * L, taiB = 0.4 * L, bo = 0.16 * L, xien = Math.min(0.14 * L, rong / 4);
+  const taiXien = Math.min(tai / 2, 0.14 * L);
+  const nets: JSX.Element[] = [];
+  const path = (key: string, d: string) => nets.push(<path key={key} className="tg-imp__net" d={d} />);
+  // Thân
+  nets.push(<rect key="than" className="tg-imp__net" x={x1} y={P[0]} width={cao} height={td - tai} />);
+  if (!anTai && tai > 0) {
+    path("taidan", `M${x1} ${P[0]} L${x1 + taiXien * 1.2} 0 L${x2 - taiXien * 1.2} 0 L${x2} ${P[0]} Z`);
+  }
+  // Đầu trái: nắp trên mặt 1 (dài)
+  path("napT", `M${x1} ${P[0]} L${x1 - nap} ${P[0]} Q${x1 - L} ${P[0]} ${x1 - L} ${P[0] + bo} L${x1 - L} ${P[1] - bo} Q${x1 - L} ${P[1]} ${x1 - nap} ${P[1]} L${x1} ${P[1]} Z`);
+  // Đầu phải: nắp trên mặt 3 (dài)
+  path("napP", `M${x2} ${P[2]} L${x2 + nap} ${P[2]} Q${x2 + L} ${P[2]} ${x2 + L} ${P[2] + bo} L${x2 + L} ${P[3] - bo} Q${x2 + L} ${P[3]} ${x2 + nap} ${P[3]} L${x2} ${P[3]} Z`);
+  if (!anTai) {
+    // Tai chống bụi trên hai mặt rộng (mặt 2 và mặt 4), cả hai đầu
+    [[P[1], P[2]], [P[3], P[4]]].forEach(([a, c], i) => {
+      path(`tdT${i}`, `M${x1} ${a} L${x1 - taiB} ${a + xien} L${x1 - taiB} ${c - xien} L${x1} ${c} Z`);
+      path(`tdP${i}`, `M${x2} ${a} L${x2 + taiB} ${a + xien} L${x2 + taiB} ${c - xien} L${x2} ${c} Z`);
+    });
+  }
+  return (
+    <>
+      {nets}
+      {[P[1], P[2], P[3]].map((y) => (
+        <line key={y} className="tg-imp__gap" x1={x1} y1={y} x2={x2} y2={y} />
+      ))}
+      <line className="tg-imp__gap" x1={x1 - nap} y1={P[0]} x2={x1 - nap} y2={P[1]} />
+      <line className="tg-imp__gap" x1={x2 + nap} y1={P[2]} x2={x2 + nap} y2={P[3]} />
+    </>
+  );
+}
+
 export function ImpositionDiagram({
   khoInDai, khoInRong, daiTP, rongTP, caoTP = 0, chuaMm,
   chuaDai, chuaRong, chuaTho, soCon, trangMoiTay = 1,
@@ -81,6 +129,8 @@ export function ImpositionDiagram({
   const [lay, setLay] = useState<BinhBaiOut | null>(null);
   const [pending, setPending] = useState(false);
   const seq = useRef(0);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [svgPx, setSvgPx] = useState({ w: 0, h: 0 }); // kích thước SVG trên màn, để biết con vẽ ra to hay nhỏ
 
   const ready = khoInDai > 0 && khoInRong > 0 && daiTP > 0 && rongTP > 0;
 
@@ -123,6 +173,20 @@ export function ImpositionDiagram({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, ready, khoInDai, khoInRong, daiTP, rongTP, caoTP, chuaMm, chuaDai, chuaRong,
       JSON.stringify(chuaTho ?? null)]);
+
+  useLayoutEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const doDo = () => {
+      const r = el.getBoundingClientRect();
+      setSvgPx((o) => (Math.abs(o.w - r.width) < 1 && Math.abs(o.h - r.height) < 1 ? o : { w: r.width, h: r.height }));
+    };
+    doDo();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(doDo);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 
   // Chưa đủ khổ → khối hướng dẫn.
   if (!ready) {
@@ -179,6 +243,12 @@ export function ImpositionDiagram({
   // trước đúng phần lồng — bước nhảy = cạnh tấm − lồng. Không lồng (long_mm = 0) thì bước = cạnh, như cũ.
   const longMm = !laTay && lay?.long_truc ? Math.max(lay.long_mm ?? 0, 0) : 0;
   const longTruc = longMm > 0 ? lay?.long_truc : null; // "rong" → trục X, "dai" → trục Y
+  // HỘP: server trả cao_tp > 0 ⇒ mỗi con vẽ thành hình hộp trải phẳng (kể cả khi chỉ có 1 con, chưa lồng).
+  const laHop = !laTay && (lay?.cao_tp ?? 0) > 0 && caoTP > 0;
+  const hopDai = lay?.piece_dai ?? 0; // tấm_dài (server)
+  const hopRong = lay?.piece_rong ?? 0; // tấm_rộng (server)
+  const heSoPx = svgPx.w > 0 && svgPx.h > 0 ? Math.min(svgPx.w / (W + pad * 2), svgPx.h / (H + pad * 2)) : 0;
+  const anTai = laHop && heSoPx > 0 && Math.min(cellW, cellH) * heSoPx < NGUONG_AN_TAI_PX;
   const buocX = longTruc === "rong" ? cellW - longMm : cellW;
   const buocY = longTruc === "dai" ? cellH - longMm : cellH;
   const pieces: { x: number; y: number; used: boolean; nguoc: boolean }[] = [];
@@ -213,6 +283,7 @@ export function ImpositionDiagram({
     <div className={`tg-imp${con === 0 && (lay || laTay) ? " tg-imp--bad" : ""}`}>
       <div className="tg-imp__stage">
         <svg
+          ref={svgRef}
           className="tg-imp__svg"
           viewBox={`${-pad} ${-pad} ${W + pad * 2} ${H + pad * 2}`}
           preserveAspectRatio="xMidYMid meet"
@@ -249,30 +320,57 @@ export function ImpositionDiagram({
             />
           )}
           {/* Lưới con */}
-          {pieces.map((p, i) => (
-            <g key={i}>
-              <rect
-                className={`tg-imp__piece${p.used ? "" : " tg-imp__piece--unused"}${longTruc ? " tg-imp__piece--long" : ""}${p.nguoc ? " tg-imp__piece--nguoc" : ""}`}
-                x={p.x}
-                y={p.y}
-                width={cellW}
-                height={cellH}
-                vectorEffect="non-scaling-stroke"
-              />
-              {p.used && showIndex && (
-                <text
-                  className="tg-imp__pnum"
-                  x={p.x + cellW / 2}
-                  y={p.y + cellH / 2}
-                  dominantBaseline="central"
-                  textAnchor="middle"
-                  fontSize={Math.min(cellW, cellH) * 0.42}
-                >
-                  {i + 1}
-                </text>
-              )}
-            </g>
-          ))}
+          {pieces.map((p, i) => {
+            const cls = `tg-imp__piece${p.used ? "" : " tg-imp__piece--unused"}`;
+            // Toạ độ tâm THÂN của con hộp trong hệ tờ (để đặt số thứ tự đứng thẳng, không bị quay 180°).
+            let tx = p.x + cellW / 2;
+            let ty = p.y + cellH / 2;
+            if (laHop) {
+              const tai = Math.max(hopDai - 2 * (daiTP + rongTP), 0);
+              const u = hopRong / 2;
+              const v = (tai + hopDai) / 2;
+              const lx = rotated ? hopDai - v : u;
+              const ly = rotated ? u : v;
+              tx = p.x + (p.nguoc ? cellW - lx : lx);
+              ty = p.y + (p.nguoc ? cellH - ly : ly);
+            }
+            return (
+              <g key={i}>
+                {laHop ? (
+                  <g
+                    className={`tg-imp__hop${p.used ? "" : " tg-imp__hop--unused"}`}
+                    transform={
+                      (p.nguoc ? `translate(${p.x + cellW} ${p.y + cellH}) rotate(180)` : `translate(${p.x} ${p.y})`) +
+                      (rotated ? ` translate(${hopDai} 0) rotate(90)` : "")
+                    }
+                  >
+                    <HopTrai td={hopDai} tr={hopRong} dai={daiTP} rong={rongTP} cao={caoTP} anTai={anTai} />
+                  </g>
+                ) : (
+                  <rect
+                    className={cls}
+                    x={p.x}
+                    y={p.y}
+                    width={cellW}
+                    height={cellH}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+                {p.used && showIndex && (
+                  <text
+                    className="tg-imp__pnum"
+                    x={tx}
+                    y={ty}
+                    dominantBaseline="central"
+                    textAnchor="middle"
+                    fontSize={Math.min(cellW, cellH) * (laHop ? 0.3 : 0.42)}
+                  >
+                    {i + 1}
+                  </text>
+                )}
+              </g>
+            );
+          })}
           {/* Cảnh báo không vừa */}
           {con === 0 && (lay || laTay) && (
             <line
@@ -340,8 +438,11 @@ export function ImpositionDiagram({
               chừa dài <b>{chuaD}</b> · rộng <b>{chuaR}</b>
             </span>
           )}
+          {longTruc && <span className="tg-imp__param">Xếp đối đầu</span>}
           {longTruc && (
-            <span className="tg-imp__param">xếp đối đầu, hai con lồng nhau {Math.round(longMm * 10) / 10} mm</span>
+            <span className="tg-imp__param">
+              Nắp lồng nhau {longMm.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} mm
+            </span>
           )}
         </div>
       )}
