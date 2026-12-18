@@ -224,6 +224,7 @@ def _thong_so(lsx: Lsx) -> dict:
         "kho_in_rong": qc.get("kho_in_rong"),
         "dai_thanh_pham": qc.get("dai_thanh_pham"),
         "rong_thanh_pham": qc.get("rong_thanh_pham"),
+        "cao_thanh_pham": qc.get("cao_thanh_pham"),
         "quy_cach_in": qc.get("quy_cach_in"),
         "so_mau_a": qc.get("so_mau_a"),
         "so_mau_b": 0 if mot_mat else qc.get("so_mau_b"),

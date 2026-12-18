@@ -3627,7 +3627,7 @@ class LsxService:
     # `quy_cach_json` là HỆ QUẢ, tính lại ở `ap_quy_cach`, không nhận từ client.
     _QC_SUA_DUOC = (
         "giay_id", "nguon_giay", "kho_nguyen_dai", "kho_nguyen_rong",
-        "kho_in_dai", "kho_in_rong", "dai_thanh_pham", "rong_thanh_pham",
+        "kho_in_dai", "kho_in_rong", "dai_thanh_pham", "rong_thanh_pham", "cao_thanh_pham",
         "quy_cach_in", "muc_a", "muc_b", "so_trang", "trang_moi_tay",
         "con_auto",
     )
@@ -3679,6 +3679,7 @@ class LsxService:
             con = binh_bai_con(
                 kho_in_dai=ki_d, kho_in_rong=ki_r,
                 dai_tp=_f(qc.get("dai_thanh_pham")), rong_tp=_f(qc.get("rong_thanh_pham")),
+                cao_tp=_f(qc.get("cao_thanh_pham")),
                 chua_mm=0, chua_dai_mm=chua_d, chua_rong_mm=chua_r,
             )
             if con > 0:

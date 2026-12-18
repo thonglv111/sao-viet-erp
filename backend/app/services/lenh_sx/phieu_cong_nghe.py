@@ -395,7 +395,7 @@ def render_pdf(
         story += [Spacer(1, 1.5 * mm), Paragraph(cap("Ghi chú kỹ thuật", ts["ghi_chu_ky_thuat"]) or "", kieu("pcn_gckt", 8.5))]
 
     # --- Thông số THEO KHÂU (KHAI TỪNG TRƯỜNG như `ho_so._thong_so` — không đổ dict) ----------
-    def kho(dai, rong) -> str:
+    def kho(dai, rong, cao=None) -> str:
         """`790 × 1090 mm`. ĐƠN VỊ là bắt buộc: màn hồ sơ (`LenhSxHoSoView.khoMm`) cảnh báo thẳng
         rằng bỏ `mm` là ra "một tờ giấy nguyên 860 × 650 cm — to bằng gian phòng". Khổ nhập bằng mm
         ở cả phiếu tính giá lẫn màn Kế hoạch SX, hồ sơ chỉ chép lại ảnh chụp đó."""
@@ -403,6 +403,8 @@ def render_pdf(
             return ""
         # Không chấm hàng nghìn ở khổ: "1.090 mm" dễ đọc thành một mét chín.
         mm_ = lambda v: "?" if v is None else f"{float(v):g}".replace(".", ",")  # noqa: E731
+        if cao is not None and float(cao or 0) > 0:      # hộp: thêm chiều cao
+            return f"{mm_(dai)} × {mm_(rong)} × {mm_(cao)} mm"
         return f"{mm_(dai)} × {mm_(rong)} mm"
 
     def mau_muc(so_mau, muc: list[str]):
@@ -466,7 +468,7 @@ def render_pdf(
             ("Trang một tay", f"{_so(ts['trang_moi_tay'])} trang" if nhieu_trang and la_sach else ""),
         ],
         "finishing": [
-            ("Thành phẩm", kho(ts.get("dai_thanh_pham"), ts.get("rong_thanh_pham"))),
+            ("Thành phẩm", kho(ts.get("dai_thanh_pham"), ts.get("rong_thanh_pham"), ts.get("cao_thanh_pham"))),
             ("Con", f"{_so(ts['so_con'])} con một tờ in" if ts.get("so_con") else ""),
         ],
     }

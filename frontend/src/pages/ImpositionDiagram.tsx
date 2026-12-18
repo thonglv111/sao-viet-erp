@@ -12,6 +12,8 @@ interface Props {
   khoInRong: number; // ② mm
   daiTP: number; // ③ mm
   rongTP: number; // ③ mm
+  /** Cao hộp (mm). > 0 thì server bình trên TẤM TRẢI và các con xếp đối đầu lồng nhau; trống/0 = như cũ. */
+  caoTP?: number;
   chuaMm: number; // chừa GỘP (mm) trừ đều mỗi chiều — đường cũ, dùng khi không tách chiều
   chuaDai?: number; // chừa chiều DÀI (nhíp giấy + đuôi) — ưu tiên hơn chuaMm
   chuaRong?: number; // chừa chiều RỘNG (lề hông ×2)
@@ -71,7 +73,7 @@ function luoiTay(
 }
 
 export function ImpositionDiagram({
-  khoInDai, khoInRong, daiTP, rongTP, chuaMm,
+  khoInDai, khoInRong, daiTP, rongTP, caoTP = 0, chuaMm,
   chuaDai, chuaRong, chuaTho, soCon, trangMoiTay = 1,
   dvCon = "con", dvTo = "tờ",
 }: Props) {
@@ -96,6 +98,7 @@ export function ImpositionDiagram({
           kho_in_rong: khoInRong,
           dai_thanh_pham: daiTP,
           rong_thanh_pham: rongTP,
+          ...(caoTP > 0 ? { cao_thanh_pham: caoTP } : {}),
           chua_mm: chuaMm,
           chua_dai_mm: chuaDai,
           chua_rong_mm: chuaRong,
@@ -118,7 +121,7 @@ export function ImpositionDiagram({
     // `chuaTho` là object → so bằng CHUỖI, không thì mỗi lần render lại là một tham chiếu mới và
     // effect bắn liên tục (debounce 300ms không cứu nổi).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, ready, khoInDai, khoInRong, daiTP, rongTP, chuaMm, chuaDai, chuaRong,
+  }, [token, ready, khoInDai, khoInRong, daiTP, rongTP, caoTP, chuaMm, chuaDai, chuaRong,
       JSON.stringify(chuaTho ?? null)]);
 
   // Chưa đủ khổ → khối hướng dẫn.
@@ -172,15 +175,23 @@ export function ImpositionDiagram({
       ? Math.max((H - insetY * 2 - rows * cellH) / 2, 0)
       : 0;
 
-  const pieces: { x: number; y: number; used: boolean }[] = [];
+  // XẾP ĐỐI ĐẦU (hộp có cao): dọc trục `long_truc` các con xen xuôi/ngược, con sau chồng lên con
+  // trước đúng phần lồng — bước nhảy = cạnh tấm − lồng. Không lồng (long_mm = 0) thì bước = cạnh, như cũ.
+  const longMm = !laTay && lay?.long_truc ? Math.max(lay.long_mm ?? 0, 0) : 0;
+  const longTruc = longMm > 0 ? lay?.long_truc : null; // "rong" → trục X, "dai" → trục Y
+  const buocX = longTruc === "rong" ? cellW - longMm : cellW;
+  const buocY = longTruc === "dai" ? cellH - longMm : cellH;
+  const pieces: { x: number; y: number; used: boolean; nguoc: boolean }[] = [];
   if (con > 0) {
     let index = 0;
     for (let r = 0; r < rows; r++) {
       for (let cix = 0; cix < cols; cix++) {
+        const thuTuTrenTruc = longTruc === "rong" ? cix : longTruc === "dai" ? r : 0;
         pieces.push({
-          x: insetX + canhX + cix * cellW,
-          y: insetY + canhY + r * cellH,
+          x: insetX + canhX + cix * buocX,
+          y: insetY + canhY + r * buocY,
           used: laTay || index < soCon,
+          nguoc: thuTuTrenTruc % 2 === 1,
         });
         index++;
       }
@@ -196,7 +207,7 @@ export function ImpositionDiagram({
       : 0;
   const chuaD = lay?.chua_dai ?? 0;
   const chuaR = lay?.chua_rong ?? 0;
-  const coThongSo = chuaD > 0 || chuaR > 0;
+  const coThongSo = chuaD > 0 || chuaR > 0 || !!lay?.long_truc;
 
   return (
     <div className={`tg-imp${con === 0 && (lay || laTay) ? " tg-imp--bad" : ""}`}>
@@ -241,7 +252,7 @@ export function ImpositionDiagram({
           {pieces.map((p, i) => (
             <g key={i}>
               <rect
-                className={`tg-imp__piece${p.used ? "" : " tg-imp__piece--unused"}`}
+                className={`tg-imp__piece${p.used ? "" : " tg-imp__piece--unused"}${longTruc ? " tg-imp__piece--long" : ""}${p.nguoc ? " tg-imp__piece--nguoc" : ""}`}
                 x={p.x}
                 y={p.y}
                 width={cellW}
@@ -328,6 +339,9 @@ export function ImpositionDiagram({
             <span className="tg-imp__param">
               chừa dài <b>{chuaD}</b> · rộng <b>{chuaR}</b>
             </span>
+          )}
+          {longTruc && (
+            <span className="tg-imp__param">xếp đối đầu, hai con lồng nhau {Math.round(longMm * 10) / 10} mm</span>
           )}
         </div>
       )}

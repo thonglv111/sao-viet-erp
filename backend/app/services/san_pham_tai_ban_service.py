@@ -40,6 +40,7 @@ def cau_hinh_tu_thanh_phan(tp: PhieuThanhPhan) -> dict:
         ten=tp.ten,
         dai_thanh_pham=tp.dai_thanh_pham,
         rong_thanh_pham=tp.rong_thanh_pham,
+        cao_thanh_pham=tp.cao_thanh_pham,
         so_trang=tp.so_trang,
         trang_moi_tay=tp.trang_moi_tay,
         so_kem_tay=tp.so_kem_tay,

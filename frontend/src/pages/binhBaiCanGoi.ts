@@ -11,6 +11,8 @@ export interface DongBinhBai {
   kr: number;
   d: number;
   r: number;
+  /** Cao hộp (mm), 0 = không phải hộp. */
+  c: number;
   cd: number;
   cr: number;
 }

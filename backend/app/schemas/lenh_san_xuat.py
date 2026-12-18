@@ -157,6 +157,7 @@ class ThongSoOut(BaseModel):
     kho_in_rong: float | None = None
     dai_thanh_pham: float | None = None
     rong_thanh_pham: float | None = None
+    cao_thanh_pham: float | None = None
     quy_cach_in: str | None = None
     so_mau_a: int | None = None
     so_mau_b: int | None = None

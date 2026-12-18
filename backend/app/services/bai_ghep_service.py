@@ -103,8 +103,11 @@ def _han_giao_som(bg, lsx_map: dict):
     return min(hans) if hans else None
 
 
-def _kho(d, r) -> str | None:
-    return f"{int(d)}×{int(r)}" if d and r else None
+def _kho(d, r, c=None) -> str | None:
+    """`dài×rộng`, hoặc `dài×rộng×cao` khi có chiều cao (hộp)."""
+    if not (d and r):
+        return None
+    return f"{int(d)}×{int(r)}×{int(c)}" if c and float(c) > 0 else f"{int(d)}×{int(r)}"
 
 
 def _cac_buoc_in(lsx: Lsx) -> list:
@@ -325,7 +328,7 @@ class BaiGhepService:
                 "muc_a": tap_muc(qc.get("muc_a")),
                 "muc_b": muc_hieu_luc(qc.get("muc_a"), qc.get("muc_b"), qc.get("quy_cach_in"))[1],
                 "quy_cach_in": qc.get("quy_cach_in"),
-                "kho_tp": _kho(qc.get("dai_thanh_pham"), qc.get("rong_thanh_pham")),
+                "kho_tp": _kho(qc.get("dai_thanh_pham"), qc.get("rong_thanh_pham"), qc.get("cao_thanh_pham")),
                 "kho_in": _kho(qc.get("kho_in_dai"), qc.get("kho_in_rong")),
             })
         return {"items": out, "so_giu_cho": so_giu_cho}
@@ -1285,9 +1288,10 @@ class BaiGhepService:
         kd, kr = _f(bg.kho_in_dai), _f(bg.kho_in_rong)
         if min(dai_tp, rong_tp, kd, kr) <= 0:
             return 0
-        thang = int(kd // dai_tp) * int(kr // rong_tp)
-        xoay = int(kd // rong_tp) * int(kr // dai_tp)
-        return max(thang, xoay)
+        # Qua `binh_bai_con` (chừa 0) để hộp có chiều cao bình trên tấm trải như phiếu và lệnh.
+        from .thanh_phan_engine import binh_bai_con
+        return binh_bai_con(kho_in_dai=kd, kho_in_rong=kr, dai_tp=dai_tp, rong_tp=rong_tp,
+                            cao_tp=_f(qc.get("cao_thanh_pham")))
 
     def tinh_so_to(self, bg: BaiGhep, lsx_map: dict[int, Lsx]) -> dict:
         gop = self._gop_theo_lsx(bg)
@@ -1407,7 +1411,11 @@ class BaiGhepService:
             used = 0.0
             for tv in bg.thanh_viens:
                 qc = (lsx_map[tv.lsx_id].quy_cach_json or {}) if tv.lsx_id in lsx_map else {}
-                used += _f(qc.get("dai_thanh_pham")) * _f(qc.get("rong_thanh_pham")) * int(tv.so_con_tren_to or 0)
+                from .thanh_phan_engine import dien_tich_moi_con_mm2
+                con_tv = int(tv.so_con_tren_to or 0)
+                used += dien_tich_moi_con_mm2(
+                    _f(qc.get("dai_thanh_pham")), _f(qc.get("rong_thanh_pham")),
+                    _f(qc.get("cao_thanh_pham")), con_tv) * con_tv
             fill_pct = round(used / area * 100, 1) if area > 0 else None
 
         # Hạn SX nội bộ đã gỡ 08/11/2026 ⇒ "hạn in muộn nhất" = hạn giao SỚM NHẤT của các lệnh con.
@@ -2225,7 +2233,7 @@ class BaiGhepService:
                 "muc_a": tap_muc(qc.get("muc_a")),
                 "muc_b": muc_hieu_luc(qc.get("muc_a"), qc.get("muc_b"), qc.get("quy_cach_in"))[1],
                 "quy_cach_in": qc.get("quy_cach_in"),
-                "kho_tp": _kho(qc.get("dai_thanh_pham"), qc.get("rong_thanh_pham")),
+                "kho_tp": _kho(qc.get("dai_thanh_pham"), qc.get("rong_thanh_pham"), qc.get("cao_thanh_pham")),
                 "han_hoan_thanh_sx": l.han_hoan_thanh_sx if l else None,
                 "han_giao_khach": l.han_giao_khach if l else None,
             })

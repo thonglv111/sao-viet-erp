@@ -102,6 +102,9 @@ class PhieuThanhPhan(Base):
     # Thời còn INTEGER, gõ 215.9 là engine trả 422 `int_from_float` và ô bình bài đứng im.
     dai_thanh_pham: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=0)   # mm — khổ thành phẩm ③ (bình bài)
     rong_thanh_pham: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=0)  # mm ★
+    # Cao của HỘP (mm, mg 0470). 0 = không phải hộp: bình bài trên dài × rộng như trước. > 0: máy trải
+    # hộp ra tấm rồi bình (`thanh_phan_engine.tam_de_binh`) — người dùng chỉ thấy dài, rộng, cao.
+    cao_thanh_pham: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, default=0, server_default="0")
     # Số TỜ IN mỗi sản phẩm. Sách (trang mỗi tay > 1): số tay = ceil(so_trang / trang_moi_tay).
     # Tờ rời: ceil(so_trang / số mặt in). DẪN XUẤT; engine ghi lại mỗi lần tính, người dùng không nhập.
     so_to_per_sp: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

@@ -182,6 +182,7 @@ class ThanhPhanIn(BaseModel):
     # mm — SỐ THỰC (khổ hay lẻ nửa ly: name card 88.9×50.8, letter 215.9×279.4).
     dai_thanh_pham: float | None = None
     rong_thanh_pham: float | None = None
+    cao_thanh_pham: float | None = Field(default=None, ge=0)   # hộp; trống/0 = không có chiều cao
     so_to_per_sp: int | None = Field(default=None, ge=1)   # DẪN XUẤT (engine ghi) — client gửi cũng bị đè
     so_trang: int | None = Field(default=None, ge=1)        # số trang nội dung của 1 sản phẩm
     trang_moi_tay: int | None = Field(default=None, ge=1)   # số trang mỗi tay gấp
@@ -244,6 +245,7 @@ class ThanhPhanOut(BaseModel):
     ten: str
     dai_thanh_pham: float
     rong_thanh_pham: float
+    cao_thanh_pham: float = 0
     so_to_per_sp: int
     so_trang: int = 1
     trang_moi_tay: int = 1

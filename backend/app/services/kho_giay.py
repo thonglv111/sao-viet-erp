@@ -345,7 +345,10 @@ def dong_giay_theo_dau_vao(*, don_vi_vao: str | None, so_luong_vao: float, so_lu
 
     ng_r, ng_d = chuan_kho(so("kho_nguyen_rong"), so("kho_nguyen_dai"))
     in_r, in_d = chuan_kho(so("kho_in_rong"), so("kho_in_dai"))
-    tp_r, tp_d = chuan_kho(so("rong_thanh_pham"), so("dai_thanh_pham"))
+    # Khổ thành phẩm đi qua `tam_de_binh`: hộp có cao thì là tấm trải, không phải dài × rộng gõ vào.
+    from .thanh_phan_engine import tam_de_binh
+    _tam = tam_de_binh(so("dai_thanh_pham"), so("rong_thanh_pham"), so("cao_thanh_pham"))
+    tp_r, tp_d = chuan_kho(_tam["rong"], _tam["dai"])
     tram = tram_cua(don_vi_vao, ban_do_tram()) if don_vi_vao else None
     out = {"so_luong": None, "don_vi": don_vi_vao or "", "kho_rong": 0,
            "kho_dai": 0, "hien_kho": True, "kho_tinh": (0, 0), "ly_do": None}

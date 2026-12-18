@@ -256,7 +256,7 @@ def test_hai_nguon_khop_tren_moi_hinh_routing(db, orders, lsx_svc, admin, custom
             f"[{ten_hinh}] `{bien}`: lệnh {lenh[bien]} ≠ phiếu {phieu[o_phieu]}")
     # Số phải THẬT — cùng bằng 0 rồi khoe khớp thì test này vô nghĩa.
     assert lenh["to_dau_vao"] > 0 and lenh["to_nguyen"] > 0
-    assert not [k for k in MA_NGU_CANH_PHIEU if k != "so_mau_pha" and not lenh[k]], \
+    assert not [k for k in MA_NGU_CANH_PHIEU if k not in ("so_mau_pha", "cao_tp") and not lenh[k]], \
         f"[{ten_hinh}] còn biến bằng 0 ngoài số màu pha"
     if "xa" in ten_hinh or "chia" in ten_hinh:
         assert lenh["to_nguyen"] < lenh["to_dau_vao"], "khổ in nửa khổ nguyên thì tờ nguyên phải ít hơn"

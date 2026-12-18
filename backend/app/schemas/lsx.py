@@ -705,6 +705,7 @@ class LsxQuyCachIn(BaseModel):
     kho_in_rong: float | None = Field(default=None, ge=0)
     dai_thanh_pham: float | None = Field(default=None, ge=0)
     rong_thanh_pham: float | None = Field(default=None, ge=0)
+    cao_thanh_pham: float | None = Field(default=None, ge=0)
     quy_cach_in: str | None = None
     muc_a: list[str] | None = None
     muc_b: list[str] | None = None

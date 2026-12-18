@@ -188,9 +188,12 @@ def the_quy_cach(qc: dict | None) -> dict | None:
     qc = qc or {}
     ctx = ngu_canh_lenh(qc)
 
-    def _kho(dai: float, rong: float) -> str | None:
+    def _kho(dai: float, rong: float, cao: float = 0.0) -> str | None:
         # `ngu_canh_lenh` coi 0 là CHƯA BIẾT (xem docstring của nó) — giữ nguyên luật đó ở đây.
-        return f"{round(dai * 1000):g} × {round(rong * 1000):g}" if dai > 0 and rong > 0 else None
+        if not (dai > 0 and rong > 0):
+            return None
+        ra = f"{round(dai * 1000):g} × {round(rong * 1000):g}"
+        return f"{ra} × {round(cao * 1000):g}" if cao > 0 else ra
 
     def _so(v) -> float | None:
         return float(v) if v and float(v) > 0 else None
@@ -215,7 +218,7 @@ def the_quy_cach(qc: dict | None) -> dict | None:
         "song": songs if len(songs) > 1 else (songs[0] if songs else None),
         "kho_nguyen": _kho(ctx["dai_nguyen"], ctx["rong_nguyen"]),
         "kho_in": _kho(ctx["dai_in"], ctx["rong_in"]),
-        "kho_tp": _kho(ctx["dai_tp"], ctx["rong_tp"]),
+        "kho_tp": _kho(ctx["dai_tp"], ctx["rong_tp"], ctx["cao_tp"]),
         "cach_in": (qc.get("quy_cach_in") or "").strip() or None,
         "so_mat": _so(ctx["so_mat"]),
         # Thẻ cho thợ đọc: số màu PHỦ giấy (mặt A + mặt B) như trước — biến `so_mau` nay là số kẽm.

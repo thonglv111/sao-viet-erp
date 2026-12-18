@@ -17,7 +17,7 @@ from ..deps import require_permission
 from ..models.phieu_tinh_gia import PhieuTinhGia
 from ..models.user import User
 from ..schemas.phieu_tinh_gia import PhieuTinhGiaCreate
-from ..services.thanh_phan_engine import binh_bai_layout, chua_theo_chieu
+from ..services.thanh_phan_engine import binh_bai_layout, chua_theo_chieu, dien_tich_tam_mm2
 from ..services.tinh_gia_service import compute_phieu_snapshot
 from .phieu_tinh_gia import _build_thanh_phan
 
@@ -34,6 +34,7 @@ class BinhBaiIn(BaseModel):
     kho_in_rong: float = Field(ge=0)
     dai_thanh_pham: float = Field(ge=0)
     rong_thanh_pham: float = Field(ge=0)
+    cao_thanh_pham: float = Field(default=0, ge=0)   # hộp: có cao thì bình trên tấm trải (tam_de_binh)
     chua_mm: float = Field(default=0, ge=0)   # chừa GỘP (mm) trừ mỗi chiều — dùng khi không tách chiều
     # Chừa TÁCH CHIỀU (ưu tiên hơn `chua_mm` khi gửi): dài ← nhíp giấy + đuôi; rộng ← lề hông ×2.
     chua_dai_mm: float | None = Field(default=None, ge=0)
@@ -61,12 +62,18 @@ def binh_bai(
         chua_d, chua_r = chua_theo_chieu(tho)
     lay = binh_bai_layout(
         kho_in_dai=payload.kho_in_dai, kho_in_rong=payload.kho_in_rong,
-        dai_tp=payload.dai_thanh_pham, rong_tp=payload.rong_thanh_pham, chua_mm=payload.chua_mm,
+        dai_tp=payload.dai_thanh_pham, rong_tp=payload.rong_thanh_pham,
+        cao_tp=payload.cao_thanh_pham, chua_mm=payload.chua_mm,
         chua_dai_mm=chua_d, chua_rong_mm=chua_r,
     )
-    dt_tp = payload.dai_thanh_pham * payload.rong_thanh_pham
+    dt_tp = dien_tich_tam_mm2(payload.dai_thanh_pham, payload.rong_thanh_pham, payload.cao_thanh_pham)
     dt_in = payload.kho_in_dai * payload.kho_in_rong
-    hieu_suat = round(lay["con"] * dt_tp / dt_in * 100, 1) if dt_in > 0 else 0.0
+    dt_trung = 0.0      # phần các tấm lồng nhau chồng lên nhau — không tính hai lần
+    if lay["long_truc"] == "rong":
+        dt_trung = max(lay["cols"] - 1, 0) * lay["rows"] * lay["long_mm"] * lay["piece_dai"]
+    elif lay["long_truc"] == "dai":
+        dt_trung = max(lay["rows"] - 1, 0) * lay["cols"] * lay["long_mm"] * lay["piece_dai"]
+    hieu_suat = round((lay["con"] * dt_tp - dt_trung) / dt_in * 100, 1) if dt_in > 0 else 0.0
     return {**lay, "hieu_suat": hieu_suat}
 
 

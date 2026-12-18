@@ -59,6 +59,14 @@
   stroke-width: 1.2;
   transition: all var(--duration-base) var(--easing-standard);
 }
+/* Xếp đối đầu (hộp có cao): các con chồng lên nhau đúng phần lồng — tô mờ để thấy chỗ chồng,
+   con xen kẽ (úp ngược) nét đứt để phân biệt với con xuôi. */
+.tg-imp__piece--long {
+  fill-opacity: 0.55;
+}
+.tg-imp__piece--nguoc {
+  stroke-dasharray: 6 3;
+}
 .tg-imp__piece--unused {
   fill: transparent;
   stroke: var(--rule);

@@ -180,7 +180,7 @@ def _cong_doan_to_dict(cd: CongDoan, tram: dict[str, str] | None = None,
 
 # ============================ Mô hình THEO THÀNH PHẦN ============================
 _TP_SCALAR_FIELDS = (
-    "thu_tu", "loai_thanh_phan", "ten", "dai_thanh_pham", "rong_thanh_pham",
+    "thu_tu", "loai_thanh_phan", "ten", "dai_thanh_pham", "rong_thanh_pham", "cao_thanh_pham",
     # `don_vi_tinh` đi qua engine như mọi trường khác → lệnh sản xuất kế thừa được ĐVT từ PHIẾU,
     # thôi cảnh mỗi tầng tự lấy một đường rồi không ai kiểm chúng có khớp nhau không.
     "don_vi_tinh", "so_to_per_sp", "so_trang", "trang_moi_tay", "so_kem_tay", "so_luong",

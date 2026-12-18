@@ -57,6 +57,8 @@ _BANG: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
      "khổ thành phẩm của lệnh ÷ 1.000", _MOI_O),
     ("rong_tp", "Rộng sản phẩm", "Rộng sản phẩm", "m",
      "khổ thành phẩm của lệnh ÷ 1.000", _MOI_O),
+    ("cao_tp", "Cao sản phẩm", "Cao sản phẩm (hộp; trống = 0)", "m",
+     "ô Cao của sản phẩm ở phiếu tính giá ÷ 1.000 — 0 nếu không phải hộp", _MOI_O),
     ("dai_nguyen", "Dài tờ nguyên", "Dài tờ giấy nguyên (khổ to, chưa cắt)", "m",
      "khổ giấy nguyên của lệnh ÷ 1.000", _MOI_O),
     ("rong_nguyen", "Rộng tờ nguyên", "Rộng tờ giấy nguyên", "m",
@@ -351,7 +353,7 @@ def _f(v) -> float:
 
 def ngu_canh_phieu(
     *,
-    dai_tp: float, rong_tp: float,
+    dai_tp: float, rong_tp: float, cao_tp: float,
     dai_nguyen: float, rong_nguyen: float,
     dai_in: float, rong_in: float,
     so_luong: float, so_con: float,
@@ -369,7 +371,7 @@ def ngu_canh_phieu(
     Kích thước vào đây phải đã ở MÉT (engine chia 1.000 trước khi gọi), xem cột `nguon` của bảng.
     """
     ctx = {
-        "dai_tp": dai_tp, "rong_tp": rong_tp,
+        "dai_tp": dai_tp, "rong_tp": rong_tp, "cao_tp": cao_tp,
         "dai_nguyen": dai_nguyen, "rong_nguyen": rong_nguyen,
         "dai_in": dai_in, "rong_in": rong_in,
         "so_luong": so_luong, "so_con": so_con,
@@ -437,7 +439,7 @@ def ngu_canh_lenh(quy_cach: dict | None) -> dict[str, float]:
     """
     qc = quy_cach or {}
     # Khoá đã ở MÉT (nơi gọi tự quy) thì lấy nguyên; khoá mm thô của lệnh thì ÷ 1.000.
-    _da_met = ("dai", "rong", "dai_tp", "rong_tp", "dai_in", "rong_in",
+    _da_met = ("dai", "rong", "dai_tp", "rong_tp", "cao_tp", "dai_in", "rong_in",
                "dai_nguyen", "rong_nguyen")
 
     def _met(*khoa: str) -> float:
@@ -459,6 +461,7 @@ def ngu_canh_lenh(quy_cach: dict | None) -> dict[str, float]:
     ctx = {
         "dai_tp": _met("dai_tp", "dai_thanh_pham"),
         "rong_tp": _met("rong_tp", "rong_thanh_pham"),
+        "cao_tp": _met("cao_tp", "cao_thanh_pham"),
         "dai_nguyen": _met("dai_nguyen", "kho_nguyen_dai", "kho_dai"),
         "rong_nguyen": _met("rong_nguyen", "kho_nguyen_rong", "kho_rong"),
         # `dai`/`rong` (khoá cũ) hiểu là khổ tờ IN — đúng thứ `ke_hoach_vat_tu` đang bơm.
@@ -544,7 +547,7 @@ def quy_cach_bien(lsx) -> dict:
 # Biến KHÔNG có nghĩa ở tầng BÀI GHÉP — mỗi thành viên một giá trị, gộp lại là bịa số.
 # Bài ghép gộp nhiều sản phẩm KHÁC nhau lên một tờ: thẻ 500 cái 99 con/tờ nằm cạnh bìa 2.000 cuốn
 # 8 con/tờ. Hỏi "bài này số lượng đặt bao nhiêu" là câu hỏi sai — không có đáp án đúng để điền.
-BIEN_KHONG_CO_O_BAI: tuple[str, ...] = ("so_luong", "so_con", "dai_tp", "rong_tp")
+BIEN_KHONG_CO_O_BAI: tuple[str, ...] = ("so_luong", "so_con", "dai_tp", "rong_tp", "cao_tp")
 
 def quy_cach_bien_bai(bai, *, thanh_vien=(), so_to=None, muc=None) -> dict:
     """Như `quy_cach_bien` nhưng cho BÀI GHÉP — nguồn số thứ ba của cùng bộ biến.

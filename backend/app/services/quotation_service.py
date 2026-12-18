@@ -79,7 +79,10 @@ def _kho_tp(tp) -> str | None:
     """
     dai = int(getattr(tp, "dai_thanh_pham", 0) or 0)
     rong = int(getattr(tp, "rong_thanh_pham", 0) or 0)
-    return f"{dai}×{rong}mm" if dai and rong else None
+    cao = int(getattr(tp, "cao_thanh_pham", 0) or 0)     # hộp: có cao thì hiện cả ba chiều
+    if not (dai and rong):
+        return None
+    return f"{dai}×{rong}×{cao}mm" if cao > 0 else f"{dai}×{rong}mm"
 
 
 def _dvt_dong(tp) -> str:

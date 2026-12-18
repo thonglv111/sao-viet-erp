@@ -115,6 +115,7 @@ function toQc(d: LsxDetail): LsxQuyCachBody {
     kho_nguyen_dai: n("kho_nguyen_dai"), kho_nguyen_rong: n("kho_nguyen_rong"),
     kho_in_dai: n("kho_in_dai"), kho_in_rong: n("kho_in_rong"),
     dai_thanh_pham: n("dai_thanh_pham"), rong_thanh_pham: n("rong_thanh_pham"),
+    cao_thanh_pham: n("cao_thanh_pham"),
     quy_cach_in: String(q.quy_cach_in ?? "mot_mat"),
     muc_a: ml("muc_a"), muc_b: ml("muc_b"),
     so_trang: Math.max(n("so_trang"), 1), trang_moi_tay: Math.max(n("trang_moi_tay"), 1),
@@ -1412,7 +1413,7 @@ export function LsxDetailView({
                       <KV k="Cách in" v={nhanCachIn(form.qc.quy_cach_in ?? "mot_mat")} />
                       <KVKho k="Khổ tờ nguyên" dai={form.qc.kho_nguyen_dai} rong={form.qc.kho_nguyen_rong} />
                       <KVKho k={`Khổ ${dvTo}`} dai={form.qc.kho_in_dai} rong={form.qc.kho_in_rong} />
-                      <KVKho k="Khổ thành phẩm" dai={form.qc.dai_thanh_pham} rong={form.qc.rong_thanh_pham} />
+                      <KVKho k="Khổ thành phẩm" dai={form.qc.dai_thanh_pham} rong={form.qc.rong_thanh_pham} cao={form.qc.cao_thanh_pham} />
                       {/* Hai ô này CHỈ có nghĩa với hàng NHIỀU TRANG. Thẻ, tờ rơi, hộp thì cả hai
                           luôn là 1/1 — bày ra chỉ tổ chiếm chỗ và mời người ta gõ một số vô nghĩa.
                           Cấu trúc sản phẩm (mấy trang) là việc của bài TÍNH GIÁ, không phải của kế
@@ -1562,6 +1563,7 @@ export function LsxDetailView({
                       khoInRong={form.qc.kho_in_rong ?? 0}
                       daiTP={form.qc.dai_thanh_pham ?? 0}
                       rongTP={form.qc.rong_thanh_pham ?? 0}
+                      caoTP={form.qc.cao_thanh_pham ?? 0}
                       chuaMm={0}
                       chuaTho={{
                         chua_nhip: n("chua_nhip"),
@@ -1870,7 +1872,7 @@ function KVSo({ k, v, suffix }: { k: string; v: number | undefined; suffix?: str
  *  "…dài" / "…rộng" như trước 18/09/2026: khổ tách đôi thì mắt phải ghép lại mới đọc được, mà
  *  ghép sai thì lẫn luôn chiều. Đơn vị mm viết MỘT lần ở cuối cặp, không nhét vào nhãn — nhãn để
  *  dành gọi tên chặng ("tờ nguyên" · tên đơn vị tờ in của danh mục · "thành phẩm"). */
-function KVKho({ k, dai, rong }: { k: string; dai?: number | null; rong?: number | null }) {
+function KVKho({ k, dai, rong, cao }: { k: string; dai?: number | null; rong?: number | null; cao?: number | null }) {
   return (
     <div className="khsx-kv khsx-kho">
       <span className="khsx-kv__key">{k}</span>
@@ -1879,6 +1881,8 @@ function KVKho({ k, dai, rong }: { k: string; dai?: number | null; rong?: number
         {/* Dấu nhân LÀ chữ, không phải viền: tô nhạt để hai con số nổi lên trước. */}
         <i className="khsx-kho__x">×</i>
         {num(rong ?? 0)}
+        {/* Hộp có chiều cao: hiện cả ba số, không có cao thì giữ cặp dài × rộng như cũ. */}
+        {(cao ?? 0) > 0 ? (<><i className="khsx-kho__x">×</i>{num(cao ?? 0)}</>) : null}
         <small className="khsx-unit">mm</small>
       </span>
     </div>

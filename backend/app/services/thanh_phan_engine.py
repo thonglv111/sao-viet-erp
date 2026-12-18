@@ -856,7 +856,71 @@ def chua_theo_chieu(tp: dict) -> tuple[float, float]:
     return nhip + duoi, le_hong * 2
 
 
+# Hộp: người dùng chỉ gõ dài × rộng × cao; phép trải ra phẳng chạy ngầm ở đây, không lộ ra UI.
+# Nguồn: hộp bánh tiramisu 640 g (Want Want) 340 × 150 × 305 → khổ trải trên bảng báo giá thật 1004 × 575.
+#   ngang: 2 × (340 + 150) = 980, cộng tai dán 23 = 1003 (≈ 1004 báo giá)
+#   dọc:   305 + 1,8 × 150 = 575 (nắp + đáy = 1,8 × rộng)
+TAI_DAN_MM = 23.0
+HE_SO_NAP_DAY = 1.8
+
+
+def tam_de_binh(dai: float, rong: float, cao: float = 0.0) -> dict:
+    """(dài, rộng, cao) mm → tấm đem đi bình bài. ĐÂY LÀ NƠI DUY NHẤT đổi kích thước thành phẩm
+    thành tấm: mọi chỗ bình bài hay lấy diện tích tấm (phiếu, lệnh, bài ghép, kho giấy) đều qua đây.
+
+    cao ≤ 0: tấm = dài × rộng, phần lồng = 0 — y như trước khi có ô Cao.
+    cao > 0: tấm_dài = 2 × (dài + rộng) + tai dán; tấm_rộng = cao + 1,8 × rộng;
+             phần lồng = 0,9 × rộng (một đầu nắp; hai tấm xếp đối đầu thì nắp lồng vào nhau).
+    Trả {dai, rong, long}. `long` là phần lồng dọc theo trục `rong` của tấm.
+    """
+    dai, rong, cao = _f(dai), _f(rong), _f(cao)
+    if cao <= 0:
+        return {"dai": dai, "rong": rong, "long": 0.0}
+    if dai <= 0 or rong <= 0:
+        return {"dai": 0.0, "rong": 0.0, "long": 0.0}
+    return {"dai": 2 * (dai + rong) + TAI_DAN_MM,
+            "rong": cao + HE_SO_NAP_DAY * rong,
+            "long": HE_SO_NAP_DAY / 2 * rong}
+
+
+def dien_tich_tam_mm2(dai: float, rong: float, cao: float = 0.0) -> float:
+    """Diện tích một tấm (mm²) — dài × rộng khi không có cao. Không trừ phần lồng."""
+    t = tam_de_binh(dai, rong, cao)
+    return t["dai"] * t["rong"]
+
+
+def dien_tich_moi_con_mm2(dai: float, rong: float, cao: float = 0.0, con: int = 1) -> float:
+    """Diện tích giấy MỘT con chiếm (mm²). Có phần lồng và từ 2 con trở lên thì hai tấm kề nhau
+    chồng lên phần lồng — mỗi con chỉ chiếm tấm trừ (lồng × tấm_dài). Ước cho chuỗi dài, đủ cho
+    tỉ lệ lấp đầy và kg giấy; số con và số tờ KHÔNG đọc từ đây."""
+    t = tam_de_binh(dai, rong, cao)
+    dt = t["dai"] * t["rong"]
+    return dt - t["long"] * t["dai"] if (t["long"] > 0 and _f(con) > 1) else dt
+
+
+def kich_thuoc_tp_chu(dai, rong, cao=None) -> str:
+    """'dài×rộng mm' hoặc 'dài×rộng×cao mm' (khi cao > 0). Rỗng nếu thiếu dài/rộng."""
+    d, r, c = _f(dai), _f(rong), _f(cao)
+    if d <= 0 or r <= 0:
+        return ""
+    ghep = [d, r] + ([c] if c > 0 else [])
+    return "×".join(f"{x:g}" for x in ghep) + " mm"
+
+
+def _suc_chua_long(usable: float, canh: float, long_mm: float) -> int:
+    """Số tấm xếp đối đầu trên 1 chiều: n × cạnh − (n−1) × lồng ≤ usable. long_mm = 0 ⇒ như `_suc_chua`."""
+    if long_mm <= 0:
+        return _suc_chua(usable, canh)
+    if canh <= 0 or usable < canh:
+        return 0
+    buoc = canh - long_mm
+    if buoc <= 0:
+        return 0
+    return max(floor((usable - long_mm) / buoc), 0)
+
+
 def binh_bai_layout(*, kho_in_dai: float, kho_in_rong: float, dai_tp: float, rong_tp: float,
+                    cao_tp: float = 0.0,
                     chua_mm: float = 0.0, chua_dai_mm: float | None = None,
                     chua_rong_mm: float | None = None) -> dict:
     """Bình bài ③ lên ② (trừ chừa) — trả LAYOUT đầy đủ để FE vẽ sơ đồ ĐÚNG engine.
@@ -865,27 +929,35 @@ def binh_bai_layout(*, kho_in_dai: float, kho_in_rong: float, dai_tp: float, ron
     `chua_rong_mm` (lề hông 2 bên — ăn chiều RỘNG). Bỏ trống CẢ HAI thì lùi về `chua_mm` trừ đều
     mỗi chiều như bản cũ — caller cũ giữ nguyên hành vi.
 
-    Con để bình = đúng thành phẩm ③, xếp sát nhau. Bleed (tràn lề) và khe cắt giữa con đã GỠ
-    07/11/2026 (mg 0454): phiếu không còn hai ô đó, kích thước dài/rộng thành phẩm là kích thước bình.
+    Con để bình = tấm của `tam_de_binh(dai_tp, rong_tp, cao_tp)`, xếp sát nhau. Có cao thì tấm là
+    hộp trải phẳng và các con xếp ĐỐI ĐẦU dọc trục tấm_rộng (xen xuôi ngược, nắp lồng vào nhau);
+    thử cả hai hướng đặt tấm lên tờ. cao = 0 ⇒ ra y hệt cách xếp sát như trước.
+    Bleed (tràn lề) và khe cắt giữa con đã GỠ 07/11/2026 (mg 0454).
 
     Trả {con, cols, rows, rotated, usable_dai, usable_rong, chua_dai, chua_rong, piece_dai,
-    piece_rong, kho_in_dai, kho_in_rong, dai_tp, rong_tp}. cols = theo chiều RỘNG, rows = chiều DÀI.
+    piece_rong, kho_in_dai, kho_in_rong, dai_tp, rong_tp, cao_tp, long_mm, long_truc}. piece_* là
+    kích thước TẤM. cols = theo chiều RỘNG, rows = chiều DÀI. `long_truc` ('dai'|'rong'|None) là
+    trục tờ có các con lồng nhau, `long_mm` là phần lồng giữa hai con liền kề.
     """
     chua_d = _f(chua_mm) if chua_dai_mm is None else _f(chua_dai_mm)
     chua_r = _f(chua_mm) if chua_rong_mm is None else _f(chua_rong_mm)
-    piece_d, piece_r = dai_tp, rong_tp
+    tam = tam_de_binh(dai_tp, rong_tp, cao_tp)
+    piece_d, piece_r, long_mm = tam["dai"], tam["rong"], tam["long"]
     usable_d = max(kho_in_dai - chua_d, 0.0)
     usable_r = max(kho_in_rong - chua_r, 0.0)
     base = {"kho_in_dai": kho_in_dai, "kho_in_rong": kho_in_rong,
-            "dai_tp": dai_tp, "rong_tp": rong_tp,
+            "dai_tp": dai_tp, "rong_tp": rong_tp, "cao_tp": _f(cao_tp),
             "usable_dai": usable_d, "usable_rong": usable_r,
             "chua_dai": chua_d, "chua_rong": chua_r,
-            "piece_dai": piece_d, "piece_rong": piece_r}
+            "piece_dai": piece_d, "piece_rong": piece_r,
+            "long_mm": 0.0, "long_truc": None}
     if piece_d <= 0 or piece_r <= 0 or usable_d <= 0 or usable_r <= 0:
         return {**base, "con": 0, "cols": 0, "rows": 0, "rotated": False}
-    s_rows = _suc_chua(usable_d, piece_d)      # thẳng
-    s_cols = _suc_chua(usable_r, piece_r)
-    r_rows = _suc_chua(usable_d, piece_r)      # xoay 90°
+    # thẳng: tấm_dài dọc DÀI tờ, trục lồng (tấm_rộng) nằm trên RỘNG tờ
+    s_rows = _suc_chua(usable_d, piece_d)
+    s_cols = _suc_chua_long(usable_r, piece_r, long_mm)
+    # xoay 90°: tấm_rộng nằm trên DÀI tờ, trục lồng là DÀI tờ
+    r_rows = _suc_chua_long(usable_d, piece_r, long_mm)
     r_cols = _suc_chua(usable_r, piece_d)
     if r_rows * r_cols > s_rows * s_cols:
         rows, cols, rot = r_rows, r_cols, True
@@ -894,15 +966,19 @@ def binh_bai_layout(*, kho_in_dai: float, kho_in_rong: float, dai_tp: float, ron
     con = rows * cols
     if con == 0:                      # không vừa → không vẽ lưới lệch (1 chiều lọt vẫn = 0 con)
         rows = cols = 0
-    return {**base, "con": con, "cols": cols, "rows": rows, "rotated": rot}
+    truc = None
+    if long_mm > 0 and con > 0 and (rows if rot else cols) > 1:
+        truc = "dai" if rot else "rong"
+    return {**base, "con": con, "cols": cols, "rows": rows, "rotated": rot,
+            "long_mm": long_mm if truc else 0.0, "long_truc": truc}
 
 
 def binh_bai_con(*, kho_in_dai: float, kho_in_rong: float, dai_tp: float, rong_tp: float,
-                 chua_mm: float = 0.0, chua_dai_mm: float | None = None,
+                 cao_tp: float = 0.0, chua_mm: float = 0.0, chua_dai_mm: float | None = None,
                  chua_rong_mm: float | None = None) -> int:
     """Số con/tờ in (chỉ số) — bọc `binh_bai_layout`. mm. >= 0."""
     return binh_bai_layout(kho_in_dai=kho_in_dai, kho_in_rong=kho_in_rong,
-                           dai_tp=dai_tp, rong_tp=rong_tp, chua_mm=chua_mm,
+                           dai_tp=dai_tp, rong_tp=rong_tp, cao_tp=cao_tp, chua_mm=chua_mm,
                            chua_dai_mm=chua_dai_mm, chua_rong_mm=chua_rong_mm)["con"]
 
 
@@ -1050,6 +1126,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
         )
     dai_tp = _f(tp.get("dai_thanh_pham"))    # thành phẩm ③
     rong_tp = _f(tp.get("rong_thanh_pham"))
+    cao_tp = _f(tp.get("cao_thanh_pham"))     # hộp: có cao thì bình bài trên tấm trải (tam_de_binh)
     chua_dai, chua_rong = chua_theo_chieu(tp)
 
     # --- ④ con/tờ: auto bình bài, override được ---
@@ -1057,14 +1134,17 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     con = 0
     if con_auto and dai_tp > 0 and rong_tp > 0 and kho_in_d > 0 and kho_in_r > 0:
         lay = binh_bai_layout(kho_in_dai=kho_in_d, kho_in_rong=kho_in_r,
-                              dai_tp=dai_tp, rong_tp=rong_tp,
+                              dai_tp=dai_tp, rong_tp=rong_tp, cao_tp=cao_tp,
                               chua_dai_mm=chua_dai, chua_rong_mm=chua_rong)
         con = lay["con"]
         # Bài (phần đặt con, chưa kể chừa) phải lọt VÙNG IN máy — chỉ nhắc, KHÔNG chặn/tự sửa.
         vung_d, vung_r = _f(tp.get("vung_in_dai")), _f(tp.get("vung_in_rong"))
         if con > 0 and vung_d > 0 and vung_r > 0:
-            bai_d = lay["rows"] * (lay["piece_rong"] if lay["rotated"] else lay["piece_dai"])
-            bai_r = lay["cols"] * (lay["piece_dai"] if lay["rotated"] else lay["piece_rong"])
+            lg = lay["long_mm"]
+            n_d = lay["rows"] * (lay["piece_rong"] if lay["rotated"] else lay["piece_dai"])
+            n_r = lay["cols"] * (lay["piece_dai"] if lay["rotated"] else lay["piece_rong"])
+            bai_d = n_d - (lay["rows"] - 1) * lg if lay["long_truc"] == "dai" else n_d
+            bai_r = n_r - (lay["cols"] - 1) * lg if lay["long_truc"] == "rong" else n_r
             if bai_d > vung_d + 1e-6 or bai_r > vung_r + 1e-6:
                 warnings.append(
                     f"Thành phần '{name}': bài bình {bai_d:g}×{bai_r:g} vượt vùng in máy "
@@ -1256,6 +1336,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     # --- Biến đổi đơn vị cho biến công thức (mm -> m) ---
     dai_tp_m = dai_tp / 1000.0
     rong_tp_m = rong_tp / 1000.0
+    cao_tp_m = cao_tp / 1000.0
     dai_nguyen_m = kho_ng_d / 1000.0
     rong_nguyen_m = kho_ng_r / 1000.0
     dai_in_m = kho_in_d / 1000.0
@@ -1275,7 +1356,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     # của cùng một sự thật, không gì ép khớp, và đã lệch thật (`so_mau_pha` có giá trị mà không gõ
     # được). Nay `bien_cong_thuc` là nguồn duy nhất; thiếu biến là TypeError ngay, không im lặng.
     ctx_vars = ngu_canh_phieu(
-        dai_tp=dai_tp_m, rong_tp=rong_tp_m,
+        dai_tp=dai_tp_m, rong_tp=rong_tp_m, cao_tp=cao_tp_m,
         dai_nguyen=dai_nguyen_m, rong_nguyen=rong_nguyen_m,
         dai_in=dai_in_m, rong_in=rong_in_m,
         so_luong=sl, so_con=con,

@@ -639,6 +639,7 @@ interface EditableComponent {
   // Thành phẩm ③
   dai_thanh_pham: number; // mm
   rong_thanh_pham: number; // mm
+  cao_thanh_pham: number; // mm — cao hộp; 0 = không phải hộp (bình trên dài × rộng như cũ)
   so_to_per_sp: number; // DẪN XUẤT (server ghi) — chỉ để đọc lại phiếu cũ
   so_trang: number;      // số trang nội dung của 1 sản phẩm (tờ rời = 1)
   trang_moi_tay: number; // số trang mỗi tay gấp (tờ rời = 1)
@@ -725,6 +726,7 @@ function blankComponent(ten = ""): EditableComponent {
     ten,
     dai_thanh_pham: 0,
     rong_thanh_pham: 0,
+    cao_thanh_pham: 0,
     so_to_per_sp: 1,
     so_trang: 1,
     trang_moi_tay: 1,
@@ -793,6 +795,7 @@ export function fromComponent(c: ThanhPhanOut): EditableComponent {
     ten: c.ten ?? "",
     dai_thanh_pham: c.dai_thanh_pham ?? 0,
     rong_thanh_pham: c.rong_thanh_pham ?? 0,
+    cao_thanh_pham: c.cao_thanh_pham ?? 0,
     so_to_per_sp: c.so_to_per_sp ?? 1,
     so_trang: c.so_trang ?? 1,
     trang_moi_tay: c.trang_moi_tay ?? 1,
@@ -840,6 +843,7 @@ export function toThanhPhanIn(c: EditableComponent): ThanhPhanIn {
     ten: c.ten,
     dai_thanh_pham: c.dai_thanh_pham,
     rong_thanh_pham: c.rong_thanh_pham,
+    cao_thanh_pham: c.cao_thanh_pham,
     so_trang: c.so_trang,
     trang_moi_tay: c.trang_moi_tay,
     so_kem_tay: c.so_kem_tay, // luôn gửi, kể cả null: server đặt cột vắng về mặc định
@@ -915,6 +919,7 @@ function fromThanhPhanIn(
     ten: cfg.ten ?? "",
     dai_thanh_pham: cfg.dai_thanh_pham ?? 0,
     rong_thanh_pham: cfg.rong_thanh_pham ?? 0,
+    cao_thanh_pham: cfg.cao_thanh_pham ?? 0,
     so_to_per_sp: 1,
     so_trang: cfg.so_trang ?? 1,
     trang_moi_tay: cfg.trang_moi_tay ?? 1,
@@ -1594,6 +1599,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
             kr: c.kho_in_rong,
             d: c.dai_thanh_pham,
             r: c.rong_thanh_pham,
+            c: c.cao_thanh_pham || 0,
             cd: ch.dai,
             cr: ch.rong,
           };
@@ -1617,6 +1623,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
             kho_in_rong: x.kr,
             dai_thanh_pham: x.d,
             rong_thanh_pham: x.r,
+            ...(x.c > 0 ? { cao_thanh_pham: x.c } : {}),
             chua_dai_mm: x.cd,
             chua_rong_mm: x.cr,
           })
@@ -1639,7 +1646,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
     return JSON.stringify({
       psl: phieuSL,
       sl: c.so_luong,
-      kd: c.kho_in_dai, kr: c.kho_in_rong, d: c.dai_thanh_pham, r: c.rong_thanh_pham,
+      kd: c.kho_in_dai, kr: c.kho_in_rong, d: c.dai_thanh_pham, r: c.rong_thanh_pham, c: c.cao_thanh_pham,
       knd: c.kho_nguyen_dai, knr: c.kho_nguyen_rong,
       ca: c.con_auto, sc: c.so_con, tr: c.so_trang, tmt: c.trang_moi_tay, qc: c.quy_cach_in, skt: c.so_kem_tay,
       // Ký theo TẬP mực, không theo ba số dẫn xuất: server ghi đè ba số đó nên chúng không đổi
@@ -3114,7 +3121,7 @@ function ComponentModal({
                 )}
                 {/* Gộp dòng khi báo giá KHÔNG có ô ở đây: nó là quan hệ giữa các dòng, thao tác
                     nằm ở bảng "Sản phẩm trong phiếu" (tick nhiều dòng → gõ tên nhóm 1 lần). */}
-                <div className="tg-span-6">
+                <div className="tg-span-4">
                       <NumField
                         label="Dài chi tiết phẳng"
                         value={c.dai_thanh_pham}
@@ -3123,11 +3130,20 @@ function ComponentModal({
                         suffix="mm"
                       />
                     </div>
-                    <div className="tg-span-6">
+                    <div className="tg-span-4">
                       <NumField
                         label="Rộng chi tiết phẳng"
                         value={c.rong_thanh_pham}
                         onChange={(n) => patchComp(c.uid, { rong_thanh_pham: n })}
+                        thapPhan
+                        suffix="mm"
+                      />
+                    </div>
+                    <div className="tg-span-4">
+                      <NumField
+                        label="Cao"
+                        value={c.cao_thanh_pham}
+                        onChange={(n) => patchComp(c.uid, { cao_thanh_pham: n })}
                         thapPhan
                         suffix="mm"
                       />
@@ -3793,6 +3809,7 @@ function ComponentModal({
                 khoInRong={c.kho_in_rong}
                 daiTP={c.dai_thanh_pham}
                 rongTP={c.rong_thanh_pham}
+                caoTP={c.cao_thanh_pham}
                 chuaMm={0}
                 chuaDai={chuaCh.dai}
                 chuaRong={chuaCh.rong}
