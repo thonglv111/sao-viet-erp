@@ -252,14 +252,14 @@ tự cập nhật ngay khi bạn gõ, chưa cần bấm tính giá.
 \so{2} Số lượng và đơn vị tính (cái, hộp, cuốn, tờ). Đơn vị tính là đơn vị giá vốn chia ra ở cuối: giá vốn
 \q{đ/cuốn}, \q{đ/hộp}.
 
-\so{3} \so{4} \oo{Dài}, \oo{Rộng}, tính bằng mm: khổ thành phẩm của sản phẩm (sách thì là khổ một trang).
-Ngay cạnh là ô \oo{Cao}, chỉ dùng cho hộp: gõ dài, rộng, cao của chính cái hộp (ví dụ
+\so{3} \so{4} \so{5} \oo{Dài}, \oo{Rộng}, tính bằng mm: khổ thành phẩm của sản phẩm (sách thì là khổ một trang).
+Ô thứ ba là \oo{Cao}, chỉ dùng cho hộp: gõ dài, rộng, cao của chính cái hộp (ví dụ
 340, 150, 305), phần mềm tự trải hộp ra phẳng rồi bình bài lên tờ in, ra số con, số tờ, số kg và tiền giấy. Hộp xếp
-được hai con đối đầu, nắp lồng vào nhau, thì sơ đồ bình bài vẽ từng con thành hình hộp trải phẳng (thân, hai nắp, tai), con xen kẽ quay ngược để hai nắp lồng nhau, và số con tăng theo. Hàng phẳng
+được hai con đối đầu, nắp lồng vào nhau, thì sơ đồ bình bài \so{7} vẽ từng con thành hình hộp trải phẳng (thân, hai nắp, tai), con xen kẽ quay ngược để hai nắp lồng nhau, và số con tăng theo. Chỗ hai nắp lồng nhau chỉ còn nắp, không còn tai chống bụi, đúng như dao cắt thật. Hàng phẳng
 (tờ rơi, nhãn, bìa, folder) để trống ô \oo{Cao}: mọi thứ tính y như trước. Có chiều cao thì ba số \q{dài×rộng×cao
 mm} đi theo sản phẩm xuống báo giá, đơn, lệnh sản xuất và màn xưởng.
 
-\so{5} \oo{Số trang} và \oo{Đóng thành}: số trang của sản phẩm và cách đóng, tờ rời hay gấp tay. Hộp, name card,
+\so{6} \oo{Số trang} và \oo{Đóng thành}: số trang của sản phẩm và cách đóng, tờ rời hay gấp tay. Hộp, name card,
 tờ rơi một tờ thì để 1 trang, tờ rời. Dòng nhỏ bên dưới cho biết kết quả, ví dụ \q{= 100 tờ mỗi cuốn (in 1 mặt)}.}
 
 \Needspace*{14\baselineskip}
@@ -440,13 +440,13 @@ trong danh mục (thuê ngoài, mua hàng gửi kèm) thì đưa vào đây.
 \Needspace*{18\baselineskip}
 \subsection{Số tờ máy tự tính}\label{tinh-gia-so-to}
 
-Ô \so{7} ở ảnh khối 1, đọc từ trên xuống:
+Ô \so{8} ở ảnh khối 1, đọc từ trên xuống:
 
 \begin{itemize}
 \item \oo{Thành phẩm cần}: số lượng ở khối 1, ví dụ 1.000 cuốn.
 \item \oo{Tờ in cần (chưa hao)}: dòng nhỏ bên dưới ghi đúng phép tính, làm tròn lên. Hàng một tờ thì là số lượng
-chia số con mỗi tờ in. Tờ rời nhiều trang thì nhân thêm số tờ mỗi sản phẩm: 1.000 cuốn × 100 tờ ÷ 8 con = 12.500
-tờ in, như ảnh. Số tờ mỗi sản phẩm bằng số trang chia số mặt in, làm tròn lên (1 mặt là 1, AB, tự trở, trở nhíp
+chia số con mỗi tờ in: 1.000 cái ÷ 2 con = 500 tờ in, như ảnh. Tờ rời nhiều trang thì nhân thêm số tờ mỗi sản phẩm: 1.000 cuốn × 100 tờ ÷ 8 con = 12.500
+tờ in. Số tờ mỗi sản phẩm bằng số trang chia số mặt in, làm tròn lên (1 mặt là 1, AB, tự trở, trở nhíp
 là 2). Sách gấp tay thì nhân số tay: 2.000 cuốn × 4 tay = 8.000 tờ in.
 \item \oo{+ Bù hao công đoạn}: số tờ chạy thêm để bù hàng hỏng. Bấm dòng này để xem hao của từng bước.
 \item \oo{= Tờ in}: tờ in cần cộng bù hao. Đây là số tờ đưa vào máy in.
@@ -455,10 +455,10 @@ là 2). Sách gấp tay thì nhân số tay: 2.000 cuốn × 4 tay = 8.000 tờ 
 
 Bù hao không gõ trên phiếu. Mỗi công đoạn có bảng bù hao riêng theo bậc số lượng, khai ở \kb{danh-muc-cong-doan}{Công
 đoạn}, phần Bù hao. Phần mềm cộng ngược từ bước cuối về bước in: bước bế hao 50 tờ, bước cán hao 30 tờ thì máy in
-phải ra thêm 80 tờ. Ví dụ trong ảnh bù hao 330 tờ, nên tờ in là 12.500 + 330 = 12.830 tờ. Thấy bù hao 0
+phải ra thêm 80 tờ. Ví dụ ruột sổ ở trên bù hao 330 tờ, nên tờ in là 12.500 + 330 = 12.830 tờ (sản phẩm trong ảnh chưa khai công đoạn nên bù hao 0). Thấy bù hao 0
 mà thực tế xưởng có hao thì báo người khai danh mục.
 
-Chân khối \oo{Số tờ máy tự tính} ghi tổng số kẽm của sản phẩm, đúng số ở ô \oo{Số kẽm} của khối 3, ở ảnh là \q{1 kẽm}. Sách ghi thêm
+Chân khối \oo{Số tờ máy tự tính} ghi tổng số kẽm của sản phẩm, đúng số ở ô \oo{Số kẽm} của khối 3, ví dụ \q{1 kẽm}. Sách ghi thêm
 số trang mỗi mặt, ví dụ \q{16 trang/mặt 10 kẽm}.
 
 \Needspace*{18\baselineskip}

@@ -81,8 +81,10 @@ const NGUONG_AN_TAI_PX = 70;
  *  long_mm) và props; KHÔNG tự tính lại công thức trải.
  *  Nắp đầu trái nằm trên mặt dài thứ nhất, nắp đầu phải trên mặt dài thứ hai (khác mặt nhau) để hai con
  *  quay 180° lồng được vào nhau; tai chống bụi nằm trên hai mặt rộng. */
-function HopTrai({ td, tr, dai, rong, cao, anTai }: {
+function HopTrai({ td, tr, dai, rong, cao, anTai, longT = false, longP = false }: {
   td: number; tr: number; dai: number; rong: number; cao: number; anTai: boolean;
+  /** Đầu trái / phải có con khác lồng vào: ở đầu đó chỉ vẽ nắp, không vẽ tai chống bụi (dao cắt không chồng). */
+  longT?: boolean; longP?: boolean;
 }) {
   const L = Math.max((tr - cao) / 2, 0); // phần nắp = phần lồng (server: 0,9 × rộng)
   const tai = Math.max(td - 2 * (dai + rong), 0); // tai dán
@@ -102,10 +104,10 @@ function HopTrai({ td, tr, dai, rong, cao, anTai }: {
   // Đầu phải: nắp trên mặt 3 (dài)
   path("napP", `M${x2} ${P[2]} L${x2 + nap} ${P[2]} Q${x2 + L} ${P[2]} ${x2 + L} ${P[2] + bo} L${x2 + L} ${P[3] - bo} Q${x2 + L} ${P[3]} ${x2 + nap} ${P[3]} L${x2} ${P[3]} Z`);
   if (!anTai) {
-    // Tai chống bụi trên hai mặt rộng (mặt 2 và mặt 4), cả hai đầu
+    // Tai chống bụi trên hai mặt rộng (mặt 2 và mặt 4); đầu đang lồng với con khác thì bỏ tai
     [[P[1], P[2]], [P[3], P[4]]].forEach(([a, c], i) => {
-      path(`tdT${i}`, `M${x1} ${a} L${x1 - taiB} ${a + xien} L${x1 - taiB} ${c - xien} L${x1} ${c} Z`);
-      path(`tdP${i}`, `M${x2} ${a} L${x2 + taiB} ${a + xien} L${x2 + taiB} ${c - xien} L${x2} ${c} Z`);
+      if (!longT) path(`tdT${i}`, `M${x1} ${a} L${x1 - taiB} ${a + xien} L${x1 - taiB} ${c - xien} L${x1} ${c} Z`);
+      if (!longP) path(`tdP${i}`, `M${x2} ${a} L${x2 + taiB} ${a + xien} L${x2 + taiB} ${c - xien} L${x2} ${c} Z`);
     });
   }
   return (
@@ -251,7 +253,8 @@ export function ImpositionDiagram({
   const anTai = laHop && heSoPx > 0 && Math.min(cellW, cellH) * heSoPx < NGUONG_AN_TAI_PX;
   const buocX = longTruc === "rong" ? cellW - longMm : cellW;
   const buocY = longTruc === "dai" ? cellH - longMm : cellH;
-  const pieces: { x: number; y: number; used: boolean; nguoc: boolean }[] = [];
+  const pieces: { x: number; y: number; used: boolean; nguoc: boolean; longT: boolean; longP: boolean }[] = [];
+  const soTrenTruc = longTruc === "rong" ? cols : longTruc === "dai" ? rows : 1;
   if (con > 0) {
     let index = 0;
     for (let r = 0; r < rows; r++) {
@@ -262,6 +265,13 @@ export function ImpositionDiagram({
           y: insetY + canhY + r * buocY,
           used: laTay || index < soCon,
           nguoc: thuTuTrenTruc % 2 === 1,
+          // Nắp lồng luôn nằm dọc trục u của tấm: đầu phải (u lớn) của con xuôi nhìn về phía con sau,
+          // con ngược thì đảo lại. Có láng giềng ở phía đó nghĩa là đầu ấy đang lồng.
+          ...(() => {
+            const coTruoc = thuTuTrenTruc > 0, coSau = thuTuTrenTruc < soTrenTruc - 1;
+            const nguoc = thuTuTrenTruc % 2 === 1;
+            return { longT: nguoc ? coSau : coTruoc, longP: nguoc ? coTruoc : coSau };
+          })(),
         });
         index++;
       }
@@ -344,7 +354,7 @@ export function ImpositionDiagram({
                       (rotated ? ` translate(${hopDai} 0) rotate(90)` : "")
                     }
                   >
-                    <HopTrai td={hopDai} tr={hopRong} dai={daiTP} rong={rongTP} cao={caoTP} anTai={anTai} />
+                    <HopTrai td={hopDai} tr={hopRong} dai={daiTP} rong={rongTP} cao={caoTP} anTai={anTai} longT={p.longT} longP={p.longP} />
                   </g>
                 ) : (
                   <rect
