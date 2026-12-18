@@ -3123,7 +3123,7 @@ function ComponentModal({
                     nằm ở bảng "Sản phẩm trong phiếu" (tick nhiều dòng → gõ tên nhóm 1 lần). */}
                 <div className="tg-span-4">
                       <NumField
-                        label="Dài chi tiết phẳng"
+                        label="Dài"
                         value={c.dai_thanh_pham}
                         onChange={(n) => patchComp(c.uid, { dai_thanh_pham: n })}
                         thapPhan
@@ -3132,7 +3132,7 @@ function ComponentModal({
                     </div>
                     <div className="tg-span-4">
                       <NumField
-                        label="Rộng chi tiết phẳng"
+                        label="Rộng"
                         value={c.rong_thanh_pham}
                         onChange={(n) => patchComp(c.uid, { rong_thanh_pham: n })}
                         thapPhan
