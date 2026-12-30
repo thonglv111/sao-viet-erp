@@ -1442,6 +1442,10 @@ select.input {
 .rdx-quote .ver { font-family: var(--ff-sans); font-size: 12px; color: var(--ash); background: var(--rule-soft); padding: 2px 9px; border-radius: var(--r-pill); }
 .rdx-quote .subline { color: var(--ash); font-size: 13px; margin-top: 9px; }
 .rdx-quote .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.rdx-quote .acts .btn { white-space: nowrap; }
+/* Các dải duyệt cách nhau và cách khối dưới như mọi khối của trang; không có dải nào thì không chừa chỗ. */
+.rdx-quote .bg-dai-duyet { display: grid; gap: 16px; margin-bottom: 16px; }
+.rdx-quote .bg-dai-duyet:empty { display: none; }
 
 /* ---- DETAIL: grids --------------------------------------------------------- */
 /* MỘT nhịp cột cho cả trang: nội dung | cột phụ. Trước đây khu dưới đổi sang lưới 1fr|1fr rồi
@@ -1551,11 +1555,9 @@ select.input {
 
 /* ---- DETAIL: version history ----------------------------------------------- */
 .rdx-quote .vh { padding: 8px 14px 12px; }
-.rdx-quote .vrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule-soft); border-radius: var(--r-3); margin-top: 8px; background: var(--paper); cursor: pointer; }
+.rdx-quote .vrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule-soft); border-radius: var(--r-3); margin-top: 8px; background: var(--paper); }
 .rdx-quote .vrow:first-child { margin-top: 2px; }
-.rdx-quote .vrow { transition: border-color 0.14s ease, background 0.14s ease; }
 .rdx-quote .vrow.cur { border-color: var(--rust); background: var(--rule-hair); }
-.rdx-quote .vrow:not(.cur):hover { border-color: var(--rust); background: var(--rule-hair); }
 .rdx-quote .vnow { font-size: 10px; font-weight: 600; letter-spacing: 0.03em; color: var(--paper); background: var(--rust); padding: 2px 7px; border-radius: var(--r-pill); text-transform: uppercase; white-space: nowrap; }
 .rdx-quote .vtag { font-family: var(--ff-sans); font-weight: 700; font-size: 12px; color: #fff; background: var(--rust); min-width: 32px; height: 28px; display: grid; place-items: center; border-radius: var(--r-2); flex: none; }
 .rdx-quote .vrow.old .vtag { background: var(--ash-2); }
@@ -1854,6 +1856,12 @@ select.input {
   border: 1px solid #a7f3d0;
   padding: 2px 8px;
   border-radius: 10px;
+}
+
+.rdx-quote .validity-tag.validity-tag--qua {
+  color: var(--tt-do-fg);
+  background: var(--tt-do-bg);
+  border-color: var(--tt-do-dot);
 }
 
 /* Internal Note Box */
@@ -2191,9 +2199,17 @@ select.input {
 .bgv .duyet-khoi { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding: 12px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-2); font-size: 13px; color: var(--ink); }
 .bgv .duyet-khoi__dong { line-height: 1.5; }
 .bgv .duyet-khoi__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.bgv .duyet-chip { display: inline-block; font-size: 12px; font-weight: 400; padding: 2px 8px; border-radius: 6px; }
+.bgv .duyet-chip { display: inline-block; font-size: 12px; font-weight: 400; padding: 2px 8px; border-radius: 6px; max-width: 100%; line-height: 1.5; overflow-wrap: anywhere; }
 .bgv .duyet-chip--vang { background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
 .bgv .duyet-chip--xam { background: var(--tt-xam-bg); color: var(--tt-xam-fg); }
 .bgv .duyet-khoi__nhap { display: flex; flex-direction: column; gap: 8px; }
 .bgv .duyet-khoi__o { width: 100%; resize: vertical; font: inherit; font-size: 13px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
 .bgv .duyet-khoi__nut { display: flex; gap: 8px; }
+
+/* Đầu ngăn báo giá: tên người phụ trách là chữ thường, không viết hoa đậm. */
+.rdx-quote .subline .tag { font-weight: 400; letter-spacing: 0; text-transform: none; }
+/* Ngăn báo giá: nhãn bốn ô khách, tiêu đề cột, tên khách và tên sản phẩm là chữ thường, không đậm. */
+.rdx-quote:not(.bgtm) .dkh__k { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.rdx-quote:not(.bgtm) .dkh__v { font-weight: 400; }
+.rdx-quote:not(.bgtm) .bg-dong thead th { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.rdx-quote:not(.bgtm) .bg-dong .pname { font-weight: 400; }

@@ -216,34 +216,3 @@ def kiem_gop(
 ) -> Vong | None:
     """`None` = gộp được. Ngược lại trả `Vong` kèm câu báo chỉ đúng cặp mâu thuẫn."""
     return co_do_thi(buocs, canhs, nhom_gop).vong
-
-
-def ung_vien_gop(
-    buocs: list[Buoc],
-    canhs: list[CanhGoc],
-    nhom_hien_co: list[list[str]],
-    dang_chon: list[str],
-) -> dict[str, Vong | None]:
-    """Với tập đang chọn, mỗi bước CÙNG CÔNG ĐOẠN ở lệnh khác gộp vào được không.
-
-    Canvas dùng để quyết thẻ nào sáng lên: khoá `None` là sáng, khoá có `Vong` là mờ kèm lý do
-    hiện lúc rê chuột. Kiểm TRƯỚC nên nút Gộp không bao giờ bấm rồi mới bị từ chối.
-    """
-    theo_key = {b.key: b for b in buocs}
-    chon = [k for k in dang_chon if k in theo_key]
-    if not chon:
-        return {}
-    cd = theo_key[chon[0]].cong_doan_id
-    da_gop = {k for nhom in nhom_hien_co for k in nhom}
-    lsx_da_chon = {theo_key[k].lsx_id for k in chon}
-
-    ket: dict[str, Vong | None] = {}
-    for b in buocs:
-        if (
-            b.key in chon or b.key in da_gop or not b.trong_bai
-            or b.cong_doan_id is None or b.cong_doan_id != cd
-            or b.lsx_id in lsx_da_chon      # cùng một lệnh thì không tự gộp với chính nó
-        ):
-            continue
-        ket[b.key] = kiem_gop(buocs, canhs, [*nhom_hien_co, [*chon, b.key]])
-    return ket

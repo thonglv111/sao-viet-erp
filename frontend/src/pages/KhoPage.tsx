@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { laNguoiKho } from "./khoShared";
 import { useCan } from "../auth/permissions";
+import { useAuth } from "../auth/useAuth";
+import { useViecTrenPhieu } from "../components/phan-viec/DaiViec";
 import { KhoDeNghiPage, type KhoNhapSeed } from "./KhoDeNghiPage";
 import { KhoYeuCauPage } from "./KhoYeuCauPage";
 import "./rebuild-catalog.css";
@@ -19,6 +21,8 @@ export function KhoPage({
   counts,
   onSeen,
   openRequest,
+  viecId = null,
+  navigate,
 }: {
   eventTick?: number;
   /** Điều hướng từ "Nhập kho" (đợt giao đơn mua) → ép về tab Yêu cầu, mở sẵn form NHẬP đã điền. */
@@ -30,6 +34,9 @@ export function KhoPage({
   onSeen?: () => void;
   /** Bấm 1 thông báo kho → mở đúng yêu cầu: `view` chọn tab, `id` = request_id. */
   openRequest?: { id: number; view: FnTab };
+  /** Việc "Lập phiếu kho" đang làm: vào tab Phiếu từ yêu cầu, mở sẵn form lập phiếu. */
+  viecId?: number | null;
+  navigate?: (nav: string, params?: Record<string, unknown>) => void;
 }) {
   const can = useCan();
   // Tab "Yêu cầu" (xem + tạo yêu cầu) CHỈ cho vai có `can_request` ("Tạo yêu cầu nhập/xuất") → THỦ
@@ -59,6 +66,12 @@ export function KhoPage({
     }
   }, [openRequest]);
   const consumeOpenReq = useCallback(() => setOpenReqId(null), []);
+  const { token, user } = useAuth();
+  // Giữ việc ở đây (không ở tab con): tải lại trang phải về đúng tab rồi mới tới form.
+  const viec = useViecTrenPhieu(token, "kho-main", viecId);
+  useEffect(() => {
+    if (viec.viecId) setFn("yeucau");
+  }, [viec.viecId]);
   // Chỗ nút chính trong đầu trang (state chứ không ref: tab Yêu cầu phải vẽ lại khi chỗ này có mặt).
   const [slotNut, setSlotNut] = useState<HTMLElement | null>(null);
   // Phản hồi kho chưa xem của NGƯỜI TẠO (Hoàn tất + Không thành) — badge tab "Yêu cầu".
@@ -124,6 +137,9 @@ export function KhoPage({
         />
       ) : (
         <KhoYeuCauPage
+          viec={viec}
+          toiId={user?.id ?? null}
+          onMo={navigate}
           eventTick={eventTick}
           openRequestId={openReqId}
           onOpenRequestConsumed={consumeOpenReq}

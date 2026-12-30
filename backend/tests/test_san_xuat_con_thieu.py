@@ -351,3 +351,30 @@ def test_buoc_dau_chuoi_nhan_la_so_vao_lay_tu_kho(db, orders, lsx_svc, admin, cu
 
     sl = board.chi_tiet_cong_viec(db, admin, _authz(db), cong_viec_id=cv.id)["san_luong"]
     assert (sl["nhan"], sl["nhan_ra"], sl["loi"]) == (1910.0, 1910.0, 610.0)
+
+
+def test_so_ke_hoach_dien_tam_thi_coi_nhu_chua_co(db, orders, lsx_svc, admin, customer):
+    """Lệnh nhập từ sổ T08 điền tạm 1 tỷ: ngăn không được bày 1.000.000.000 như số kế hoạch."""
+    from app.services.san_xuat import board
+
+    _to, cv = _mot_cv(db, orders, lsx_svc, admin, customer, ma="TO-CT-TAM")
+    cv.trang_thai = CV_DANG_CHAY
+    cv.so_luong_vao = board.SO_KE_HOACH_TAM
+    cv.so_luong_ra = board.SO_KE_HOACH_TAM
+    cv.don_vi_vao = cv.don_vi_ra = "tờ"
+    db.add(SanXuatBatch(cong_viec_id=cv.id, bat_dau=_T0, ket_thuc=_T0 + timedelta(hours=1),
+                        tong=4177, tot=4177, hong=0, don_vi="tờ"))
+    db.commit()
+
+    ct = board.chi_tiet_cong_viec(db, admin, _authz(db), cong_viec_id=cv.id)
+    viec = ct["cong_viec"]
+    assert viec["chua_co_ke_hoach"] is True
+    for khoa in ("so_luong_vao", "so_luong_ra", "muc_tieu", "con_thieu"):
+        assert viec[khoa] is None, khoa
+    assert ct["san_luong"]["muc_tieu"] is None and ct["san_luong"]["con_thieu"] is None
+    assert viec["nhan"] is None or viec["nhan"] < board.SO_KE_HOACH_TAM
+    assert ct["tran_ghi"] is None or ct["tran_ghi"]["toi_da"] < board.SO_KE_HOACH_TAM
+    assert viec["da_lam"] == 4177.0
+    # Dữ liệu giữ nguyên — chỉ đổi phần đọc.
+    db.refresh(cv)
+    assert float(cv.so_luong_ra) == board.SO_KE_HOACH_TAM

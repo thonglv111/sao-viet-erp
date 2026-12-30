@@ -20,7 +20,6 @@ class OrderLineOut(BaseModel):
     line_total: int | None
     chiet_khau: int | None = None            # tiền chiết khấu nằm trong line_total (hoàn lại khách)
     ke_gia: int | None = None                # tiền kê nằm trong line_total (giá bán sau kê)
-    cost_snapshot: int | None
     phieu_thanh_phan_id: int | None = None   # pin truy vết ấn phẩm (từ dòng báo giá nguồn)
     thanh_pham_id: int | None = None         # mã thành phẩm của khách mà dòng đơn sinh ra lúc chốt
     ma_thanh_pham: str | None = None         # mã của thành phẩm đó (TP-xxxxx), service điền
@@ -143,6 +142,7 @@ class LenhMonOut(BaseModel):
     kieu: str                           # `xuong` | `mot_phan` | `tron_goi`
     buoc: str | None = None             # bước đang làm (lệnh đang chạy trong xưởng)
     pct: float | None = None
+    chua_giao: bool = False            # chưa xuống xưởng và chưa ai phụ trách
     gia_cong: GiaCongMonOut | None = None
 
 
@@ -258,6 +258,8 @@ class TmDuKienOut(BaseModel):
 
 
 class OrderDetailOut(OrderRow):
+    #: Chỉ có ở kết quả HUỶ ĐƠN: lệnh sản xuất còn nằm lại và vì sao.
+    canh_bao_huy: list[str] = Field(default_factory=list)
     # Người liên hệ của khách cho đơn (soft → customer_contacts.id); tên theo danh bạ hiện tại.
     contact_id: int | None = None
     contact_name: str | None = None
@@ -272,8 +274,6 @@ class OrderDetailOut(OrderRow):
     production_note: str | None
     vat_pct_estimate: int
     lines: list[OrderLineOut]
-    order_cost: int | None              # Σ cost_snapshot (None nếu cost_basis=none)
-    margin_pct: int | None             # None ⇒ "biên không xác định" (nhập tay)
     cancel_reason: str | None
     cancel_fault: str | None
     # V5: danh sách PHIẾU THU CỌC (PaymentReceipt nguồn đơn). Giữ tên field `deposits` để giảm thay

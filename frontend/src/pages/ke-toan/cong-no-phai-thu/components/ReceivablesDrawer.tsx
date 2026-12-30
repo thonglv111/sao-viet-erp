@@ -68,6 +68,8 @@ function khopLoc(row: ReceivableItemRow, loc: string | null): boolean {
   return row.aging_bucket === loc;
 }
 
+const NGAN_RONG = { khoa: "kt-ngan-w-phai-thu", macDinh: 1280 };
+
 export function ReceivablesDrawer({
   customerId,
   customerName,
@@ -242,6 +244,9 @@ export function ReceivablesDrawer({
       <NganCongNo
         nhanMan="Công nợ phải thu"
         nhanDoiTac="Khách hàng"
+        // Bảng hoá đơn 9 cột tiền tới hàng tỷ: ngăn này mở rộng tới sát thanh bên, cột thuộc tính hẹp (27/12/2026).
+        lop="kt-ngan--conno"
+        rong={NGAN_RONG}
         tieuDe={ten}
         ma={ma}
         coSo={hopLe}

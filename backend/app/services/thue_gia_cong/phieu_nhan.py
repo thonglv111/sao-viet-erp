@@ -1,12 +1,11 @@
 """PHIẾU NHẬN gia công (spec 2026-11-13 §4.4) — ERPNext "Subcontracting Receipt".
 
 Một phiếu nhận thuộc một đơn ĐÃ ĐẶT, nhiều đợt. Mỗi dòng: dòng đơn, số đạt, số hỏng, nơi về.
-  · Một phần: Σ (đạt + hỏng) không vượt "còn ngoài" = giao × ra ÷ vào (làm tròn lên) − đã nhận.
+  · Một phần: Σ (đạt + hỏng) không vượt "còn ngoài" = giao × hệ số quy đổi (không trừ bù hao) − đã nhận.
   · Trọn gói: không có số giao để chặn; vượt số đặt chỉ CẢNH BÁO (ngành in hay in dư).
   · Mỗi dòng một mẻ (tốt = đạt, hỏng = hỏng) trên công việc cuối của việc rồi rẽ nơi về (`noi_ve`).
     Công việc trên lệnh KHÔNG chuyển hoàn thành ở đây — chỉ khi Hoàn tất dòng đơn.
-  · Tách vai (Q2): người đã lập phiếu giao còn hiệu lực của đơn không lập phiếu nhận của đơn đó,
-    trừ khi cấu hình `TGC_CHAN_NGUOI_GIAO_TU_NHAN=false`.
+  · Người mang đi nhận về được (chủ dự án 24/12/2026: bỏ luật tách vai giao / nhận).
   · Quyền: ô `thue_gia_cong:handover`, HOẶC mọi dòng về xưởng và người lập có quyền Xác nhận sản
     lượng ở tổ bước nhận (tổ bế nhận hàng cán màng về không cần quyền module).
   · Tiền công tạm tính = đạt × đơn giá CHỤP từ dòng đơn lúc nhận; hỏng không tính tiền.
@@ -17,7 +16,6 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from ...config import settings
 from ...models.san_xuat_san_luong import SanXuatBatch
 from ...models.stock_request import REQ_CANCELLED, REQ_REJECTED
 from ...models.thue_gia_cong import (
@@ -32,14 +30,12 @@ from ..quyen_to import VIEC_XAC_NHAN, gate_to
 from ..san_xuat import ban_giao
 from ..san_xuat import kho as sx_kho
 from ..sequence_service import SequenceService
-from . import TgcXungDot, kiem_version, nhan_dv_chang, so_lieu, so_vi, thong_tin_lenh
+from . import TgcXungDot, chot, kiem_version, nhan_dv_chang, so_lieu, so_vi, thong_tin_lenh
 from . import noi_ve as nv
 from .giao_thang import huy_giao_thang
 from .phieu_giao import _don_dat, _req_svc
 
 _EPS = 1e-9
-CHAN_TU_NHAN = ("Bạn đã lập phiếu giao của đơn này — người khác nhận hàng về (tách vai giao, nhận). "
-                "Nhờ tổ bước sau, kho hoặc người có quyền Nhận hàng gia công.")
 THIEU_QUYEN = ("Bạn cần quyền Nhận hàng của Thuê gia công, hoặc quyền Xác nhận sản lượng ở tổ nhận hàng "
                "(chỉ cho dòng về xưởng).")
 
@@ -107,7 +103,7 @@ def du_lieu_moi(db: Session, don_id: int, *, user, co_quyen_module: bool) -> dic
         if cuoi is None:
             ly_do = "Việc không còn công việc trên lệnh — lệnh đã bị thu hồi?"
         elif not tron_goi and not s.get("co_giao"):
-            ly_do = "Chưa giao bán thành phẩm cho nhà gia công — lập phiếu giao trước."
+            ly_do = "Hàng chưa mang đi — bấm Mang đi trước."
         dv = s.get("don_vi_nhan") or d.don_vi or (cuoi.don_vi_ra if cuoi else None)
         da_nhan = float(s.get("dat", 0)) + float(s.get("hong", 0))
         out.append({
@@ -126,23 +122,21 @@ def du_lieu_moi(db: Session, don_id: int, *, user, co_quyen_module: bool) -> dic
         })
     if not out and not co_quyen_module:
         raise PermissionError(THIEU_QUYEN)
-    chan = (CHAN_TU_NHAN if settings.tgc_chan_nguoi_giao_tu_nhan and uid in repo.nguoi_giao_cua_don(don.id)
-            else None)
     return {"don_id": don.id, "ma_don": don.ma, "version": don.version,
-            "nha_cung_cap_ten": don.nha_cung_cap_ten, "chan_tu_nhan": chan, "dong": out}
+            "nha_cung_cap_ten": don.nha_cung_cap_ten, "dong": out}
 
 
 # --- Lập ------------------------------------------------------------------------------------
 def lap(db: Session, *, user, co_quyen_module: bool, don_id: int, expected_version: int | None,
-        dong: list[dict], ghi_chu: str | None = None) -> tuple[TgcPhieuNhan, list[dict], list[str]]:
+        dong: list[dict], ghi_chu: str | None = None, luc: datetime | None = None,
+        sau: list | None = None) -> tuple[TgcPhieuNhan, list[dict], list[str]]:
     """`dong` = `[{don_dong_id, sl_dat, sl_hong, noi_ve, dich_cong_viec_id?, ngay_khach_nhan?}]`.
-    Trả `(phiếu, kết quả bàn giao cho bên nhận, câu cảnh báo)` — router phát SSE sau commit."""
+    Trả `(phiếu, kết quả bàn giao cho bên nhận, câu cảnh báo)` — router phát SSE sau commit.
+    `sau` xem `chot` (kết quả bàn giao chỉ đầy sau khi bên gọi commit và chạy các việc trong đó)."""
     repo = ThueGiaCongRepository(db)
     don = _don_dat(repo, don_id, khoa=True)
     kiem_version(don, expected_version, f"Đơn {don.ma}")
     uid = _uid(user)
-    if settings.tgc_chan_nguoi_giao_tu_nhan and uid in repo.nguoi_giao_cua_don(don.id):
-        raise PermissionError(CHAN_TU_NHAN)
     theo_id = {d.id: d for d in repo.dong_cua_don(don.id)}
     viecs, cvs, sl = _ngu_canh(db, repo, list(theo_id.values()))
     sl_repo = SanXuatSanLuongRepository(db)
@@ -160,12 +154,12 @@ def lap(db: Session, *, user, co_quyen_module: bool, don_id: int, expected_versi
             continue
         d = theo_id.get(int(x.get("don_dong_id") or 0))
         if d is None:
-            raise ValueError("Dòng đơn không thuộc đơn này hoặc đã bỏ — tải lại đơn.")
+            raise ValueError("Việc này không còn ở nhà gia công đã đặt — tải lại danh sách.")
         if d.id in dung:
-            raise ValueError("Mỗi dòng đơn chỉ một dòng trên phiếu nhận.")
+            raise ValueError("Một việc chỉ được nhận một lần trong cùng lượt.")
         dung.add(d.id)
         if d.hoan_tat_luc is not None:
-            raise ValueError("Dòng đơn đã hoàn tất — mở lại hoàn tất trước khi nhận thêm.")
+            raise ValueError("Việc này đã xong — huỷ lần nhận cuối rồi mới nhận thêm.")
         v = viecs[d.viec_id]
         ds_cv = cvs.get(v.id, [])
         if not ds_cv:
@@ -189,7 +183,7 @@ def lap(db: Session, *, user, co_quyen_module: bool, don_id: int, expected_versi
         dv = s.get("don_vi_nhan") or d.don_vi or cuoi.don_vi_ra or ""
         if v.kieu != KIEU_TRON_GOI:
             if not s.get("co_giao"):
-                raise ValueError(f"Chưa giao bán thành phẩm của “{v.ten_viec}” cho nhà gia công — lập phiếu giao trước.")
+                raise ValueError(f"“{v.ten_viec}” chưa mang hàng đi — bấm Mang đi trước.")
             con = float(s.get("con_ngoai", 0))
             if dat + hong > con + _EPS:
                 raise ValueError(
@@ -202,13 +196,13 @@ def lap(db: Session, *, user, co_quyen_module: bool, don_id: int, expected_versi
                          "dat": dat, "hong": hong, "dv": dv, "xac_nhan_ngay": xac_nhan_ngay,
                          "ngay_kn": ngay_kn if noi == NOI_VE_KHACH else None, "s": s})
     if not ke_hoach:
-        raise ValueError("Phiếu nhận chưa có dòng nào — gõ số đạt hoặc số hỏng.")
+        raise ValueError("Gõ số đạt hoặc số hỏng.")
 
+    luc = luc or _now()
     pn = TgcPhieuNhan(ma=SequenceService(DocumentSequenceRepository(db)).generate_code("tgc_phieu_nhan"),
-                      don_id=don.id, nguoi_nhan_id=uid, ghi_chu=(ghi_chu or "").strip() or None)
+                      don_id=don.id, nhan_luc=luc, nguoi_nhan_id=uid, ghi_chu=(ghi_chu or "").strip() or None)
     db.add(pn)
     db.flush()
-    luc = _now()
     bgs: list[tuple] = []
     reqs: list = []
     tom_tat: list[str] = []
@@ -244,29 +238,29 @@ def lap(db: Session, *, user, co_quyen_module: bool, don_id: int, expected_versi
     don.version += 1
     AuditLogRepository(db).create(
         actor_user_id=uid, action="tgc_phieu_nhan_tao", target=f"tgc_phieu_nhan:{pn.id}",
-        detail=(f"Phiếu nhận {pn.ma} cho đơn {don.ma} ({don.nha_cung_cap_ten}): {'; '.join(tom_tat)}"
+        detail=(f"Nhận về {pn.ma} từ {don.nha_cung_cap_ten}: {'; '.join(tom_tat)}"
                 + (f". Đề nghị nhập {', '.join(r.ma for r in reqs)}" if reqs else ""))[:500], commit=False)
-    db.commit()
-    db.refresh(pn)
-    for r in reqs:
-        sx_kho.bao_yeu_cau_nhap_moi(db, r)
-    ket_qua = []
-    for bg, cuoi in bgs:
-        dich = sl_repo.cong_viec(bg.dich_cong_viec_id)
-        ket_qua.append(ban_giao.ket_qua_cho_ben_nhan(db, user=user, bg=bg, nguon_cv=cuoi, dich_cv=dich))
+    ket_qua: list[dict] = []
+    chot(db, sau,
+         lambda: [sx_kho.bao_yeu_cau_nhap_moi(db, r) for r in reqs],
+         lambda: ket_qua.extend(ban_giao.ket_qua_cho_ben_nhan(
+             db, user=user, bg=bg, nguon_cv=cuoi, dich_cv=sl_repo.cong_viec(bg.dich_cong_viec_id))
+             for bg, cuoi in bgs))
     return pn, ket_qua, canh_bao
 
 
 # --- Huỷ ------------------------------------------------------------------------------------
-def ly_do_khong_huy(db: Session, pn, *, dongs=None, pc: str | None = None) -> str | None:
-    """Lý do máy chủ SẼ từ chối huỷ — CHỈ ĐỌC, cùng các cửa của `huy`. FE khoá nút kèm lý do."""
+def ly_do_khong_huy(db: Session, pn, *, dongs=None, pc: str | None = None,
+                    se_mo_lai: frozenset[int] = frozenset()) -> str | None:
+    """Lý do máy chủ SẼ từ chối huỷ — CHỈ ĐỌC, cùng các cửa của `huy`. FE khoá nút kèm lý do.
+    `se_mo_lai` = dòng đơn sẽ được mở lại cùng lượt (lần nhận làm việc tự xong), không tính là đã xong."""
     if pn.huy_luc is not None:
         return None
     repo = ThueGiaCongRepository(db)
     if pc is None:
         pc = repo.phieu_chi_song_cua_phieu_nhan([pn.id]).get(pn.id)
     if pc:
-        return f"Kế toán đã lập phiếu chi {pc} — huỷ phiếu chi trước rồi mới huỷ phiếu nhận."
+        return f"Kế toán đã lập phiếu chi {pc} — huỷ phiếu chi trước rồi mới huỷ lần nhận về."
     dongs = repo.dong_phieu_nhan([pn.id])[pn.id] if dongs is None else dongs
     dds = {d.id: d for d in repo.dong_cua_don(pn.don_id, ca_huy=True)}
     viecs = repo.nhieu_viec({d.viec_id for d in dds.values()})
@@ -276,8 +270,8 @@ def ly_do_khong_huy(db: Session, pn, *, dongs=None, pc: str | None = None) -> st
         if dd is None:
             continue
         v = viecs.get(dd.viec_id)
-        if dd.hoan_tat_luc is not None:
-            return f"Dòng “{v.ten_viec if v else ''}” đã hoàn tất — mở lại hoàn tất trước."
+        if dd.hoan_tat_luc is not None and dd.id not in se_mo_lai:
+            return f"“{v.ten_viec if v else ''}” đã kết thúc — huỷ lần kết thúc trước."
         ds = cvs.get(dd.viec_id, [])
         ly_do = nv.ly_do_khong_go(db, dong=x, viec=v, cuoi=ds[-1] if ds else None, nguoi_nhan_id=pn.nguoi_nhan_id)
         if ly_do:
@@ -285,11 +279,12 @@ def ly_do_khong_huy(db: Session, pn, *, dongs=None, pc: str | None = None) -> st
     svc = _req_svc(db)
     for r in repo.de_nghi_cua_phieu_nhan([pn.id])[pn.id]:
         if r.trang_thai not in (REQ_CANCELLED, REQ_REJECTED) and svc.kho_da_lap_phieu(r):
-            return f"Kho đã lập phiếu cho đề nghị nhập {r.ma} — không huỷ được phiếu nhận."
+            return f"Kho đã lập phiếu cho đề nghị nhập {r.ma} — không huỷ được lần nhận về."
     return None
 
 
-def huy(db: Session, *, user, phieu_id: int, expected_version: int | None, ly_do: str) -> TgcPhieuNhan:
+def huy(db: Session, *, user, phieu_id: int, expected_version: int | None, ly_do: str,
+        sau: list | None = None) -> TgcPhieuNhan:
     repo = ThueGiaCongRepository(db)
     pn = repo.khoa_phieu_nhan(phieu_id)
     if pn is None:
@@ -319,93 +314,9 @@ def huy(db: Session, *, user, phieu_id: int, expected_version: int | None, ly_do
     if don is not None:
         don.version += 1
     AuditLogRepository(db).create(actor_user_id=uid, action="tgc_phieu_nhan_huy", target=f"tgc_phieu_nhan:{pn.id}",
-                                  detail=f"Huỷ phiếu nhận {pn.ma}. Lý do: {ly_do}"[:500], commit=False)
-    db.commit()
-    for r in reqs:
-        sx_kho.bao_yeu_cau_da_huy(db, r)
+                                  detail=f"Huỷ lần nhận về {pn.ma}. Lý do: {ly_do}"[:500], commit=False)
+    chot(db, sau, lambda: [sx_kho.bao_yeu_cau_da_huy(db, r) for r in reqs])
     return pn
 
 
-# --- Đọc ------------------------------------------------------------------------------------
-def nhieu_dict(db: Session, phieus) -> list[dict]:
-    phieus = list(phieus)
-    if not phieus:
-        return []
-    repo = ThueGiaCongRepository(db)
-    ids = [p.id for p in phieus]
-    dongs = repo.dong_phieu_nhan(ids)
-    reqs = repo.de_nghi_cua_phieu_nhan(ids)
-    pcs = repo.phieu_chi_song_cua_phieu_nhan(ids)
-    dons = repo.nhieu_don({p.don_id for p in phieus})
-    dds = {d.id: d for ds in repo.dong_cua_nhieu_don(dons.keys()).values() for d in ds}
-    viecs = repo.nhieu_viec({d.viec_id for d in dds.values()})
-    cvs = repo.cong_viec_cua_nhieu_viec(viecs.keys())
-    lenh = thong_tin_lenh.cua_viec(db, viecs.values())
-    ten = repo.user_names({u for p in phieus for u in (p.nguoi_nhan_id, p.huy_boi_id)})
-    sl_repo = SanXuatSanLuongRepository(db)
-    ten_dv = DonViDoRepository(db).ten_theo_ma()
-    svc = _req_svc(db)
-    out = []
-    for p in phieus:
-        don = dons.get(p.don_id)
-        ds = dongs.get(p.id, [])
-        lenh_p: dict[int, dict] = {}
-        dong_out = []
-        for x in ds:
-            dd = dds.get(x.don_dong_id)
-            v = viecs.get(dd.viec_id) if dd else None
-            for l in lenh.get(dd.viec_id, []) if dd else []:
-                lenh_p.setdefault(l["lsx_id"], l)
-            cv_ds = cvs.get(dd.viec_id, []) if dd else []
-            dv = (dd.don_vi if dd and dd.don_vi else (cv_ds[-1].don_vi_ra if cv_ds else None))
-            dich = sl_repo.cong_viec(x.dich_cong_viec_id) if x.dich_cong_viec_id else None
-            bg = sl_repo.ban_giao_cua_me(x.batch_id) if x.batch_id and x.noi_ve == NOI_VE_XUONG else None
-            dong_out.append({
-                "id": x.id, "don_dong_id": x.don_dong_id, "ten_viec": v.ten_viec if v else "",
-                "kieu": v.kieu if v else None,
-                "sl_dat": float(x.sl_dat), "sl_hong": float(x.sl_hong), "don_vi": dv,
-                "don_vi_ten": nhan_dv_chang(ten_dv, dv or ""),
-                "don_gia": float(x.don_gia or 0), "thanh_tien": round(float(x.sl_dat) * float(x.don_gia or 0), 2),
-                "noi_ve": x.noi_ve, "dich_ten": dich.ten_cong_doan if dich else None,
-                "ngay_khach_nhan": x.ngay_khach_nhan,
-                "ban_giao_trang_thai": bg.trang_thai if bg is not None else None,
-            })
-        de_nghi = [{"id": r.id, "ma": r.ma, "trang_thai": r.trang_thai, "da_lap_phieu": svc.kho_da_lap_phieu(r)}
-                   for r in reqs.get(p.id, [])]
-        out.append({
-            "id": p.id, "ma": p.ma, "version": p.version, "don_id": p.don_id,
-            "ma_don": don.ma if don else "", "nha_cung_cap_id": don.nha_cung_cap_id if don else None,
-            "nha_cung_cap_ten": don.nha_cung_cap_ten if don else "",
-            "nhan_luc": p.nhan_luc, "nguoi_nhan_ten": ten.get(p.nguoi_nhan_id), "ghi_chu": p.ghi_chu,
-            "huy_luc": p.huy_luc, "nguoi_huy_ten": ten.get(p.huy_boi_id), "ly_do_huy": p.ly_do_huy,
-            "created_at": p.created_at, "lenh": list(lenh_p.values()), "de_nghi": de_nghi,
-            "tam_tinh": round(sum(d["thanh_tien"] for d in dong_out), 2),
-            "phieu_chi_ma": pcs.get(p.id),
-            "ly_do_khong_huy": ly_do_khong_huy(db, p, dongs=ds, pc=pcs.get(p.id) or ""),
-            "dong": dong_out,
-        })
-    return out
-
-
-def danh_sach(db: Session, *, tu_ngay=None, den_ngay=None, q: str | None = None,
-              nha_cung_cap_id: int | None = None, con_hieu_luc: bool | None = None,
-              page: int = 1, size: int = 25) -> dict:
-    ds = ThueGiaCongRepository(db).phieu_nhan_trong_ky(tu_ngay=tu_ngay, den_ngay=den_ngay, q=q,
-                                                       nha_cung_cap_id=nha_cung_cap_id)
-    facets = {"con_hieu_luc": sum(1 for p in ds if p.huy_luc is None),
-              "da_huy": sum(1 for p in ds if p.huy_luc is not None)}
-    if con_hieu_luc is not None:
-        ds = [p for p in ds if (p.huy_luc is None) == con_hieu_luc]
-    size = max(1, min(int(size or 25), 200))
-    page = max(1, int(page or 1))
-    return {"items": nhieu_dict(db, ds[(page - 1) * size: page * size]), "total": len(ds), "page": page,
-            "size": size, "facets": facets}
-
-
-def lsx_ids_cua_phieu(db: Session, pn) -> list[int]:
-    from .don import lsx_ids_cua_dong
-
-    return lsx_ids_cua_dong(db, ThueGiaCongRepository(db).dong_cua_don(pn.don_id, ca_huy=True))
-
-
-__all__ = ["du_lieu_moi", "lap", "huy", "nhieu_dict", "danh_sach", "ly_do_khong_huy", "TgcXungDot"]
+__all__ = ["du_lieu_moi", "lap", "huy", "ly_do_khong_huy", "TgcXungDot"]

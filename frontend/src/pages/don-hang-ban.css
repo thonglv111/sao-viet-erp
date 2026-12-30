@@ -458,124 +458,16 @@
   color: var(--rust-deep);
 }
 
-
 /* --- Drawer (Slide-in) --- */
-.dhb__drawer-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(20, 19, 15, 0.3);
-  backdrop-filter: blur(4px);
-  z-index: 50;
-  display: flex;
-  justify-content: flex-end;
-  animation: dhb-fade-in-overlay var(--duration-base) ease;
-}
 
 @keyframes dhb-fade-in-overlay {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-.dhb__drawer-content {
-  /* NỬA MÀN HÌNH (chủ 21/08/2026). 580px cũ chỉ ~39% màn 1490px, nên bảng "Hoá đơn & công nợ"
-     (6 cột tiền) bị cắt và phải cuộn ngang mới đọc hết — đọc số tiền mà phải kéo ngang là mời
-     đọc nhầm dòng.
-     `min-width` giữ sàn để trên laptop 13" (1280px) ô vẫn là 640px chứ không bóp lại. */
-  /* 06/10/2026: thôi 50vw — dùng CHUNG độ rộng mọi ngăn bên phải (`--kt-ngan-w`, mặc định 1180px,
-     kéo mép trái để đổi, xem `ThanhKeoNgan`). 50vw trên màn 1.470px chỉ còn ~735px, bảng hoá đơn
-     vẫn phải cuộn ngang. */
-  position: relative;
-  width: var(--kt-ngan-w, 1180px);
-  max-width: 100vw;
-  height: 100%;
-  background: var(--canvas);
-  overflow-y: auto;
-  /* CỐ Ý KHÔNG đặt `overflow-x: hidden` (đã thử và gỡ ngày 21/08/2026). Nó không làm nội dung vừa
-     ô — chỉ CẮT CỤT phần thừa, mà cắt số tiền thì tệ hơn hẳn một thanh cuộn xấu. Cách chữa đúng
-     là để nội dung co được: xem `min-width: 0` ở `.dhb__path-buoc` và khung cuộn riêng của
-     `.dhb__invoice-tablewrap`. Còn thừa chỗ nào thì phải THẤY nó mà sửa, không phải giấu đi. */
-  box-shadow: var(--shadow-lg);
-  border-left: 1px solid var(--rule-soft);
-  animation: dhb-slide-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-  display: flex;
-  flex-direction: column;
-}
-
-.dhb__drawer-keo {
-  position: sticky;
-  top: 0;
-  flex: none;
-  height: 0;
-  z-index: 3;
-  cursor: col-resize;
-  touch-action: none;
-}
-.dhb__drawer-keo::before {
-  /* Vùng bắt chuột 12px phủ hết chiều cao ngăn, nằm đè mép trái. */
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 12px;
-  height: 100vh;
-}
-.dhb__drawer-keo::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: calc(50vh - 22px);
-  width: 4px;
-  height: 44px;
-  border-radius: 4px;
-  background: var(--rule);
-  transition: background var(--duration-base), height var(--duration-base), top var(--duration-base);
-}
-.dhb__drawer-keo:hover::after,
-.dhb__drawer-keo.is-keo::after {
-  background: var(--ash-2);
-  height: 72px;
-  top: calc(50vh - 36px);
-}
-.dhb__drawer-content:has(.dhb__drawer-keo.is-keo) {
-  user-select: none;
-}
-
 @keyframes dhb-slide-in {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
-}
-
-.dhb__drawer-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: var(--sp-5) var(--sp-6);
-  border-bottom: 1px solid var(--rule-soft);
-  position: sticky;
-  top: 0;
-  background: var(--canvas);
-  z-index: 10;
-}
-
-.dhb__drawer-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  font-family: var(--ff-sans);
-  color: var(--ink);
-  letter-spacing: -.02em;
-}
-
-.dhb__drawer-headmain {
-  flex: 1;
-  min-width: 0;
-}
-
-.dhb__drawer-headtop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .dhb__drawer-cust {
@@ -588,7 +480,6 @@
 }
 
 .dhb__drawer-body {
-  padding: var(--sp-5) var(--sp-6);
   display: flex;
   flex-direction: column;
   gap: var(--sp-6);
@@ -1338,41 +1229,6 @@
 }
 
 /* --- Drawer Tabs --- */
-.dhb__drawer-tabs {
-  display: flex;
-  border-bottom: 1px solid var(--rule-soft);
-  background: var(--canvas);
-  padding: 0 var(--sp-6);
-  position: sticky;
-  top: 61px; /* Just below the header */
-  z-index: 9;
-}
-
-.dhb__drawer-tab {
-  padding: var(--sp-3) var(--sp-4);
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  font-family: var(--ff-sans);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ash);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: all var(--duration-fast) var(--easing-standard);
-}
-
-.dhb__drawer-tab:hover {
-  color: var(--ink);
-}
-
-.dhb__drawer-tab.is-active {
-  color: var(--rust);
-  border-bottom-color: var(--rust);
-  font-weight: 600;
-}
 
 /* --- Phân nhóm thông tin Đơn hàng & Giao nhận --- */
 .dhb__info-subgroup {
@@ -1502,14 +1358,9 @@
 }
 
 @media (max-width: 760px) {
-  .dhb__drawer-content {
-    width: 100%;
-    max-width: 100vw;
-  }
+  
 
-  .dhb__drawer-keo {
-    display: none;
-  }
+  
 
   .dhb__invoice-metrics,
   .dhb__invoice-form-grid {
@@ -1576,8 +1427,6 @@
     min-width: 0;
   }
 }
-
-
 
 /* --- Tiến độ đơn: SX → Nhập kho → Giao (19/09/2026) --- */
 .dhb__td-tre { margin: 0 0 var(--sp-2); font-size: 12px; }
@@ -1825,7 +1674,7 @@
    thẻ Tiến độ + thẻ chặng đang chọn (dòng tóm tắt | bảng | dải chân xám), phải ba thẻ thuộc tính đơn. */
 .dhb__drawer-cust { gap: 14px; font-size: 13px; color: var(--ash-2); }
 .dhb__drawer-khach { color: var(--ink); }
-.dhb__drawer-tab-dem { margin-left: 6px; color: var(--ash-2); font-weight: 400; }
+
 .dhb__drawer-body:has(.dhb__tq) { container-type: inline-size; }
 
 .dhb__tq { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
@@ -1950,3 +1799,14 @@
 .dhb__coc-tab button { border: 0; background: transparent; padding: 3px 12px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); }
 .dhb__coc-tab button + button { border-left: 1px solid var(--rule-soft, #e2e8f0); }
 .dhb__coc-tab button.is-on { background: var(--charcoal, #1e293b); color: #fff; }
+
+/* Lưới đơn: đệm ngang hẹp hơn để đủ chỗ cho ngày và tiền; ô hai dòng giữ nguyên độ cao hàng. */
+.dhb-container .lds-g thead tr th, .dhb-container .lds-g tbody tr td { padding-left: 8px; padding-right: 8px; }
+.dhb-hai { display: inline-flex; flex-direction: column; vertical-align: middle; line-height: 1.1; }
+.dhb-hai__phu { font-size: 11px; color: var(--ash-2); }
+.dhb-hai__phu.lds-cam { color: var(--tt-cam-fg); }
+.lds-g tbody tr td:has(> .dhb-hai) { padding-top: 1px; padding-bottom: 1px; }
+/* Mã PO của khách dài thì xuống dòng, không cắt. */
+.dhb-container .lds-g tbody tr td.dhb-po { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; padding-top: 1px; padding-bottom: 1px; }
+/* Mã đơn kèm nhãn Gấp không đủ chỗ thì nhãn xuống dòng dưới, không bao giờ bị cắt mất. */
+.dhb-container .lds-g tbody tr td.dhb-ma { white-space: normal; line-height: 1.15; padding-top: 1px; padding-bottom: 1px; }

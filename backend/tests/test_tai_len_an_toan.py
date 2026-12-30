@@ -287,6 +287,9 @@ _CHO_PHEP_ASYNC = {
     # Kênh SSE: giữ kết nối dài, phải async; phần xác thực DB chạy qua threadpool.
     ("quotations.py", "quote_events"),
     ("quotations.py", "stream"),  # generator con của quote_events
+    # Vỏ bắt lỗi của APIRoute: chỉ await handler gốc (handler sync vẫn chạy ở threadpool).
+    ("duyet.py", "xu_ly"),
+    ("phan_viec.py", "xu_ly"),
 }
 
 

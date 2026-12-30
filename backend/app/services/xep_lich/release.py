@@ -122,14 +122,14 @@ def soat_vat_tu(db: Session, *, lsx_id: int | None = None,
                 canh_bao.append(issue(
                     "vat_tu_chua_du", MUC_CANH_BAO,
                     "Vật tư chưa giữ đủ.",
-                    goi_y="Vào màn Kế hoạch vật tư bấm Giữ chỗ (hàng về hệ tự giữ nốt).",
+                    goi_y="Vào màn Kế hoạch vật tư bấm Giữ hàng (hàng về hệ tự giữ nốt).",
                 ))
         else:
             # Không đủ mà cũng không nêu được thiếu món nào (chưa khai vật tư nào ở bước).
             canh_bao.append(issue(
                 "vat_tu_chua_du", MUC_CANH_BAO,
                 "Vật tư chưa giữ đủ.",
-                goi_y="Vào màn Kế hoạch vật tư bấm Giữ chỗ (hàng về hệ tự giữ nốt).",
+                goi_y="Vào màn Kế hoạch vật tư bấm Giữ hàng (hàng về hệ tự giữ nốt).",
             ))
     return {"chan": [], "canh_bao": canh_bao}
 

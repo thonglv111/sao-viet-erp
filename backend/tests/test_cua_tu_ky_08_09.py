@@ -12,6 +12,7 @@ from app.repositories.employee_repo import EmployeeRepository
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.duyet.luong_nhan_su import dung_luong_nhan_su
 from tests.test_duyet_dung_pham_vi_api import _emp, _lead_token
 from tests.test_lo_quyen_tang_ca import _noi_ho_so, _uid
 from tests.test_luong_api import _admin_token, _h
@@ -67,7 +68,8 @@ def test_to_truong_KHONG_tao_ho_tang_ca_cho_chinh_minh(client):
     me = _ho_so_cua(client, admin, name="Tổ trưởng SX", dept="Sản xuất", uid=_uid("to-truong-scope"))
     r = client.post("/api/overtime", json={"employee_id": me, "work_date": NGAY, "from_minute": 1080,
                                            "to_minute": 1200, "reason": "tự ký"}, headers=_h(lead))
-    assert r.status_code == 403 and "chính mình" in r.json()["detail"], r.text
+    # Không tự ký: phiếu vẫn lập được nhưng nằm chờ người khác, người lập không được tính là đã duyệt.
+    assert r.status_code == 201 and r.json()["status"] == "pending", r.text
     # Đối chứng: cho thợ trong tổ vẫn ra phiếu đã duyệt; HCNS toàn công ty tạo cho ai cũng được.
     tho = _emp(client, admin, name="Thợ SX", dept="Sản xuất")
     r = client.post("/api/overtime", json={"employee_id": tho, "work_date": NGAY, "from_minute": 1080,
@@ -87,7 +89,8 @@ def test_to_truong_KHONG_khai_ho_di_muon_cho_chinh_minh(client):
     me = _ho_so_cua(client, admin, name="Tổ trưởng SX", dept="Sản xuất", uid=_uid("to-truong-scope"))
     body = {"work_date": "2026-08-12", "from_minute": 480, "to_minute": 540, "reason": "tự miễn phạt"}
     r = client.post("/api/late-early", json={"employee_id": me, **body}, headers=_h(lead))
-    assert r.status_code == 403 and "chính mình" in r.json()["detail"], r.text
+    # Không tự ký: phiếu vẫn lập được nhưng nằm chờ người khác, người lập không được tính là đã duyệt.
+    assert r.status_code == 201 and r.json()["status"] == "pending", r.text
     tho = _emp(client, admin, name="Thợ SX", dept="Sản xuất")
     r = client.post("/api/late-early", json={"employee_id": tho, **body}, headers=_h(lead))
     assert r.status_code == 201, r.text
@@ -125,6 +128,7 @@ def test_KHONG_tu_duyet_tam_ung_va_yeu_cau_ho_so_cua_minh(client):
         "nhan_su": dict(can_read=True, can_update=True, can_approve=True, scope="department"),
     })
     me = _ho_so_cua(client, admin, name="Trưởng tổ duyệt ứng", dept="Sản xuất", uid=uid)
+    dung_luong_nhan_su()  # vai tạo sau lúc khởi động: đưa vào luồng duyệt
     r = client.post("/api/luong/advances/me", json={"period_year": 2026, "period_month": 9,
                     "advance_date": "2026-09-05", "amount": 5_000_000, "reason": "p"}, headers=_h(tok))
     assert r.status_code == 201, r.text

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .phan_he import chu_he_thong
 from .catalog_registry import DANH_MUC
 
 
@@ -100,6 +101,18 @@ _HD += _dong("kinh_doanh", "don_hang_ban", {
     "upload_consent": "Đính kèm tệp vào đơn",
     "delete_consent": "Xoá tệp đính kèm của đơn",
 })
+_HD += _dong("kinh_doanh", "phieu_giao_hang", {
+    "phieu_giao_hang_lap": "Lập phiếu giao hàng",
+    "phieu_giao_hang_sua": "Sửa phiếu giao hàng",
+    "phieu_giao_hang_xac_nhan": "Xác nhận phiếu giao hàng, gửi kho",
+    "phieu_giao_hang_huy": "Huỷ phiếu giao hàng",
+    "phieu_giao_hang_tra_hang": "Khách trả hàng",
+    "phieu_giao_hang_gui_duyet": "Gửi duyệt phiếu giao hàng",
+    "phieu_giao_hang_duyet": "Duyệt phiếu giao hàng",
+    "phieu_giao_hang_tra_lai": "Trả lại phiếu giao hàng",
+    "phieu_giao_hang_rut": "Rút phiếu giao hàng",
+    "phieu_giao_hang_in": "In phiếu",
+})
 # Đơn vị vận chuyển (13/11/2026, chỉ In Hà Phương): thêm, bỏ ngay ở hộp Xuất hàng.
 _HD += _dong("kinh_doanh", "don_hang_ban", {
     "dvvc_them": "Thêm đơn vị vận chuyển",
@@ -117,6 +130,9 @@ _HD += _dong("san_xuat", "san_xuat", {
     "create_khuon_be": "Tạo khuôn mới cho lệnh",
     # Giao đơn cho người phụ trách (08/11/2026, docs/design-giao-don-lam-lenh.md).
     "giao_don_lam_lenh": "Giao đơn cho người phụ trách",
+    # Giao thẳng lệnh / bài ghép (23/12/2026).
+    "giao_lsx": "Giao lệnh cho người phụ trách",
+    "giao_lai_lsx": "Giao lại lệnh cho người phụ trách khác",
     "giao_lai_don_lam_lenh": "Giao lại đơn cho người phụ trách khác",
     "tao_lsx_ho": "Tạo lệnh hộ người được giao",
     "update_lsx": "Sửa lệnh sản xuất",
@@ -128,6 +144,8 @@ _HD += _dong("san_xuat", "san_xuat", {
     "doi_vat_lieu_dau_vao": "Đổi vật liệu đầu vào của lệnh",
     "lsx_dinh_kem_them": "Đính kèm tệp vào lệnh",
     "lsx_dinh_kem_xoa": "Xoá tệp đính kèm lệnh",
+    "bai_ghep_dinh_kem_them": "Đính kèm tệp vào bài ghép",
+    "bai_ghep_dinh_kem_xoa": "Xoá tệp đính kèm bài ghép",
     "gia_cong_ngoai_dat": "Đặt gia công ngoài",
     "gia_cong_ngoai_mang_di": "Mang hàng đi gia công ngoài",
     "gia_cong_ngoai_chot": "Chốt số gia công ngoài",
@@ -147,18 +165,18 @@ _HD += _dong("san_xuat", "thue_gia_cong", {
     "tgc_nha_them": "Thêm nhà gia công",
     "tgc_nha_bo": "Bỏ nhà gia công khỏi danh sách",
     "tgc_don_tao": "Lập đơn gia công",
-    "tgc_don_dat": "Đặt đơn gia công",
-    "tgc_don_sua": "Sửa đơn gia công",
+    "tgc_don_dat": "Đặt nhà gia công",
+    "tgc_don_sua": "Sửa giá, hẹn về gia công",
     "tgc_don_sua_don_gia": "Sửa đơn giá gia công",
-    "tgc_don_huy": "Huỷ đơn gia công",
-    "tgc_phieu_giao_tao": "Lập phiếu giao gia công",
-    "tgc_phieu_giao_huy": "Huỷ phiếu giao gia công",
-    "tgc_phieu_nhan_tao": "Lập phiếu nhận gia công",
-    "tgc_phieu_nhan_huy": "Huỷ phiếu nhận gia công",
-    "tgc_hoan_tat": "Hoàn tất dòng đơn gia công",
-    "tgc_mo_hoan_tat": "Mở lại dòng đơn gia công đã hoàn tất",
+    "tgc_don_huy": "Huỷ đặt nhà gia công",
+    "tgc_phieu_giao_tao": "Mang hàng đi gia công",
+    "tgc_phieu_giao_huy": "Huỷ lần mang đi gia công",
+    "tgc_phieu_nhan_tao": "Nhận hàng gia công về",
+    "tgc_phieu_nhan_huy": "Huỷ lần nhận hàng gia công",
+    "tgc_hoan_tat": "Việc gia công xong",
+    "tgc_mo_hoan_tat": "Mở lại việc gia công đã xong",
 })
-_HD += _dong("san_xuat", "bai_ghep_2", {
+_HD += _dong("san_xuat", "san_xuat", {
     "tao_bai_ghep": "Tạo bài ghép",
     "sua_bai_ghep": "Sửa bài ghép",
     "xoa_bai_ghep": "Xoá bài ghép",
@@ -175,7 +193,7 @@ _HD += _dong("san_xuat", "san_xuat", {
     "kh_bo_phan_xep": "Xếp việc vào máy (cách cũ)",
     "kh_bo_phan_giao": "Giao việc xuống nhóm",
     "kh_bo_phan_rut": "Rút việc đã giao về bộ phận",
-    "kh_bo_phan_doi_may": "Chạy khác máy theo báo giá",
+    "kh_bo_phan_doi_may": "Chạy khác máy gợi ý",
 })
 _HD += _dong("san_xuat", "xep_lich", {
     "xep_lich_dua_vao": "Đưa lệnh vào xếp lịch",
@@ -297,6 +315,7 @@ _HD += _dong("mua_hang", "yeu_cau_mua_hang", {
     "create_purchase_request": "Tạo yêu cầu mua hàng",
     "update_purchase_request": "Sửa yêu cầu mua hàng",
     "submit_purchase_request": "Gửi yêu cầu mua hàng",
+    "withdraw_purchase_request": "Rút đơn mua về nháp",
     # Bản cài không duyệt đơn mua (phân hệ `duyet_don_mua` tắt): gửi là chốt luôn.
     "chot_purchase_request": "Chốt đơn mua hàng (không qua duyệt)",
     "cancel_purchase_request": "Huỷ yêu cầu mua hàng",
@@ -415,6 +434,7 @@ _HD += _dong("nhan_su", "nhan_su", {
     "employee_link_account": "Nối hồ sơ nhân sự với tài khoản",
     "approve_profile_request": "Duyệt đề nghị sửa hồ sơ",
     "cancel_profile_request": "Huỷ đề nghị sửa hồ sơ",
+    "reject_profile_request": "Từ chối đề nghị sửa hồ sơ",
     # `employee_<sự kiện>` — mốc quá trình công tác.
     "employee_hired": "Vào làm",
     "employee_probation_ended": "Hết hạn thử việc",
@@ -501,6 +521,14 @@ _HD += _dong("nhan_su", "di_muon", {
 _HD += _dong("nhan_su", "noi_quy", {
     "create_noi_quy_record": "Ghi nhận nội quy lao động",
     "delete_noi_quy_record": "Xoá ghi nhận nội quy lao động",
+})
+
+_HD += _dong("he_thong", "quy_trinh_duyet", {
+    "duyet_luong_sua": "Sửa quy trình duyệt",
+    "duyet_luong_bat": "Bật hoặc tắt duyệt của một loại chứng từ",
+    "duyet_uy_quyen_tao": "Tạo ủy quyền duyệt",
+    "duyet_uy_quyen_huy": "Hủy ủy quyền duyệt",
+    "duyet_thay_nguoi": "Thay người duyệt",
 })
 
 # --- Lương ----------------------------------------------------------------------------------
@@ -670,6 +698,94 @@ _HD += _dong("nhan_su", None, {
     "job_grade_updated": "Sửa bậc tay nghề (đã gỡ)",
 })
 
+# Phân việc: lịch sử của từng việc (`target = phan_viec:<id>`), không có số tiền nên không gác.
+_HD += _dong("he_thong", None, {
+    "phan_viec_sinh": "Sinh việc", "phan_viec_nhan": "Nhận việc", "phan_viec_giao": "Giao việc",
+    "phan_viec_chia_lai": "Chia lại việc", "phan_viec_tu_lam": "Tự làm việc",
+    "phan_viec_tra_lai": "Trả lại việc", "phan_viec_thu_lai": "Thu lại việc",
+    "phan_viec_tach": "Tách việc theo món", "phan_viec_ve_hang": "Việc về hàng chờ",
+    "phan_viec_xong": "Việc đã xong", "phan_viec_mo_lai": "Mở lại việc", "phan_viec_huy": "Hủy việc",
+    "phan_viec_qua_han": "Việc quá hạn", "phan_viec_bao_tren": "Việc quá hạn lâu, báo lên trên",
+})
+_HD += _dong("he_thong", "quy_trinh_duyet", {
+    "phan_viec_cau_hinh_nhan": "Sửa vai nhận việc",
+    "phan_viec_cau_hinh_khau": "Sửa khâu phân việc",
+})
+
+# Bổ sung 28/12/2026: những thao tác trước đó không có dòng nhật ký.
+_HD += _dong("nhan_su", "cham_cong", {
+    "attendance_check_in": "Chấm công vào",
+    "attendance_check_out": "Chấm công ra",
+    "create_attendance_adjust_request": "Gửi yêu cầu chỉnh công",
+})
+_HD += _dong("nhan_su", "nhan_su", {"create_profile_request": "Gửi đề nghị sửa hồ sơ"})
+_HD += _dong("kinh_doanh", "khach_hang", {
+    "add_customer_contact": "Thêm người liên hệ của khách",
+    "update_customer_contact": "Sửa người liên hệ của khách",
+    "delete_customer_contact": "Xoá người liên hệ của khách",
+    "add_customer_address": "Thêm điểm giao của khách",
+    "update_customer_address": "Sửa điểm giao của khách",
+    "delete_customer_address": "Xoá điểm giao của khách",
+    "add_customer_note": "Thêm ghi chú khách hàng",
+    "update_customer_note": "Sửa ghi chú khách hàng",
+    "delete_customer_note": "Xoá ghi chú khách hàng",
+    "add_customer_care": "Ghi nhật ký chăm sóc khách",
+    "add_care_task": "Tạo lịch hẹn chăm sóc",
+    "update_care_task": "Cập nhật lịch hẹn chăm sóc",
+})
+_HD += _dong("kinh_doanh", "giao_hang", {
+    "giao_hang_tao_yeu_cau": "Tạo yêu cầu giao hàng",
+    "giao_hang_sua_yeu_cau": "Sửa yêu cầu giao hàng",
+    "giao_hang_huy_yeu_cau": "Huỷ yêu cầu giao hàng",
+    "giao_hang_len_chuyen": "Lên chuyến giao hàng",
+    "giao_hang_doi_chuyen": "Đổi kế hoạch chuyến giao",
+    "giao_hang_huy_chuyen": "Huỷ chuyến giao",
+    "giao_hang_bat_dau": "Bắt đầu đi giao",
+    "giao_hang_ket_qua": "Ghi kết quả giao hàng",
+    "giao_hang_ve_kho": "Ghi xe về kho",
+    "giao_hang_hen_kho": "Hẹn giờ kho soạn hàng",
+    "giao_hang_da_tra_hang": "Xác nhận đã trả hàng về kho",
+    "giao_hang_dinh_kem_them": "Đính kèm tệp vào chuyến giao",
+    "giao_hang_dinh_kem_xoa": "Xoá tệp đính kèm chuyến giao",
+})
+_HD += _dong("luong", "luong", {"giao_hang_khoan_km_pct": "Sửa tỷ lệ chia tiền chuyến cho kíp xe"})
+_HD += _dong("kinh_doanh", "don_ban_thuong_mai", {"xuat_hang_thuong_mai": "Xuất hàng đơn thương mại"})
+_HD += _dong("kinh_doanh", "phieu_giao_hang", {"phieu_giao_hang_len_xe": "Đánh dấu hàng lên xe"})
+_HD += _dong("kho", "kho", {
+    "kho_yeu_cau_tao": "Tạo yêu cầu kho",
+    "kho_yeu_cau_sua": "Sửa yêu cầu kho",
+    "kho_yeu_cau_gui": "Gửi yêu cầu kho",
+    "kho_yeu_cau_huy": "Huỷ yêu cầu kho",
+    "kho_yeu_cau_kho_huy": "Kho huỷ yêu cầu",
+    "kho_yeu_cau_tiep_nhan": "Kho tiếp nhận yêu cầu",
+    "kho_yeu_cau_chuan_bi": "Kho chuẩn bị hàng",
+    "kho_phieu_vi_tri": "Khai vị trí cất hàng trên phiếu",
+    "kho_phieu_dinh_kem_them": "Đính kèm tệp vào phiếu kho",
+    "kho_phieu_dinh_kem_xoa": "Xoá tệp đính kèm phiếu kho",
+    "kho_ghi_chu_lan_sua": "Ghi chú lần sửa tồn kho",
+    "kho_lo_vi_tri": "Sửa vị trí cất lô",
+})
+_HD += _dong("san_xuat", "ke_hoach_vat_tu", {
+    "giu_cho_bat": "Bật giữ chỗ vật tư",
+    "giu_cho_tat": "Nhả giữ chỗ vật tư",
+})
+_HD += _dong("san_xuat", None, {"san_xuat_them_lot_dau_vao": "Bổ sung lô đầu vào"})
+_HD += _dong("danh_muc", "dm_thiet_bi", {"nhom_may_tao": "Thêm nhóm máy", "nhom_may_xoa": "Xoá nhóm máy"})
+_HD += _dong("danh_muc", None, {"vat_tu_anh_dat": "Gắn ảnh mặt hàng", "vat_tu_anh_go": "Gỡ ảnh mặt hàng"})
+_HD += _dong("he_thong", None, {
+    "doi_ten_tai_khoan": "Đổi tên hiển thị của mình",
+    "doi_anh_dai_dien": "Đổi ảnh đại diện",
+    "go_anh_dai_dien": "Gỡ ảnh đại diện",
+    "doi_mat_khau": "Tự đổi mật khẩu",
+    "duyet_buoc_dong_y": "Đồng ý ở một bước duyệt",
+    "duyet_buoc_tu_choi": "Không đồng ý ở một bước duyệt",
+    "duyet_hoi_y_kien": "Hỏi ý kiến khi duyệt",
+    "duyet_tra_loi_y_kien": "Trả lời ý kiến duyệt",
+    "duyet_them_nguoi": "Thêm người duyệt",
+    "duyet_chuyen_viec": "Chuyển việc duyệt cho người khác",
+    "duyet_mo_lai_luot": "Mở lại đơn chưa vào luồng duyệt",
+})
+
 HANH_DONG: tuple[HanhDong, ...] = tuple(_HD)
 
 THEO_MA: dict[str, HanhDong] = {h.ma: h for h in HANH_DONG}
@@ -716,7 +832,26 @@ TEN_DOI_TUONG: dict[str, str] = {
     "ky_thuat_yeu_cau": "Yêu cầu báo hỏng",
     # L-SX-38: ba loại đối tượng nhật ký còn hiện mã thô.
     "department": "Phòng ban", "payroll_line": "Dòng lương", "khoan_dong_tay": "Dòng tay sổ khoán",
+    "duyet_luong": "Quy trình duyệt", "duyet_uy_quyen": "Ủy quyền duyệt",
+    "phan_viec": "Việc", "phan_viec_cau_hinh": "Cấu hình phân việc",
+    "delivery_request": "Yêu cầu giao hàng", "delivery_trip": "Chuyến giao", "luot_xe": "Lượt xe",
+    "customer_note": "Ghi chú khách hàng", "customer_care": "Chăm sóc khách", "customer_care_task": "Lịch hẹn chăm sóc",
+    "stock_request": "Yêu cầu kho", "duyet_luot": "Lượt duyệt", "nhom_may": "Nhóm máy",
+    "phieu_giao_hang": "Phiếu giao hàng",
 }
+
+
+# Tên cột của lệnh sản xuất đọc ra được, cho câu "Sửa lệnh …" trong Nhật ký.
+_TRUONG_LSX = {
+    "ten": "tên lệnh", "so_luong_dat": "số lượng đặt", "don_vi_tinh": "đơn vị tính",
+    "so_con": "con trên tờ", "is_rush": "hàng gấp", "may_id": "máy", "ghi_chu": "ghi chú kế hoạch",
+}
+
+
+def nhan_truong_lsx(cot: list[str]) -> str:
+    """`["is_rush", "quy_cach.so_mau"]` → "hàng gấp, quy cách". Mọi cột quy cách gộp làm một."""
+    nhan = (_TRUONG_LSX.get(c, "quy cách" if c.startswith("quy_cach.") else c) for c in cot)
+    return chu_he_thong(", ".join(dict.fromkeys(nhan)))
 
 
 def nhan_doi_tuong(target: str | None) -> str | None:

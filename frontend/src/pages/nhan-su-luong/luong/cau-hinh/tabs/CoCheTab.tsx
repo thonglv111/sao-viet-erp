@@ -7,6 +7,7 @@ import type {
   PayrollParams,
   SalaryComponentKey,
 } from "../../../../../api/client";
+import { useTat } from "../../../../../auth/permissions";
 import { KhoanKmEditor } from "../components/KhoanKmEditor";
 import { ChiTieuNgayEditor } from "../components/ChiTieuNgayEditor";
 import { ToTruongEditor } from "../components/ToTruongEditor";
@@ -74,6 +75,8 @@ export function CoCheTab({
   // Cờ Giao hàng dùng TRỰC TIẾP (không kế thừa cây) — khớp `_chup_don_gia_km` ở BE đọc cờ RIÊNG
   // của phòng tài xế. Tài xế phải thuộc đúng phòng bật cờ thì mới có khoán km.
   const laGiaoHang = depts.find((d) => d.id === deptId)?.la_giao_hang ?? false;
+  // Bản cài không dùng Giao hàng thì máy chủ trả 404 cho % chia kíp xe ⇒ khỏi bày thẻ đó.
+  const tatGiao = useTat()("giao_hang");
 
   return (
     <>
@@ -416,7 +419,7 @@ export function CoCheTab({
       {/* % chia tiền chuyến cho kíp xe — dữ liệu CỦA PHÒNG (`departments.pct_*`), nên ở lại màn
           theo bộ phận và chỉ hiện khi phòng bật cờ Giao hàng. Bảng GIÁ (Mức khoán km) là cấu hình
           chung, đã dời sang sub-tab "Khoán km giao hàng" (14/09/2026). */}
-      {laGiaoHang && deptId != null && (
+      {laGiaoHang && !tatGiao && deptId != null && (
         <KhoanKmEditor
           token={token}
           departmentId={deptId}

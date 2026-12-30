@@ -203,6 +203,4 @@
   /* Tờ không còn mảng tô nền nào — chỉ chữ đen + nét kẻ đen trên giấy trắng — nên không cần ép
      `print-color-adjust`; máy in nào cũng dựng đúng. */
   body:has(.psheet) .psheet .ps-tbl tr, body:has(.psheet) .psheet .ps-grand, body:has(.psheet) .psheet .ps-signs { page-break-inside: avoid; }
-  /* Overlay Đơn hàng / LSX đang mở phía dưới không được chiếm layout khi in */
-  body:has(.psheet) .dhb__drawer-overlay { position: static !important; background: none !important; }
 }

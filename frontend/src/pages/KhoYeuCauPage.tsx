@@ -29,6 +29,8 @@ import {
   type StockVoucherLineInput,
 } from "../api/client";
 import { crud } from "../api/rebuildCatalog";
+import { DaiViec, NutTraViec, type ViecTrenPhieu } from "../components/phan-viec/DaiViec";
+import { nhacHopThu } from "../lib/demHopThu";
 import { useAuth } from "../auth/useAuth";
 import { useCan, useTat } from "../auth/permissions";
 import { Button } from "../components/Button";
@@ -153,7 +155,14 @@ export function KhoYeuCauPage({
   dieuChuyen = false,
   openRequestId = null,
   onOpenRequestConsumed,
+  viec,
+  toiId = null,
+  onMo,
 }: {
+  /** Việc được giao đang làm (tab Nhập/Xuất). */
+  viec?: ViecTrenPhieu;
+  toiId?: number | null;
+  onMo?: (nav: string, params?: Record<string, unknown>) => void;
   eventTick?: number;
   /** Tab ĐIỀU CHUYỂN: chỉ hiện yêu cầu điều chuyển (dieu_chuyen=true). */
   dieuChuyen?: boolean;
@@ -274,6 +283,27 @@ export function KhoYeuCauPage({
     else setCreatingFor(r);
   }, []);
 
+  // Mở từ việc được giao: vào thẳng form lập phiếu của yêu cầu nguồn (đã có phiếu nháp thì mở phiếu đó).
+  const [ycViec, setYcViec] = useState<number | null>(null);
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec?.du ?? null;
+  useEffect(() => {
+    if (!token || !duViec || khoId == null || daLapViec.current === duViec.item.id) return;
+    const { item, actions } = duViec;
+    if (item.source.type !== "yeu_cau_kho" || item.status !== "assigned" || !actions.create) return;
+    daLapViec.current = item.id;
+    api.kho.deNghi.get(token, item.source.id)
+      .then((r) => { setYcViec(r.id); openFulfil(r); })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Không mở được yêu cầu của việc này."));
+  }, [token, duViec, khoId, openFulfil]);
+  const trongNgan = creatingFor != null && creatingFor.id === ycViec;
+  const daiViec = viec ? <DaiViec viec={viec} toiId={toiId} onMo={onMo} /> : null;
+  const roiViec = () => {
+    setCreatingFor(null);
+    viec?.bo();
+    onMo?.("cong-viec");
+  };
+
   useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
@@ -341,10 +371,12 @@ export function KhoYeuCauPage({
     <>
       {/* Tên màn nằm ở đầu trang chung của `KhoPage` (một h1 cho cả hai tab); không có nút chính ở
           tab này — nút "Lập phiếu" nằm trên từng dòng. */}
+      {!trongNgan && (viec?.du || viec?.loi) && daiViec}
+
       <section className="lds-loc">
         <LocNhanhTrangThai muc={muc} dang={tab} onChon={(k) => setTab(k as TabId)} />
         <div className="lds-loc__thanh tl-thanh" role="search">
-          <OTim value={q} onChange={setQ} placeholder="Tìm mã yêu cầu, số phiếu, vật tư" ariaLabel="Tìm phiếu từ yêu cầu" />
+          <OTim value={q} onChange={setQ} placeholder="Tìm mã yêu cầu, số phiếu, đơn bán" ariaLabel="Tìm phiếu từ yêu cầu" />
           <ThanhLoc
             ky={locMan.ky}
             moc={MOC_YEU_CAU_KHO}
@@ -452,8 +484,15 @@ export function KhoYeuCauPage({
           request={creatingFor}
           khoList={khoList}
           initialKhoId={khoId}
-          onClose={() => setCreatingFor(null)}
+          dauPhieu={trongNgan ? daiViec : null}
+          nutTra={trongNgan && viec ? <NutTraViec token={token} viec={viec} onXong={roiViec} /> : null}
+          onClose={() => {
+            if (trongNgan) viec?.bo();
+            setCreatingFor(null);
+          }}
           onSaved={() => {
+            if (trongNgan) nhacHopThu(); // dải trên đầu màn đọc lại: việc đã xong chưa
+            setYcViec(null);
             setCreatingFor(null);
             load();
           }}
@@ -501,7 +540,7 @@ const COT_YCK: CotKho[] = [
   { key: "ngay", label: "Ngày tạo", w: 104 },
   { key: "loai", label: "Loại", w: 104 },
   { key: "vattu", label: "Vật tư", w: 250 },
-  { key: "nguon", label: "Nguồn", w: 180 },
+  { key: "nguon", label: "Nguồn", w: 270 },
   { key: "tiendo", label: "Tiến độ", w: 170 },
   { key: "can", label: "Cần lúc", w: 150 },
   { key: "tt", label: "Trạng thái", w: 150 },
@@ -1434,6 +1473,7 @@ export function InboxRequestDrawer({
                                     <HangA ten={l.hang_ten ?? "—"} anh={l.hang_anh ? anhNho(l.hang_anh) : null}
                                       phu={<>
                                         {l.hang_ma && <span className="kna-tag kna-tag--ma">{l.hang_ma}</span>}
+                                        {nhieuDonBan && l.don_ban_ma && <span className="kna-tag">{l.don_ban_ma}</span>}
                                         {nhanKhoGiay(l) && <span>{nhanKhoGiay(l)}</span>}
                                       </>} />
                                   </td>
@@ -1824,7 +1864,12 @@ function VoucherCreateDrawer({
   onClose,
   onSaved,
   tang,
+  dauPhieu,
+  nutTra,
 }: {
+  /** Dải việc đầu ngăn và nút trả việc ở chân. */
+  dauPhieu?: ReactNode;
+  nutTra?: ReactNode;
   token: string;
   request: StockRequest;
   khoList: KhoOption[];
@@ -1851,8 +1896,8 @@ function VoucherCreateDrawer({
   // Câu máy chủ hỏi khi ghi sổ phải xuất quá tồn mà người dùng chưa thấy ở hộp xác nhận.
   const [hoiAm, setHoiAm] = useState<{ id: number; cau: string } | null>(null);
   const [loiHoiAm, setLoiHoiAm] = useState<string | null>(null);
-  // Người giao/nhận hàng = NGƯỜI YÊU CẦU, khoá cứng — server tự chốt từ tài khoản người tạo yêu cầu.
-  const nguoiGiaoNhan = request.nguoi_tao_ten ?? "";
+  // Người giao/nhận hàng khoá cứng, server chốt: người yêu cầu; đề nghị của phiếu giao hàng thì người nhận trên phiếu.
+  const nguoiGiaoNhan = request.nguoi_giao_nhan ?? request.nguoi_tao_ten ?? "";
   // ĐIỀU CHUYỂN: ghi chú phiếu nhập đích LẤY SẴN từ ghi chú điều chuyển (đã gắn vào yêu cầu); sửa được.
   const [ghiChu, setGhiChu] = useState(request.dieu_chuyen ? (request.ghi_chu ?? "") : "");
   // Chứng từ (ảnh/PDF) chọn SẴN lúc tạo — giữ client-side, upload sau khi có voucher_id.
@@ -2297,6 +2342,7 @@ function VoucherCreateDrawer({
         onDong={onClose}
       >
         <div className="kna">
+          {dauPhieu}
           {error && (
             <div className="banner banner--error" role="alert">
               <span>{error}</span>
@@ -2516,7 +2562,8 @@ function VoucherCreateDrawer({
                   <label className="kna-o-truong">
                     <span>{isNhap ? "Người giao hàng" : "Người nhận hàng"}</span>
                     <input className="kna-o kna-o--khoa" value={nguoiGiaoNhan} readOnly
-                      title="Luôn là người yêu cầu, lấy theo tài khoản nên không sửa được." />
+                      title={request.nguoi_giao_nhan ? "Người nhận ghi trên phiếu giao hàng, không sửa được ở đây."
+                        : "Luôn là người yêu cầu, lấy theo tài khoản nên không sửa được."} />
                   </label>
                   <label className="kna-o-truong">
                     <span>Ghi chú</span>
@@ -2545,6 +2592,7 @@ function VoucherCreateDrawer({
                     ],
                   ]} />
                   <div className="kna-chot">
+                    {nutTra}
                     <NutDongNgan />
                     {/* Create & post đã GỘP 1 quyền: lập phiếu = GHI SỔ NGAY. Xác nhận trước khi ghi vì
                         phiếu không sửa được nữa. */}
@@ -3714,6 +3762,7 @@ export function VoucherDrawer({
                   </div>
                 </TheA>
                 {req && <TheNguonHang r={req} khach={khachThe} />}
+                {req?.phieu_giao_hang_ma && <TheGiaoHang r={req} />}
                 {v.ghi_chu && (
                   <TheA tieuDe="Ghi chú">
                     <div className="kna-the__than kna-ghi">{v.ghi_chu}</div>

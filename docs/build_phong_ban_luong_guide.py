@@ -97,8 +97,8 @@ THU_MUA_PERMISSION_ROWS = [
     ),
     (
         "Duyệt đơn mua hàng",
-        "Hiện các nút Duyệt và Từ chối trên các phiếu đang chờ duyệt.",
-        "Quyết định phiếu mua hàng nào được đi tiếp sang bước chi tiền hoặc mua hàng thực tế.",
+        "Đưa vai vào luồng duyệt đơn mua ban đầu; người trong luồng thấy nút Duyệt và Từ chối trên đơn đang chờ mình.",
+        "Quyết định phiếu mua hàng nào được đi tiếp sang bước chi tiền hoặc mua hàng thực tế. Đổi người duyệt ở màn Quy trình duyệt.",
         "Đây là quyền quyết định nghiệp vụ, nên tách khỏi người chỉ lập phiếu.",
     ),
     (

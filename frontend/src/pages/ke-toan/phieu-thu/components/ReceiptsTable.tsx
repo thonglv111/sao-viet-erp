@@ -22,17 +22,18 @@ export interface CotPhieuThu extends CotLuoi {
   n?: boolean;
 }
 
-/** Cột Lý do nộp rộng 220 và Số tiền 136 (đủ số tới chục tỷ); cột cuối (Ngày tạo) co giãn.
+/** Người nộp 150, Lý do nộp 170, Mục thu 130 để Số tiền thấy trọn ở màn 1440 (27/12/2026); Số tiền 136 (đủ số tới chục tỷ); cột cuối (Ngày tạo) co giãn.
  *  Cột Ghi chú (chỉ để nhắc "Thiếu chứng từ gốc") gỡ 18/10/2026. */
 export const COT_PHIEU_THU: CotPhieuThu[] = [
   { key: "so", label: "Số phiếu", coDinh: true, w: 100 },
   { key: "ngay_thu", label: "Ngày thu", w: 104 },
-  { key: "nguoi_nop", label: "Người nộp tiền", w: 170 },
-  { key: "ly_do", label: "Lý do nộp", w: 220 },
-  { key: "muc", label: "Mục thu", w: 160 },
+  { key: "nguoi_nop", label: "Người nộp tiền", w: 150 },
+  // Số tiền đứng ngay sau người: thấy trọn ở mọi cỡ màn (27/12/2026).
+  { key: "so_tien", label: "Số tiền", n: true, w: 136 },
+  { key: "ly_do", label: "Lý do nộp", w: 170 },
+  { key: "muc", label: "Mục thu", w: 130 },
   { key: "thu_theo", label: "Thu theo", w: 190 },
   { key: "hinh_thuc", label: "Hình thức", w: 112 },
-  { key: "so_tien", label: "Số tiền", n: true, w: 136 },
   { key: "trang_thai", label: "Trạng thái", w: 112 },
   { key: "ngay_tao", label: "Ngày tạo" },
 ];

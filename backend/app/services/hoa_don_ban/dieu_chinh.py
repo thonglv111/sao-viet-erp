@@ -29,6 +29,7 @@ from ...models.accounting import (
     SalesInvoice,
     SalesInvoiceLine,
 )
+from ...repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
 from ..chi_ck_ke import DIEN_GIAI_THU_HOI, TEN_LOAI, ck_ke_chi_thua, ck_ke_theo_ty_le
 from ..cong_no_khoa_ky import loi_ky_khoa
 from ..dinh_dang import so_vn, ten_hoa_don
@@ -38,6 +39,7 @@ from .ghi import (
     HoaDonBanService,
     HoaDonBanValidationError,
     _chuan,
+    cau_cho_nhap,
 )
 from .gia_tri_luot import KIND_TM, KIND_TRIP, gia_tri_theo_dong_luot
 from .phan import dung_lai_phan
@@ -72,6 +74,11 @@ def _dong_theo_so_luong(svc: HoaDonBanService, goc: SalesInvoiceLine, qty: int, 
         gt = gia_tri_theo_dong_luot(svc.repo.db, goc.order_id).get(khoa)
         da_ghi = svc.repo.da_ghi_theo_cap(goc.order_id).get(khoa) or {"qty": g}
         gioi_han = (int(gt.qty_giao) if gt is not None else g) - (int(da_ghi["qty"]) - g)
+        from ..phieu_giao_hang.kho import tra_cho_kho
+
+        cho, phieu_cho = tra_cho_kho(svc.repo.db, goc.order_id).get(khoa, (0, []))
+        if cho and q_moi > gioi_han - cho:
+            raise HoaDonBanValidationError(cau_cho_nhap(nhan, phieu_cho, cho, max(0, gioi_han - cho)))
         if q_moi > gioi_han:
             raise HoaDonBanValidationError(f"{nhan}: tăng vượt số khách đã nhận chưa ghi (tối đa {gioi_han}).")
     thanh = _theo_sl(goc.thanh_tien, q_moi, g) - _theo_sl(goc.thanh_tien, q_cu, g)
@@ -115,6 +122,8 @@ def dieu_chinh(
     if len(dong_goc) != len(goc_line_ids):
         raise HoaDonBanNotFound("Không tìm thấy dòng của chứng từ gốc.")
     goc = repo.get_khoa_nhieu({l.sales_invoice_id for l in dong_goc.values()})
+    for khach_id in sorted({g.customer_id for g in goc.values()}):
+        PhieuGiaoHangRepository(repo.db).khoa_khach(khach_id)
     if len({g.customer_id for g in goc.values()}) != 1:
         raise HoaDonBanValidationError("Mọi dòng điều chỉnh phải thuộc chứng từ gốc của cùng một khách.")
     for g in goc.values():

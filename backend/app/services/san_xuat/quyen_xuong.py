@@ -10,7 +10,8 @@ trong ma trận vai (quản đốc, kế toán do người quản trị tick, kh
     request         Xin vật tư (cấp, bổ sung, trả kho)
     manage_status   Đã xem lỗi KCS
 
-Cổng đi qua MỘT điểm: `thuc_thi._gate` (service) và `deps.require_quyen_to` (router, cổng thô). Cờ tắt thì
+Cổng của việc: `thuc_thi._gate` (service) và `deps.require_quyen_to` (router, cổng thô). Các cửa dùng chung hỏi
+`quyen_to` (trả khuôn, ảnh sản xuất, người nhận thông báo) cũng ra kết quả theo module này. Cờ tắt thì
 không có gì ở đây chạy và Sao Việt Nhật gác theo tổ như cũ.
 """
 from __future__ import annotations
@@ -94,6 +95,14 @@ def quyen_tren_viec(db: Session, user) -> dict[str, bool]:
         "warehouse": co_quyen(db, user, XIN_VAT_TU),
         "xem_loi_kcs": co_quyen(db, user, XEM_LOI_KCS),
     }
+
+
+_COT = {DIEU_HANH: "can_update", GHI_SAN_LUONG: "can_record_output", XIN_VAT_TU: "can_request", XEM: "can_read"}
+
+
+def nguoi_lam_duoc(db: Session, viec_to: str) -> list[int]:
+    """Tài khoản làm được `viec_to` (tên việc của quyền theo tổ) khi cờ bật; màn xưởng không chia theo tổ."""
+    return RoleRepository(db).user_ids_co_o(MODULE, _COT[TU_VIEC_TO[viec_to]])
 
 
 def nguoi_nhan_ghi(db: Session) -> list[int]:

@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { YeuCauHuy } from "../../../api/client";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import "../../../components/duyet/hop-duyet.css";
 import { fmtDate, fmtDateTime } from "../../../utils/format";
 import { AlertCircle, Clock } from "lucide-react";
 import "./xin-huy.css";
@@ -99,6 +100,7 @@ export function LyDoDialog({
   };
   return (
     <ConfirmDialog
+      tieuDeNhe
       open={open}
       title={title}
       message={message}
@@ -243,9 +245,9 @@ export function XinHuyHangDoi({
           dangMo
             ? dangMo.dongY
               ? dangMo.d.yc.huy_tu_ngay
-                ? `${dangMo.d.ten} · ${dangMo.d.don}. Đơn được rút ngắn: giữ các ngày trước ${fmtDate(dangMo.d.yc.huy_tu_ngay)}, hủy từ ngày đó trở đi.`
-                : `${dangMo.d.ten} · ${dangMo.d.don}. ${donVi[0].toUpperCase() + donVi.slice(1)} sẽ bị hủy.`
-              : `${dangMo.d.ten} · ${dangMo.d.don}. ${donVi[0].toUpperCase() + donVi.slice(1)} vẫn giữ như đã duyệt.`
+                ? `Của ${dangMo.d.ten}: ${dangMo.d.don}. Đơn được rút ngắn: giữ các ngày trước ${fmtDate(dangMo.d.yc.huy_tu_ngay)}, hủy từ ngày đó trở đi.`
+                : `Của ${dangMo.d.ten}: ${dangMo.d.don}. ${donVi[0].toUpperCase() + donVi.slice(1)} sẽ bị hủy.`
+              : `Của ${dangMo.d.ten}: ${dangMo.d.don}. ${donVi[0].toUpperCase() + donVi.slice(1)} vẫn giữ như đã duyệt.`
             : undefined
         }
         label={dangMo?.dongY ? "Ghi chú" : "Lý do giữ nguyên"}

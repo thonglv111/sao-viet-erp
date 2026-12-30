@@ -11,6 +11,7 @@ export function PrintSheet({
   docDate,
   canPrint,
   onClose,
+  onPrint,
   children,
   footer,
   chonMau,
@@ -22,6 +23,8 @@ export function PrintSheet({
   docDate?: string;
   canPrint?: boolean;
   onClose: () => void;
+  /** Gọi ngay trước khi mở hộp in (ghi nhật ký). */
+  onPrint?: () => void;
   children: ReactNode;
   footer?: ReactNode;
   /** Ô chọn mẫu in (nằm ở đầu khung xem trước, KHÔNG ra giấy). */
@@ -78,7 +81,7 @@ export function PrintSheet({
             Đóng
           </button>
           {(canPrint ?? true) && (
-            <button className="btn btn--primary" onClick={() => window.print()}>
+            <button className="btn btn--primary" onClick={() => { onPrint?.(); window.print(); }}>
               In / Lưu PDF
             </button>
           )}

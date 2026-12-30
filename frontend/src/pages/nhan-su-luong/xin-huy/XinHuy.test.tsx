@@ -127,7 +127,7 @@ describe("LeaveTable — nút theo luật xin hủy", () => {
 
   it("⭐ đơn ĐÃ DUYỆT: không có 'Hủy đơn', chỉ có 'Xin hủy đơn'", () => {
     ve(DON);
-    expect(screen.queryByRole("button", { name: "Hủy đơn" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rút lại đơn" })).toBeNull();
     expect(screen.getByRole("button", { name: "Xin hủy đơn" })).toBeInTheDocument();
   });
 
@@ -138,11 +138,11 @@ describe("LeaveTable — nút theo luật xin hủy", () => {
     expect(screen.queryByRole("button", { name: "Xin hủy đơn" })).toBeNull();
   });
 
-  it("đơn đã qua ⇒ không xin hủy được; đơn CHỜ duyệt ⇒ vẫn 'Hủy đơn' thẳng", () => {
+  it("đơn đã qua ⇒ không xin hủy được; đơn CHỜ duyệt ⇒ vẫn rút lại thẳng", () => {
     const { unmount } = ve({ ...DON, start_date: "2020-01-06", end_date: "2020-01-06" });
     expect(screen.queryByRole("button", { name: "Xin hủy đơn" })).toBeNull();
     unmount();
     ve({ ...DON, status: "pending", decided_at: null, decided_by: null });
-    expect(screen.getByRole("button", { name: "Hủy đơn" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rút lại đơn" })).toBeInTheDocument();
   });
 });

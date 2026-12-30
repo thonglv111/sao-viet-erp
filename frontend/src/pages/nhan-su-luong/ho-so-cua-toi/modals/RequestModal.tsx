@@ -7,6 +7,7 @@ import {
   type UpdateRequestInput,
 } from "../../../../api/client";
 import { Icon } from "../../../../components/Icons";
+import { ChonNgay } from "../../../../components/ChonNgay";
 
 // Đề nghị sửa field bảo vệ → HCNS duyệt. Chỉ gửi field ĐÃ ĐỔI so với hiện tại.
 export function RequestModal({ token, emp, onClose, onSaved }: {
@@ -48,6 +49,11 @@ export function RequestModal({ token, emp, onClose, onSaved }: {
       </label>
     );
   };
+  const O_NGAY = (label: string, k: string) => (
+    <div className="ns-field"><span className="ns-field__label">{label}</span>
+      <ChonNgay value={form[k]} onChange={(v) => set(k, v)} aria-label={label} />
+    </div>
+  );
   return (
     <div className="ns-modal" role="dialog" aria-modal="true" aria-labelledby="mine-req-title">
       <div className="ns-modal__box ns-modal__box--wide">
@@ -64,13 +70,13 @@ export function RequestModal({ token, emp, onClose, onSaved }: {
           {err && <div className="banner banner--error">{err}</div>}
           <div className="mine__modal-notice">
             <span className="mine__modal-notice-icon"><Icon name="alert" size={14} /></span>
-            <span>Sửa các mục cần đổi rồi gửi. Phòng HCNS duyệt xong mới áp dụng vào hồ sơ. Chỉ gửi các mục bạn thay đổi.</span>
+            <span>Sửa các mục cần đổi rồi gửi. Duyệt xong mới áp dụng vào hồ sơ. Chỉ gửi các mục bạn thay đổi.</span>
           </div>
           <div className="ns-grid">
             {F("Họ tên", "full_name", "text", "Nhập họ và tên đầy đủ")}
-            {F("Ngày sinh", "date_of_birth", "date")}
+            {O_NGAY("Ngày sinh", "date_of_birth")}
             {F("CCCD", "national_id", "text", "Nhập số CCCD/CMND", "mine__input-num")}
-            {F("Ngày cấp CCCD", "national_id_date", "date")}
+            {O_NGAY("Ngày cấp CCCD", "national_id_date")}
             {F("Nơi cấp CCCD", "national_id_place", "text", "Công an Tỉnh/Thành phố...")}
             {F("Hộ khẩu", "permanent_address", "text", "Địa chỉ hộ khẩu thường trú")}
             {F("Số tài khoản", "bank_account", "text", "Nhập số tài khoản ngân hàng", "mine__input-num")}

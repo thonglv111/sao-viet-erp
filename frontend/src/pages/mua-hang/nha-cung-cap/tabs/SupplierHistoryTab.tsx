@@ -5,7 +5,7 @@ import type { PurchaseRequestRow, SupplierRow } from "../../../../api/client";
 import { EmptyState } from "../../../../components/EmptyState";
 import { fmtDate, money } from "../../../../utils/format";
 import { OMuaCho } from "../../mua-cho/OMuaCho";
-import { ChipTT, TT_DON } from "../../trang-thai-mua";
+import { ChipTT, nhanTrangThaiDon } from "../../trang-thai-mua";
 
 export function SupplierHistoryTab({
   mode,
@@ -81,7 +81,7 @@ export function SupplierHistoryTab({
                 </td>
                 <td className="n">{money(po.total_estimate ?? 0)}</td>
                 <td>
-                  <ChipTT nhan={TT_DON[po.status as keyof typeof TT_DON]} />
+                  <ChipTT nhan={nhanTrangThaiDon(po)} />
                 </td>
               </tr>
             ))}

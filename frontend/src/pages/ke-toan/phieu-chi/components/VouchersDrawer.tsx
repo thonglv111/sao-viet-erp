@@ -59,7 +59,7 @@ export type QuyenNgan = {
  *  ba tên giấy xếp thành sáu dòng, bảng cao 250px). Khung hẹp hơn thì bảng cuộn ngang. */
 const COT_DOT = [56, 120, null];
 const COT_TIEN_DOT = [116, 106, 106, 116, 116];
-const COT_GOP = [104, 128, 148, 104, 108, 104];
+const COT_GOP = [152, 128, 148, 104, 108, 104];
 const rongToiThieu = (cot: (number | null)[]) => cot.reduce<number>((t, w) => t + (w ?? 200), 0);
 
 export function VouchersDrawer({
@@ -458,7 +458,8 @@ export function VouchersDrawer({
                       </thead>
                       <tbody>
                         <tr>
-                          <td className="n"><OSo so={dot?.amount} /></td>
+                          {/* data-vai-the="": thẻ điện thoại giữ nhãn "Giá trị đợt", không lấy số này làm tiêu đề. */}
+                          <td className="n" data-vai-the=""><OSo so={dot?.amount} /></td>
                           <td className="n"><OSo so={dot?.coc_bu} /></td>
                           <td className="n"><OSo so={phieu.truoc_do} /></td>
                           <td className="n">{vietSo(phieu.amount_vnd)}</td>

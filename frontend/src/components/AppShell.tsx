@@ -2,6 +2,7 @@
 // On entry it loads the current user's readable modules (feat-010) to gate both
 // the sidebar (handled in Sidebar) and the content (a forbidden module → 403).
 import { EmptyState } from "./EmptyState";
+import { DieuHuongDanhMuc } from "../pages/danh-muc/dieuHuong";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
@@ -27,7 +28,7 @@ import {
 import { nhanChang, nhanDonVi } from "../pages/lsxBuoc";
 import { soKetQuaKiemCuoi, toastKhoNhapThanhPham } from "../pages/kcs/kcsNhan";
 import { num } from "../pages/keHoachSxShared";
-import { kenhCuaNav, loiNhacCua, navCuaKenh } from "../lib/thongBaoMan";
+import { kenhDocKhiMo, loiNhacCua, navCuaKenh } from "../lib/thongBaoMan";
 import { toLaDauTien } from "../lib/banToLa";
 import { SU_KIEN_TOAST, type SacToast } from "../lib/toastNoi";
 import type { KhoNhapSeed } from "../pages/KhoDeNghiPage";
@@ -35,6 +36,7 @@ import type { KhoNhapSeed } from "../pages/KhoDeNghiPage";
 // (`REBUILD_CONFIGS[baseId]`) nên phải có ngay, không chờ được.
 import { REBUILD_CONFIGS } from "../pages/rebuildCatalogConfigs";
 import { boManDangMo, datManDangMo, manTrenUrl } from "../pages/ke-toan/shared/urlMan";
+import { laMucChungTu, roiHopThu, thoiCanhDong } from "../lib/veHopThu";
 import {
   MOI_NHOM,
   nhomCua,
@@ -51,11 +53,21 @@ import {
 // bản đồ, biểu đồ, và mọi màn kế toán. Nay mỗi màn là một chunk riêng, chỉ tải khi mở lần đầu.
 // Giữ named export của từng màn: `lazy` đòi `default` nên bọc `.then(m => ({ default: m.Ten }))`.
 const ActivityLogPage = lazy(() => import("../pages/ActivityLogPage").then((m) => ({ default: m.ActivityLogPage })));
+const HopThuPage = lazy(() => import("../pages/hop-thu/HopThuPage").then((m) => ({ default: m.HopThuPage })));
+const CongViecPage = lazy(() => import("../pages/cong-viec/CongViecPage").then((m) => ({ default: m.CongViecPage })));
+const QuyTrinhDuyetPage = lazy(() =>
+  import("../pages/quy-trinh-duyet/QuyTrinhDuyetPage").then((m) => ({ default: m.QuyTrinhDuyetPage })));
 const BaoGiaPage = lazy(() => import("../pages/BaoGiaPage").then((m) => ({ default: m.BaoGiaPage })));
+const XemMotBaoGia = lazy(() => import("../pages/duyet-chi-xem/XemMotChungTu").then((m) => ({ default: m.XemMotBaoGia })));
+const XemMotDonMua = lazy(() => import("../pages/duyet-chi-xem/XemMotChungTu").then((m) => ({ default: m.XemMotDonMua })));
+const XemMotPhieuGiao = lazy(() => import("../pages/duyet-chi-xem/XemMotChungTu").then((m) => ({ default: m.XemMotPhieuGiao })));
+const XemMotTamUng = lazy(() => import("../pages/duyet-chi-xem/XemMotTamUng").then((m) => ({ default: m.XemMotTamUng })));
 const DonHangBanPage = lazy(() => import("../pages/DonHangBanPage").then((m) => ({ default: m.DonHangBanPage })));
 const BaoCaoKinhDoanhPage = lazy(() =>
   import("../pages/bao-cao-kinh-doanh/BaoCaoKinhDoanhPage").then((m) => ({ default: m.BaoCaoKinhDoanhPage })));
 const GiaoHangPage = lazy(() => import("../pages/giao-hang/giao-hang"));
+const PhieuGiaoHangPage = lazy(() =>
+  import("../pages/giao-hang/phieu-giao-hang/PhieuGiaoHangPage").then((m) => ({ default: m.PhieuGiaoHangPage })));
 const KeHoachSXPage = lazy(() => import("../pages/KeHoachSXPage").then((m) => ({ default: m.KeHoachSXPage })));
 const LenhSanXuatPage = lazy(() => import("../pages/LenhSanXuatPage").then((m) => ({ default: m.LenhSanXuatPage })));
 const TheoDoiSanXuatPage = lazy(() =>
@@ -63,7 +75,6 @@ const TheoDoiSanXuatPage = lazy(() =>
 const ThueGiaCongPage = lazy(() => import("../pages/thue-gia-cong/ThueGiaCongPage").then((m) => ({ default: m.ThueGiaCongPage })));
 const SanXuatXuongPage = lazy(() => import("../pages/san-xuat-xuong/SanXuatXuongPage").then((m) => ({ default: m.SanXuatXuongPage })));
 const KeHoachVatTuPage = lazy(() => import("../pages/KeHoachVatTuPage").then((m) => ({ default: m.KeHoachVatTuPage })));
-const BaiGhep2Page = lazy(() => import("../pages/BaiGhep2Page").then((m) => ({ default: m.BaiGhep2Page })));
 const XepLichPage = lazy(() => import("../pages/XepLichPage").then((m) => ({ default: m.XepLichPage })));
 const KeHoachBoPhanPage = lazy(() => import("../pages/KeHoachBoPhanPage").then((m) => ({ default: m.KeHoachBoPhanPage })));
 const ThucHienSxPage = lazy(() => import("../pages/ThucHienSxPage").then((m) => ({ default: m.ThucHienSxPage })));
@@ -102,8 +113,8 @@ const AccountingReceivablesPage = lazy(() =>
   import("../pages/ke-toan/cong-no-phai-thu").then((m) => ({ default: m.AccountingReceivablesPage })));
 const BaoCaoKeToanPage = lazy(() => import("../pages/ke-toan/bao-cao").then((m) => ({ default: m.BaoCaoKeToanPage })));
 const BaoCaoThuChiPage = lazy(() => import("../pages/bao-cao-thu-chi").then((m) => ({ default: m.BaoCaoThuChiPage })));
-const AccountingPurchaseInboxPage = lazy(() =>
-  import("../pages/ke-toan/don-mua-hang").then((m) => ({ default: m.AccountingPurchaseInboxPage })));
+const LienKetDonMuaCu = lazy(() =>
+  import("../pages/mua-hang/don-mua-chung/XemDonMuaTheoMa").then((m) => ({ default: m.LienKetDonMuaCu })));
 const PaymentVouchersPage = lazy(() =>
   import("../pages/ke-toan/phieu-chi").then((m) => ({ default: m.PaymentVouchersPage })));
 const PaymentReceiptsPage = lazy(() =>
@@ -130,13 +141,21 @@ import {
 import { mucToSanXuat } from "./mucToSanXuat";
 import { Topbar } from "./Topbar";
 import { MobileTabBar, bangMuc } from "./MobileTabBar";
+import { chanRoiTrang } from "../lib/chanRoiTrang";
 import { ChuongThongBao, nhacChuong } from "./ChuongThongBao";
 import { theoDoiBanPhim, useLaDienThoai } from "../utils/dienThoai";
 import { useTheHoaBang } from "./luoiThe";
 import { GoiYBang } from "./LuoiDs";
 import { coQuyenBanTo, khoaBanTo } from "./appShellRealtime";
+import { nhacHopThu, useDemHopThu } from "../lib/demHopThu";
+import { AN_KHAI_PHAN_VIEC } from "./phan-viec/anPhanViec";
+import { cauViecMoi, lienSo } from "../pages/hop-thu/chu";
+import type { Dong } from "../api/hopThu";
+import { moHopThu } from "../lib/moHopThu";
+import { hopThuApi } from "../api/hopThu";
 import { khoaTonKho, xemKhoNao } from "../auth/quyenKho";
-import { docDeepLinkLsx } from "./appShellDeepLink";
+import { docDeepLinkLsx, manCuaDeepLink, type LsxDeepLink } from "./appShellDeepLink";
+import { MAN_CONG_VIEC } from "../pages/nhan-su-luong/don/donMo";
 
 /** Tiền tố dòng quyền mục "Kế hoạch" của từng bộ phận (`services/quyen_ke_hoach.py`). */
 const KHOA_KE_HOACH = "ke_hoach_bp_";
@@ -158,8 +177,13 @@ export interface NavParams {
   customer?: PinnedCustomer;
   /** Open this quotation's detail on the Báo giá screen. */
   openQuoteId?: number;
+  /** Mở ngăn đơn mua này cho người chỉ giữ việc duyệt (không có ô Xem màn Mua hàng). */
+  openDonMuaId?: number;
   /** Open this order's detail on the Đơn hàng bán screen. */
   openOrderId?: number;
+  /** Ngăn đơn bán bấm sang màn Phiếu giao hàng: mở đúng phiếu, hoặc phiếu mới với đơn chọn sẵn. */
+  openPhieuGiaoId?: number;
+  lapTuDon?: number;
   /** Mở Hóa đơn bán (04/12/2026) lọc sẵn theo đơn này: dải "Đơn …" có nút bỏ lọc, kỳ để Tất cả. `ma` có
    *  thì dải hiện mã ngay, không thì màn tự đọc mã đơn. */
   locHoaDonBanDon?: { id: number; ma: string | null };
@@ -174,12 +198,25 @@ export interface NavParams {
   openCustomerId?: number;
   /** Mở thẳng hồ sơ của đúng NCC này ở màn Nhà cung cấp (nút "Hồ sơ nhà cung cấp" ở Công nợ phải trả). */
   openSupplierId?: number;
+  /** Mở sẵn ngăn của một đơn trên màn Nghỉ phép / Tăng ca / Chấm công (Đi muộn về sớm). */
+  openDonId?: number;
+  /** Mở sẵn ngăn của một việc được giao trên màn Công việc (`?workItem=`). */
+  workItem?: number;
+  /** Nút làm của một việc được giao: màn Công việc gắn `workItem` rồi mở màn lập điền sẵn. */
+  deLam?: boolean;
+  /** Mở chứng từ ở tab Quy trình (kèm `openQuoteId`). */
+  quyTrinh?: boolean;
   /** Liên thông: mở Chấm công / Nghỉ phép / Lương lọc theo đúng nhân viên này. */
   focusEmployeeId?: number;
   /** Liên thông từ Hồ sơ NV, nút "Đặt ca nền" (bản rà E6, 07/09/2026): mở Chấm công ở tab
    *  Khai ca, lưới Phân ca tháng lọc sẵn + mở form ca nền cho đúng `focusEmployeeId`. Không có
    *  nó thì `focusEmployeeId` mở tab Nhật ký như cũ. */
-  chamCongTab?: "khai-ca" | "my-timesheet";
+  chamCongTab?: "me" | "khai-ca" | "my-timesheet" | "di-muon" | "yeu-cau" | "may";
+  /** Tin về chính mình: tháng công / kỳ phiếu lương "YYYY-MM" cần mở. */
+  thang?: string;
+  ky?: string;
+  /** Mở thẳng trang luồng của một loại chứng từ ở Quy trình duyệt. */
+  quyTrinhLoai?: string;
   /** Liên thông: mở màn Yêu cầu mua hàng (YCMH) lọc + tô sáng đúng mã phiếu này. */
   focusRequestCode?: string;
   /** Kèm `focusRequestCode` mã YCMH (07/10/2026): màn Mua hàng mở luôn form lập đơn cho yêu cầu đó
@@ -189,8 +226,10 @@ export interface NavParams {
    *  Không có nó thì bấm chấm chỉ tới được MÀN, còn phải tự dò lệnh trong danh sách — vẫn là đổi
    *  màn, chỉ đỡ được nửa việc. */
   focusLsxMa?: string;
-  /** Liên thông: mở màn Thuê gia công, bung ngăn đơn gia công này (link từ trạng thái bước của lệnh). */
-  openTgcDonId?: number;
+  /** Xếp lịch: mở thẳng một tab (bài đã phát hành thì sang Đã đẩy). */
+  xepLichTab?: "cho_day" | "da_day";
+  /** Liên thông: mở màn Thuê gia công, bung ngăn của việc này (link từ khối Thuê gia công của lệnh). */
+  openTgcViecId?: number;
   /** Liên thông: mở màn Phiếu chi / UNC với ô tìm kiếm điền sẵn (mã PC/PMH...). */
   focusVoucherQuery?: string;
   /** Liên thông Đơn mua hàng → Phiếu chi: mở tab "Mua hàng chờ chi", bung sẵn đơn mã này. */
@@ -236,13 +275,15 @@ export interface NavParams {
   purchaseSeedNguon?: CanDoiKhoaDong[];
   /** Liên thông Đơn hàng → bàn Kế hoạch SX: mở thẳng đơn này ở hàng chờ / danh sách lệnh. */
   openSxOrderId?: number;
+  /** Mã lệnh điền sẵn vào ô tìm của bàn tổ (bấm tin báo cho tổ). */
+  timMa?: string;
   /** Liên thông sơ đồ Bài ghép → Kế hoạch SX: mở thẳng chi tiết một lệnh. */
   openLsxId?: number;
   /** Liên thông lệnh → Bài ghép (dòng chỉ đọc "đi chung bài ghép" của gia công ngoài): mở thẳng
    *  chi tiết một bài ghép. */
   openBaiGhepId?: number;
   /** Liên thông Phòng ban → Lương: mở thẳng tab "Cấu hình lương" (bảng lương của tổ). */
-  luongTab?: "cauhinh" | "phieu";
+  luongTab?: "cauhinh" | "phieu" | "tam-ung";
   /** Deep-link QR tem kho: mở thẳng drawer lô + vị trí của đúng vật tư này trên màn Tồn kho. */
   /** Deep-link tem QR: khoá mặt hàng gốc dạng `"giay:12"`. */
   openMatHangKey?: string;
@@ -272,12 +313,16 @@ export interface NavParams {
 
 export type NavigateFn = (id: string, params?: NavParams) => void;
 
+/** Màn đã gỡ mà dấu trang, liên kết cũ còn trỏ tới: bài ghép mở ở Lệnh sản xuất (23/12/2026). */
+const MAN_DA_DOI: Record<string, string> = { "bai-ghep-2": "ke-hoach-sx" };
+export const manHienHanh = (id: string) => MAN_DA_DOI[id] ?? id;
+
 export function AppShell() {
   const { token, user } = useAuth();
   // Link có dấu `?man=<màn>` (màn kế toán ghi trạng thái lọc + kỳ lên URL, đặc tả A.18): vào
   // thẳng màn đó — tải lại trang hay mở link đồng nghiệp gửi đều thấy đúng danh sách. Màn không
   // có quyền thì nhánh `allowed` bên dưới hiện 403 như mọi lối vào khác.
-  const [activeId, setActiveId] = useState(() => manTrenUrl() ?? "ho-so-cua-toi");
+  const [activeId, setActiveId] = useState(() => manHienHanh(manTrenUrl() ?? "ho-so-cua-toi"));
   const [navParams, setNavParams] = useState<NavParams | null>(null);
   // Ngăn kéo điều hướng ở màn hẹp (≤1024px). Màn rộng: sidebar cố định, cờ này vô hại.
   const [navOpen, setNavOpen] = useState(false);
@@ -290,6 +335,7 @@ export function AppShell() {
   const [readable, setReadable] = useState<Set<string> | null>(null);
   const [caps, setCaps] = useState<Capabilities>(new Map());
   const [phanHeTat, setPhanHeTat] = useState<ReadonlySet<PhanHe>>(PHAN_HE_TAT_MAC_DINH);
+  const [chuBat, setChuBat] = useState(false);
   // Chấm đỏ theo nav id (1 = có bản ghi mới chưa xem). Nguồn DUY NHẤT: tóm tắt thông báo
   // (`napThongBao`) — Sidebar chỉ vẽ chấm, không in số.
   const [badges, setBadges] = useState<Record<string, number>>({});
@@ -340,6 +386,10 @@ export function AppShell() {
   }, []);
   // Đã bỏ lượt nạp badge vì tab đang ẩn ⇒ nạp lại một lần khi tab hiện.
   const boLoBadge = useRef(false);
+  /** Vừa có tin của quy trình duyệt tới (khác tin các kênh khác, đã có lời nhắc riêng). */
+  const coTinDuyet = useRef(false);
+  /** Lúc vừa nhắc kết quả đơn của chính mình: tin duyệt tới ngay sau là cùng một việc, không nhắc nữa. */
+  const lucNhacKetQua = useRef(0);
   const xuLySuKienRef = useRef<(e: QuoteEvent) => void>(() => {});
   // Nạp lại TOÀN BỘ số đếm (badge + danh sách tổ) — dùng khi tab hiện lại / kênh nối lại.
   const napLaiTatCaRef = useRef<() => void>(() => {});
@@ -355,7 +405,7 @@ export function AppShell() {
   // Cùng khuôn đếm-theo-id cho tệp đính kèm của lệnh: chỉ màn chi tiết ĐÚNG lệnh đó nạp lại danh
   // sách tệp, các màn khác (và chính danh sách lệnh) không bị kéo gọi API theo.
   const [lsxDinhKemDem, setLsxDinhKemDem] = useState<Record<number, number>>({});
-  const [toasts, setToasts] = useState<{ id: number; text: string; tone: "ok" | "warn" | "info" }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; text: string; tone: "ok" | "warn" | "info"; bam?: () => void }[]>([]);
   const toastSeq = useRef(0);
   // Một cú bấm Bật/Nhả giữ chỗ đẻ HAI event (`bat()` báo công tắc đổi, `nhat_them()` báo vừa
   // nhặt được dòng mới) — cả hai đều cần cho máy khác đang mở màn, nhưng người bấm thì thấy
@@ -373,9 +423,9 @@ export function AppShell() {
   const navSeqRef = useRef(0);
   // Giữ tham số `ms` (thông báo kho hiện lâu 9s) — luồng thông báo-theo-phòng dùng.
   const pushToast = useCallback(
-    (text: string, tone: "ok" | "warn" | "info", ms = 6000) => {
+    (text: string, tone: "ok" | "warn" | "info", ms = 6000, bam?: () => void) => {
       const id = ++toastSeq.current;
-      setToasts((prev) => [...prev, { id, text, tone }]);
+      setToasts((prev) => [...prev, { id, text, tone, bam }]);
       setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), ms);
     },
     [],
@@ -399,12 +449,31 @@ export function AppShell() {
   // identical to such an effect. `navSeq` below exists to break that tie when a screen
   // needs "navigated again" to count as a change even with unchanged params (Task 14,
   // lỗi N1: quét lại đúng QR vừa đóng thì không mở lại gì).
+  const chiXemRef = useRef(false);
   const navigate = useCallback<NavigateFn>((id, params) => {
-    setActiveId(id);
-    setNavParams({ ...(params ?? {}), navSeq: ++navSeqRef.current });
+    // Đóng chứng từ chỉ-xem (nó tự về Công việc) mà tới từ Hộp thư thì lùi về Hộp thư.
+    if (chiXemRef.current && id === "cong-viec" && !params && laMucChungTu()) return window.history.back();
+    thoiCanhDong();
     // Chọn xong một mục thì đóng ngăn kéo — không thì ở điện thoại nó che hết màn vừa mở.
     setNavOpen(false);
+    const di = () => {
+      setActiveId(manHienHanh(id));
+      setNavParams({ ...(params ?? {}), navSeq: ++navSeqRef.current });
+    };
+    // Màn đang mở còn sửa dở thì nó hỏi trước, người dùng chọn bỏ mới đi.
+    if (!chanRoiTrang(di)) di();
   }, []);
+
+  // Mã QR chờ mở: đích tuỳ quyền và cờ nên chưa nạp xong thì giữ lại (mã quét sau đè mã trước), nạp xong
+  // (kể cả sau khi bấm Thử lại) mới đi. `dichQr` null = chưa nạp.
+  const qrCho = useRef<LsxDeepLink | null>(null);
+  const dichQr = useRef<"san-xuat-xuong" | "lenh-san-xuat" | null>(null);
+  const moQr = useCallback(() => {
+    const dl = qrCho.current;
+    if (!dl || !dichQr.current) return;
+    qrCho.current = null;
+    navigate(dichQr.current, { openHoSoLsxId: dl.lsxId, openHoSoPv: dl.pv });
+  }, [navigate]);
 
   // Deep link QR phiếu công nghệ (Task 14, ruling C105/C108): đọc `#lsx=&pv=` lúc AppShell mount
   // rồi tự nhảy thẳng vào đúng hồ sơ — tổ trưởng quét mã xong không phải tự dò lệnh trong bảng.
@@ -423,7 +492,8 @@ export function AppShell() {
     const doDeepLink = () => {
       const dl = docDeepLinkLsx(window.location.hash);
       if (!dl) return;
-      navigate("lenh-san-xuat", { openHoSoLsxId: dl.lsxId, openHoSoPv: dl.pv });
+      qrCho.current = dl;
+      moQr();
       // Xoá hash NGAY sau khi dùng: nó chỉ có nghĩa lúc VÀO CỬA. Để nguyên thì F5 giữa lúc điều độ
       // đang xem một lệnh KHÁC lại kéo họ về đúng lệnh cũ trên QR — URL không còn đại diện cho màn
       // đang mở (`AppShell` không đồng bộ URL với `activeId`/`navParams`, xem đầu file).
@@ -432,7 +502,7 @@ export function AppShell() {
     doDeepLink();
     window.addEventListener("hashchange", doDeepLink);
     return () => window.removeEventListener("hashchange", doDeepLink);
-  }, [navigate]);
+  }, [moQr]);
 
   // Esc đóng ngăn kéo (bàn phím + máy đọc màn hình đều cần đường thoát ngoài nút hamburger).
   useEffect(() => {
@@ -486,6 +556,9 @@ export function AppShell() {
         setReadable(new Set(acc.modules));
         setCaps(buildCapabilities(acc.permissions));
         setPhanHeTat(new Set((acc.phan_he_tat ?? []) as PhanHe[]));
+        setChuBat(acc.chu_bat === true);
+        dichQr.current = manCuaDeepLink(new Set(acc.modules), new Set(acc.phan_he_tat ?? []));
+        moQr();          // cùng lượt vẽ với quyền: màn mặc định không kịp mount trước đích của mã
         if (baoNeuDoi && !lanDau) pushToast("Quyền của bạn vừa được cập nhật.", "info");
       })
       .catch((err: unknown) => {
@@ -497,12 +570,13 @@ export function AppShell() {
           setLoiQuyen(err instanceof ApiError ? err.message : "Không tải được quyền truy cập.");
         }
       });
-  }, [token, pushToast]);
+  }, [token, pushToast, moQr]);
   useEffect(() => {
     reloadAccess();
     return () => {
       luotHoiQuyen.current++;
       quyenDangAp.current = null;
+      dichQr.current = null;
     };
   }, [reloadAccess]);
   // Màn tự gọi tải lại (vừa lưu vai trò của chính mình) đã có toast "Đã lưu" riêng — không báo thêm.
@@ -573,10 +647,6 @@ export function AppShell() {
   );
   const markThuMuaNotificationsRead = useCallback(
     () => markModuleNotificationsRead("thu_mua"),
-    [markModuleNotificationsRead],
-  );
-  const markKeToanNotificationsRead = useCallback(
-    () => markModuleNotificationsRead("ke_toan"),
     [markModuleNotificationsRead],
   );
 
@@ -764,12 +834,14 @@ export function AppShell() {
     // màn Kế hoạch vật tư tự tải lại; chỉ cần báo cho người đang mở màn khác biết số đã đổi.
     if (e.type === "ke_hoach_vat_tu_thay_doi") {
       const gio = Date.now();
-      if (gio - lastKhvtToast.current > 2000) {
+      if (readable.has("ke_hoach_vat_tu") && gio - lastKhvtToast.current > 2000) {
         lastKhvtToast.current = gio;
         pushToast("Kế hoạch vật tư vừa cập nhật.", "info");
       }
       return;
     }
+    if (["quote_decision", "leave_decision", "ot_decision", "el_decision"].includes(e.type)
+      || (e.type === "purchase_decision" && e.recipient_user_id === user?.id)) lucNhacKetQua.current = Date.now();
     if (e.type === "quote_decision") {
       pushToast(
         e.decision === "approved"
@@ -799,7 +871,7 @@ export function AppShell() {
       e.type === "ke_hoach_bo_phan_changed"
     ) {
       // Nội dung màn tự refetch qua tick nhóm; chấm đỏ đi theo kênh `san_xuat`/`xep_lich`.
-      // Đơn mới vào hàng chờ ở trạng thái Chưa giao ⇒ chỉ người có ô Giao đơn được báo (08/11/2026).
+      // Đơn mới vào hàng chờ ở trạng thái Chưa giao ⇒ chỉ người có ô Giao lệnh được báo (08/11/2026).
       if (readable.has("san_xuat") && e.type === "order_ordered" && caps.get("san_xuat")?.can_reassign) {
         pushToast(`🔔 Đơn ${e.code ?? ""} vừa chuyển xuống sản xuất`.trim(), "info");
       }
@@ -842,13 +914,10 @@ export function AppShell() {
       } else {
         pushToast(`🔔 Bàn giao mới ${tuyen}${sl ? ` (${sl})` : ""} — chờ tổ bạn xác nhận`, "info");
       }
-    } else if (e.type === "don_giao_lam_lenh") {
-      // Đẩy ĐÍCH DANH tới người phụ trách được giao (08/11/2026).
-      const ma = e.codes.length === 1 ? `đơn ${e.codes[0]}` : `${e.codes.length} đơn`;
-      pushToast(`🔔 ${e.nguoi_giao ?? "Bạn"} vừa giao ${ma} cho bạn phụ trách, xem ở tab Tạo lệnh`, "info");
-      napBadge("tat_ca", reloadBadges);
-    } else if (e.type === "lsx_tao_ho") {
-      pushToast(`🔔 ${e.nguoi_tao ?? "Người giao"} đã tạo hộ ${e.so_lenh} lệnh của đơn ${e.code} bạn phụ trách`, "info");
+    } else if (e.type === "lsx_giao") {
+      // Đẩy ĐÍCH DANH tới người phụ trách; dòng mới và chấm tự hiện ở tab Lệnh sản xuất.
+      const ma = e.codes.length === 1 ? `lệnh ${e.codes[0]}` : `${e.codes.length} lệnh`;
+      pushToast(`🔔 ${e.nguoi_giao ?? "Người giao"} vừa giao ${ma} cho bạn phụ trách`, "info");
       napBadge("tat_ca", reloadBadges);
     } else if (e.type === "san_xuat_duoc_giao_viec") {
       // Đẩy đích danh tới người vừa được giao việc (chỉ người có tài khoản nhận) — toast cá nhân.
@@ -992,24 +1061,15 @@ export function AppShell() {
     ) {
       napBadge("tat_ca", reloadBadges);
     } else if (e.type === "adjust_decision") {
-      // NV gửi yêu cầu chỉnh công nhận quyết định (E7, 08/09/2026) — không phải F5 mới biết bị từ chối.
-      pushToast(
-        e.decision === "approved"
-          ? `✓ Yêu cầu chỉnh công ngày ${e.code ?? ""} đã được duyệt`
-          : `✕ Yêu cầu chỉnh công ngày ${e.code ?? ""} bị từ chối — xem lý do ở Chấm công`,
-        e.decision === "approved" ? "ok" : "warn",
-      );
+      // Tin nổi đã có từ quy trình duyệt; sự kiện này chỉ còn để danh sách và lịch công tự nạp lại.
       napBadge("tat_ca", reloadBadges);
     } else if (e.type === "device_decision") {
-      // Máy chấm công của chính mình vừa được duyệt / từ chối / thu hồi (04/12/2026). Lý do từ chối nằm ở
-      // dòng Máy chấm công — màn "Chấm công của tôi" tự nạp lại theo eventTick.
-      const ghiChu = e.note?.trim();
-      pushToast(
-        e.decision === "approved"
-          ? "✓ Máy chấm công đã được duyệt"
-          : `✕ Máy chấm công ${e.decision === "rejected" ? "bị từ chối" : "đã bị thu hồi"}${ghiChu ? `: ${ghiChu}` : ""}`,
-        e.decision === "approved" ? "ok" : "warn",
-      );
+      // Duyệt và từ chối đã có tin của quy trình duyệt; thu hồi không qua quy trình nên báo ở đây.
+      // Lý do từ chối nằm ở dòng Máy chấm công, dòng đó tự nạp lại theo eventTick.
+      if (e.decision === "revoked") {
+        const ghiChu = e.note?.trim();
+        pushToast(`✕ Máy chấm công đã bị thu hồi${ghiChu ? `: ${ghiChu}` : ""}`, "warn");
+      }
       napBadge("tat_ca", reloadBadges);
     } else if (e.type === "attendance_day_revoked" || e.type === "attendance_day_restored") {
       // Ngày công của chính mình bị thu hồi / được khôi phục (08/12/2026): màn Chấm công tự nạp lại theo eventTick.
@@ -1043,12 +1103,8 @@ export function AppShell() {
     ) {
       pushToast(`Có yêu cầu mua hàng${e.code ? " " + e.code : ""} mới từ phòng ban`, "info");
       napBadge("tat_ca", reloadBadges);
-    } else if (
-      readable.has("ke_toan") &&
-      e.type === "purchase_pending_approval" &&
-      e.actor_user_id !== user?.id
-    ) {
-      pushToast(`Có đơn mua hàng${e.code ? " " + e.code : ""} chờ xử lý`, "info");
+    } else if (readable.has("ke_toan") && e.type === "purchase_pending_approval") {
+      // Người phải duyệt được nhắc bằng tin của quy trình duyệt; ở đây chỉ nạp lại số.
       napBadge("tat_ca", reloadBadges);
     } else if (
       readable.has("thu_mua") &&
@@ -1118,9 +1174,9 @@ export function AppShell() {
     ) {
       napBadge("tat_ca", reloadBadges);
     } else if (readable.has("thue_gia_cong") && e.type === "tgc_san_sang_giao") {
-      // Tổ bước trước vừa bàn giao sang việc thuê gia công — người phụ trách lập Phiếu giao.
+      // Tổ bước trước vừa bàn giao sang việc thuê gia công — người phụ trách mang hàng đi.
       pushToast(
-        `🚚 ${e.ten_viec ?? "Việc gia công"}${e.lsx_ma ? ` ${e.lsx_ma}` : ""} sẵn sàng giao cho nhà gia công`,
+        `🚚 ${e.ten_viec ?? "Việc gia công"}${e.lsx_ma ? ` ${e.lsx_ma}` : ""} đã có hàng, mang đi nhà gia công được`,
         "info",
         9000,
       );
@@ -1140,7 +1196,12 @@ export function AppShell() {
       // Số tab trong màn Kho (nếu đang mở); chấm + lời nhắc "việc mới" đi theo kênh `kho`.
       napSoKho();
       napBadge("tat_ca", reloadBadges);
+    } else if (e.type === "duyet") {
+      // Có người gửi, duyệt, trả: số ở Hộp thư và danh sách đang mở đọc lại ngay.
+      nhacHopThu();
     } else if (e.type === "thong_bao_man") {
+      if (e.kenh === "duyet") coTinDuyet.current = true;
+      nhacHopThu();
       napBadge("thong_bao_man", napThongBao);
     } else if (e.type === "notification_new") {
       nhacChuong(); // quả chuông thanh đầu: số nhảy ngay
@@ -1155,6 +1216,7 @@ export function AppShell() {
   const dongBoLaiRef = useRef<() => void>(() => {});
   dongBoLaiRef.current = () => {
     boGopRef.current.danhDau(MOI_NHOM);
+    nhacHopThu();
     if (tabDangAn()) {
       boLoBadge.current = true;
       return;
@@ -1162,6 +1224,35 @@ export function AppShell() {
     napLaiTatCaRef.current();
   };
   const coPhien = !!token && readable !== null;
+  // Số của Hộp thư (menu, chuông, tab cùng một nguồn) và lời nhắc khi nó tăng vì một việc duyệt.
+  const demHopThu = useDemHopThu(token);
+  const demTruoc = useRef<NonNullable<typeof demHopThu>["mayChu"] | null>(null);
+  useEffect(() => {
+    // So số của máy chủ: Hoàn tác làm số hiện cộng lại, đó không phải chứng từ mới.
+    const moi = demHopThu?.mayChu;
+    const truoc = demTruoc.current;
+    if (moi === truoc) return;
+    demTruoc.current = moi ?? null;
+    if (!truoc || !moi) return;
+    // Bấm thông báo nổi là mở đúng việc (hay tin) mới nhất lúc nó hiện lên.
+    const baoMoi = (chu: (d: Dong | null) => string, tab: "todo" | "unread") => {
+      const moiNhat = token
+        ? hopThuApi.ds(token, { tab }, null).then((r) => r.items[0] ?? null).catch(() => null)
+        : Promise.resolve(null);
+      void moiNhat.then((d) => pushToast(chu(d), "info", 8000, () => {
+        if (d) moHopThu(d.kind === "task" ? { viec: d.taskId } : { tin: d.noticeIds[0] });
+        navigate("hop-thu");
+      }));
+    };
+    const them = moi.pending - truoc.pending;
+    if (them > 0) baoMoi((d) => cauViecMoi(them, d), "todo");
+    else if (coTinDuyet.current && moi.total - (moi.unreadTasks?.length ?? 0) > truoc.total - (truoc.unreadTasks?.length ?? 0)
+      && Date.now() - lucNhacKetQua.current > 5000) {
+      baoMoi((d) => (d ? lienSo(d.title) : "Bạn có tin mới trong Hộp thư"), "unread");
+    }
+    coTinDuyet.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demHopThu]);
   useEffect(() => {
     if (!token || !coPhien) return;
     const close = connectQuoteEvents(token, (e) => xuLySuKienRef.current(e), {
@@ -1192,10 +1283,10 @@ export function AppShell() {
   // Mở màn = đã xem bản ghi mới của kênh màn đó (chấm tắt ngay, mốc dời ở máy chủ).
   useEffect(() => {
     if (!token) return;
-    const kenh = kenhCuaNav(activeId);
-    if (!kenh) return;
-    const nav = navCuaKenh(kenh);
-    if (nav && badges[nav]) markModuleNotificationsRead(kenh);
+    for (const kenh of kenhDocKhiMo(activeId)) {
+      const nav = navCuaKenh(kenh);
+      if (nav && badges[nav]) markModuleNotificationsRead(kenh);
+    }
   }, [activeId, token, badges, markModuleNotificationsRead]);
   // Màn Kho mở ⇒ nạp số các tab bên trong (không nạp khi đứng ở màn khác).
   useEffect(() => {
@@ -1334,15 +1425,29 @@ export function AppShell() {
   if (mucTo.length) dynamicItems["to-san-xuat"] = mucTo;
   // Mục "Kho" chỉ cần `kho:read`; tab "Phiếu từ đề nghị" (cần create/view_stock) tự ẩn trong KhoPage.
   const hiddenIds = new Set<string>();
-  // Bản cài không duyệt đơn mua (In Hà Phương): Mua hàng chốt đơn luôn, mục duyệt bên Kế toán ẩn. Màn vẫn
-  // mở được từ link mã đơn ở Phiếu chi, Công nợ phải trả để xem đơn.
-  if (phanHeTat.has("duyet_don_mua")) hiddenIds.add("ke-toan-don-mua-hang");
+  // Công việc chỉ còn Duyệt: ai không có đơn nào để xem thì không có mục này, đơn đầu tiên tới là mục hiện ra.
+  if (AN_KHAI_PHAN_VIEC && !demHopThu?.coDuyet) hiddenIds.add("cong-viec");
   // Điện thoại: bảng tra mục menu cho thanh dưới + chuông việc chờ + tên màn trên thanh trên.
-  const mucDT = laDT && readable ? bangMuc(dynamicItems, itemChildren, readable, hiddenIds) : null;
+  const mucDT = laDT && readable ? bangMuc(dynamicItems, itemChildren, readable, hiddenIds, !phanHeTat.has("thuong_mai")) : null;
 
 
   function renderContent() {
+    // Màn "Đơn mua hàng" của Kế toán đã gỡ (25/12/2026): dấu trang, tin cũ trong Hộp thư và chuông còn
+    // trỏ tới thì mở đúng đơn (chỉ xem) hoặc đưa về màn đang dùng được.
+    if (baseId === "ke-toan-don-mua-hang") {
+      return <LienKetDonMuaCu code={navParams?.focusRequestCode ?? null} openDonMuaId={navParams?.openDonMuaId} coQuyen={readable ?? new Set()} navigate={navigate} />;
+    }
+    chiXemRef.current = !allowed;
     if (!allowed) {
+      // Người chỉ giữ việc duyệt: mở đúng chứng từ được giao (máy chủ tự gác), không mở cả màn.
+      if (baseId.startsWith("bao-gia") && navParams?.openQuoteId)
+        return <XemMotBaoGia id={navParams.openQuoteId} tabDau={navParams.quyTrinh ? "qt" : undefined} navigate={navigate} eventTick={tickCua("ban_hang")} />;
+      if (baseId === "mua-hang" && navParams?.openDonMuaId)
+        return <XemMotDonMua id={navParams.openDonMuaId} navigate={navigate} />;
+      if (baseId === "phieu-giao-hang" && navParams?.openPhieuGiaoId)
+        return <XemMotPhieuGiao id={navParams.openPhieuGiaoId} eventTick={tickCua("ban_hang")} navigate={navigate} />;
+      if (baseId === "luong" && navParams?.luongTab === "tam-ung" && navParams.openDonId)
+        return <XemMotTamUng key={navParams.openDonId} id={navParams.openDonId} navSeq={navParams.navSeq} navigate={navigate} />;
       // Tài khoản chưa gán vai thì không có mục nào để về — nói đúng lý do, không chỉ nút dẫn về
       // chính trang 403 (#75). Nút "Về Hồ sơ của tôi" chỉ khi người đó vào được Hồ sơ và đang ở chỗ khác.
       const chuaCoVai = readable != null && readable.size === 0;
@@ -1383,6 +1488,8 @@ export function AppShell() {
           counts={khoCounts}
           onSeen={reloadBadges}
           openRequest={navParams?.khoOpenRequest}
+          viecId={navParams?.workItem ?? null}
+          navigate={navigate}
         />
       );
     }
@@ -1419,6 +1526,8 @@ export function AppShell() {
         <ThucHienSxPage
           key={`thsx-${teamId}`}
           teamId={teamId}
+          timMa={navParams?.timMa}
+          navSeq={navParams?.navSeq}
           tenTo={t?.ten}
           laTho={t?.la_tho ?? false}
           // Tắt lương thì hộp chỉ còn Báo máy hỏng ⇒ cần ô Báo hỏng (tắt sửa chữa là mất ô này).
@@ -1464,9 +1573,10 @@ export function AppShell() {
       case "phong-ban":
         return <DepartmentsPage navigate={navigate} />;
       case "nhan-su":
-        return <NhanSuPage navigate={navigate} />;
+        return <NhanSuPage navigate={navigate} openDonId={navParams?.openDonId} navSeq={navParams?.navSeq} />;
       case "ho-so-cua-toi":
-        return <HoSoCuaToiPage navigate={navigate} eventTick={tickCua("nhan_su")} />;
+        return <HoSoCuaToiPage navigate={navigate} eventTick={tickCua("nhan_su")}
+          openDonId={navParams?.openDonId} navSeq={navParams?.navSeq} />;
       case "noi-quy":
         return <NoiQuyPage />;
       case "cham-cong":
@@ -1477,16 +1587,21 @@ export function AppShell() {
             navigate={navigate}
             focusEmployeeId={navParams?.focusEmployeeId}
             openTab={navParams?.chamCongTab}
+            thangMo={navParams?.thang}
+            openDonId={navParams?.openDonId}
+            navSeq={navParams?.navSeq}
             onChanged={reloadBadges}
             eventTick={tickCua("nhan_su")}
           />
         );
       case "nghi-phep":
-        return <NghiPhepPage onChanged={reloadBadges} focusEmployeeId={navParams?.focusEmployeeId} eventTick={tickCua("nhan_su")} />;
+        return <NghiPhepPage onChanged={reloadBadges} focusEmployeeId={navParams?.focusEmployeeId} eventTick={tickCua("nhan_su")}
+          openDonId={navParams?.openDonId} navSeq={navParams?.navSeq} onMoCongViec={() => navigate(MAN_CONG_VIEC)} />;
       case "tang-ca":
         // `eventTick` nhảy theo sự kiện nhóm nhân sự → bảng phiếu đang mở tự tải lại ngay khi bên kia
         // duyệt/từ chối/gửi phiếu (không chỉ nhảy badge).
-        return <TangCaPage onChanged={reloadBadges} eventTick={tickCua("nhan_su")} />;
+        return <TangCaPage onChanged={reloadBadges} eventTick={tickCua("nhan_su")}
+          openDonId={navParams?.openDonId} navSeq={navParams?.navSeq} onMoCongViec={() => navigate(MAN_CONG_VIEC)} />;
       case "luong":
         return (
           <LuongPage
@@ -1494,6 +1609,9 @@ export function AppShell() {
             focusEmployeeId={navParams?.focusEmployeeId}
             eventTick={tickCua("nhan_su")}
             openTab={navParams?.luongTab}
+            kyMo={navParams?.ky}
+            openDonId={navParams?.openDonId}
+            navSeq={navParams?.navSeq}
           />
         );
       case "khach-hang":
@@ -1515,6 +1633,8 @@ export function AppShell() {
         return (
           <BaoGiaPage
             openQuoteId={navParams?.openQuoteId ?? null}
+            moQuyTrinh={navParams?.quyTrinh}
+            navSeq={navParams?.navSeq}
             navigate={navigate}
             eventTick={tickCua("ban_hang")}
           />
@@ -1527,6 +1647,8 @@ export function AppShell() {
             key={baseId}
             loai="thuong_mai"
             openQuoteId={navParams?.openQuoteId ?? null}
+            moQuyTrinh={navParams?.quyTrinh}
+            navSeq={navParams?.navSeq}
             navigate={navigate}
             eventTick={tickCua("ban_hang")}
           />
@@ -1542,12 +1664,18 @@ export function AppShell() {
             loai={baseId === "don-hang-thuong-mai" ? "thuong_mai" : "san_xuat"}
             navigate={navigate}
             openOrderId={navParams?.openOrderId ?? null}
+            navSeq={navParams?.navSeq}
             taoTuBaoGia={navParams?.taoTuBaoGia ?? null}
+            viecId={navParams?.workItem ?? null}
             eventTick={tickCua("ban_hang", "san_xuat", "kho", "giao_hang")}
           />
         );
       case "bao-cao-kinh-doanh":
         return <BaoCaoKinhDoanhPage />;
+      case "phieu-giao-hang":
+        return <PhieuGiaoHangPage navigate={navigate} eventTick={tickCua("giao_hang", "ban_hang", "kho", "mua_ke_toan")}
+          moPhieu={navParams?.openPhieuGiaoId} lapTuDon={navParams?.lapTuDon} navSeq={navParams?.navSeq}
+          viecId={navParams?.workItem ?? null} />;
       case "giao-hang":
         // `eventTick` tăng mỗi sự kiện SSE ⇒ bảng chuyến tự tươi, không phải F5.
         return <GiaoHangPage eventTick={tickCua("giao_hang", "ban_hang")} />;
@@ -1555,8 +1683,10 @@ export function AppShell() {
         return (
           <KeHoachSXPage
             navigate={navigate}
-            openOrderId={navParams?.openSxOrderId ?? null}
             openLsxId={navParams?.openLsxId ?? null}
+            openBaiGhepId={navParams?.openBaiGhepId ?? null}
+            openSeq={navParams?.navSeq ?? null}
+            viecId={navParams?.workItem ?? null}
             eventTick={tickCua("san_xuat", "ban_hang", "khvt")}
             dinhKemDem={lsxDinhKemDem}
             onBadgeStale={reloadBadges}
@@ -1583,13 +1713,21 @@ export function AppShell() {
         return <TheoDoiSanXuatPage eventTick={tickCua("san_xuat")} navigate={navigate} />;
       case "san-xuat-xuong":
         // Sản xuất tại xưởng (In Hà Phương): màn theo LỆNH cho người nhập hộ cả xưởng.
-        return <SanXuatXuongPage eventTick={tickCua("san_xuat", "kho")} onXemCongViec={datCvDangMo} />;
+        return (
+          <SanXuatXuongPage
+            eventTick={tickCua("san_xuat", "kho")}
+            onXemCongViec={datCvDangMo}
+            openLsxId={navParams?.openHoSoLsxId ?? null}
+            openPv={navParams?.openHoSoPv ?? null}
+            openSeq={navParams?.navSeq ?? null}
+          />
+        );
       case "thue-gia-cong":
         return (
           <ThueGiaCongPage
             navigate={navigate}
             eventTick={tickCua("san_xuat", "kho", "mua_ke_toan")}
-            openDonId={navParams?.openTgcDonId ?? null}
+            openViecId={navParams?.openTgcViecId ?? null}
             openSeq={navParams?.navSeq ?? null}
           />
         );
@@ -1601,21 +1739,8 @@ export function AppShell() {
             focusLsxMa={navParams?.focusLsxMa ?? null}
           />
         );
-      // GIỮ NGUYÊN dù màn đang ẩn (`BAI_GHEP_ENABLED = false`): route này hiện không tới được —
-      // mục menu bị ẩn nên `MODULES_BY_NAV_ID` không có id `bai-ghep-2` và cổng `allowed` chặn
-      // trước khi tới đây. Bỏ `case` đi thì bật cờ lại phải sửa hai chỗ thay vì một.
-      case "bai-ghep-2":
-        return (
-          <BaiGhep2Page
-            navigate={navigate}
-            eventTick={tickCua("san_xuat")}
-            onBadgeStale={reloadBadges}
-            openBaiGhepId={navParams?.openBaiGhepId ?? null}
-            openSeq={navParams?.navSeq ?? null}
-          />
-        );
       case "xep-lich":
-        return <XepLichPage eventTick={tickCua("san_xuat")} onBadgeStale={reloadBadges} navigate={navigate} />;
+        return <XepLichPage eventTick={tickCua("san_xuat")} onBadgeStale={reloadBadges} navigate={navigate} moTab={navParams?.xepLichTab} />;
       case "ke-hoach-bo-phan": {
         const bp = Number(activeId.split(":")[1]);
         const kh = khbpList.find((x) => x.id === bp);
@@ -1652,7 +1777,10 @@ export function AppShell() {
             navigate={navigate}
             eventTick={tickCua("mua_ke_toan")}
             focusRequestCode={navParams?.focusRequestCode ?? null}
+            openDonMuaId={navParams?.openDonMuaId ?? null}
+            navSeq={navParams?.navSeq}
             lapDonTuYeuCau={navParams?.lapDonTuYeuCau ?? false}
+            viecId={navParams?.workItem ?? null}
             onDataRefreshed={markThuMuaNotificationsRead}
           />
         );
@@ -1660,15 +1788,6 @@ export function AppShell() {
         return <SuppliersPage eventTick={tickCua("mua_ke_toan")} openSupplierId={navParams?.openSupplierId ?? null} />;
       // Nhóm con "Kế toán thu mua" đã BỎ ngày 12/08/2026 — ba màn của nó nay đứng ngang hàng với
       // Phiếu thu / Công nợ phải thu. Không còn id cha nên cũng không cần nhánh rơi-vào-con-đầu.
-      case "ke-toan-don-mua-hang":
-        return (
-          <AccountingPurchaseInboxPage
-            navigate={navigate}
-            eventTick={tickCua("mua_ke_toan")}
-            focusRequestCode={navParams?.focusRequestCode ?? null}
-            onDataRefreshed={markKeToanNotificationsRead}
-          />
-        );
       case "ke-toan-phieu-chi":
         return (
           <PaymentVouchersPage
@@ -1677,6 +1796,7 @@ export function AppShell() {
             eventTick={tickCua("mua_ke_toan", "ban_hang")}
             focusQuery={navParams?.focusVoucherQuery ?? null}
             focusChoChi={navParams?.focusChoChiCode ?? null}
+            viecId={navParams?.workItem ?? null}
           />
         );
       case "ke-toan-cong-no":
@@ -1701,6 +1821,7 @@ export function AppShell() {
         return (
           <HoaDonBanPage
             navigate={navigate}
+            viecId={navParams?.workItem ?? null}
             eventTick={tickCua("mua_ke_toan", "ban_hang", "giao_hang")}
             locDon={navParams?.locHoaDonBanDon ?? null}
             ghiKhach={navParams?.ghiHoaDonBanKhach ?? null}
@@ -1708,15 +1829,29 @@ export function AppShell() {
           />
         );
       case "ke-toan-hoa-don-mua":
-        return <HoaDonMuaPage eventTick={tickCua("mua_ke_toan", "khvt")} moMa={navParams?.moHoaDonMuaMa ?? null} />;
+        return (
+          <HoaDonMuaPage
+            navigate={navigate}
+            eventTick={tickCua("mua_ke_toan", "khvt")}
+            moMa={navParams?.moHoaDonMuaMa ?? null}
+            viecId={navParams?.workItem ?? null}
+          />
+        );
       case "ke-toan-phieu-thu":
         return (
           <PaymentReceiptsPage
             navigate={navigate}
             eventTick={tickCua("mua_ke_toan", "ban_hang")}
             focusQuery={navParams?.focusReceiptQuery ?? null}
+            viecId={navParams?.workItem ?? null}
           />
         );
+      case "hop-thu":
+        return <HopThuPage onMo={(id, params) => { navigate(id, params); roiHopThu(() => navigate("hop-thu")); }} />;
+      case "cong-viec":
+        return <CongViecPage onMo={(id, params) => navigate(id, params)} viecMo={navParams?.workItem} navSeq={navParams?.navSeq} />;
+      case "quy-trinh-duyet":
+        return <QuyTrinhDuyetPage onMo={(id, params) => navigate(id, params)} loaiMo={navParams?.quyTrinhLoai} navSeq={navParams?.navSeq} />;
       case "nhat-ky":
         return <ActivityLogPage navigate={navigate} eventTick={nhatKyTick} />;
       default:
@@ -1725,7 +1860,7 @@ export function AppShell() {
   }
 
   return (
-    <PermissionsProvider caps={caps} onReload={taiLaiQuyenTuMan} phanHeTat={phanHeTat}>
+    <PermissionsProvider caps={caps} onReload={taiLaiQuyenTuMan} phanHeTat={phanHeTat} chuBat={chuBat}>
       <div className={`shell${navOpen ? " is-nav-open" : ""}`}>
         {/* Màn che sau ngăn kéo — chỉ tồn tại khi ngăn kéo mở (màn hẹp). */}
         {navOpen && (
@@ -1743,6 +1878,7 @@ export function AppShell() {
           itemChildren={itemChildren}
           dynamicItems={dynamicItems}
           badges={badges}
+          counts={{ "hop-thu": demHopThu?.total ?? 0, "cong-viec": demHopThu?.congViec ?? 0 }}
           hiddenIds={hiddenIds}
           onClose={() => setNavOpen(false)}
         />
@@ -1754,7 +1890,7 @@ export function AppShell() {
             onOpenProfile={() => navigate("ho-so-cua-toi")}
             onToggleNav={() => setNavOpen((v) => !v)}
             navOpen={navOpen}
-            tieuDe={mucDT?.get(activeId)?.label}
+            tieuDe={mucDT?.get(activeId)?.label ?? (activeId === "cong-viec" ? "Công việc" : undefined)}
             chuong={token ? <ChuongThongBao token={token} onMo={(id, params) => navigate(id, params)} /> : null}
           />
           <div className="shell__content">
@@ -1766,7 +1902,8 @@ export function AppShell() {
                 </div>
               }
             >
-              {renderContent()}
+              {/* Số chứng từ nằm sâu trong ngăn (vd số phiếu giao ở màn Kho) mở sang màn khác qua đây. */}
+              <DieuHuongDanhMuc.Provider value={navigate}>{renderContent()}</DieuHuongDanhMuc.Provider>
               <BaoManDaHien onHien={baoManDaHien} />
             </Suspense>
           </div>
@@ -1788,7 +1925,8 @@ export function AppShell() {
             aria-live="polite"
             className="apx-toastwrap"
             style={{
-              position: "fixed", top: 16, right: 16, zIndex: 9999,
+              // Dưới thanh đầu (cao 56px): không che chuông và tên người dùng.
+              position: "fixed", top: 64, right: 16, zIndex: 9999,
               display: "flex", flexDirection: "column", gap: 8, maxWidth: 340,
             }}
           >
@@ -1796,10 +1934,10 @@ export function AppShell() {
               <div
                 key={t.id}
                 role="status"
-                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+                onClick={() => { t.bam?.(); setToasts((prev) => prev.filter((x) => x.id !== t.id)); }}
                 style={{
                   padding: "10px 14px", borderRadius: 10, cursor: "pointer",
-                  color: "#fff", fontSize: 13, fontWeight: 600, lineHeight: 1.35,
+                  color: "#fff", fontSize: 13, fontWeight: 400, lineHeight: 1.35,
                   boxShadow: "0 10px 28px rgba(0,0,0,.28)",
                   background:
                     t.tone === "ok" ? "#1f8a52" : t.tone === "warn" ? "#b4432b" : "#2b6cb0",

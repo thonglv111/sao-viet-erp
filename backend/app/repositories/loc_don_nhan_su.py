@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, aliased
 from ..models.department import Department
 from ..models.employee import Employee
 from ..models.user import User
+from ..models.yeu_cau_huy import TT_CHO, YeuCauHuy
 from .loc_danh_sach import dk_khoang_ngay
 
 
@@ -67,6 +68,25 @@ def dem_theo_trang_thai(db: Session, model, dk: list) -> dict[str, int]:
     dem = {str(s): int(n) for s, n in rows}
     dem["tat_ca"] = sum(dem.values())
     return dem
+
+
+# Giá trị `status` ảo: đơn đang có yêu cầu hủy chờ quyết (đơn gốc vẫn ở trạng thái đã duyệt).
+XIN_HUY = "xin_huy"
+
+
+def dk_xin_huy(model, loai: str):
+    return model.id.in_(select(YeuCauHuy.request_id).where(YeuCauHuy.loai == loai, YeuCauHuy.trang_thai == TT_CHO))
+
+
+def loc_trang_thai(db: Session, model, dk: list, status: str | None, loai: str) -> tuple[list, dict]:
+    """`(điều kiện của bảng, số theo tab)` — thêm tab "Đang xin hủy" vào số đếm."""
+    dem = dem_theo_trang_thai(db, model, dk)
+    dem[XIN_HUY] = int(db.execute(
+        select(func.count(model.id)).join(Employee, model.employee_id == Employee.id)
+        .where(*dk, dk_xin_huy(model, loai))).scalar_one())
+    if status == XIN_HUY:
+        return [*dk, dk_xin_huy(model, loai)], dem
+    return (dk if status is None else [*dk, model.status == status]), dem
 
 
 def lua_chon_nhan_vien(db: Session, model, dk: list) -> list[dict]:

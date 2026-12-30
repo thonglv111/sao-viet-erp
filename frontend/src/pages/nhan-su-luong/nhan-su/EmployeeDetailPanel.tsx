@@ -27,6 +27,7 @@ import {
 import type { Tab } from "./shared/types";
 import { errMsg } from "./shared/helpers";
 import { StatusBadge, useHoaHong } from "./components/badges";
+import { TaiKhoanMoi } from "./tabs/TaiKhoanMoi";
 import { InfoTab } from "./tabs/InfoTab";
 import { SalaryTab } from "./tabs/SalaryTab";
 import { AccountTab, useTaiKhoan } from "./tabs/AccountTab";
@@ -499,6 +500,11 @@ export function EmployeeDetailPanel({
                 : undefined
             }
           />
+        )}
+        {/* Bản tắt lương: tab Lương & BHXH ẩn, người có ô Thao tác gõ tài khoản MỚI ngay đây (số đang có
+            không trả về). Đang sửa hồ sơ thì cất đi để khay chỉ có một nút Lưu. */}
+        {tab === "info" && tat("luong") && canUpdate && !resigned && !editInfo && (
+          <TaiKhoanMoi key={emp.id} token={token} employeeId={emp.id} />
         )}
         {tab === "salary" && canViewSalary && (
           <SalaryTab

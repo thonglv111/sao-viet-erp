@@ -7,6 +7,26 @@ export default async ({ page, chup, khoanh, mo }) => {
     let p = e; while (p && p.getBoundingClientRect().height < innerHeight * 0.9) p = p.parentElement;
     const r = p.getBoundingClientRect(); return { x: r.x, y: 0, width: Math.min(r.width, innerWidth - r.x), height: innerHeight };
   });
+  // Chụp lại riêng ngăn đơn (khsx-61): BUOC=ngan DON=<đơn có lệnh đã xuống xưởng> MON=<mặt hàng cần bung>.
+  if (BUOC === "ngan") {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mo("don-hang-ban");
+    await page.getByText("Theo dõi sản xuất", { exact: true }).first().click();
+    await page.waitForTimeout(3000);
+    await page.addStyleTag({ content: "[data-sonner-toaster],.hover-tip,[role=tooltip]{display:none!important}" });
+    await page.locator("tbody tr").filter({ hasText: process.env.DON }).first().locator("td").nth(1).click();
+    await page.waitForTimeout(3000);
+    await page.getByRole("row").filter({ hasText: process.env.MON }).last().click();
+    await page.waitForTimeout(1500);
+    await page.mouse.move(1400, 890);
+    const x = await page.getByText(/mặt hàng và \d+ lệnh/).first().evaluate((el) => {
+      let p = el;
+      while (p.parentElement && p.getBoundingClientRect().height < innerHeight * 0.95) p = p.parentElement;
+      return Math.max(0, Math.floor(p.getBoundingClientRect().left));
+    });
+    await chup("khsx-61-ngan-don", { x, y: 0, width: 1440 - x, height: 760 });
+    return;
+  }
   if (BUOC === "1") {
     await mo("theo-doi-san-xuat");
     await page.getByText("DH003", { exact: true }).first().waitFor({ timeout: 30000 });

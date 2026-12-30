@@ -39,6 +39,7 @@ from ..models.payroll import (
     ADV_CANCELLED,
     ADV_KIND_LUONG_DOT_1,
     ADV_KIND_TAM_UNG,
+    ADV_TIEN_TO,
     ADV_PAID,
     ADV_PENDING,
     ADV_REJECTED,
@@ -1108,7 +1109,7 @@ class PayrollService:
 
     @staticmethod
     def _advance_code_head(advance_date, kind) -> str:
-        pre = "L1" if kind == ADV_KIND_LUONG_DOT_1 else "TU"
+        pre = ADV_TIEN_TO.get(kind, "TU")
         d = advance_date
         if isinstance(d, str):
             try:
@@ -1166,7 +1167,7 @@ class PayrollService:
                 f"Kỳ lương {int(month):02d}/{int(year)} đã "
                 + ("CHI" if da_chi else "chốt")
                 + f" — số đã khoá nên không {viec} nữa. "
-                + ("Huỷ 'đã chi' rồi mở lại kỳ lương" if da_chi else "Mở lại kỳ lương")
+                + ("Hủy 'đã chi' rồi mở lại kỳ lương" if da_chi else "Mở lại kỳ lương")
                 + " trước, sửa xong nhớ bấm “Tính lại”."
             )
 
@@ -1211,8 +1212,33 @@ class PayrollService:
             viec = "nhận lương đợt 1" if kind == ADV_KIND_LUONG_DOT_1 else "tạm ứng"
             raise PayrollValidationError(
                 f"{emp.full_name} mới có {cong:g}/{nguong:g} công tính lương "
-                f"(từ 01/{period_month:02d} tới {dk['den_ngay']:02d}/{period_month:02d}/{period_year}) "
-                f"— chưa đủ điều kiện {viec}. Mức công tối thiểu đổi ở Cấu hình lương.")
+                f"(từ 01/{period_month:02d} tới {dk['den_ngay']:02d}/{period_month:02d}/{period_year}). "
+                f"Chưa đủ điều kiện {viec}. Mức công tối thiểu đổi ở Cấu hình lương.")
+
+    # --- quy trình duyệt ---------------------------------------------------
+    #
+    # Trạng thái chờ / duyệt / từ chối / hủy của phiếu CHỈ đổi trong loại `tam_ung` của bộ máy duyệt.
+
+    @staticmethod
+    def _loi_duyet(e) -> PayrollError:
+        if e.code == "KY_DA_KHOA":
+            return PayrollLocked(e.message)
+        return (PayrollForbidden if e.http == 403 else PayrollValidationError)(e.message)
+
+    def _gui_duyet(self, rows, *, actor) -> None:
+        """Mở lượt duyệt cho các phiếu vừa thêm rồi chốt MỘT giao dịch; vướng thì không phiếu nào được lập."""
+        from .duyet import may
+        from .duyet.dang_ky import LoiDuyet
+        from .duyet.loai import tam_ung  # noqa: F401 — nạp là đăng ký loại
+
+        try:
+            may.gui_nhieu(self.payroll.db, "tam_ung", [r.id for r in rows], actor=actor)
+        except LoiDuyet as e:
+            self.payroll.db.rollback()
+            raise self._loi_duyet(e) from None
+        self.payroll.commit()
+        if self.audit is not None:
+            self.audit.bao_co_dong_moi()
 
     def create_advance(self, *, employee_id, actor, period_year, period_month, scope=None,
                         advance_date, amount, reason=None, kind=ADV_KIND_TAM_UNG,
@@ -1235,14 +1261,19 @@ class PayrollService:
             self._chan_chua_du_cong(emp, period_year=period_year, period_month=period_month,
                                     advance_date=advance_date, kind=kind)
         code = self._new_advance_code(advance_date, kind=kind)
-        row = self.payroll.create_advance(
+        row = SalaryAdvance(
             code=code, employee_id=employee_id, period_year=period_year, period_month=period_month,
             advance_date=advance_date, amount=amount, reason=reason, kind=kind,
             status=ADV_PENDING, created_by=getattr(actor, "id", None),
         )
-        self._audit(actor, "payroll_create_advance", f"salary_advance:{row.id}",
-                    f"{row.code or row.id} · {_TEN_LOAI_UNG.get(kind, kind)} · {so_vn(amount)}đ")
-        return row
+        self.payroll.add_advances([row])
+        if self.audit is not None:
+            self.audit.create_many([{
+                "actor_user_id": getattr(actor, "id", None), "action": "payroll_create_advance",
+                "target": f"salary_advance:{row.id}",
+                "detail": f"{row.code or row.id} · {_TEN_LOAI_UNG.get(kind, kind)} · {so_vn(amount)}đ"}])
+        self._gui_duyet([row], actor=actor)
+        return self.payroll.get_advance(row.id)
 
     def ung_vien_tam_ung(self, *, period_year: int, period_month: int, advance_date: date,
                          kind: str, scope=None, actor=None) -> dict:
@@ -1307,7 +1338,7 @@ class PayrollService:
                 vuong.append(eid)
             da_gap.add(eid)
         if theo_cau:
-            raise PayrollBulkBlocked("Chưa lập phiếu nào — " + _gom_loi(theo_cau) + ".", vuong)
+            raise PayrollBulkBlocked("Chưa lập phiếu nào: " + _gom_loi(theo_cau) + ".", vuong)
         # MỘT giao dịch cho cả lượt (1000 người: 25 giây → vài giây). Các chốt từng phiếu của
         # `create_advance` đều đã qua ở trên cho CẢ danh sách: phạm vi + có hồ sơ (người không trong
         # `dk["cong"]` bị chặn), số tiền > 0, kỳ chưa khoá, đủ công.
@@ -1330,7 +1361,7 @@ class PayrollService:
                 for r in rows
             ])
         ids = [r.id for r in rows]
-        self.payroll.commit()
+        self._gui_duyet(rows, actor=actor)
         theo_id = {a.id: a for a in self.payroll.get_advances_by_ids(ids)}
         return [theo_id[i] for i in ids]
 
@@ -1405,35 +1436,57 @@ class PayrollService:
         return self.payroll.list_advances_by_employee(employee_id)
 
     def decide_advance(self, *, advance_id, actor, approve: bool, scope: str, note=None):
-        """Duyệt / từ chối đề nghị tạm ứng.
+        """Nút Duyệt / Từ chối một phiếu. Người bấm phải đang giữ việc duyệt của phiếu (Quy trình duyệt)."""
+        from .duyet import may
+        from .duyet.dang_ky import LoiDuyet
+        from .duyet.loai import tam_ung  # noqa: F401 — nạp là đăng ký loại
 
-        Chủ chốt 29/07/2026: **tạm ứng do bên NHÂN SỰ duyệt**. Hiện chỉ HCNS có ô quyền `luong`
-        (scope `all`) nên chốt phạm vi dưới đây KHÔNG đổi hành vi hôm nay — nó là lớp khoá dự
-        phòng: mai kia ai đó cấp `luong:update` cho một vai scope `department` thì người đó cũng
-        chỉ duyệt được tạm ứng trong tổ mình, không phải cả công ty. Tạm ứng là TIỀN MẶT."""
         a = self.payroll.get_advance(advance_id)
         if a is None:
             raise PayrollNotFound("Không tìm thấy đề nghị tạm ứng.")
-        self._kiem_quyen_duyet_advance(a, actor=actor, scope=scope)
-        return self._ghi_quyet_dinh_advance(a, actor=actor, approve=approve, note=note)
+        viec = may.viec_cua(self.payroll.db, "tam_ung", [a.id], actor.id).get(a.id)
+        if viec is None:
+            cau = self._vi_sao_khong_duyet(a, self.nv_duoc_xem(scope=scope, actor=actor),
+                                           self.employees.get_by_user_id(actor.id))
+            if cau == "ngoài phạm vi quản lý của bạn":
+                raise PayrollForbidden("Nhân viên này ngoài phạm vi quản lý của bạn.")
+            if cau == "đã được xử lý":
+                raise PayrollValidationError("Đề nghị đã được xử lý.")
+            if cau.startswith("không tự duyệt"):
+                raise PayrollForbidden("Không tự duyệt phiếu tạm ứng của chính mình, nhờ cấp trên duyệt.")
+            raise PayrollForbidden("Phiếu này không chờ bạn duyệt.")
+        try:
+            may.quyet(self.payroll.db, viec, actor=actor, duyet=approve, y_kien=note)
+        except LoiDuyet as e:
+            self.payroll.db.rollback()
+            raise self._loi_duyet(e) from None
+        self.payroll.commit()
+        return self.payroll.get_advance(a.id)
 
-    def _kiem_quyen_duyet_advance(self, a, *, actor, scope) -> None:
-        """Mọi chốt trước khi duyệt / từ chối MỘT phiếu — dùng chung cho duyệt lẻ và duyệt nhiều."""
-        emp = self.employees.get_by_id(a.employee_id)
-        if emp is not None and not self.employees.can_access(
-            employee=emp, scope=scope, actor=actor
-        ):
-            raise PayrollForbidden("Nhân viên này ngoài phạm vi quản lý của bạn.")
-        # Không TỰ duyệt tạm ứng của chính mình khi phạm vi chỉ là tổ (bản rà liên thông E3,
-        # 08/09/2026) — tiền mặt tự ký. Toàn công ty (HCNS) là cấp cuối nên vẫn được.
-        if scope is not None and scope != SCOPE_ALL:
-            me = self.employees.get_by_user_id(actor.id)
-            if me is not None and me.id == a.employee_id:
-                raise PayrollForbidden("Không tự duyệt phiếu tạm ứng của chính mình — nhờ cấp trên duyệt.")
+    def mot_phieu(self, *, advance_id: int, user) -> SalaryAdvance | None:
+        """Một phiếu cho ngăn chi tiết; không được xem thì như không có."""
+        from .duyet.luot_chay import duoc_xem_chung_tu
+
+        if not duoc_xem_chung_tu(self.payroll.db, user, "tam_ung", advance_id):
+            return None
+        return self.payroll.get_advance(advance_id)
+
+    def phieu_cho_toi(self, ids: list[int], user) -> list[int]:
+        """Trong các phiếu này, phiếu nào đang chờ CHÍNH người xem quyết."""
+        from .duyet import may
+
+        return sorted(may.viec_cua(self.payroll.db, "tam_ung", ids, user.id))
+
+    @staticmethod
+    def _vi_sao_khong_duyet(a, duoc_xem, toi) -> str:
+        """Người này không giữ việc duyệt của phiếu: nói rõ vì sao."""
+        if duoc_xem is not None and a.employee_id not in duoc_xem:
+            return "ngoài phạm vi quản lý của bạn"
         if a.status != ADV_PENDING:
-            raise PayrollValidationError("Đề nghị đã được xử lý.")
-        self._chan_neu_ky_luong_da_khoa(
-            a.period_year, a.period_month, "duyệt / từ chối phiếu tạm ứng của kỳ đó")
+            return "đã được xử lý"
+        if toi is not None and toi.id == a.employee_id:
+            return "không tự duyệt phiếu của chính mình, nhờ cấp trên duyệt"
+        return "không chờ bạn duyệt"
 
     def decide_advances_bulk(self, *, advance_ids: list[int], actor, approve: bool, scope: str,
                              note=None) -> list:
@@ -1441,19 +1494,21 @@ class PayrollService:
         mà bắt duyệt từng phiếu thì bất tiện. Vẫn GIỮ bước duyệt, chỉ gộp thao tác.
 
         Kiểm HẾT trước, ghi sau (cùng nếp `create_advances_bulk`): còn một phiếu vướng (đã có người
-        xử lý, ngoài phạm vi, tự duyệt của mình, kỳ đã khoá) là KHÔNG phiếu nào đổi trạng thái — báo
-        rõ từng phiếu, người duyệt bỏ tick phiếu đó rồi bấm lại."""
+        xử lý, không chờ mình, kỳ đã khoá) là KHÔNG phiếu nào đổi trạng thái — báo rõ từng phiếu,
+        người duyệt bỏ tick phiếu đó rồi bấm lại."""
+        from .duyet import may
+        from .duyet.loai import tam_ung  # noqa: F401 — nạp là đăng ký loại
+
         if not advance_ids:
             raise PayrollValidationError("Chưa chọn phiếu nào.")
         ids = list(dict.fromkeys(int(i) for i in advance_ids))
-        # Cùng các chốt của `_kiem_quyen_duyet_advance` nhưng NẠP MỘT LẦN (1000 phiếu: 33 giây →
-        # vài giây): phạm vi qua `nv_duoc_xem` — cùng nguồn phạm vi với danh sách; kỳ khoá hỏi một
-        # lần cho mỗi kỳ.
         theo_id = {a.id: a for a in self.payroll.get_advances_by_ids(ids)}
         nv = self.employees.map_by_ids({a.employee_id for a in theo_id.values()})
-        duoc_xem = self.nv_duoc_xem(scope=scope, actor=actor)
-        toi = (self.employees.get_by_user_id(actor.id)
-               if scope is not None and scope != SCOPE_ALL else None)
+        viec = may.viec_cua(self.payroll.db, "tam_ung", ids, actor.id)
+        duoc_xem = toi = None
+        if len(viec) < len(theo_id):
+            duoc_xem = self.nv_duoc_xem(scope=scope, actor=actor)
+            toi = self.employees.get_by_user_id(actor.id)
         khoa: dict[tuple[int, int], str | None] = {}
 
         def loi_khoa(y: int, m: int) -> str | None:
@@ -1467,7 +1522,7 @@ class PayrollService:
 
         theo_cau: dict[str, list[str]] = {}
         vuong: list[int] = []
-        ok = []
+        nhan_cua: dict[int, tuple[int, str]] = {}   # mã việc → (mã phiếu, tên gọi)
         for aid in ids:
             a = theo_id.get(aid)
             if a is None:
@@ -1475,56 +1530,40 @@ class PayrollService:
             else:
                 e = nv.get(a.employee_id)
                 nhan = f"{a.code or a.id} {e.full_name}" if e else str(a.code or a.id)
-                if duoc_xem is not None and a.employee_id not in duoc_xem:
-                    cau = "ngoài phạm vi quản lý của bạn"
-                elif toi is not None and toi.id == a.employee_id:
-                    cau = "không tự duyệt phiếu của chính mình — nhờ cấp trên duyệt"
-                elif a.status != ADV_PENDING:
-                    cau = "đã được xử lý"
+                if aid not in viec:
+                    cau = self._vi_sao_khong_duyet(a, duoc_xem, toi)
                 else:
                     cau = loi_khoa(int(a.period_year), int(a.period_month))
+                    nhan_cua[viec[aid]] = (aid, nhan)
             if cau:
                 theo_cau.setdefault(cau, []).append(nhan)
                 vuong.append(aid)
-            else:
-                ok.append(a)
+
+        dong_tu = "duyệt" if approve else "từ chối"
+
+        def chan(theo_cau, vuong):
+            self.payroll.db.rollback()
+            raise PayrollBulkBlocked(f"Chưa {dong_tu} phiếu nào: " + _gom_loi(theo_cau) + ".", vuong)
+
         if theo_cau:
-            viec = "duyệt" if approve else "từ chối"
-            raise PayrollBulkBlocked(f"Chưa {viec} phiếu nào — " + _gom_loi(theo_cau) + ".", vuong)
-        now = datetime.now(timezone.utc)
-        actor_id = getattr(actor, "id", None)
-        for a in ok:
-            a.status = ADV_APPROVED if approve else ADV_REJECTED
-            a.decided_by = actor_id
-            a.decided_at = now
-            a.decision_note = note
-        if self.audit is not None:
-            self.audit.create_many([
-                {"actor_user_id": actor_id, "action": "payroll_decide_advance",
-                 "target": f"salary_advance:{a.id}",
-                 "detail": f"{'DUYỆT' if approve else 'TỪ CHỐI'} {a.code or a.id} · "
-                           f"{so_vn(a.amount)}đ" + (f" · {note}" if note else "")
-                           + " (duyệt nhiều phiếu)"}
-                for a in ok
-            ])
+            chan(theo_cau, vuong)
+        _xong, hong = may.quyet_nhieu(self.payroll.db, list(nhan_cua), actor=actor, duyet=approve,
+                                      y_kien=note)
+        if hong:
+            for ma_viec, cau in hong:
+                aid, nhan = nhan_cua[ma_viec]
+                theo_cau.setdefault(cau.rstrip("."), []).append(nhan)
+                vuong.append(aid)
+            chan(theo_cau, vuong)
         self.payroll.commit()
         theo_id = {a.id: a for a in self.payroll.get_advances_by_ids(ids)}
         return [theo_id[i] for i in ids]
 
-    def _ghi_quyet_dinh_advance(self, a, *, actor, approve: bool, note=None):
-        out = self.payroll.update_advance(
-            a, status=ADV_APPROVED if approve else ADV_REJECTED,
-            decided_by=getattr(actor, "id", None), decided_at=datetime.now(timezone.utc),
-            decision_note=note,
-        )
-        # TẠM ỨNG LÀ TIỀN MẶT ⇒ phải có vết. Trước 18/08/2026 cả vòng đời tạm ứng không ghi một
-        # dòng nhật ký nào, nên không trả lời được "ai duyệt phiếu ứng 5 triệu này, lúc nào".
-        self._audit(actor, "payroll_decide_advance", f"salary_advance:{a.id}",
-                    f"{'DUYỆT' if approve else 'TỪ CHỐI'} {a.code or a.id} · "
-                    f"{so_vn(a.amount)}đ" + (f" · {note}" if note else ""))
-        return out
-
     def cancel_advance(self, *, advance_id, actor, scope=None):
+        from .duyet import may
+        from .duyet.dang_ky import LoiDuyet
+        from .duyet.loai.tam_ung import LOAI
+
         a = self.payroll.get_advance(advance_id)
         if a is None:
             raise PayrollNotFound("Không tìm thấy đề nghị tạm ứng.")
@@ -1537,19 +1576,22 @@ class PayrollService:
             pc = self._vouchers.get_voucher_by_salary_advance(a.id)
             if pc is not None:
                 raise PayrollValidationError(
-                    f"Phiếu tạm ứng này đã lập phiếu chi {pc.code} — huỷ phiếu chi trước rồi mới huỷ được."
+                    f"Phiếu tạm ứng này đã lập phiếu chi {pc.code} — hủy phiếu chi trước rồi mới hủy được."
                 )
         if a.status not in (ADV_PENDING, ADV_APPROVED):
             raise PayrollValidationError("Không thể hủy đề nghị này.")
         self._chan_neu_ky_luong_da_khoa(
-            a.period_year, a.period_month, "huỷ phiếu tạm ứng của kỳ đó")
+            a.period_year, a.period_month, "hủy phiếu tạm ứng của kỳ đó")
         self.chan_ngoai_pham_vi(employee_id=a.employee_id, scope=scope, actor=actor)
-        # `decided_at` ghi cả lúc HUỶ: chốt kỳ (L12) cần biết phiếu đổi trạng thái SAU lần Tính lại.
-        out = self.payroll.update_advance(a, status=ADV_CANCELLED,
-                                          decided_at=datetime.now(timezone.utc))
-        self._audit(actor, "payroll_cancel_advance", f"salary_advance:{a.id}",
-                    f"{a.code or a.id} · {so_vn(a.amount)}đ")
-        return out
+        try:
+            may.dong_luot(self.payroll.db, "tam_ung", a.id, ly_do="Phiếu tạm ứng đã hủy.")
+            # `decided_at` ghi cả lúc HUỶ: chốt kỳ (L12) cần biết phiếu đổi trạng thái SAU lần Tính lại.
+            LOAI.khi_rut(self.payroll.db, a, nguoi=actor)
+        except LoiDuyet as e:
+            self.payroll.db.rollback()
+            raise self._loi_duyet(e) from None
+        self.payroll.commit()
+        return self.payroll.get_advance(a.id)
 
     # --- engine tính 1 dòng -------------------------------------------------
 
@@ -2834,7 +2876,7 @@ class PayrollService:
             raise PayrollValidationError(
                 "Hoa hồng do hệ thống tự tính theo hoá đơn bán trong kỳ — gỡ ở đây không có tác "
                 "dụng, tính lại là hiện lại. Không muốn tính nữa thì bỏ % hoa hồng của nhân viên "
-                "ở Lương → Thiết lập lương (chỉ ăn vào đơn chốt từ đó trở đi), hoặc huỷ hoá đơn."
+                "ở Lương → Thiết lập lương (chỉ ăn vào đơn chốt từ đó trở đi), hoặc hủy hoá đơn."
             )
         if row.source != COMPONENT_SOURCE_LINE:
             raise PayrollValidationError(
@@ -3048,7 +3090,7 @@ class PayrollService:
         if cho_chi:
             return (f"Còn {cho_chi} phiếu tạm ứng/lương đợt 1 tháng {month:02d}/{year} đã duyệt nhưng kế "
                     "toán CHƯA LẬP PHIẾU CHI — chỉ phiếu đã chi mới trừ vào lương. Lập phiếu chi (hoặc "
-                    "huỷ phiếu) rồi bấm “Tính lại”.")
+                    "hủy phiếu) rồi bấm “Tính lại”.")
 
         period_som = self.payroll.get_period_by_ym(year, month)
         if period_som is not None:
@@ -3093,7 +3135,7 @@ class PayrollService:
                           if d is not None and _as_utc(d) > _as_utc(tinh_luc))
                 if sau:
                     return (f"Có {sau} phiếu tạm ứng/lương đợt 1 tháng {month:02d}/{year} được duyệt "
-                            "hoặc huỷ SAU lần “Tính lại” gần nhất — bấm “Tính lại” để số tạm ứng trên "
+                            "hoặc hủy SAU lần “Tính lại” gần nhất — bấm “Tính lại” để số tạm ứng trên "
                             "bảng lương đúng, rồi mới chốt.")
                 # L15 (bản rà liên thông E5, 08/09/2026) — HỒ SƠ LƯƠNG / THAM SỐ / KHOẢN đổi SAU lần
                 # Tính lại cuối: HCNS sửa mức lương ngay trước khi bấm Chốt (chuyện thường) thì dòng

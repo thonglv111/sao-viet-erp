@@ -5,6 +5,7 @@
 import "./ImpositionDiagram.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type BinhBaiOut } from "../api/client";
+import { chuCon } from "../lib/chuCon";
 import { useAuth } from "../auth/useAuth";
 
 interface Props {
@@ -125,9 +126,11 @@ function HopTrai({ td, tr, dai, rong, cao, anTai, longT = false, longP = false }
 export function ImpositionDiagram({
   khoInDai, khoInRong, daiTP, rongTP, caoTP = 0, chuaMm,
   chuaDai, chuaRong, chuaTho, soCon, trangMoiTay = 1,
-  dvCon = "con", dvTo = "tờ",
+  dvCon = chuCon(), dvTo = "tờ",
 }: Props) {
   const { token } = useAuth();
+  // Máy chủ từ chối (403) thì nói ra, không vẽ tờ in trắng.
+  const [tuChoi, setTuChoi] = useState(false);
   const [lay, setLay] = useState<BinhBaiOut | null>(null);
   const [pending, setPending] = useState(false);
   const seq = useRef(0);
@@ -159,11 +162,13 @@ export function ImpositionDiagram({
         .then((res) => {
           if (my === seq.current) {
             setLay(res);
+            setTuChoi(false);
             setPending(false);
           }
         })
-        .catch(() => {
+        .catch((e) => {
           if (my === seq.current) {
+            setTuChoi((e as { status?: number } | null)?.status === 403);
             setLay(null);
             setPending(false);
           }
@@ -188,7 +193,9 @@ export function ImpositionDiagram({
     const ro = new ResizeObserver(doDo);
     ro.observe(el);
     return () => ro.disconnect();
-  });
+    // Chỉ đo lại khi thẻ svg được gắn mới; đổi kích thước thì ResizeObserver báo. Đo sau mỗi lần vẽ
+    // từng làm sập trang lệnh ("Maximum update depth exceeded") khi thu màn hay đổi tab.
+  }, [ready, tuChoi]);
 
   // Chưa đủ khổ → khối hướng dẫn.
   if (!ready) {
@@ -196,6 +203,15 @@ export function ImpositionDiagram({
       <div className="tg-imp tg-imp--empty">
         <ImpIcon />
         <p className="tg-imp__hint">Nhập khổ tờ in và khổ thành phẩm để xem sơ đồ bình bài.</p>
+      </div>
+    );
+  }
+
+  if (tuChoi) {
+    return (
+      <div className="tg-imp tg-imp--empty">
+        <ImpIcon />
+        <p className="tg-imp__hint">Bạn không có quyền xem sơ đồ bình khổ.</p>
       </div>
     );
   }
@@ -213,6 +229,9 @@ export function ImpositionDiagram({
   // khe cắt gỡ 07/11/2026). Nhánh dự phòng: lưới tay vẽ được TRƯỚC khi /binh-bai trả lời.
   const pieceD = lay?.piece_dai ?? daiTP;
   const pieceR = lay?.piece_rong ?? rongTP;
+
+  const toKho = dvTo || "in";
+  const moiTo = dvTo || "khổ in";
 
   // ── SÁCH: lưới TAY, không phải lưới con ──
   const laTay = trangMoiTay > 1;
@@ -301,11 +320,11 @@ export function ImpositionDiagram({
           aria-label={
             laTay
               ? con > 0
-                ? `Sơ đồ tay sách: ${oMoiMat} trang mỗi mặt ${dvTo}, lưới ${cols}×${rows}`
-                : `Khổ ${dvTo} không xếp nổi ${oMoiMat} trang mỗi mặt`
+                ? `Sơ đồ tay sách: ${oMoiMat} trang mỗi mặt ${moiTo}, lưới ${cols}×${rows}`
+                : `Khổ ${toKho} không xếp nổi ${oMoiMat} trang mỗi mặt`
               : con > 0
-                ? `Sơ đồ bình bài: ${soCon} ${dvCon} mỗi ${dvTo} (tổng ${con})`
-                : `Khổ thành phẩm lớn hơn khổ ${dvTo} — không vừa`
+                ? `Sơ đồ bình bài: ${soCon} ${dvCon} mỗi ${moiTo} (tổng ${con})`
+                : `Khổ thành phẩm lớn hơn khổ ${toKho} — không vừa`
           }
         >
           {/* Tờ in */}
@@ -401,40 +420,38 @@ export function ImpositionDiagram({
             <>
               <span className="tg-imp__con">{oMoiMat}</span>
               <span className="tg-imp__con-unit">trang/mặt</span>
-              <span className="tg-imp__sep">·</span>
               <span className="tg-imp__eff">hiệu suất {phuTay}%</span>
               <span className="tg-imp__grid">
                 {cols}×{rows}
-                {rotated ? " · xoay 90°" : ""}
+                {rotated && <span className="tg-imp__xoay">xoay 90°</span>}
               </span>
             </>
           ) : (
             <span className="tg-imp__warn">
-              Khổ {dvTo} không xếp nổi {oMoiMat} trang mỗi mặt.
+              Khổ {toKho} không xếp nổi {oMoiMat} trang mỗi mặt.
             </span>
           )
         ) : con > 0 ? (
           <>
             <span className="tg-imp__con">{soCon}</span>
-            <span className="tg-imp__con-unit">{dvCon}/{dvTo}</span>
+            <span className="tg-imp__con-unit">{dvTo ? `${dvCon}/${dvTo}` : dvCon}</span>
             {/* Đè số con LỚN HƠN sức chứa lưới → giá vốn thiếu tờ. Chỉ NHẮC, không tự sửa. */}
             {soCon > con ? (
-              <span className="tg-imp__over">đè vượt bình bài · engine xếp được {con}</span>
+              <span className="tg-imp__over">đè quá số xếp được là {con}</span>
             ) : soCon < con ? (
               <span className="tg-imp__overridden-hint" style={{ fontSize: "12px", color: "var(--ash-2)", marginLeft: "2px" }}>
-                (engine {con})
+                xếp được {con}
               </span>
             ) : null}
-            <span className="tg-imp__sep">·</span>
             {/* Hiệu suất của LƯỚI engine — không nhân tỉ lệ đè, tránh vọt quá 100%. */}
             <span className="tg-imp__eff">hiệu suất {Math.round(lay?.hieu_suat ?? 0)}%</span>
             <span className="tg-imp__grid">
               {cols}×{rows}
-              {rotated ? " · xoay 90°" : ""}
+              {rotated && <span className="tg-imp__xoay">xoay 90°</span>}
             </span>
           </>
         ) : lay ? (
-          <span className="tg-imp__warn">Khổ thành phẩm lớn hơn khổ {dvTo} — không vừa.</span>
+          <span className="tg-imp__warn">Khổ thành phẩm lớn hơn khổ {toKho} — không vừa.</span>
         ) : (
           <span className="tg-imp__loading">{pending ? "Đang tính bình bài…" : "—"}</span>
         )}
@@ -445,7 +462,7 @@ export function ImpositionDiagram({
         <div className="tg-imp__params">
           {(chuaD > 0 || chuaR > 0) && (
             <span className="tg-imp__param">
-              chừa dài <b>{chuaD}</b> · rộng <b>{chuaR}</b>
+              chừa dài <b>{chuaD}</b> <span className="tg-imp__xoay">rộng <b>{chuaR}</b></span>
             </span>
           )}
           {longTruc && <span className="tg-imp__param">Xếp đối đầu</span>}

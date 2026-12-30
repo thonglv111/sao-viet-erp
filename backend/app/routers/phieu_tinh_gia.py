@@ -19,7 +19,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..deps import get_authorization_service, require_permission
+from ..deps import get_authorization_service, require_any_permission, require_permission
 from ..phan_he import CHEP_HANG_KHACH_KHAC, tat
 from ..models.phieu_tinh_gia import (
     PhieuChiPhiKhac, PhieuThanhPham, PhieuThanhPhan, PhieuTinhGia, PhieuBuocVatTu,
@@ -51,6 +51,7 @@ from ..schemas.phieu_tinh_gia import (
     PhieuTinhGiaListItem,
     PhieuTinhGiaListOut,
     PhieuTinhGiaOut,
+    PhieuTinhGiaOutKhai,
     PhieuTinhGiaOutRutGon,
     PhieuTinhGiaStatsOut,
     PhieuTinhGiaUpdate,
@@ -61,7 +62,7 @@ from ..schemas.phieu_tinh_gia import (
     ThanhPhanIn,
 )
 from ..services import (
-    ptg_khach_hang_service, ptg_khuon, ptg_nhan_ban_service, san_pham_tai_ban_service,
+    ptg_an_tien, ptg_khach_hang_service, ptg_khuon, ptg_nhan_ban_service, san_pham_tai_ban_service,
 )
 from ..services.rbac_service import AuthorizationService
 from ..services.thanh_phan_engine import chuan_hoa_cot, cum_san_pham
@@ -70,11 +71,19 @@ from ..services.tinh_gia_service import compute_phieu_snapshot, danh_muc_doi_sau
 router = APIRouter(prefix="/api/phieu-tinh-gia", tags=["phieu-tinh-gia"])
 MODULE = "tinh_gia_thanh"
 Authz = Annotated[AuthorizationService, Depends(get_authorization_service)]
-#: Quyền chi tiết "Xem chi tiết giá vốn" — gác RUỘT GIÁ (cấu hình giấy/khổ/công đoạn + diễn
-#: giải từng dòng). Đi KÈM dependency CRUD chứ không thay: `create`/`update` vẫn phải có, ô này
-#: chỉ nói thêm "được nhìn vào trong". Lập hay sửa phiếu đều là mở thẻ sản phẩm ra khai nên hai
-#: đường ghi buộc có cả hai. Xoá phiếu KHÔNG cần — xoá không lộ gì.
-RuotGia = Annotated[User, Depends(require_permission(MODULE, "view_cost"))]
+#: Mở được CẤU HÌNH sản phẩm (giấy/khổ/công đoạn): người khai phiếu (tạo hoặc sửa) hoặc người có ô "Xem chi
+#: tiết giá vốn". Từ 29/12/2026 khai phiếu không đòi thấy tiền: người chỉ có Thao tác nhận bản không kèm tiền.
+MoCauHinh = Annotated[User, Depends(require_any_permission(
+    (MODULE, "view_cost"), (MODULE, "create"), (MODULE, "update")))]
+
+
+def _xem_chi_tiet(authz: AuthorizationService, user: User) -> bool:
+    return authz.can(user, MODULE, "view_cost")
+
+
+def _xem_tong(authz: AuthorizationService, user: User) -> bool:
+    """Ô "Xem tổng giá vốn". Xem được từng dòng thì cộng ra được tổng nên ô chi tiết gồm luôn ô này."""
+    return authz.can(user, MODULE, "view_cost_total") or _xem_chi_tiet(authz, user)
 
 
 #: Chủ phiếu = sale phụ trách KHÁCH của phiếu, chưa chọn khách thì người lập (05/10/2026) — cùng
@@ -257,12 +266,20 @@ def _mac_dinh_cot(ten_cot: str):
     return d.arg(None) if d.is_callable else d.arg
 
 
-def _ghi_de_thanh_phan(tp: PhieuThanhPhan, tp_in: ThanhPhanIn, thu_tu: int) -> None:
-    """Ghi payload lên thành phần CÓ SẴN, GIỮ NGUYÊN `id` (đây là chỗ cứu pin ấn phẩm)."""
+def _ghi_de_thanh_phan(tp: PhieuThanhPhan, tp_in: ThanhPhanIn, thu_tu: int, giu_gia: bool = False) -> None:
+    """Ghi payload lên thành phần CÓ SẴN, GIỮ NGUYÊN `id` (đây là chỗ cứu pin ấn phẩm).
+
+    `giu_gia`: người lưu không được thấy đơn giá nên màn gửi 0 — giữ số đang có, không để lưu phiếu là xoá giá."""
     data = _du_lieu_thanh_phan(tp_in)
     rows_in = data.pop("thanh_phams", None) or []
     cpk_in = data.pop("chi_phi_khacs", None) or []
     data.setdefault("thu_tu", thu_tu)
+    if giu_gia:
+        for cot in ptg_an_tien.COT_DON_GIA:
+            data[cot] = getattr(tp, cot)
+        gia_cu = {r.cong_doan_id: r.don_gia for r in tp.thanh_phams if r.cong_doan_id is not None}
+        for r in rows_in:
+            r["don_gia"] = gia_cu.get(r.get("cong_doan_id"), 0)
     for cot in _COT_THANH_PHAN:
         gia_tri = data.get(cot)
         setattr(tp, cot, _mac_dinh_cot(cot) if gia_tri is None else gia_tri)
@@ -273,7 +290,9 @@ def _khoa_ten(ten: str | None) -> str:
     return (ten or "").strip().lower()
 
 
-def _ghi_thanh_phans(p: PhieuTinhGia, thanh_phans: list[ThanhPhanIn] | None) -> None:
+def _ghi_thanh_phans(
+    p: PhieuTinhGia, thanh_phans: list[ThanhPhanIn] | None, giu_gia: bool = False,
+) -> None:
     """Ghi lại danh sách thành phần, DÙNG LẠI hàng cũ để `PhieuThanhPhan.id` KHÔNG đổi.
 
     Trước 07/09/2026 hàm này xoá sạch rồi chèn lại, nên mỗi lần bấm Lưu/Tính giá là id thành phần
@@ -310,7 +329,7 @@ def _ghi_thanh_phans(p: PhieuTinhGia, thanh_phans: list[ThanhPhanIn] | None) -> 
         if cu_tp is None:
             p.thanh_phans.append(_build_thanh_phan(tp_in, i))
         else:
-            _ghi_de_thanh_phan(cu_tp, tp_in, i)
+            _ghi_de_thanh_phan(cu_tp, tp_in, i, giu_gia)
 
 
 # SL hiển thị ngoài bảng = Σ SL các sản phẩm bên trong phiếu, sản phẩm bỏ trống SL rơi về SL mặc
@@ -340,6 +359,7 @@ _SORT_COLUMNS = {
     "tong_gia_von": PhieuTinhGia.tong_gia_von,
     "ngay": PhieuTinhGia.created_at,
 }
+_SORT_TIEN = frozenset({"gia_von_don", "tong_gia_von"})
 
 
 def _co_thanh_phan():
@@ -428,6 +448,11 @@ def list_items(
     gv_den: int | None = Query(default=None, ge=0),
     bao_gia: str | None = Query(default=None, pattern="^(co|chua)$"),
 ) -> PhieuTinhGiaListOut:
+    # Không có ô "Xem tổng giá vốn" thì không trả tiền, và cũng không lọc hay sắp theo tiền: dò khoảng giá
+    # vốn hay xếp cao thấp là đọc lại đúng con số vừa giấu.
+    xem_tong = _xem_tong(authz, user)
+    if not xem_tong:
+        gv_tu = gv_den = None
     stmt = _loc_danh_sach(
         select(PhieuTinhGia), db=db, user=user, authz=authz, q=q, nguoi=nguoi,
         tu_ngay=tu_ngay, den_ngay=den_ngay, khach=khach, gv_tu=gv_tu, gv_den=gv_den, bao_gia=bao_gia,
@@ -437,13 +462,15 @@ def list_items(
         stmt = stmt.where(dk())
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     # Dòng "Cộng" cuối bảng: Σ tổng giá vốn của MỌI dòng khớp bộ lọc (không chỉ trang đang xem).
-    tong_gia_von = db.scalar(
+    tong_gia_von = float(db.scalar(
         select(func.coalesce(func.sum(PhieuTinhGia.tong_gia_von), 0)).where(
             PhieuTinhGia.id.in_(stmt.with_only_columns(PhieuTinhGia.id).order_by(None))
         )
-    ) or 0
+    ) or 0) if xem_tong else None
 
     sort_key = sort.lstrip("-") if sort else "ngay"
+    if not xem_tong and sort_key in _SORT_TIEN:
+        sort_key = "ngay"
     sort_col = _SORT_COLUMNS.get(sort_key, PhieuTinhGia.created_at)
     is_desc = not sort or sort.startswith("-")
     rows = db.execute(
@@ -466,6 +493,9 @@ def list_items(
     items = []
     for r in rows:
         it = PhieuTinhGiaListItem.model_validate(r)
+        it.da_tinh = float(r.tong_gia_von or 0) > 0
+        if not xem_tong:
+            it.tong_gia_von = it.gia_von_don = None
         it.customer_name = ten_khach.get(r.customer_id)
         it.ktv = ten_lap.get(r.created_by, r.ktv)
         it.so_thanh_phan = len(r.thanh_phans)
@@ -486,7 +516,7 @@ def list_items(
         if r.id in bao_gia:
             it.bao_gia_id, it.bao_gia_ma = bao_gia[r.id]
         items.append(it)
-    return PhieuTinhGiaListOut(items=items, total=total, tong_gia_von=float(tong_gia_von))
+    return PhieuTinhGiaListOut(items=items, total=total, tong_gia_von=tong_gia_von)
 
 
 @router.get("/stats", response_model=PhieuTinhGiaStatsOut)
@@ -505,6 +535,8 @@ def stats(
 ) -> PhieuTinhGiaStatsOut:
     """Đếm cho thanh tab, theo ĐÚNG bộ lọc đang áp trên bảng — phải đặt TRƯỚC route `/{p_id}` (int)
     trong file, không thì FastAPI thử ép "stats" thành int và 422 trước khi kịp rơi xuống route này."""
+    if not _xem_tong(authz, user):
+        gv_tu = gv_den = None   # cùng luật với bảng, để tab đếm đúng số dòng bảng hiện
     stmt = _loc_danh_sach(
         select(PhieuTinhGia.id), db=db, user=user, authz=authz, q=q, nguoi=nguoi,
         tu_ngay=tu_ngay, den_ngay=den_ngay, khach=khach, gv_tu=gv_tu, gv_den=gv_den, bao_gia=bao_gia,
@@ -558,14 +590,13 @@ def list_nguoi_lap(
     return lua_chon_nguoi(db, dem, user)
 
 
-@router.post("", response_model=PhieuTinhGiaOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=None, status_code=status.HTTP_201_CREATED)
 def create_item(
     payload: PhieuTinhGiaCreate,
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-    _ruot: RuotGia,
     authz: Authz,
-) -> PhieuTinhGiaOut:
+) -> PhieuTinhGiaOut | PhieuTinhGiaOutKhai:
     p = PhieuTinhGia(
         ma=_next_ma(db),
         ten_san_pham=payload.ten_san_pham or "",
@@ -594,7 +625,7 @@ def create_item(
         detail=f"Lập phiếu tính giá {p.ma}",
         commit=False,
     )
-    return _out_day_du(db, _commit_roi_nap_lai(db, p))
+    return _out_sau_luu(db, _commit_roi_nap_lai(db, p), user, authz)
 
 
 def _chan_neu_chuoi_dut(result: dict) -> None:
@@ -608,18 +639,16 @@ def _chan_neu_chuoi_dut(result: dict) -> None:
         )
 
 
-@router.post("/{p_id}/nhan-ban", response_model=PhieuTinhGiaOut, status_code=status.HTTP_201_CREATED)
+@router.post("/{p_id}/nhan-ban", response_model=None, status_code=status.HTTP_201_CREATED)
 def nhan_ban_phieu(
     p_id: int,
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-    _ruot: RuotGia,
-) -> PhieuTinhGiaOut:
+) -> PhieuTinhGiaOut | PhieuTinhGiaOutKhai:
     """Nhân bản phiếu — bản sao mang mã mới, người lập là người bấm, giá vốn tính lại theo danh
     mục hôm nay. Một phiếu chỉ một báo giá, nên đây là đường lập báo giá thứ hai từ cùng cấu hình.
-    Cần quyền Tạo + "Xem chi tiết giá vốn" (bản sao chép nguyên ruột giá), phiếu gốc phải trong
-    phạm vi xem (ngoài phạm vi = 404)."""
+    Cần quyền Tạo, phiếu gốc phải trong phạm vi xem (ngoài phạm vi = 404)."""
     nguon = _fetch_in_scope(db, p_id, user, authz)
     p = ptg_nhan_ban_service.nhan_ban(nguon, ma=_next_ma(db), actor=user)
     db.add(p)
@@ -632,7 +661,7 @@ def nhan_ban_phieu(
         detail=f"Nhân bản phiếu tính giá {p.ma} từ {nguon.ma}",
         commit=False,
     )
-    return _out_day_du(db, _commit_roi_nap_lai(db, p))
+    return _out_sau_luu(db, _commit_roi_nap_lai(db, p), user, authz)
 
 
 @router.get("/san-pham-tai-ban", response_model=list[SanPhamTaiBanGoiY])
@@ -640,7 +669,7 @@ def san_pham_tai_ban_goi_y(
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    _ruot: RuotGia,
+    _cau_hinh: MoCauHinh,
     customer_id: int = Query(...),
     q: str = Query(default=""),
     size: int = Query(default=20, ge=1, le=50),
@@ -674,7 +703,7 @@ def san_pham_tai_ban_chi_tiet(
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    _ruot: RuotGia,
+    _cau_hinh: MoCauHinh,
     customer_id: int = Query(...),
     khach_khac: bool = Query(default=False),
 ) -> dict:
@@ -688,6 +717,8 @@ def san_pham_tai_ban_chi_tiet(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Không tìm thấy sản phẩm tái bản của khách này")
+    if not _xem_chi_tiet(authz, user):
+        row = {**row, "thanh_phans": [ptg_an_tien.cau_hinh_khong_gia(t) for t in row.get("thanh_phans") or []]}
     return row
 
 
@@ -696,7 +727,7 @@ def khuon_cua_khach(
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    _ruot: RuotGia,
+    _cau_hinh: MoCauHinh,
     customer_id: int | None = Query(default=None),
 ) -> list:
     """Khuôn đang dùng của khách đầu phiếu, để tick "Có sẵn". Chưa chọn khách hoặc khách ngoài phạm
@@ -716,24 +747,59 @@ def get_item(
     return _out_theo_quyen(db, _fetch_in_scope(db, p_id, user, authz), user, authz)
 
 
+def _dien_phan_chung(
+    db: Session, p: PhieuTinhGia, out: PhieuTinhGiaOutRutGon, xem_tong: bool,
+) -> None:
+    """Tên khách, người lập và các con số TỔNG của bản không kèm ruột giá. Không có ô "Xem tổng giá vốn" thì
+    xoá sạch số tổng (model đọc thẳng từ ORM nên phải xoá, không phải chờ điền)."""
+    ptg_khach_hang_service.gan_khach_out(db, p, out)
+    _gan_nguoi_lap(db, p, out)
+    if not xem_tong:
+        out.tong_gia_von = out.gia_von_don = None
+        for tp in out.thanh_phans:
+            tp.gia_von_tp = None
+        return
+    # Ba rổ (Nguyên vật liệu · Công đoạn · Giao hàng) chỉ lấy TÊN + TỔNG. `rows`/`columns`
+    # của mỗi rổ mới là diễn giải — không đi kèm.
+    out.nhom_tong = [
+        NhomTongOut(ten=str(g.get("name") or ""), tong=float(g.get("subtotal") or 0))
+        for g in (p.result_json or {}).get("groups") or []
+        if isinstance(g, dict)
+    ]
+
+
+def _out_khai(db: Session, p: PhieuTinhGia, xem_tong: bool) -> PhieuTinhGiaOutKhai:
+    out = PhieuTinhGiaOutKhai.model_validate(p)
+    _dien_phan_chung(db, p, out, xem_tong)
+    out.result = ptg_an_tien.ket_qua_khong_tien(p.result_json)
+    return out
+
+
+def _out_sau_luu(
+    db: Session, p: PhieuTinhGia, user: User, authz: AuthorizationService,
+) -> PhieuTinhGiaOut | PhieuTinhGiaOutKhai:
+    """Phiếu trả về ngay sau khi tạo, sửa, nhân bản: vừa tính lại nên không kèm lời nhắc danh mục đổi."""
+    if _xem_chi_tiet(authz, user):
+        return _out_day_du(db, p)
+    return _out_khai(db, p, _xem_tong(authz, user))
+
+
 def _out_theo_quyen(
     db: Session, p: PhieuTinhGia, user: User, authz: AuthorizationService,
 ) -> PhieuTinhGiaOut | PhieuTinhGiaOutRutGon:
-    """Phiếu như GET trả: đủ ruột giá nếu có "Xem chi tiết giá vốn", không thì bản rút gọn."""
+    """Phiếu như GET trả. Có "Xem chi tiết giá vốn" → đủ. Chỉ có Thao tác → cấu hình để khai, không tiền
+    (`PhieuTinhGiaOutKhai`). Chỉ Xem → bản rút gọn, không cấu hình. Số tổng theo ô "Xem tổng giá vốn"."""
     # Thiếu "Xem chi tiết giá vốn" → KHÔNG dựng `PhieuTinhGiaOut` rồi cắt: dựng rồi cắt là để
-    # ngỏ đường quên cắt một chỗ. Trả thẳng model rút gọn — nó không có field ruột giá để mà lọt.
-    if not authz.can(user, MODULE, "view_cost"):
+    # ngỏ đường quên cắt một chỗ. Trả thẳng model không có field ruột giá để mà lọt.
+    if not _xem_chi_tiet(authz, user):
+        xem_tong = _xem_tong(authz, user)
+        if authz.can(user, MODULE, "create") or authz.can(user, MODULE, "update"):
+            khai = _out_khai(db, p, xem_tong)
+            doi = danh_muc_doi_sau_khi_tinh(db, p)
+            khai.danh_muc_doi = DanhMucDoi(**doi) if doi is not None else None
+            return khai
         rut_gon = PhieuTinhGiaOutRutGon.model_validate(p)
-        ptg_khach_hang_service.gan_khach_out(db, p, rut_gon)
-        _gan_nguoi_lap(db, p, rut_gon)
-        # Ba rổ (Nguyên vật liệu · Công đoạn · Giao hàng) chỉ lấy TÊN + TỔNG. `rows`/`columns`
-        # của mỗi rổ mới là diễn giải — không đi kèm.
-        groups = (p.result_json or {}).get("groups") or []
-        rut_gon.nhom_tong = [
-            NhomTongOut(ten=str(g.get("name") or ""), tong=float(g.get("subtotal") or 0))
-            for g in groups
-            if isinstance(g, dict)
-        ]
+        _dien_phan_chung(db, p, rut_gon, xem_tong)
         return rut_gon
     out = _out_day_du(db, p)
     # Ảnh chụp giữ SỐ, không giữ CÁCH BÀY: đắp lại danh sách cột theo khai báo hiện tại của engine
@@ -763,15 +829,14 @@ def danh_muc_doi(
     return DanhMucDoiOut(danh_muc_doi=DanhMucDoi(**doi) if doi is not None else None)
 
 
-@router.put("/{p_id}", response_model=PhieuTinhGiaOut)
+@router.put("/{p_id}", response_model=None)
 def update_item(
     p_id: int,
     payload: PhieuTinhGiaUpdate,
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "update"))],
-    _ruot: RuotGia,
-) -> PhieuTinhGiaOut:
+) -> PhieuTinhGiaOut | PhieuTinhGiaOutKhai:
     p = _fetch_in_scope(db, p_id, user, authz)
     data = payload.model_dump(exclude_unset=True)
     for field in ("ten_san_pham", "kho_thanh_pham", "so_luong", "ghi_chu"):
@@ -779,7 +844,7 @@ def update_item(
             setattr(p, field, data[field])
     if "thanh_phans" in data:
         chan_giay_song(db, payload.thanh_phans)
-        _ghi_thanh_phans(p, payload.thanh_phans)
+        _ghi_thanh_phans(p, payload.thanh_phans, giu_gia=not _xem_chi_tiet(authz, user))
         _kiem_khuon(db, p)
     db.flush()
     _chan_neu_chuoi_dut(compute_phieu_snapshot(db, p))
@@ -794,7 +859,7 @@ def update_item(
         commit=False,
     )
     # MỘT lần commit: phiếu + báo giá nháp + nhật ký
-    return _out_day_du(db, _commit_roi_nap_lai(db, p))
+    return _out_sau_luu(db, _commit_roi_nap_lai(db, p), user, authz)
 
 
 @router.patch("/{p_id}/khach-hang", response_model=None)
@@ -807,7 +872,7 @@ def chon_khach_hang(
 ) -> PhieuTinhGiaOut | PhieuTinhGiaOutRutGon:
     """Khách, điểm giao, người nhận, ghi chú của phiếu — dải đầu màn phiếu.
 
-    KHÔNG cần "Xem chi tiết giá vốn" (khách hàng không phải ruột giá) và KHÔNG tính lại giá.
+    KHÔNG tính lại giá.
     Khách phải nằm trong phạm vi Khách hàng của người chọn (403). Xong thì mọi báo giá NHÁP của
     phiếu theo ngay; báo giá đã gửi khách giữ nguyên."""
     p = _fetch_in_scope(db, p_id, user, authz)

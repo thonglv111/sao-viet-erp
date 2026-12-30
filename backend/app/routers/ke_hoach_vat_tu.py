@@ -20,6 +20,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..db import get_db
 from ..deps import CurrentUser, get_purchase_service, require_permission
 from ..services.can_doi_cache import bang_can_doi, lay_hoac_tinh, xoa_cache_can_doi
@@ -232,17 +233,26 @@ def _mot_chu_the(payload: GiuChoIn) -> tuple[int | None, int | None]:
     return payload.lsx_id, payload.bai_ghep_id
 
 
+def _ghi_giu(giu, user, action: str, lsx_id: int | None, bai_ghep_id: int | None) -> None:
+    if lsx_id:
+        target, ten, row = f"lsx:{lsx_id}", "Lệnh sản xuất", LsxRepository(giu.db).get(lsx_id)
+    else:
+        target, ten, row = f"bai_ghep:{bai_ghep_id}", "Bài ghép", BaiGhepRepository(giu.db).get(bai_ghep_id)
+    ghi_thao_tac(giu.db, user, action, target, f"{ten} {row.ma}" if row is not None else ten, commit=True)
+
+
 @router.post("/giu-cho/bat", response_model=TheoLenhRow)
 def giu_cho_bat(
     payload: GiuChoIn,
     giu: GiuCho,
-    _user: Annotated[object, Depends(require_permission(MODULE, "update"))],
+    user: Annotated[object, Depends(require_permission(MODULE, "update"))],
 ) -> TheoLenhRow:
     """BẬT giữ chỗ = ĐĂNG KÝ, không phải chụp một lần: giữ được bao nhiêu hay bấy nhiêu, hàng về
     sau thì tự nhặt bù. Đòi quyền `update` vì nó lấy tồn ra khỏi tay người khác."""
     lsx_id, bg_id = _mot_chu_the(payload)
     try:
         giu.bat(lsx_id=lsx_id, bai_ghep_id=bg_id)
+        _ghi_giu(giu, user, "giu_cho_bat", lsx_id, bg_id)
     except GiuChoError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
     return _tra_dong(giu, lsx_id, bg_id)
@@ -252,7 +262,7 @@ def giu_cho_bat(
 def giu_cho_bat_nhieu(
     payload: GiuChoNhieuIn,
     giu: GiuCho,
-    _user: Annotated[object, Depends(require_permission(MODULE, "update"))],
+    user: Annotated[object, Depends(require_permission(MODULE, "update"))],
 ) -> GiuChoNhieuOut:
     """Bật giữ chỗ cho các lệnh/bài đã tick — MỘT lượt nhặt, thứ tự ăn tồn theo hạn sản xuất.
 
@@ -260,7 +270,10 @@ def giu_cho_bat_nhieu(
     """
     chon = [_mot_chu_the(c) for c in payload.chu_the]
     try:
-        return GiuChoNhieuOut(items=giu.bat_nhieu(chon))
+        ra = giu.bat_nhieu(chon)
+        for lsx_id, bg_id in chon:
+            _ghi_giu(giu, user, "giu_cho_bat", lsx_id, bg_id)
+        return GiuChoNhieuOut(items=ra)
     except GiuChoError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
@@ -269,13 +282,14 @@ def giu_cho_bat_nhieu(
 def giu_cho_tat(
     payload: GiuChoIn,
     giu: GiuCho,
-    _user: Annotated[object, Depends(require_permission(MODULE, "update"))],
+    user: Annotated[object, Depends(require_permission(MODULE, "update"))],
 ) -> TheoLenhRow:
     """NHẢ HẾT — không phải hoàn tác. Bật lại có thể chẳng còn gì (lệnh khác đã nhặt mất), nên FE
     phải hỏi trước khi gọi."""
     lsx_id, bg_id = _mot_chu_the(payload)
     try:
         giu.tat(lsx_id=lsx_id, bai_ghep_id=bg_id)
+        _ghi_giu(giu, user, "giu_cho_tat", lsx_id, bg_id)
     except GiuChoError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
     return _tra_dong(giu, lsx_id, bg_id)

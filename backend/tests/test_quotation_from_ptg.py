@@ -6,7 +6,7 @@ Kiểm: tạo báo giá TỪ 1 PTG (dòng = mỗi sản phẩm PhieuThanhPhan, g
 """
 from __future__ import annotations
 
-from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh
+from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh, giay_mau
 from app.db import SessionLocal
 from app.models.customer import Customer, CustomerAddress, CustomerContact
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuTinhGia
@@ -38,7 +38,7 @@ def _seed_ptg(*, so_luong=10_000, products: list[tuple[str, int, int]] | None = 
         db.add(p)
         db.flush()
         for i, (ten, sl, von) in enumerate(products):
-            db.add(PhieuThanhPhan(
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
                 phieu_id=p.id, thu_tu=i, ten=ten, so_luong=sl, gia_von_tp=von,
                 loai_thanh_phan="to_roi",
             ))
@@ -309,7 +309,7 @@ def _replace_ptg_products(pid: int, products: list[tuple[str, int, int]]) -> Non
     try:
         old = db.query(PhieuThanhPhan).filter(PhieuThanhPhan.phieu_id == pid).all()
         for i, (ten, sl, von) in enumerate(products):
-            db.add(PhieuThanhPhan(phieu_id=pid, thu_tu=i, ten=ten, so_luong=sl,
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), phieu_id=pid, thu_tu=i, ten=ten, so_luong=sl,
                                   gia_von_tp=von, loai_thanh_phan="to_roi"))
         db.flush()
         for t in old:
@@ -464,7 +464,7 @@ def _seed_ptg_nhom(nhan: str = "Sách hướng dẫn A5") -> int:
         db.add(p)
         db.flush()
         for i, (ten, von) in enumerate([("Ruột 200 trang", 14_000_000), ("Bìa", 6_000_000)]):
-            db.add(PhieuThanhPhan(
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
                 phieu_id=p.id, thu_tu=i, ten=ten, so_luong=1_200, gia_von_tp=von,
                 loai_thanh_phan="to_roi", nhom_bao_gia=nhan,
             ))
@@ -548,7 +548,7 @@ def _seed_ptg_nhom_dvt(*, dvt_nhom: str | None) -> int:
         db.add(p)
         db.flush()
         for i, (ten, von) in enumerate([("Bìa sách", 4_749_123), ("Ruột sách", 44_805_756)]):
-            db.add(PhieuThanhPhan(
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
                 phieu_id=p.id, thu_tu=i, ten=ten, so_luong=2_000, gia_von_tp=von,
                 loai_thanh_phan="to_roi", don_vi_tinh="cái",
                 nhom_bao_gia="Sách bìa mềm 192 trang", dvt_nhom=dvt_nhom,
@@ -591,7 +591,7 @@ def test_dvt_nhom_khong_dinh_toi_dong_ngoai_nhom(client):
         )
         db.add(p)
         db.flush()
-        db.add(PhieuThanhPhan(
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
             phieu_id=p.id, thu_tu=0, ten="Tờ rơi A5", so_luong=1_000, gia_von_tp=1_000_000,
             loai_thanh_phan="to_roi", don_vi_tinh="tờ", nhom_bao_gia=None, dvt_nhom="cuốn",
         ))

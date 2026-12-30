@@ -183,13 +183,13 @@ gets on that module.
 | `can_edit_salary` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (nhan_su) — SỬA dữ liệu nhạy cảm của hồ sơ (lương/BHXH/bank/nhóm-bậc lương), tách khỏi `can_view_salary` (chỉ xem). Thiếu quyền → các field đó bị BỎ QUA khi ghi (N5). Thêm qua migration 0041. |
 | `can_view_log` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (cham_cong) — XEM tab "Nhật ký chấm công" (từng lượt bấm kèm giờ + toạ độ). Tách khỏi `can_read` (chỉ mở Bảng công tháng) qua migration 0181. |
 | `can_adjust` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (nhan_su · Chấm công) — chấm bù / sửa công qua punch nguồn (`attendance_logs.is_manual`), tách khỏi `can_update`. Thêm qua migration 0015. |
-| `can_approve_exception` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (don_hang_ban · A2) — DUYỆT "đơn đặc thù" (giá trị cao / biên thấp / dưới giá vốn), tách khỏi `can_approve` (= chốt đơn thường). CHỈ Giám đốc; Trưởng phòng KD giữ `_full` nhưng KHÔNG có quyền này. Thêm qua migration 0050. |
+| `can_approve_exception` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (don_hang_ban · A2) — DUYỆT "đơn đặc thù" (giá trị cao / biên thấp / dưới giá vốn), tách khỏi `can_approve` (= chốt đơn thường). CHỈ Giám đốc; Trưởng phòng KD giữ `_full` nhưng KHÔNG có quyền này. Thêm qua migration 0050. Từ 24/12/2026 ở dòng `don_hang_ban` là ô **Sửa, hủy đơn đã chốt**. |
 | `can_set_credit_terms` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (khach_hang) — THIẾT LẬP **chính sách tài chính** khách: hạn mức công nợ + điều khoản thanh toán + **chiết khấu min/max + biên lợi nhuận min/max** (redesign spec-06 v2 mở rộng nghĩa từ "điều khoản tín dụng"). Mọi số tài chính ai cũng XEM; chỉ quyền này mới SỬA. Quyết định "cho nợ/chiết khấu bao nhiêu" bàn NGOÀI ĐỜI — quyền chỉ gate ai NHẬP, KHÔNG phải bước duyệt. Thiếu quyền → các field tài chính bị BỎ QUA khi ghi (giữ nguyên / về default an toàn). Bật qua `_full` (GĐ/GĐ KD/TP KD). Thêm qua migration 0059. |
 | `can_record_deposit` | `Boolean` → `BOOLEAN` | — | no | `false` | **ĐÃ BỎ** (13/10/2026, mg 0407) — từng là quyền chi tiết "Ghi phiếu thu cọc" của don_hang_ban. Thu cọc trên đơn nay hỏi Phiếu thu → Tạo; vai đang bật được mg 0407 cấp Phiếu thu → Chỉnh sửa. Cột còn trong DB (thêm qua mg 0067) nhưng model không còn khai, không ai đọc. |
 | `can_assign_work` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (san_xuat) — tổ trưởng **GÁN thợ** vào công đoạn (`routing_step`) của lệnh đã phát. Người được gán mới hứng việc; chỉ vai có cờ này (hoặc scope department/all, hoặc trưởng tổ) mới thấy TOÀN BỘ lệnh của tổ + nút gán. Thêm qua migration 0081. |
 | `can_record_output` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (san_xuat, Lát 2) — tổ trưởng **GHI SẢN LƯỢNG** đạt/hỏng cho bước của tổ (bảng `san_luong`, record-only, cộng dồn). Thêm qua migration 0087. |
 | `can_handover` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (san_xuat, Lát 2) — tổ trưởng **BÀN GIAO** số sang tổ kế + **XÁC NHẬN NHẬN** (bảng `ban_giao`, 2 con dấu, lệch được). Thêm qua migration 0087. |
-| `can_request` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (kho) — **TẠO ĐỀ NGHỊ** nhập/xuất. Tách khỏi `can_create` (= lập PHIẾU): người đề nghị không lập phiếu, thủ kho lập phiếu nhưng không tự đề nghị cho mình. Thêm qua migration 0092. |
+| `can_request` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (kho) — **TẠO ĐỀ NGHỊ** nhập/xuất. Tách khỏi `can_create` (= lập PHIẾU): người đề nghị không lập phiếu, thủ kho lập phiếu nhưng không tự đề nghị cho mình. Thêm qua migration 0092. Ở dòng `don_hang_ban` là ô **Xuất hàng** (Kỹ thuật bấm, mg 0537). |
 | `can_view_stock` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (kho) — **XEM SỐ TỒN**. Thiếu quyền chỉ thấy đèn tín hiệu 4 màu, không thấy con số: người đề nghị biết "sắp hết" mà không lộ số liệu tồn. Thêm qua migration 0092. |
 | `can_view_cost` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (kho) — **XEM GIÁ VỐN** và giá trị tồn. Tồn ai cũng xem được, giá vốn chỉ Kế toán + BGĐ. Thiếu quyền → API ẩn đơn giá/thành tiền và bản in cũng bỏ 2 cột đó. Thêm qua migration 0092. |
 | `can_set_threshold` | `Boolean` → `BOOLEAN` | — | no | `false` | Quyền chi tiết (kho) — **KHAI NGƯỠNG** tồn / tối đa (`stock_thresholds`). Tách khỏi `can_update` vì đổi ngưỡng là đổi toàn bộ hệ cảnh báo mua hàng, không phải sửa dữ liệu thường. Thêm qua migration 0092. |
@@ -212,6 +212,7 @@ gets on that module.
 | `can_confirm_output` | `Boolean` → `BOOLEAN` | — | no | `false` | Dòng quyền theo tổ (mg 0302) — **Xác nhận sản lượng**: chia sản lượng (tính, chốt, mở lại, bù trừ, loại trừ chấm công) · bàn giao/nhận · hỗ trợ chéo. |
 | `can_warehouse` | `Boolean` → `BOOLEAN` | — | no | `false` | Dòng quyền theo tổ (mg 0302) — **Kho**: đề nghị vật tư · xác nhận nhận vật tư · yêu cầu nhập kho · huỷ phần chưa nhận. |
 | `can_close_short` | `Boolean` → `BOOLEAN` | — | no | `false` | **Đóng lệnh thiếu** (mg 0382) — ô chi tiết của dòng `kcs` (mg 0383, 09/10/2026): đóng nhóm thành phẩm khi còn cảnh báo (chưa kiểm · chưa gửi kho · thiếu số · việc dở) và mở lại nhóm đã đóng. Dòng khác không dùng. |
+| `can_view_cost_total` | `Boolean` → `BOOLEAN` | — | no | `false` | **Xem tổng giá vốn** (mg 0554, 29/12/2026) — ô chi tiết của dòng `tinh_gia_thanh`: cột Giá vốn, Đơn giá và thẻ tổng của phiếu tính giá. `can_view_cost` của dòng này là xem chi tiết từng dòng, bật thì ô này bật theo. Dòng khác không dùng. |
 
 **Keys & indexes**
 
@@ -693,6 +694,7 @@ Phiếu tính giá nguồn** (báo giá không soạn tay). Giá vốn đóng b�
 | `margin_percent` | `Numeric(5,2)` | — | no | `0` | % biên lợi nhuận dòng. |
 | `selling_price` | `Numeric(15,2)` | — | no | `0` | Giá bán dòng (trước VAT). |
 | `gia_go_tay` | `Boolean` | — | no | `false` | Giá bán do sale GÕ TAY, không theo markup (migration `0364`). Màn báo giá giữ trạng thái "Gõ tay" + nút "Về theo markup" sau khi tải lại; sửa markup dòng đó là về false. Tạo phiên bản mới chép theo. |
+| `thieu_giay` | `Boolean` | — | no | `false` | Giá vốn của dòng chưa có tiền giấy, chụp cùng lúc với `total_cost_snapshot` (migration `0550`). Cổng duyệt báo giá đọc cờ này nên phiếu tính giá sửa sau không đổi lý do của báo giá đã qua nháp. Báo giá thương mại luôn false. |
 | `unit_price` | `Numeric(15,2)` | — | no | `0` | Đơn giá bán /sp. |
 | `discount_amount` | `Numeric(15,2)` | — | no | `0` | Chiết khấu dòng. |
 | `discount_percent` | `Numeric(7,4)` | — | yes | — | % chiết khấu người soạn GÕ, trên giá bán trước kê (migration `0440`, 23/10/2026). > 0 ⇒ gõ tay giá bán, đổi markup, đổi vốn/SL thì CK chạy theo %; 0 ⇒ CK gõ số tiền, giữ nguyên tiền; NULL = dòng trước 0440, suy % từ `discount_amount ÷ selling_price`. Tạo phiên bản mới chép theo. |
@@ -794,7 +796,7 @@ data. Duyệt bản in + tiến độ SX = luồng NGOÀI hệ thống (không l
 | `ordered_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Đóng dấu lúc chốt đơn (P4). |
 | `ordered_by` | `Integer` → `INTEGER` | **FK→users.id** | yes | — | Người chốt đơn. |
 | `san_xuat_released_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Sale bấm "Chuyển xuống sản xuất" (sau chốt, đủ cọc) → đơn vào hàng chờ kế hoạch. NULL = chưa chuyển (migration `0078`). |
-| `nguoi_lam_lenh_id` | `Integer` → `INTEGER` | **FK→users.id** (ON DELETE CASCADE) | yes | — | Người được giao làm lệnh cho đơn ở Hàng chờ tiếp nhận (08/11/2026). NULL = Chưa giao. Người không có ô Giao đơn chỉ thấy và chỉ tạo lệnh cho đơn có cột này là mình; lệnh tạo ra lấy người này làm người phụ trách (migration `0456`). |
+| `nguoi_lam_lenh_id` | `Integer` → `INTEGER` | **FK→users.id** (ON DELETE CASCADE) | yes | — | **DEPRECATED 23/12/2026** (cùng `giao_lam_lenh_at`, `nguoi_giao_lam_lenh_id`, `nguoi_lam_lenh_mo_at`): người phụ trách gắn vào từng lệnh ở `lsx`; chỉ còn đọc khi tạo lệnh cho đơn đã giao kiểu cũ. Trước đó: Người được giao làm lệnh cho đơn ở Hàng chờ tiếp nhận (08/11/2026). NULL = Chưa giao. Người không có ô Giao đơn chỉ thấy và chỉ tạo lệnh cho đơn có cột này là mình; lệnh tạo ra lấy người này làm người phụ trách (migration `0456`). |
 | `giao_lam_lenh_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc giao (hoặc giao lại) gần nhất (migration `0456`). |
 | `nguoi_giao_lam_lenh_id` | `Integer` → `INTEGER` | **FK→users.id** (ON DELETE CASCADE) | yes | — | Người bấm Giao, server lấy từ tài khoản (migration `0456`). |
 | `nguoi_lam_lenh_mo_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Lúc người được giao mở đơn lần đầu sau lần giao gần nhất; NULL = chưa mở (chấm đỏ). Giao lại thì xoá về NULL (migration `0456`). |
@@ -2155,7 +2157,6 @@ vật tư/dịch vụ, dùng để chọn vào phiếu yêu cầu mua hàng.
 | `credit_days`    | `Integer` → `INTEGER`                                  | —      | yes  | —              | ĐỊNH MỨC công nợ = số NGÀY cho nợ từ ngày giao; dùng suy hạn trả của đợt giao. `0` = trả ngay · `NULL` = CHƯA đặt hạn (đợt giao không vào cột Quá hạn). Migration 0168. |
 | `debt_cutoff_day` | `Integer` → `INTEGER` | — | yes | — | Cách tính hạn trả của NCC: `NULL` = từ ngày hoá đơn (chưa có thì ngày nhận) + `credit_days`; 1–31 = **chốt công nợ hằng tháng** ngày đó (31 = cuối tháng, tháng ngắn rơi về ngày cuối) ⇒ hạn = mốc chốt gần nhất không sớm hơn ngày hoá đơn + `credit_days`. Điều khoản thuộc NCC, đơn mua không có điều khoản riêng. Sửa chỉ áp cho đợt ghi từ đó — đợt cũ đã chụp hạn vào `purchase_deliveries.due_date`. Migration 0415 dời từ `purchase_requests.debt_cutoff_day`. |
 | `status`         | `String(16)` → `VARCHAR(16)`                           | —      | no   | `"active"`     | Trạng thái `active`/`inactive`.                      |
-| `lam_khuon` | `Boolean` → `BOOLEAN` | — | no | `false` | Nhà làm khuôn (tick ở màn Nhà cung cấp). Dòng khuôn chỉ mua của nhà có cờ này và không đòi bảng giá; giấy, vật tư chỉ mua của nhà không tick. Mg 0517. |
 | `nhom_misa` | `String(255)` → `VARCHAR(255)` | — | yes | — | Cột "Nhóm KH, NCC" của danh sách NCC MISA — chỉ để xuất trả lại; khác `supplier_group` (nhóm của phần mềm). Mg 0491. |
 | `chi_nhanh_misa` | `String(255)` → `VARCHAR(255)` | — | yes | — | Cột "Chi nhánh" của danh sách NCC MISA — chỉ để xuất trả lại. Mg 0491. |
 | `note`           | `Text` → `TEXT`                                        | —      | yes  | —              | Ghi chú.                                             |
@@ -4506,7 +4507,7 @@ Từ mg `0514` (12/12/2026) một bước có nhiều khuôn ở bảng `phieu_t
 
 ### `purchase_requests`
 
-**Purpose:** Thu mua — phiếu mua hàng (PMH) gửi Kế toán duyệt. One row = 1 PMH.
+**Purpose:** Thu mua — phiếu mua hàng (PMH) gửi duyệt theo Quy trình duyệt. One row = 1 PMH.
 
 **Tất cả cột:** `id`, `code`, `status`, `supplier_id`, `purpose`, `needed_date`, `expected_receipt_date`, `created_by_user_id`, `submitted_at`, `approved_by_user_id`, `approved_at`, `note`, `created_at`, `updated_at`.
 
@@ -4698,7 +4699,10 @@ Từ mg `0514` (12/12/2026) một bước có nhiều khuôn ở bảng `phieu_t
 | `routing_goc_json` | `JSON` | — | yes | — | Ảnh chụp routing LÚC TẠO lệnh (list rút gọn: `ten`·`nhom`·`loai_buoc`). CHỈ để cảnh báo "routing đã đổi so với bài tính giá" — không dùng tính lại gì. |
 | `may_id` | `Integer` | IX | yes | — | Soft → `may_thiet_bi.id` — máy in dự kiến. |
 | `trang_thai` | `String(20)` | — | no | `nhap` | `nhap` → `cho_bo_sung` → `san_sang` → `da_lap_ke_hoach` (routing khóa) → `da_phat_hanh` (thả xuống xưởng) ⇄ `da_dong` (KCS đóng/mở lại). |
-| `nguoi_phu_trach_id` | `Integer` | IX | yes | — | Soft → `users.id` — người kế hoạch phụ trách lệnh. |
+| `nguoi_phu_trach_id` | `Integer` | IX | yes | — | Soft → `users.id` — người phụ trách lệnh. **NULL = Chưa giao** (23/12/2026): không còn tính thay bằng `created_by`; phạm vi Của tôi / Cả phòng chỉ xét cột này. |
+| `giao_luc` | `DateTime(timezone=True)` | — | yes | — | Lúc giao (hoặc giao lại) lệnh gần nhất (mg `0531`). Lệnh cũ lấy `orders.giao_lam_lenh_at`, thiếu thì `created_at`. |
+| `nguoi_giao_id` | `Integer` | — | yes | — | Soft → `users.id` — người bấm Giao, máy chủ lấy từ tài khoản (mg `0531`). |
+| `phu_trach_mo_luc` | `DateTime(timezone=True)` | — | yes | — | Lúc người được giao mở lệnh lần đầu sau lần giao gần nhất; NULL = còn chấm "chưa mở" (mg `0531`, lệnh cũ điền sẵn). |
 | `ghi_chu` | `Text` | — | yes | — | Ghi chú kế hoạch. |
 | `created_by` | `Integer` | — | yes | — | Soft → `users.id`. |
 | `created_at` | `DateTime(timezone=True)` | — | no | now | |
@@ -4708,7 +4712,7 @@ Từ mg `0514` (12/12/2026) một bước có nhiều khuôn ở bảng `phieu_t
 | `giay_chot_boi_id` | `Integer` | — | yes | — | **Không còn dùng từ 18/10/2026** (khâu tổ Cắt chốt giấy đã gỡ, giấy nằm ở bước nào thì bước đó lấy; giữ cột, không đọc không ghi). Soft → `users.id` — người chốt (mg 0356). |
 | `nguon_giay` | `String(12)` | — | yes | — | Nguồn giấy của lệnh (mg 0446): `to_in` (tờ đúng khổ in, không thêm bước) · `to_nguyen` (thêm Tề giấy in) · `cuon` (thêm Cắt giấy cuộn + Tề) · `mua` (chỉ còn ở lệnh cũ). Từ 12/11/2026 dẫn xuất từ khổ đang lấy ở khối Vật liệu đầu vào (phương án điểm cao nhất hoặc người đổi); kho trống thì `to_in`, việc mua để Kế hoạch vật tư lo. NULL = lệnh cũ / không giấy. |
 
-**Tất cả cột:** `id`, `ma`, `loai`, `lsx_goc_id`, `ten`, `order_id`, `order_line_id`, `quote_version_id`, `phieu_thanh_phan_id`, `so_luong_dat`, `don_vi_tinh`, `so_to_ke_hoach`, `so_to_nguyen`, `so_con`, `ban_giao_at`, `han_giao_khach`, `han_hoan_thanh_sx`, `is_rush`, `giu_cho_bat`, `quy_cach_json`, `routing_goc_json`, `may_id`, `trang_thai`, `nguoi_phu_trach_id`, `ghi_chu`, `created_by`, `created_at`, `updated_at`, `giay_chot_cach`, `giay_chot_luc`, `giay_chot_boi_id`, `nguon_giay`.
+**Tất cả cột:** `id`, `ma`, `loai`, `lsx_goc_id`, `ten`, `order_id`, `order_line_id`, `quote_version_id`, `phieu_thanh_phan_id`, `so_luong_dat`, `don_vi_tinh`, `so_to_ke_hoach`, `so_to_nguyen`, `so_con`, `ban_giao_at`, `han_giao_khach`, `han_hoan_thanh_sx`, `is_rush`, `giu_cho_bat`, `quy_cach_json`, `routing_goc_json`, `may_id`, `trang_thai`, `nguoi_phu_trach_id`, `ghi_chu`, `created_by`, `created_at`, `updated_at`, `giay_chot_cach`, `giay_chot_luc`, `giay_chot_boi_id`, `nguon_giay`, `giao_luc`, `nguoi_giao_id`, `phu_trach_mo_luc`.
 
 - Indexes hiệu năng: `ix_lsx_sap_xep` trên `(created_at DESC, id DESC)` và `ix_lsx_trang_thai_sx` trên `(trang_thai, created_at DESC, id DESC)` — cắt trang bảng Kế hoạch SX khỏi phải sắp xếp cả bảng (mg `0315_index_bang_lenh`, thay cho `ix_lsx_created_at` / `ix_lsx_trang_thai_created_at` của mg 0217 đã bị xoá). Riêng Postgres còn `ix_lsx_ma_trgm` / `ix_lsx_ten_trgm` (GIN `gin_trgm_ops`, cần extension `pg_trgm`, mg 0217) để ô tìm kiếm `ILIKE '%…%'` không quét toàn bảng. Tất cả là index THUẦN hiệu năng, migration tạo/xoá kiểu best-effort (lỗi thì bỏ qua, không chặn deploy).
 
@@ -4844,7 +4848,7 @@ Trả về BA số bằng cách thay `toc_do` bằng `toc_do_max` / `toc_do` / `
 | `thu_tu` | `Integer` | — | no | 0 | |
 | `hoan_tat_luc` | `DateTime(tz)` | — | yes | — | Lúc bấm Hoàn tất (không chờ thêm hàng): công việc trên lệnh coi là xong. |
 | `hoan_tat_boi_id` | `Integer` | soft → `users` | yes | — | |
-| `hao_hut` | `Numeric(18,3)` | — | yes | — | Đã giao (quy đổi) − đạt − hỏng, chụp lúc Hoàn tất; trọn gói NULL. |
+| `hao_hut` | `Numeric(18,3)` | — | yes | — | Đã giao (quy đổi) − đạt − hỏng, chụp lúc Hoàn tất; trọn gói so số đặt. |
 | `huy_luc` | `DateTime(tz)` | — | yes | — | Chép từ đơn khi đơn huỷ. |
 
 ### `tgc_phieu_giao`
@@ -4894,7 +4898,7 @@ Trả về BA số bằng cách thay `toc_do` bằng `toc_do_max` / `toc_do` / `
 | `ma` | `String(32)` | **U**, idx | no | — | Mã `GN26-0001`. |
 | `don_id` | `Integer` | FK `tgc_don` RESTRICT, idx | no | — | |
 | `nhan_luc` | `DateTime(tz)` | — | no | now | |
-| `nguoi_nhan_id` | `Integer` | soft → `users` | yes | — | Server gán; không được là người đã lập phiếu giao của đơn (cấu hình `TGC_CHAN_NGUOI_GIAO_TU_NHAN`). |
+| `nguoi_nhan_id` | `Integer` | soft → `users` | yes | — | Server gán từ tài khoản. |
 | `ghi_chu` | `Text` | — | yes | — | |
 | `huy_luc` | `DateTime(tz)` | — | yes | — | |
 | `huy_boi_id` | `Integer` | soft → `users` | yes | — | |
@@ -5000,6 +5004,25 @@ Dòng GIẤY (`hang_loai='giay'`) ghi mã + khổ + số tờ nguyên, không c�
 
 ---
 
+### `bai_ghep_dinh_kem`
+
+**Purpose:** Tệp đính kèm của MỘT bài ghép, trước hết là file bình thật (28/12/2026). Bytes nằm trong kho file (`san-xuat/bai-ghep/<bai_ghep_id>/…`), đọc qua `/api/files` có kiểm quyền `san_xuat`. Bảng mới, `create_all` tự tạo.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `SERIAL` | **PK** | no | auto | Surrogate PK. |
+| `bai_ghep_id` | `Integer` → `INTEGER` | FK→`bai_ghep.id` (CASCADE), IX | no | — | Bài sở hữu tệp. Xoá bài ⇒ xoá dòng và dọn object trong kho. |
+| `ten_tep` | `String(255)` → `VARCHAR(255)` | — | no | — | Tên đã làm sạch để hiện. |
+| `file_url` | `String(500)` → `VARCHAR(500)` | — | no | — | `/api/files/san-xuat/bai-ghep/…`. |
+| `content_type` | `String(100)` → `VARCHAR(100)` | — | yes | — | Kiểu trình duyệt gửi lên, để màn biết tệp nào là ảnh. |
+| `kich_thuoc` | `Integer` → `INTEGER` | — | no | `0` | Số byte, tối đa 50MB/tệp. |
+| `nguoi_tai_id` | `Integer` → `INTEGER` | — | yes | — | Soft → `users.id`, máy chủ chốt từ tài khoản. |
+| `tai_luc` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | now (UTC) | Lúc tải lên. |
+
+**Tất cả cột:** `id`, `bai_ghep_id`, `ten_tep`, `file_url`, `content_type`, `kich_thuoc`, `nguoi_tai_id`, `tai_luc`.
+
+---
+
 ### `vat_tu_giu_cho`
 
 **Purpose:** GIỮ CHỖ vật tư — phần tồn kho đã có **chủ**, chưa xuất nhưng không ai khác lấy được. Chủ dự án chốt 17/08/2026: *lệnh phải giữ được vật tư thì mới được xếp lịch.*
@@ -5065,6 +5088,10 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 | `giay_chot_luc` | `DateTime(timezone=True)` | — | yes | — | **Không còn dùng từ 18/10/2026** (khâu tổ Cắt chốt giấy đã gỡ, giấy nằm ở bước nào thì bước đó lấy; giữ cột, không đọc không ghi). Lúc tổ Cắt chốt (mg 0356). Gỡ chốt ⇒ NULL. |
 | `giay_chot_boi_id` | `Integer` | — | yes | — | **Không còn dùng từ 18/10/2026** (khâu tổ Cắt chốt giấy đã gỡ, giấy nằm ở bước nào thì bước đó lấy; giữ cột, không đọc không ghi). Soft → `users.id` — người chốt (mg 0356). |
 | `nguon_giay` | `String(12)` | — | yes | — | Nguồn giấy của BÀI (mg 0447, spec 2026-10-24-chuan-bi-giay §8), cùng bốn giá trị `lsx.nguon_giay`; chọn theo tồn tự do trên giấy + khổ in + khổ nguyên của bài lúc tạo bài / thêm / bỏ thành viên. Lệnh thành viên dựng Cắt giấy cuộn / Tề giấy in theo nguồn này; bài gộp In thì các bước đó gộp thành bước chung đứng trước In chung. NULL = bài cũ / bài chưa chọn giấy. |
+| `giay_kho_rong` | `Integer` | — | yes | — | Khổ giấy bài đang lấy ở kho (mg `0552`): rộng tờ hoặc rộng cuộn, mm. NULL = chưa chọn. |
+| `giay_kho_dai` | `Integer` | — | yes | — | Chiều dài tờ đang lấy, mm; `0` = lấy cuộn. |
+| `giay_kho_tay` | `Boolean` | — | no | `false` | Người chọn tay khổ đang lấy; `false` = máy chọn phương án điểm cao nhất. |
+| `tach_sau_cong_doan_id` | `Integer` | — | yes | — | Công đoạn cuối còn chạy chung (mg `0532`, spec 2026-12-23 mục 6.2). NULL = tự động: chung từ In qua các bước khớp liên tiếp, tới hết bước đầu tiên đổi từ tờ sang con; người chọn tách ngay sau In thì lưu mã công đoạn In. Soft → `cong_doan.id`. |
 
 > **Derived, KHÔNG lưu cột** (engine `bai_ghep_service` tính lúc đọc): số tờ tốt = `max_i(ceil(lsx.so_luong_dat / so_con_tren_to))` · sản lượng dự kiến/dư mỗi thành viên · tổng tờ cấp = số tờ tốt + hao hụt · hạn in muộn nhất = `min(han_hoan_thanh_sx)` · % tờ dùng (fill).
 
@@ -5076,7 +5103,7 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 
 - Một `bai_ghep` có nhiều `bai_ghep_thanh_vien` (cascade delete). Các FK danh mục (`giay_id`, `may_id`) là MỀM.
 
-**Tất cả cột:** `id`, `ma`, `ten`, `han_hoan_thanh_sx`, `is_rush`, `nguoi_phu_trach_id`, `trang_thai`, `giu_cho_bat`, `giay_id`, `kho_in_dai`, `kho_in_rong`, `may_id`, `hao_hut_setup`, `hao_hut_chay`, `ghi_chu`, `created_by`, `created_at`, `updated_at`, `giay_chot_cach`, `giay_chot_luc`, `giay_chot_boi_id`, `nguon_giay`.
+**Tất cả cột:** `id`, `ma`, `ten`, `han_hoan_thanh_sx`, `is_rush`, `nguoi_phu_trach_id`, `trang_thai`, `giu_cho_bat`, `giay_id`, `giay_kho_rong`, `giay_kho_dai`, `giay_kho_tay`, `kho_in_dai`, `kho_in_rong`, `may_id`, `hao_hut_setup`, `hao_hut_chay`, `ghi_chu`, `created_by`, `created_at`, `updated_at`, `giay_chot_cach`, `giay_chot_luc`, `giay_chot_boi_id`, `nguon_giay`, `tach_sau_cong_doan_id`.
 
 ---
 
@@ -5208,6 +5235,29 @@ Trước đó bảng cân đối **chỉ đọc**, tồn không thuộc về ai:
 - Nhiều `bai_ghep_cong_doan_vat_tu` thuộc một `bai_ghep_cong_doan` (cascade delete, `order_by` `thu_tu`). FK danh mục `vat_tu_id` là MỀM — snapshot mã/tên/đơn vị chịu trách nhiệm hiển thị.
 
 **Tất cả cột:** `id`, `bai_ghep_cong_doan_id`, `vat_tu_id`, `vat_tu_ma_snapshot`, `vat_tu_ten_snapshot`, `don_vi_snapshot`, `so_luong`, `thu_tu`.
+
+---
+
+### `bai_ghep_cong_doan_khuon`
+
+**Purpose:** Khuôn của bước chung (bế chung, ép kim chung), cùng dạng `lsx_cong_doan_khuon` (spec 2026-12-23 mục 6.4).
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `SERIAL` | **PK** | no | auto | Surrogate PK. |
+| `buoc_id` | `Integer` | FK→`bai_ghep_cong_doan.id` (CASCADE), IX | no | — | Bước chung dùng khuôn. |
+| `khuon_be_id` | `Integer` | IX | no | — | Soft → `khuon_be.id`. |
+| `thu_tu` | `Integer` | — | no | `0` | Thứ tự người chọn. |
+
+**Keys & indexes**
+
+- Primary key: `id`. Foreign keys: `buoc_id` FK→`bai_ghep_cong_doan.id` (on delete CASCADE). Unique: `(buoc_id, khuon_be_id)` = `uq_bai_ghep_buoc_khuon`. Indexes: `buoc_id`, `khuon_be_id`.
+
+**Relationships**
+
+- Một `bai_ghep_cong_doan` có nhiều `bai_ghep_cong_doan_khuon` (cascade delete, `order_by` `thu_tu`).
+
+**Tất cả cột:** `id`, `buoc_id`, `khuon_be_id`, `thu_tu`.
 
 ---
 
@@ -5514,13 +5564,14 @@ Chỉ chép ba thứ đổi được qua một lần cập nhật lịch: máy +
 | `nguon_cong_viec_id` | `Integer` FK→`san_xuat_cong_viec.id` | — | no | — | Công việc nguồn (LSX/công đoạn cấp đầu vào). |
 | `dich_cong_viec_id` | `Integer` FK→`san_xuat_cong_viec.id` | — | no | — | Công việc đích = bước ghép. |
 | `ty_le_ghep` | `Numeric(18,6)` | — | yes | — | Tỷ lệ ghép (gợi ý từ đơn/bài tính giá, sửa trước phát hành). |
+| `he_so_chia` | `Numeric(18,9)` | — | yes | — | Cạnh toả bài ghép (mg `0534`): hệ số chia số ra của bước chung cho nhánh. ≥ 1 = số con của lệnh (1 khi nhánh nhận nguyên tờ); < 1 = tỷ lệ con của lệnh trên tổng con (con → con). NULL = gói cũ. |
 | `don_vi_nguon` | `String(40)` | — | yes | — | Đơn vị nguồn. |
 | `don_vi_dich` | `String(40)` | — | yes | — | Đơn vị đích. |
 | `quy_tac_quy_doi` | `String(120)` | — | yes | — | Quy tắc quy đổi. |
 | `so_luong_yeu_cau` | `Numeric(18,3)` | — | yes | — | Số lượng yêu cầu (sau quy đổi). |
 | `created_at` | `DateTime(timezone=True)` | — | no | now (UTC) | |
 
-**Tất cả cột:** `id`, `goi_id`, `phien_ban_so`, `nhom_id`, `nguon_cong_viec_id`, `dich_cong_viec_id`, `ty_le_ghep`, `don_vi_nguon`, `don_vi_dich`, `quy_tac_quy_doi`, `so_luong_yeu_cau`, `created_at`.
+**Tất cả cột:** `id`, `goi_id`, `phien_ban_so`, `nhom_id`, `nguon_cong_viec_id`, `dich_cong_viec_id`, `ty_le_ghep`, `he_so_chia`, `don_vi_nguon`, `don_vi_dich`, `quy_tac_quy_doi`, `so_luong_yeu_cau`, `created_at`.
 
 ---
 
@@ -5666,9 +5717,10 @@ hoạt động trên một công việc; cho phép nhiều dòng `removed` để
 | `department_id` | `Integer` | IX | yes | — | Tổ GỐC của người lúc ghi (soft-ref `departments.id`) — tab Sản lượng lọc mục "người của tổ đi làm ở tổ khác" theo cột này. |
 | `la_ho_tro` | `Boolean` | — | no | `false` | Người ngoài danh sách được giao của việc (thường là người tổ khác sang giúp) — tổ thêm lúc ghi hoặc sửa số. |
 | `so_luong` | `Numeric(18,3)` | — | yes | — | Số làm được của riêng người này (18/11/2026, mg `0486`, chỉ In Hà Phương bật `san_luong_tung_nguoi`). Lần ghi có cột này thì tốt của lần ghi = tổng cột của mọi người. Trống = lần ghi theo số tổng (Sao Việt Nhật, lần ghi cũ). |
+| `hong` | `Numeric(18,3)` | — | yes | — | Số HỎNG của riêng người này (17/12/2026, mg `0529`, màn Sản xuất tại xưởng khi bật cả `san_xuat_tai_xuong` lẫn `san_luong_tung_nguoi`). Lần ghi có cột này thì hỏng của lần ghi = tổng cột của mọi người. Trống = lần ghi không có số hỏng từng người (lần cũ). |
 | `created_at` | `DateTime(timezone=True)` | — | no | now (UTC) | |
 
-**Tất cả cột:** `id`, `batch_id`, `employee_id`, `department_id`, `la_ho_tro`, `so_luong`, `created_at`.
+**Tất cả cột:** `id`, `batch_id`, `employee_id`, `department_id`, `la_ho_tro`, `so_luong`, `hong`, `created_at`.
 
 ---
 
@@ -6364,6 +6416,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `quyet_dinh_xem_luc` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Người TẠO đã xem QUYẾT ĐỊNH (duyệt/từ chối/kho hủy) lúc nào — NULL = chưa xem ⇒ nuôi badge "yêu cầu của tôi vừa được quyết" (so `duyet_luc > coalesce(quyet_dinh_xem_luc, epoch)`). Mirror `decision_seen_at` báo giá. Thêm qua mig `0188`. |
 | `created_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | now (UTC) | Khi tạo. |
 | `updated_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | now/onupdate | Sửa lần cuối. |
+| `phieu_giao_hang_id` | `Integer` → `INTEGER` | **IX** | yes | — | Đề nghị của phiếu giao hàng (soft ref, mg 0544): một đề nghị xuất chung cho mọi đơn trong phiếu. |
 
 **Keys & indexes**
 
@@ -6535,6 +6588,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `link_loai` | `String(40)` → `VARCHAR(40)` | — | yes | — | Đích điều hướng: `kho_inbox` (Hộp yêu cầu/thủ kho) · `kho_mine` (màn Yêu cầu/người tạo). NULL = không nhảy. |
 | `link_id` | `Integer` → `INTEGER` | — | yes | — | Id đối tượng đích (request_id). |
 | `read_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | yes | — | Thời điểm ĐỌC (bấm vào). NULL = chưa đọc ⇒ tính vào badge chuông. |
+| `da_xoa` | `Boolean` → `BOOLEAN` | — | no | `false` | Người nhận đã xóa khỏi Hộp thư và chuông (mg 0542). |
 | `created_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | **IX** | no | now (UTC) | Khi tạo. Sắp mới nhất trước. |
 
 **Keys & indexes**
@@ -6566,6 +6620,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `ghi_chu` | `String(500)` → `VARCHAR(500)` | — | yes | — | Ghi chú. |
 | `created_at` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | no | now (UTC) | Khi lập. |
 | `xuat_luc` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | yes | — | Lúc lượt sang `da_xuat`. |
+| `phieu_giao_hang_id` | `Integer` → `INTEGER` | **IX** | yes | — | Phiếu giao hàng chứa lượt này (soft ref, mg 0544). |
 
 **Relationships:** một lượt có nhiều `luot_xuat_thuong_mai_dong`. Do `create_all` dựng.
 
@@ -6658,7 +6713,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | Column | Type | Keys | Null | Default | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | `Integer` → `INTEGER` | **PK** | no | auto | Khoá. |
-| `order_id` | `Integer` → `INTEGER` | **FK→orders.id** (CASCADE), **IX** | no | — | Đơn bán của lần xuất. |
+| `order_id` | `Integer` → `INTEGER` | **FK→orders.id** (CASCADE), **IX** | yes | — | Đơn bán của lần xuất. Trống khi cách giao ghi cho cả phiếu giao hàng nhiều đơn (mg 0544). |
 | `stock_request_id` | `Integer` → `INTEGER` | **IX** | yes | — | Đơn sản xuất: yêu cầu XUẤT kho của lần xuất (soft ref). |
 | `luot_xuat_tm_id` | `Integer` → `INTEGER` | **IX** | yes | — | Đơn thương mại: lượt xuất (soft ref → `luot_xuat_thuong_mai.id`). |
 | `ma_lan_xuat` | `String(40)` → `VARCHAR(40)` | — | yes | — | Mã lần xuất hiện cho người dùng (mã yêu cầu kho hoặc mã lượt), chép lúc ghi. |
@@ -6670,6 +6725,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `ma_van_don` | `String(64)` → `VARCHAR(64)` | — | yes | — | Giao dịch vụ: mã vận đơn, không bắt buộc. |
 | `nguoi_chon_id` | `Integer` → `INTEGER` | **FK→users.id** (CASCADE) | yes | — | Người chọn cách giao, máy chủ ghi từ tài khoản. |
 | `created_at` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | no | now (UTC) | Khi ghi. |
+| `phieu_giao_hang_id` | `Integer` → `INTEGER` | **IX** | yes | — | Phiếu giao hàng của lần giao (soft ref, mg 0544). Cước ghi một lần cho cả phiếu. |
 
 **Tất cả cột:** `id`, `order_id`, `stock_request_id`, `luot_xuat_tm_id`, `ma_lan_xuat`, `loai`, `nguoi_giao_id`, `xe_id`, `don_vi_vc_id`, `tien_cuoc`, `ma_van_don`, `nguoi_chon_id`, `created_at`.
 
@@ -6722,6 +6778,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `kho_dai` | `Integer` → `INTEGER` | — | no | `0` | **Khổ** mm (mg 0349): cạnh DÀI của tờ; cuộn luôn 0. 0 = không có. |
 | `lo_goc_id` | `Integer` → `INTEGER` | — | yes | — | **Lô gốc của hàng khách trả về** (mg 0401): yêu cầu nhập trả của Giao hàng tách dòng theo lô gốc đã xuất; ghi sổ chép sang `stock_lots.lo_goc_id` ⇒ lô trả về thuộc họ lô gốc, nhận giá gốc kế toán gõ sau. Soft ref `stock_lots.id`. NULL với mọi yêu cầu khác. |
 | `quy_doi` | `Numeric(16,6)` → `NUMERIC(16, 6)` | — | yes | — | **Tỷ lệ quy đổi khai lúc mua** (mg 0522): 1 `dvt` (thùng) = `quy_doi` đơn vị gốc (kg). Chỉ dòng yêu cầu NHẬP sinh từ đợt giao của vật tư khác mua theo đơn vị không đổi được về ĐVT chính; chép từ `purchase_request_lines.quy_doi`. NULL = chưa khai, thủ kho gõ số nhập kho lúc lập phiếu. |
+| `phieu_giao_hang_dong_id` | `Integer` → `INTEGER` | **IX** | yes | — | Dòng phiếu giao hàng mà dòng này xuất cho (soft ref `phieu_giao_hang_dong.id`, mg 0544). Trống ở đề nghị không qua phiếu giao. |
 
 **Keys & indexes**
 
@@ -6963,6 +7020,46 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 > đúng quy trình xưởng đang chạy. Bản đầu dựng bảng `delivery_issue_requests` song song với
 > nút *Duyệt* riêng, ĐÃ XOÁ: kho không có bước duyệt (bỏ 06/08/2026), họ **lập phiếu**.
 
+### `phieu_giao_hang`
+
+**Purpose:** đầu phiếu giao hàng (bản cài tắt Giao hàng): gộp nhiều đơn cùng khách, cùng kho, một đề nghị xuất. Bên dưới mỗi đơn vẫn một yêu cầu giao và một chuyến (đơn thương mại: một lượt xuất). Chỉ lưu trạng thái phiếu tự sở hữu; trạng thái sau khi gửi kho tính từ phiếu kho và hóa đơn. Mg 0544 tạo một phiếu cho mỗi lần xuất đã có.
+
+| Column | Type | Keys | Null | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | auto | Khoá. |
+| `ma` | `String(30)` → `VARCHAR(30)` | **U**, **IX** | no | — | Số phiếu `PGH…`. |
+| `customer_id` | `Integer` → `INTEGER` | **IX** | yes | — | Khách (soft ref). Một phiếu một khách; trống ở dữ liệu cũ không gắn khách. |
+| `kho_id` | `Integer` → `INTEGER` | **FK→kho_hang.id**, **IX** | yes | — | Kho xuất. Một phiếu một kho; trống ở dữ liệu cũ chưa ghi kho. |
+| `ngay_giao` | `Date` → `DATE` | **IX** | no | — | Ngày giao. |
+| `dia_chi` | `String(500)` → `VARCHAR(500)` | — | no | `''` | Địa chỉ giao, chụp lại lúc lập. |
+| `nguoi_nhan` | `String(255)` → `VARCHAR(255)` | — | yes | — | Người nhận. |
+| `sdt_nguoi_nhan` | `String(30)` → `VARCHAR(30)` | — | yes | — | Số điện thoại người nhận. |
+| `bien_so_xe` | `String(30)` → `VARCHAR(30)` | — | yes | — | Biển số xe. |
+| `ghi_chu` | `String(1000)` → `VARCHAR(1000)` | — | yes | — | Ghi chú cho kho. |
+| `in_khong_tien` | `Boolean` → `BOOLEAN` | — | no | `false` | Không dùng nữa từ 28/12/2026, mẫu in chọn lúc in. Giữ vì migration dựng phiếu cũ còn ghi vào. |
+| `trang_thai` | `String(16)` → `VARCHAR(16)` | **IX** | no | `nhap` | `nhap` · `cho_duyet` · `bi_tra_lai` · `da_gui_kho` · `da_huy`. Có CHECK. |
+| `ly_do_huy` | `String(500)` → `VARCHAR(500)` | — | yes | — | Lý do hủy. |
+| `nguoi_lap_id` | `Integer` → `INTEGER` | **FK→users.id** (CASCADE), **IX** | yes | — | Người lập, máy chủ ghi từ tài khoản. |
+| `nguoi_xac_nhan_id` | `Integer` → `INTEGER` | **FK→users.id** (CASCADE) | yes | — | Người bấm xác nhận. |
+| `xac_nhan_luc` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | yes | — | Giờ xác nhận. |
+| `ban_sua` | `Integer` → `INTEGER` | — | no | `1` | Số bản sửa: lưu bằng bản cũ thì bị báo. |
+| `created_at` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | no | now (UTC) | Khi lập. |
+| `updated_at` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | no | now/onupdate | Sửa lần cuối. |
+
+### `phieu_giao_hang_dong`
+
+**Purpose:** một mặt hàng giao của phiếu. Ruột và bìa của một sản phẩm là một dòng, đứng tên dòng đầu cụm.
+
+| Column | Type | Keys | Null | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | auto | Khoá. |
+| `phieu_id` | `Integer` → `INTEGER` | **FK→phieu_giao_hang.id** (CASCADE), **IX** | no | — | Phiếu. |
+| `order_id` | `Integer` → `INTEGER` | **FK→orders.id**, **IX** | no | — | Đơn bán. |
+| `order_line_id` | `Integer` → `INTEGER` | **FK→order_lines.id**, **IX** | no | — | Dòng đơn đầu cụm. |
+| `so_luong` | `Integer` → `INTEGER` | — | no | — | Số giao, > 0. |
+| `thu_tu` | `Integer` → `INTEGER` | — | no | `0` | Thứ tự dòng trên phiếu. |
+| `gio_len_xe` | `DateTime(timezone=True)` → `TIMESTAMPTZ` | — | yes | — | Lúc tick đã lên xe. |
+
 ### `delivery_requests`
 
 **Purpose:** Yêu cầu giao hàng — MỘT ĐỢT giao của một đơn hàng bán. Một đơn đẻ nhiều yêu cầu.
@@ -6984,6 +7081,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `created_by` | `Integer` → `INTEGER` | **FK→users.id**, **IX** | yes | — | Người lập yêu cầu. |
 | `created_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | `utcnow()` | Thời điểm tạo. |
 | `updated_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | `utcnow()` (onupdate) | Lần sửa cuối. |
+| `phieu_giao_hang_id` | `Integer` → `INTEGER` | **IX** | yes | — | Phiếu giao hàng chứa yêu cầu này (soft ref `phieu_giao_hang.id`, mg 0544). Chỉ có ở bản cài tắt Giao hàng. |
 
 ### `delivery_request_lines`
 
@@ -7035,6 +7133,7 @@ không phải toàn cục — bản PDF có dấu là của đúng bản đó.
 | `created_by` | `Integer` → `INTEGER` | **FK→users.id**, **IX** | yes | — | Người lên kế hoạch chuyến này. |
 | `created_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | `utcnow()` | Thời điểm lập kế hoạch. |
 | `updated_at` | `DateTime(timezone=True)` → `DATETIME` / `TIMESTAMPTZ` | — | no | `utcnow()` (onupdate) | Lần sửa cuối. |
+| `phieu_giao_hang_id` | `Integer` → `INTEGER` | **IX** | yes | — | Phiếu giao hàng của chuyến (soft ref, mg 0544). |
 
 ### `delivery_trip_lines`
 
@@ -7269,6 +7368,30 @@ mọi người thấy được, lọc theo ô quyền + phòng; dòng đích dan
 
 ---
 
+### `thong_bao_da_doc`
+
+**Purpose:** dòng thông báo một người đã đọc RIÊNG trong Hộp thư, ngoài mốc đã xem theo kênh ở `module_notification_reads`. Chưa đọc = mới hơn mốc của kênh và không có dòng ở bảng này, hoặc dòng có `chua_doc`. Dòng có `da_xoa` là tin người đó đã xóa.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | `Integer` → `INTEGER` | **PK**, **FK→users.id** | no | — | Người đã đọc. |
+| `thong_bao_id` | `Integer` → `INTEGER` | **PK**, **FK→module_notifications.id** | no | — | Dòng thông báo đã đọc. |
+| `da_xoa` | `Boolean` → `BOOLEAN` | — | no | `false` | Người này đã xóa tin: ẩn khỏi Hộp thư, chuông và số chưa đọc của riêng họ; người khác vẫn thấy (mg 0542). |
+| `chua_doc` | `Boolean` → `BOOLEAN` | — | no | `false` | Người này đánh dấu lại là chưa đọc: tính là chưa đọc kể cả khi cũ hơn mốc của kênh, tới khi họ đọc hoặc bấm Đọc hết (mg 0543). |
+
+**Keys & indexes**
+
+- Primary key: (`user_id`, `thong_bao_id`).
+- Foreign keys: `user_id FK→users.id` (`CASCADE`), `thong_bao_id FK→module_notifications.id` (`CASCADE`).
+
+**Relationships**
+
+- Một người có nhiều dòng đã đọc; xoá người hay xoá thông báo thì dòng đi theo.
+
+**Tất cả cột:** `user_id`, `thong_bao_id`.
+
+---
+
 ## Tài sản cố định & Công cụ dụng cụ (kế toán)
 
 Sổ tài sản của phòng Kế toán: ghi tăng → bảng khấu hao/phân bổ từng tháng (tính tại chỗ, KHÔNG
@@ -7492,6 +7615,247 @@ tính lại từ đây tới hết tháng trước.
 
 ---
 
+
+## Quy trình duyệt tự cấu hình
+
+Bộ máy ở `app/services/duyet/`. Chứng từ trỏ bằng cặp (`loai`, `ban_ghi_id`). Thiết kế: `docs/superpowers/specs/2026-12-24-quy-trinh-duyet-design.md`. Quyền cấu hình `quy_trinh_duyet` (mg `0538`).
+
+### `duyet_luong`
+
+**Purpose:** Luồng duyệt của một loại chứng từ: bật tắt và bản đang dùng. Một dòng = một loại.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `loai` | `String` → `VARCHAR(48)` | **U** | no | Khóa loại chứng từ (`bao_gia`, `don_mua_hang`, `nghi_phep`…) |
+| `bat` | `Boolean` → `BOOLEAN` | — | no | Công tắc Cần duyệt |
+| `ban_hien_tai` | `Integer` → `INTEGER` | — | no | `so_ban` đang dùng; 0 = chưa lưu sơ đồ |
+| `tao_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc tạo |
+| `sua_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc sửa gần nhất |
+
+### `duyet_luong_ban`
+
+**Purpose:** Một bản đã lưu của luồng, không sửa sau khi lưu. Lượt đang chạy giữ bản của nó.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `luong_id` | `Integer` → `INTEGER` | **FK→duyet_luong.id** | no | Luồng |
+| `so_ban` | `Integer` → `INTEGER` | — | no | Số bản 1, 2, 3… |
+| `so_do` | `JSON` → `JSON` | — | no | Sơ đồ JSON schema 2 (`services/duyet/so_do.py`) |
+| `nguoi_luu_id` | `Integer` → `INTEGER` | — | yes | users.id người lưu |
+| `luu_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc lưu |
+
+Chỉ mục và khoá: `uq_duyet_luong_ban` duy nhất (luong_id, so_ban).
+
+### `duyet_nhat_ky_luong`
+
+**Purpose:** Thay đổi của luồng không sinh bản mới (bật, tắt Cần duyệt), cho tab Nhật ký.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `luong_id` | `Integer` → `INTEGER` | **FK→duyet_luong.id** | no | Luồng |
+| `viec` | `String` → `VARCHAR(32)` | — | no | Việc đã làm (`bat`, `tat`) |
+| `gia_tri` | `String` → `VARCHAR(64)` | — | yes | Giá trị kèm theo |
+| `nguoi_id` | `Integer` → `INTEGER` | — | yes | users.id người làm |
+| `luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc làm |
+
+Chỉ mục và khoá: `ix_duyet_nhat_ky_luong` (luong_id, luc).
+
+### `duyet_luot`
+
+**Purpose:** Một lần gửi duyệt của một chứng từ. Một dòng = một vòng.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `loai` | `String` → `VARCHAR(48)` | — | no | Khóa loại chứng từ |
+| `ban_ghi_id` | `Integer` → `INTEGER` | — | no | id chứng từ ở bảng của loại đó (không FK) |
+| `vong` | `Integer` → `INTEGER` | — | no | Lần gửi thứ mấy của chứng từ |
+| `so` | `String` → `VARCHAR(64)` | — | yes | Mã chứng từ lúc gửi |
+| `luong_id` | `Integer` → `INTEGER` | — | yes | duyet_luong.id; NULL = không theo luồng |
+| `luong_ban_id` | `Integer` → `INTEGER` | — | yes | duyet_luong_ban.id đã chạy |
+| `ten_luong` | `String` → `VARCHAR(200)` | — | yes | Tên luồng lúc gửi |
+| `anh_chup` | `JSON` → `JSON` | — | no | JSON các bước kèm thiết lập, người duyệt chụp lúc gửi, tiến độ từng bước, người đứng tên |
+| `duong_di` | `JSON` → `JSON` | — | yes | JSON đường đã đi trên sơ đồ: ô, nhánh, giá trị đã đọc |
+| `buoc` | `Integer` → `INTEGER` | — | yes | Bước thấp nhất đang chạy; NULL khi đã kết thúc |
+| `buoc_dang_cho` | `JSON` → `JSON` | — | yes | JSON danh sách bước đang chờ (song song) |
+| `trang_thai` | `String` → `VARCHAR(16)` | — | no | `running`, `approved`, `returned`, `rejected`, `withdrawn`, `cancelled` |
+| `nguoi_gui_id` | `Integer` → `INTEGER` | — | no | users.id người gửi |
+| `gui_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc gửi |
+| `ket_thuc_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc kết thúc |
+| `buoc_tra_ve` | `Integer` → `INTEGER` | — | yes | Bước đã trả về người lập, để gửi lại tiếp từ đó |
+| `bao_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc đã báo người gửi kết quả; NULL = lượt quét gửi bù |
+
+Chỉ mục và khoá: `ix_duyet_luot_nguoi_gui` (nguoi_gui_id, gui_luc); `ix_duyet_luot_trang_thai` (trang_thai, bao_luc); `uq_duyet_luot_vong` duy nhất (loai, ban_ghi_id, vong).
+
+### `duyet_viec`
+
+**Purpose:** Việc duyệt: một người ở một bước của một lượt, gồm cả hỏi ý kiến, thêm người, chuyển.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `luot_id` | `Integer` → `INTEGER` | **FK→duyet_luot.id** | no | Lượt duyệt |
+| `loai` | `String` → `VARCHAR(48)` | — | no | Khóa loại chứng từ |
+| `ban_ghi_id` | `Integer` → `INTEGER` | — | no | id chứng từ |
+| `buoc` | `Integer` → `INTEGER` | — | no | Vị trí bước trong lượt |
+| `lan` | `Integer` → `INTEGER` | — | no | Bước chạy lại sau khi bị trả về thì tăng |
+| `nguoi_id` | `Integer` → `INTEGER` | — | no | users.id người giữ việc |
+| `kieu` | `String` → `VARCHAR(16)` | — | no | `original`, `after`, `with`, `transfer`, `consult`, `escalate` |
+| `cha_id` | `Integer` → `INTEGER` | — | yes | Việc mà bước thêm treo vào |
+| `nguoi_them_id` | `Integer` → `INTEGER` | — | yes | Người đã thêm |
+| `uy_quyen_tu_id` | `Integer` → `INTEGER` | — | yes | Người được làm thay (ủy quyền) |
+| `trang_thai` | `String` → `VARCHAR(16)` | — | no | `pending`, `waiting`, `queued`, `approved`, `rejected`, `transferred`, `agreed`, `disagreed`, `notNeeded`, `cancelled` |
+| `y_kien` | `Text` → `TEXT` | — | yes | Ý kiến hoặc lý do |
+| `tu_dong` | `String` → `VARCHAR(16)` | — | yes | Hệ thống quyết: `previousLevel`, `overdue` |
+| `quyet_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc quyết |
+| `han_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Hạn |
+| `nhac_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc cần nhắc |
+| `da_nhac_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc đã nhắc |
+| `qua_han_xu_ly_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc lượt quét đã xử lý quá hạn |
+| `bao_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc đã báo người giữ việc |
+| `tao_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc tạo |
+
+Chỉ mục và khoá: `ix_duyet_viec_ban_ghi` (loai, ban_ghi_id); `ix_duyet_viec_bao` (trang_thai, bao_luc); `ix_duyet_viec_han` (trang_thai, han_luc); `ix_duyet_viec_luot` (luot_id); `ix_duyet_viec_nguoi` (nguoi_id, trang_thai); `ix_duyet_viec_nhac` (trang_thai, nhac_luc).
+
+### `duyet_uy_quyen`
+
+**Purpose:** Ủy quyền duyệt: từ lúc đến lúc, việc của A giao cho X. Một bậc.
+
+| Column | Type (SQLAlchemy → Postgres) | Key | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` | **PK** | no | Khoá |
+| `tu_nguoi_id` | `Integer` → `INTEGER` | — | no | users.id người giao |
+| `den_nguoi_id` | `Integer` → `INTEGER` | — | no | users.id người nhận |
+| `bat_dau` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Bắt đầu |
+| `ket_thuc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Kết thúc |
+| `cac_loai` | `JSON` → `JSON` | — | yes | JSON danh sách loại chứng từ; NULL = mọi loại |
+| `chuyen_viec_cu` | `Boolean` → `BOOLEAN` | — | no | Việc đang chờ lúc bắt đầu cũng chuyển |
+| `nguoi_tao_id` | `Integer` → `INTEGER` | — | no | users.id người lập |
+| `tao_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | no | Lúc lập |
+| `da_bat_dau_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc đã bắt đầu (chuyển việc, báo người nhận) |
+| `huy_luc` | `DateTime` → `TIMESTAMP WITH TIME ZONE` | — | yes | Lúc hủy |
+
+Chỉ mục và khoá: `ix_duyet_uy_quyen_bat_dau` (da_bat_dau_luc, bat_dau); `ix_duyet_uy_quyen_den` (den_nguoi_id, ket_thuc); `ix_duyet_uy_quyen_tu` (tu_nguoi_id, ket_thuc).
+
+## Phân việc
+
+Chứng từ xong khâu này thì thành việc của khâu sau (`services/phan_viec/`). Bảng do `create_all` dựng.
+
+### `phan_viec_khau`
+
+**Purpose:** Cấu hình một khâu phân việc. Một dòng = một khâu đã có người sửa; chưa có dòng là đang bật, không hạn.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `INTEGER` | **PK** | no | auto-increment | Khoá chính |
+| `khau` | `String` → `VARCHAR(40)` / `VARCHAR(40)` | U | no | — | Khoá khâu trong `services/phan_viec/khau.py` |
+| `bat` | `Boolean` → `BOOLEAN` / `BOOLEAN` | — | no | `True` | Khâu có sinh việc không |
+| `han_chia_gio` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | Hạn chia (giờ); rỗng là không nhắc |
+| `han_lam_gio` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | Hạn làm (giờ); rỗng là không nhắc |
+| `so_ban` | `Integer` → `INTEGER` / `INTEGER` | — | no | `0` | Số bản đang dùng |
+| `nguoi_sua_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người sửa gần nhất |
+| `sua_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc sửa |
+
+Không có chỉ mục riêng.
+
+### `phan_viec_khau_ban`
+
+**Purpose:** Một lần lưu cấu hình khâu, không sửa sau khi lưu.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `INTEGER` | **PK** | no | auto-increment | Khoá chính |
+| `khau_id` | `Integer` → `INTEGER` / `INTEGER` | FK→phan_viec_khau.id | no | — | Khâu |
+| `so_ban` | `Integer` → `INTEGER` / `INTEGER` | — | no | — | Số bản |
+| `noi_dung` | `JSON` → `JSON` / `JSON` | — | no | — | Cấu hình lúc lưu |
+| `nguoi_luu_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người lưu |
+| `luu_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc lưu |
+
+Chỉ mục và khoá: duy nhất `uq_phan_viec_khau_ban` (khau_id, so_ban).
+
+### `phan_viec_nhan`
+
+**Purpose:** Vai nhận việc lập một loại chứng từ (khai ở Vai trò và quyền). Một dòng = một loại chứng từ.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `INTEGER` | **PK** | no | auto-increment | Khoá chính |
+| `loai_chung_tu` | `String` → `VARCHAR(48)` / `VARCHAR(48)` | U | no | — | Loại chứng từ phải lập |
+| `vai_id` | `Integer` → `INTEGER` / `INTEGER` | FK→roles.id | no | — | Vai nhận |
+| `cach` | `String` → `VARCHAR(16)` / `VARCHAR(16)` | — | no | — | `chia` (trưởng phòng chia), `nhan` (ai rảnh thì nhận), `mot_nguoi` |
+| `nguoi_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id khi cách là `mot_nguoi` |
+| `so_ban` | `Integer` → `INTEGER` / `INTEGER` | — | no | `1` | Số bản, chặn hai người ghi đè |
+| `nguoi_sua_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người sửa |
+| `sua_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc sửa |
+
+Chỉ mục và khoá: `ix_phan_viec_nhan_vai_id` (vai_id).
+
+### `phan_viec_so`
+
+**Purpose:** Còn lại của một việc ở lần đo gần nhất, để danh sách việc không đo lại từng chứng từ.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `viec_id` | `Integer` → `INTEGER` / `INTEGER` | **PK**, FK→phan_viec.id | no | — | Việc |
+| `con` | `Numeric` → `NUMERIC(18, 4)` / `NUMERIC(18, 4)` | — | no | `0` | Còn lại: số lượng, số món, số dòng; khâu thu chi là số tiền |
+| `tien` | `BigInteger` → `BIGINT` / `BIGINT` | — | yes | — | Tiền còn lại, chỉ ở khâu có tiền |
+| `da` | `Numeric` → `NUMERIC(18, 4)` / `NUMERIC(18, 4)` | — | yes | — | Đã làm; trống ở khâu theo chứng từ hay theo tiền (mg 0540) |
+| `don_vi` | `String` → `VARCHAR(32)` / `VARCHAR(32)` | — | yes | — | Đơn vị tính khi mọi món cùng một đơn vị (mg 0540) |
+
+### `phan_viec_do_lai`
+
+**Purpose:** Chứng từ mà phép đo việc bị lỗi lúc lưu. Chứng từ vẫn lưu; lượt quét đo lại rồi xóa dòng.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `INTEGER` | **PK** | no | auto-increment | Khoá chính |
+| `loai` | `String` → `VARCHAR(48)` / `VARCHAR(48)` | — | no | — | Loại chứng từ nguồn; `users` là người cần đưa việc về hàng |
+| `ban_ghi_id` | `Integer` → `INTEGER` / `INTEGER` | — | no | — | Id chứng từ (không FK) |
+| `loi` | `Text` → `TEXT` / `TEXT` | — | yes | — | Lỗi lần đo gần nhất |
+| `so_lan` | `Integer` → `INTEGER` / `INTEGER` | — | no | `0` | Số lượt quét đo lại mà vẫn lỗi |
+| `tao_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc lỗi lần đầu |
+
+Chỉ mục và khoá: duy nhất `uq_phan_viec_do_lai` (loai, ban_ghi_id).
+
+### `phan_viec`
+
+**Purpose:** Một việc: lập một chứng từ từ một chứng từ nguồn, cả hay vài dòng.
+
+| Column | Type (SQLAlchemy → SQLite / Postgres) | Key | Null | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `id` | `Integer` → `INTEGER` / `INTEGER` | **PK** | no | auto-increment | Khoá chính |
+| `khau` | `String` → `VARCHAR(40)` / `VARCHAR(40)` | — | no | — | Khoá khâu |
+| `khau_ban_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | Bản cấu hình khâu lúc sinh việc |
+| `loai_nguon` | `String` → `VARCHAR(48)` / `VARCHAR(48)` | — | no | — | Loại chứng từ nguồn |
+| `nguon_id` | `Integer` → `INTEGER` / `INTEGER` | — | no | — | Id chứng từ nguồn (không FK) |
+| `nguon_so` | `String` → `VARCHAR(64)` / `VARCHAR(64)` | — | yes | — | Mã nguồn lúc sinh việc |
+| `loai_dich` | `String` → `VARCHAR(48)` / `VARCHAR(48)` | — | no | — | Loại chứng từ phải lập |
+| `dong_ids` | `JSON` → `JSON` / `JSON` | — | yes | — | Dòng nguồn khi chia theo món; rỗng là cả chứng từ |
+| `trang_thai` | `String` → `VARCHAR(16)` / `VARCHAR(16)` | — | no | `cho` | `cho`, `da_giao`, `xong`, `huy` |
+| `vai_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | Vai đang giữ hàng chờ |
+| `hang_cho` | `String` → `VARCHAR(16)` / `VARCHAR(16)` | — | yes | — | `chia` hoặc `nhan` |
+| `nguoi_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người được giao |
+| `nguoi_giao_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người giao |
+| `seq` | `Integer` → `INTEGER` / `INTEGER` | — | no | `0` | Tăng mỗi lần việc đổi chỗ |
+| `den_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc việc tới |
+| `giao_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Lúc giao |
+| `han_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Hạn đang chạy |
+| `bao_tiep_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Lúc tới nấc báo thứ hai |
+| `nhac_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Đã nhắc lúc |
+| `bao_cap_tren_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Đã báo nấc hai lúc |
+| `phieu_loai` | `String` → `VARCHAR(48)` / `VARCHAR(48)` | — | yes | — | Loại chứng từ đã lập từ việc |
+| `phieu_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | Id chứng từ đã lập |
+| `nguoi_xong_id` | `Integer` → `INTEGER` / `INTEGER` | — | yes | — | users.id người làm xong |
+| `xong_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Lúc xong |
+| `huy_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | yes | — | Lúc hủy |
+| `ghi_chu` | `Text` → `TEXT` / `TEXT` | — | yes | — | Lý do trả lại |
+| `tao_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc tạo |
+| `sua_luc` | `DateTime` → `DATETIME` / `TIMESTAMP WITH TIME ZONE` | — | no | — | Lúc sửa |
+
+Chỉ mục và khoá: `ix_phan_viec_bao_tiep` (trang_thai, bao_tiep_luc); `ix_phan_viec_han` (trang_thai, han_luc); `ix_phan_viec_nguoi` (nguoi_id, trang_thai); `ix_phan_viec_nguon` (loai_nguon, nguon_id); `ix_phan_viec_phieu` (phieu_loai, phieu_id); `ix_phan_viec_vai` (vai_id, trang_thai).
 
 ## Template for a new table (copy when adding one)
 

@@ -1,9 +1,9 @@
 // Điều kiện hiển thị của ngăn đơn hàng bán (tách 18/10/2026 để thử được riêng — lỗi #53, #54).
 
-/** Nút "Hủy đơn": máy chủ đòi ô SỬA đơn (`don_hang_ban.update`) cho cả đơn nháp lẫn đơn đã chốt.
- *  Trước đó đơn đã chốt đặt cứng là được ⇒ người chỉ có Xem thấy nút, điền lý do xong mới ăn 403. */
-export function duocHuyDon(status: string, canUpdate: boolean): boolean {
-  return canUpdate && (status === "draft" || status === "ordered");
+/** Nút "Hủy đơn": đơn nháp theo ô Sửa đơn; đơn đã chốt theo ô "Sửa, hủy đơn đã chốt" (24/12/2026, Kinh
+ *  doanh chỉ thao tác lúc còn nháp). Cùng luật với máy chủ `require_quyen_huy_don`. */
+export function duocHuyDon(status: string, canUpdate: boolean, suaDaChot: boolean): boolean {
+  return status === "draft" ? canUpdate : status === "ordered" && suaDaChot;
 }
 
 /** Trạng thái chặng Sản xuất. Danh sách lệnh đọc riêng (`api.lsx.list`) đòi quyền xem lệnh; người

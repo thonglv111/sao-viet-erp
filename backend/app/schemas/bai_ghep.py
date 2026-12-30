@@ -9,138 +9,12 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from .lsx import VatLieuDauVaoOut
+
 
 # ============================ Request ============================
-class TaoBaiGhepIn(BaseModel):
-    lsx_ids: list[int] = Field(default_factory=list)
-
-
-class ThemThanhVienIn(BaseModel):
-    lsx_ids: list[int] = Field(default_factory=list)
-
-
-class SuaThanhVienIn(BaseModel):
-    # `con/tờ` CHỈ GHI NHẬN (người bình bài bằng phần mềm khác), nhưng là khoá chia mọi thứ sau
-    # điểm toả — sản lượng từng lệnh và phần giấy đều chia theo con.
-    so_con_tren_to: int
-
-
-class GopBuocIn(BaseModel):
-    """Gộp N bước CÙNG công đoạn ở N lệnh thành một lượt chạy chung."""
-
-    step_keys: list[str] = Field(default_factory=list)
-
-
-class UngVienGopIn(BaseModel):
-    """Đang chọn những bước này thì còn gộp thêm được bước nào (canvas hỏi trước khi cho bấm)."""
-
-    step_keys: list[str] = Field(default_factory=list)
-
-
-class BuocChungUpdateIn(BaseModel):
-    """Kế hoạch của lượt chạy chung. Số lượng/hao/thời lượng KHÔNG có ở đây — chúng là dẫn xuất."""
-
-    department_id: int | None = None
-    may_id: int | None = None
-    loai_buoc: str | None = None
-    # SỐ GIỜ KẾ HOẠCH của lượt chung khi nó là bước TỔ (mg `0319`) — ô gõ tay, nhận số lẻ (4,5
-    # giờ), 0 hợp lệ. Thay chỗ `so_nhan_cong_tieu_chuan` · `piece_rate_id` · `nang_suat` ·
-    # `don_vi_nang_suat` gỡ 18/09/2026 cùng tầng đầu việc và logic kíp (mg `0320`, `0321`).
-    so_gio_ke_hoach: float | None = None
-    # Hai ô gõ được: chuẩn bị + tốc độ vẫn kế thừa SỐNG từ máy (2026-08-04).
-    phat_sinh_phut: float | None = None
-    # Chờ kỹ thuật của lượt chạy chung (mục B) — lúc gộp lấy MỨC LỚN NHẤT của các bước gộp làm mặc
-    # định (cả bài chờ theo lệnh khô lâu nhất), người lập kế hoạch sửa đè được. Không chiếm máy.
-    so_luot_chay: int | None = None
-    ghi_chu: str | None = None
-    vat_tus: list[dict] | None = None
-
-
-class BaiGhepUpdateIn(BaseModel):
-    giay_id: int | None = None
-    kho_in_dai: int | None = None
-    kho_in_rong: int | None = None
-    may_id: int | None = None
-    hao_hut_setup: int | None = None
-    hao_hut_chay: int | None = None
-    ghi_chu: str | None = None
-
-
-class BaiGhep2UpdateIn(BaiGhepUpdateIn):
-    ten: str = ""
-    # `han_hoan_thanh_sx` gỡ 08/11/2026: gửi lên thì bị bỏ qua.
-    is_rush: bool = False
-    nguoi_phu_trach_id: int | None = None
-
-
 class TrangThaiIn(BaseModel):
     trang_thai: str
-
-
-# ============================ Hàng chờ ghép ============================
-class HangChoGhepItem(BaseModel):
-    lsx_id: int
-    ma: str
-    ten: str | None = None
-    so_luong_dat: int = 0
-    don_vi_tinh: str | None = None
-    so_con: int = 1
-    han_hoan_thanh_sx: date | None = None
-    #: Hạn giao khách — bài: SỚM NHẤT của các lệnh con (thay hạn SX đã gỡ 08/11/2026).
-    han_giao_khach: date | None = None
-    is_rush: bool = False
-    order_id: int | None = None
-    customer_name: str | None = None
-    giay_id: int | None = None
-    giay_ten: str | None = None
-    gsm: int | None = None
-    so_mau_a: int | None = None
-    so_mau_b: int | None = None
-    quy_cach_in: str | None = None
-    kho_tp: str | None = None
-    kho_in: str | None = None
-
-
-class HangChoGhepOut(BaseModel):
-    items: list[HangChoGhepItem]
-    total: int
-    #: Số lệnh KHỚP MỌI BỘ LỌC nhưng bị giấu vì đang giữ chỗ vật tư.
-    #:
-    #: Có con số này thì màn nói được vì sao một lệnh biến mất. Không có thì người ghép đi tìm
-    #: LSX26-0005 mà không thấy, và không phân biệt nổi ba lý do khác nhau: chưa sẵn sàng · là ruột
-    #: sách · đang giữ chỗ. Chỉ lý do thứ ba là thứ họ tự gỡ được.
-    so_giu_cho: int = 0
-
-
-# ============================ Danh sách bài ghép ============================
-class BaiGhepListItem(BaseModel):
-    id: int
-    ma: str
-    ten: str = ""
-    han_hoan_thanh_sx: date | None = None
-    #: Hạn giao khách — bài: SỚM NHẤT của các lệnh con (thay hạn SX đã gỡ 08/11/2026).
-    han_giao_khach: date | None = None
-    is_rush: bool = False
-    nguoi_phu_trach_id: int | None = None
-    nguoi_phu_trach_ten: str | None = None
-    trang_thai: str
-    so_lsx: int = 0
-    giay_ten: str | None = None
-    kho_in: str | None = None
-    so_to_tot: int = 0            # TỜ IN cần — sản phẩm của lượt in chung
-    tong_to: int = 0
-    # Hao của các LƯỢT CHUNG, tra ở bậc số tờ của bài. Tên phải khớp khoá service trả
-    # (`hao_de_xuat`) — khai lệch một chữ là pydantic lọc mất và cột luôn hiện 0.
-    hao_de_xuat: int = 0
-    to_nguyen_can: int = 0        # giấy phải LĨNH KHO = tờ in + hao lượt chung (khác tờ in!)
-    so_buoc_chung: int = 0        # 0 = chưa gộp gì, mới chỉ là N lệnh rời
-    han_in_muon_nhat: date | None = None
-    so_canh_bao: int = 0
-
-
-class BaiGhepListOut(BaseModel):
-    items: list[BaiGhepListItem]
-    total: int
 
 
 # ============================ Chi tiết ============================
@@ -165,11 +39,8 @@ class ThanhVienOut(BaseModel):
     ty_le_giay: float = 0
     san_luong_du_kien: int = 0
     du: int = 0
-    # D3: gợi ý con/tờ — trần theo khổ (ước lượng) + mức cân sản lượng để bớt dư. `service` đã
-    # tính từ lâu nhưng THIẾU ở đây nên Pydantic nuốt im lặng: frontend nhận `undefined`, nút
-    # "dùng gợi ý" không bao giờ hiện. Thêm field mới phải đi hết dict → schema → type TS.
+    # Trần con/tờ theo khổ (ước lượng). Thêm field mới phải đi hết dict → schema → type TS.
     con_toi_da: int = 0
-    con_goi_y: int = 0
     giay_id: int | None = None
     giay_ten: str | None = None
     so_mau_a: int | None = None
@@ -274,15 +145,6 @@ class VatTuHieuLucOut(BaseModel):
     items: list[VatTuHieuLucNhom] = Field(default_factory=list)
 
 
-class NguoiPhuTrachOption(BaseModel):
-    id: int
-    ten: str
-
-
-class NguoiPhuTrachOptionsOut(BaseModel):
-    items: list[NguoiPhuTrachOption] = Field(default_factory=list)
-
-
 # ============================ Sơ đồ (dẫn xuất) ============================
 # Routing ĐẦY ĐỦ của từng lệnh + các bước NGƯỜI đã khai là chạy chung. Không lưu cạnh nào: hình
 # tụ-rồi-toả rơi ra từ phép co nút trên đồ thị phụ thuộc sẵn có.
@@ -372,6 +234,13 @@ class SoDoBuocChung(BaseModel):
     # ⚠️ `khoan_rate_id` · `khoan_ten` · `khoan_chon_duoc` GỠ 18/09/2026 (mg `0320`) cùng bước lệnh:
     #    lượt chung thôi chọn đầu việc — việc khoán chọn LÚC GHI MẺ ở bàn tổ.
     vat_tus: list[dict] = Field(default_factory=list)
+    khuon_ids: list[int] = Field(default_factory=list)
+    #: Khuôn ĐANG chọn (mã, tên, cỡ) để bảng có chữ ngay; danh sách chọn chỉ tải khi mở ngăn bước.
+    khuons: list[dict] = Field(default_factory=list)
+    # Bộ phận chọn được + loại khuôn bước cần: chỉ trang bài trong Lệnh sản xuất điền.
+    bo_phan_chon: list[dict] = Field(default_factory=list)
+    requires_tooling: bool = False
+    tooling_types: list[str] = Field(default_factory=list)
     # Lượng TÍNH SẴN cho mọi vật tư theo lượt chung này — cùng hợp đồng `{vat_tu_id, so_luong,
     # dien_giai, ly_do}` với bước lệnh. Món chưa tính ra được vẫn có mặt với `so_luong=None` kèm
     # lý do, để drawer nói được "vì sao trống" thay vì im lặng.
@@ -424,7 +293,89 @@ class SoDoOut(BaseModel):
     ngoai: list[SoDoNgoai] = Field(default_factory=list)
 
 
-class UngVienGopOut(BaseModel):
-    """`step_key → gộp thêm vào được không, không thì vì sao`."""
+# ============================ Ghép bài trong Lệnh sản xuất (/api/lsx/bai-ghep) ============
+class GhepBaiIn(BaseModel):
+    lsx_ids: list[int] = Field(min_length=1)
+    #: Đã tick một bài sẵn có ⇒ thêm lệnh vào bài đó.
+    bai_ghep_id: int | None = None
+    #: Chỉ cần khi các lệnh khác người phụ trách.
+    nguoi_phu_trach_id: int | None = None
 
-    ung_vien: dict = Field(default_factory=dict)
+
+class SoConBaiIn(BaseModel):
+    lsx_id: int
+    so_con_tren_to: int = Field(ge=0)
+
+
+class KhoLayBaiIn(BaseModel):
+    rong: int = Field(gt=0)
+    #: 0 = lấy cuộn.
+    dai: int = Field(ge=0)
+
+
+class LuuBaiIn(BaseModel):
+    """Một nút lưu của trang bài: chỉ trường GỬI LÊN mới đổi. Người phụ trách không đổi ở đây."""
+
+    giay_id: int | None = None
+    kho_in_dai: int | None = Field(default=None, ge=0)
+    kho_in_rong: int | None = Field(default=None, ge=0)
+    tach_sau_cong_doan_id: int | None = None
+    so_con: list[SoConBaiIn] | None = None
+    #: Khổ giấy lấy ở kho người chọn; null = về phương án điểm cao nhất.
+    giay_kho: KhoLayBaiIn | None = None
+    ghi_chu: str | None = None
+    #: Mốc bài lúc mở trang; khác mốc đang lưu thì người khác vừa sửa.
+    updated_at: datetime | None = None
+
+
+class BaiThieuOut(BaseModel):
+    ma: str
+    chu: str
+    lsx_id: int | None = None
+    step_key: str | None = None
+
+
+class BaiTrongLenhOut(BaiGhepDetailOut):
+    #: Mọi thứ còn chặn Sẵn sàng (đè danh sách mã của màn bài cũ).
+    thieu: list[BaiThieuOut] = Field(default_factory=list)
+    updated_at: datetime
+    #: Kế hoạch vật tư đang giữ chỗ cho bài: trang bài chỉ đọc cho tới khi nhả.
+    giu_cho_bat: bool = False
+    #: Người đã chọn tay khổ giấy lấy kho (máy không tự đổi).
+    giay_kho_tay: bool = False
+    #: Khối Vật liệu đầu vào của bài.
+    vat_lieu: VatLieuDauVaoOut | None = None
+    #: NULL = tự động làm chung; có giá trị = công đoạn cuối người đã chọn làm chung.
+    tach_sau_cong_doan_id: int | None = None
+    #: Công đoạn mà luật tự động làm chung tới.
+    tach_tu_dong: int | None = None
+    #: Nguồn cột "Làm chung": bước In rồi tới các bước sau In còn khớp ở mọi lệnh
+    #: (`cong_doan_id`, `ten`, `buoc` = step_key các bước con, `ra_con`).
+    doan_chung: list[dict] = Field(default_factory=list)
+    #: Vì sao các lệnh không in chung được (null = in chung được).
+    loi_in: str | None = None
+    #: Câu thiếu viết sẵn (in không chung được, lệnh chưa có công đoạn sau In).
+    thieu_chu: list[str] = Field(default_factory=list)
+
+
+class TinhThuOut(BaseModel):
+    bai: BaiTrongLenhOut
+    so_do: SoDoOut
+
+
+class BuocChungLuuIn(BaseModel):
+    """Sửa một bước làm chung: chỉ trường GỬI LÊN mới đổi. Không chọn máy."""
+
+    department_id: int | None = None
+    so_gio_ke_hoach: float | None = Field(default=None, ge=0)
+    ghi_chu: str | None = None
+    #: `[{vat_tu_id, so_luong, nguon_so_luong}]` — gửi lên là THAY cả danh sách.
+    vat_tus: list[dict] | None = None
+    khuon_be_ids: list[int] | None = None
+    #: Mốc bài lúc mở trang, cùng luật với `LuuBaiIn`.
+    updated_at: datetime | None = None
+
+
+class RutLenhOut(BaseModel):
+    da_tan: bool
+    ma_bai: str

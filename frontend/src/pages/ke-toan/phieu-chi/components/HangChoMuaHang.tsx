@@ -25,10 +25,10 @@ export const COT_MUA_HANG: (CotLuoi & { w?: number; n?: boolean })[] = [
   { key: "khoan", label: "Khoản chi", w: 96 },
   { key: "nguon", label: "Nguồn", w: 220 },
   { key: "han", label: "Hạn chi", w: 104 },
-  { key: "phai_chi", label: "Phải chi", n: true, w: 124 },
-  { key: "coc_tru", label: "Cọc trừ", n: true, w: 124 },
-  { key: "da_chi", label: "Đã chi", n: true, w: 124 },
-  { key: "con", label: "Còn phải chi", n: true, w: 124 },
+  { key: "phai_chi", label: "Phải chi", n: true, w: 140 },
+  { key: "coc_tru", label: "Cọc trừ", n: true, w: 140 },
+  { key: "da_chi", label: "Đã chi", n: true, w: 140 },
+  { key: "con", label: "Còn phải chi", n: true, w: 140 },
   { key: "nut", label: "Thao tác", coDinh: true, w: 130 },
 ];
 
@@ -43,7 +43,7 @@ export type DongMuaHang =
 
 const khoaDong = (x: DongMuaHang) =>
   x.loai === "dv" ? `dv-${x.dv.purchase_invoice_id}` : x.loai === "coc" ? `coc-${x.r.don.id}` : `dot-${x.d.id}`;
-const khoanCua = (x: Exclude<DongMuaHang, { loai: "dv" }>): KhoanChi =>
+export const khoanCua = (x: Exclude<DongMuaHang, { loai: "dv" }>): KhoanChi =>
   x.loai === "coc" ? { coc: true } : { coc: false, dotId: x.d.id };
 const nhanKhoan = (x: DongMuaHang) => (x.loai === "dv" ? "Dịch vụ" : x.loai === "coc" ? "Cọc" : `Đợt ${x.d.seq_no}`);
 const khoaNcc = (x: DongMuaHang) =>

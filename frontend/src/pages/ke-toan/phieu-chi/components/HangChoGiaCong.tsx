@@ -16,7 +16,7 @@ export const COT_GIA_CONG: (CotLuoi & { w?: number; n?: boolean })[] = [
   { key: "viec", label: "Việc", w: 220 },
   { key: "dat", label: "Đạt", n: true, w: 120 },
   { key: "hong", label: "Hỏng / hụt", n: true, w: 110 },
-  { key: "tam_tinh", label: "Tạm tính", n: true, w: 130 },
+  { key: "tam_tinh", label: "Tạm tính", n: true, w: 140 },
   { key: "nhan", label: "Nhận lúc", w: 180 },
   { key: "nut", label: "Thao tác", coDinh: true, w: 140 },
 ];

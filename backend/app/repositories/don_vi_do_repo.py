@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased
 
+from ..phan_he import chu_con
 from ..models.don_vi_do import HO_NHAN, DonViDo, DonViQuyDoi
 from ..models.vat_lieu_kho import GiayNguyen, VatTuInAn
 from .catalog_base import CatalogRepo
@@ -25,7 +26,9 @@ def nhan_don_vi(bang: dict[str, str], ma: str | None) -> str:
     `frontend/src/pages/tenDonVi.ts`, để hai bên không nói hai kiểu.
     """
     k = (ma or "").strip()
-    return bang.get(k.lower(), k)
+    ten = bang.get(k.lower(), k)
+    # Mã `con` chưa nạp được tên (hoặc DB chưa đổi tên) vẫn nói đúng chữ của bản cài.
+    return chu_con() if ten == "con" else ten
 
 
 @dataclass

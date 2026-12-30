@@ -159,7 +159,7 @@
      Mỗi phân hệ một họ lớp; trên điện thoại cùng một cách: MỘT hàng cuộn ngang, nhãn không gãy
      dòng (trước: "Bảo hiểm & Công đoàn" gãy 3 dòng trong ô 90px). */
   :is(.lg-modal-tab-nav, .rc-drawer__tabs, .drawer-sticky-tabs, .supplier-drawer__tabs, .rdx-drawer__tabs,
-      .dhb__drawer-tabs, .khsx-tabs, .khsx-tabman, .khsx-tabs-bar, .thsx-b-tabs, .lg-hl-mode__tabs,
+      .khsx-tabs, .khsx-tabman, .khsx-tabs-bar, .thsx-b-tabs, .lg-hl-mode__tabs,
       .kh__so-tabs, .kcsb-tabs, .bg2-tabs-bar, .bckt__tabs, .acct-toolbar__tabs):is(div, nav, section, header) {
     display: flex !important;
     flex-wrap: nowrap !important;
@@ -172,7 +172,7 @@
     gap: 6px !important;
   }
   :is(.lg-modal-tab-nav, .rc-drawer__tabs, .drawer-sticky-tabs, .supplier-drawer__tabs, .rdx-drawer__tabs,
-      .dhb__drawer-tabs, .khsx-tabs, .khsx-tabman, .khsx-tabs-bar, .thsx-b-tabs, .lg-hl-mode__tabs,
+      .khsx-tabs, .khsx-tabman, .khsx-tabs-bar, .thsx-b-tabs, .lg-hl-mode__tabs,
       .kh__so-tabs, .kcsb-tabs, .bg2-tabs-bar, .bckt__tabs, .acct-toolbar__tabs) > :is(button, a, [role="tab"]) {
     flex: none !important;
     white-space: nowrap !important;

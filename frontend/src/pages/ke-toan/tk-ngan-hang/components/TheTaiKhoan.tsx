@@ -8,7 +8,7 @@
  *  Cả thẻ bấm được (chuột / Enter) để mở ngăn; nút "Chép" chỉ chép, không mở ngăn.
  */
 import { ArrowDown, ArrowUp, Check, CircleAlert, Copy } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { TheNho } from "../../shared/Cum";
 import { doiSo, ngay, vietSo } from "../../shared/dinhDang";
@@ -52,17 +52,19 @@ export function TheTaiKhoan({
   // "cho" = chưa bấm; "xong" / "loi" hiện thoáng rồi về "cho". Trình duyệt chặn (không HTTPS, không cấp
   // quyền) thì báo ngắn "Không chép được" — đừng im lặng để người dùng tưởng đã chép.
   const [chepXong, setChepXong] = useState<"cho" | "xong" | "loi">("cho");
-  const bao = (kq: "xong" | "loi") => {
-    setChepXong(kq);
-    window.setTimeout(() => setChepXong("cho"), kq === "xong" ? 1500 : 2000);
-  };
+  // Hẹn giờ huỷ theo thẻ: rời màn khi chữ còn hiện thì không để hẹn giờ nổ sau lúc thẻ đã gỡ.
+  useEffect(() => {
+    if (chepXong === "cho") return;
+    const t = window.setTimeout(() => setChepXong("cho"), chepXong === "xong" ? 1500 : 2000);
+    return () => window.clearTimeout(t);
+  }, [chepXong]);
   const chep = () => {
     const bang = navigator.clipboard;
     if (!bang) {
-      bao("loi");
+      setChepXong("loi");
       return;
     }
-    bang.writeText(soChep(r.account_number)).then(() => bao("xong"), () => bao("loi"));
+    bang.writeText(soChep(r.account_number)).then(() => setChepXong("xong"), () => setChepXong("loi"));
   };
 
   return (

@@ -18,10 +18,11 @@ from pathlib import PurePath
 
 from sqlalchemy.orm import Session
 
+from ..models.bai_ghep import BaiGhep, BaiGhepDinhKem
 from ..models.lsx import Lsx, LsxDinhKem
 from ..models.order import STATUS_CANCELLED, Order
 from ..repositories.audit_repo import AuditLogRepository
-from ..repositories.lsx_dinh_kem_repo import LsxDinhKemRepository
+from ..repositories.lsx_dinh_kem_repo import BaiGhepDinhKemRepository, LsxDinhKemRepository
 from ..storage import get_storage, key_from_url, make_key, url_from_key
 from .lsx_service import LsxConflict, LsxNotFound, LsxValidationError
 
@@ -118,6 +119,55 @@ class LsxDinhKemService:
             "id": r.id, "ten_tep": r.ten_tep, "file_url": r.file_url, "content_type": r.content_type,
             "kich_thuoc": r.kich_thuoc, "nguoi_tai_ten": nguoi_tai_ten, "tai_luc": r.tai_luc,
         }
+
+
+class BaiGhepDinhKemService:
+    """Tệp của bài ghép (file bình): thêm/xoá ở mọi trạng thái, ghi audit `bai_ghep:{id}`."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+        self.repo = BaiGhepDinhKemRepository(db)
+        self.audit = AuditLogRepository(db)
+
+    def danh_sach(self, bg: BaiGhep) -> list[dict]:
+        rows = self.repo.list_by_bai(bg.id)
+        ten = self.repo.ten_nguoi({r.nguoi_tai_id for r in rows if r.nguoi_tai_id})
+        return [LsxDinhKemService._dict(r, ten.get(r.nguoi_tai_id)) for r in rows]
+
+    def them(self, bg: BaiGhep, *, actor, ten_goc: str | None, data: bytes,
+             content_type: str | None) -> dict:
+        kiem_tep(ten_goc, len(data))
+        key, ten = make_key("san-xuat/bai-ghep", bg.id, ten_goc)
+        kho = get_storage()
+        kho.save(key, data, content_type)
+        try:
+            row = self.repo.add(BaiGhepDinhKem(
+                bai_ghep_id=bg.id, ten_tep=ten, file_url=url_from_key(key),
+                content_type=(content_type or None), kich_thuoc=len(data), nguoi_tai_id=actor.id,
+            ))
+            self.audit.create(
+                actor_user_id=actor.id, action="bai_ghep_dinh_kem_them", target=f"bai_ghep:{bg.id}",
+                detail=f"Bài ghép {bg.ma}: đính kèm tệp “{ten}”", commit=False,
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            kho.delete(key)
+            raise
+        return LsxDinhKemService._dict(row, actor.name)
+
+    def xoa(self, bg: BaiGhep, *, dinh_kem_id: int, actor) -> None:
+        row = self.repo.get_bai(dinh_kem_id)
+        if row is None or row.bai_ghep_id != bg.id:
+            raise LsxNotFound("Không tìm thấy tệp đính kèm")
+        url, ten = row.file_url, row.ten_tep
+        self.repo.delete(row)
+        self.audit.create(
+            actor_user_id=actor.id, action="bai_ghep_dinh_kem_xoa", target=f"bai_ghep:{bg.id}",
+            detail=f"Bài ghép {bg.ma}: xoá tệp đính kèm “{ten}”", commit=False,
+        )
+        self.db.commit()
+        don_kho([url])
 
 
 def don_kho(urls: list[str]) -> None:

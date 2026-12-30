@@ -13,7 +13,7 @@ KHÔNG commit (người gọi — `release.py` — chủ giao dịch).
 """
 from __future__ import annotations
 
-from ...phan_he import SAN_XUAT_TAI_XUONG, tat as _phan_he_tat
+from ...phan_he import SAN_XUAT_TAI_XUONG, tat as _phan_he_tat, chu_con, chu_he_thong
 from ...models.san_xuat import (
     BUOC_MAY,
     BUOC_THUE_NGOAI,
@@ -24,7 +24,8 @@ from ...models.san_xuat import (
     SanXuatPhuThuoc,
 )
 from ...repositories.san_xuat_repo import SanXuatRepository
-from ..dong_giay import ban_do_tram, tren_dong_giay
+from ...models.don_vi_do import TRAM_CAI, TRAM_CON, TRAM_TO
+from ..dong_giay import ban_do_tram, tram_cua, tren_dong_giay
 
 
 def _num(x) -> float | None:
@@ -54,7 +55,23 @@ class _SoPhatHanh:
         self._svc = None
         self._qc_lsx: dict[int, dict] = {}
         self._qc_bai: dict[int, dict] = {}
+        self._the: dict[tuple, dict | None] = {}
         self._cay = None
+        self._vt_bai: dict[int, dict[int, float]] = {}
+
+    def vat_tu_theo_bang(self, lsx_id: int | None) -> dict[int, float]:
+        """Lệnh trong bài: định mức vật tư bước riêng theo số của bài (`vat_tu_theo_bang`)."""
+        if lsx_id is None:
+            return {}
+        if lsx_id not in self._vt_bai:
+            from ...models.lsx import Lsx
+
+            lsx = self.db.get(Lsx, lsx_id)
+            theo_bang: dict[int, float] = {}
+            if lsx is not None:
+                self._lsx_svc()._bai_ghep_dict(lsx, vat_tu_theo_bang=theo_bang)
+            self._vt_bai[lsx_id] = theo_bang
+        return self._vt_bai[lsx_id]
 
     def bo_phan(self, dept_id: int | None) -> int | None:
         """Bộ phận nhận của bước (07/11/2026). Bước mới lưu thẳng bộ phận; bước cũ còn trỏ nhóm
@@ -112,6 +129,52 @@ class _SoPhatHanh:
         if bai_ghep_id:
             return self._quy_cach_bai(bai_ghep_id)
         return self._quy_cach_lsx(lsx_id) if lsx_id else {}
+
+    def the(self, *, lsx_id: int | None = None, bai_ghep_id: int | None = None) -> dict | None:
+        """Thẻ quy cách của bước. Chỉ THẺ mang con / tờ đang dùng của lệnh (`so_con_cua_lenh`) và giấy của
+        bài; bộ biến `quy_cach` giữ nguyên để giờ chạy máy vẫn khớp màn lệnh và Xếp lịch."""
+        khoa = (lsx_id, bai_ghep_id)
+        if khoa not in self._the:
+            rieng = self._giay_cua_bai(bai_ghep_id) if bai_ghep_id else {}
+            if lsx_id and not bai_ghep_id:
+                from ...repositories.bai_ghep_repo import so_con_cua_lenh
+
+                rieng = {"so_con": so_con_cua_lenh(self.db, lsx_id)}
+            the = the_quy_cach(
+                {**self.quy_cach(lsx_id=lsx_id, bai_ghep_id=bai_ghep_id), **rieng})
+            if lsx_id and not bai_ghep_id:
+                the = self._theo_giay_bai(the, lsx_id)
+            self._the[khoa] = the
+        return self._the[khoa]
+
+    def _theo_giay_bai(self, the: dict | None, lsx_id: int) -> dict | None:
+        """Lệnh trong bài ghép chạy trên TỜ của bài: bước riêng của nó ghi giấy và khổ của bài, không
+        phải giấy khai ở lệnh. Bài chưa chọn giấy thì giữ của lệnh."""
+        from ...repositories.bai_ghep_repo import BaiGhepRepository
+
+        bg_id = BaiGhepRepository(self.db).id_cua_lenh(lsx_id)
+        if bg_id is None or not self._giay_cua_bai(bg_id):
+            return the
+        cua_bai = self.the(bai_ghep_id=bg_id) or {}
+        khoa_giay = ("giay", "dinh_luong", "kho_nguyen", "kho_in")
+        ra = {k: v for k, v in (the or {}).items() if k not in khoa_giay}
+        ra.update({k: cua_bai[k] for k in khoa_giay if k in cua_bai})
+        return ra or None
+
+    def _giay_cua_bai(self, bg_id: int) -> dict:
+        from ...models.bai_ghep import BaiGhep
+        from ...models.vat_lieu_kho import GiayNguyen
+
+        bg = self.db.get(BaiGhep, bg_id)
+        giay = self.db.get(GiayNguyen, bg.giay_id) if bg is not None and bg.giay_id else None
+        if giay is None:
+            return {}
+        ra = {"giay_ten": giay.ten}
+        if giay.gsm:
+            ra["gsm"] = float(giay.gsm)
+        if giay.kho_dai and giay.kho_rong:
+            ra["kho_nguyen_dai"], ra["kho_nguyen_rong"] = giay.kho_dai, giay.kho_rong
+        return ra
 
     # ⚠️ `khoan_json()` GỠ 18/09/2026 (mg `0321`): bước lệnh không chọn đầu việc nữa. Việc khoán
     #    nay chọn LÚC GHI MẺ ở bàn tổ (`san_xuat_batch.piece_rate_id`) — sản xuất biết mính vừa
@@ -283,10 +346,11 @@ def _hanh_ly(so: _SoPhatHanh, cd, *, lsx_id: int | None, bai_ghep_id: int | None
         "don_vi_ra": cd.don_vi_ra,
         "ngoai_dong": not tren_dong_giay(cd.don_vi_vao, cd.don_vi_ra, tram),
         "thoi_luong": so.thoi_luong(cd, qc),
+        "vat_tu_theo_bang": so.vat_tu_theo_bang(lsx_id),
         # Dặn dò của người lập kế hoạch (ô "Ghi chú kỹ thuật cho thợ"). KHÔNG chụp
         # `yeu_cau_ky_thuat`: câu đó viết cho NHÀ GIA CÔNG, không phải cho tổ trong xưởng.
         "ghi_chu": (getattr(cd, "ghi_chu", None) or "").strip() or None,
-        "quy_cach_json": the_quy_cach(qc),
+        "quy_cach_json": so.the(lsx_id=lsx_id, bai_ghep_id=bai_ghep_id),
         # Bộ phận nhận (07/11/2026): bước Nội bộ tới khay Kế hoạch bộ phận, CHƯA có nhóm. Bước gia
         # công không qua bộ phận nào.
         # Cờ `san_xuat_tai_xuong` (In Hà Phương): không khay bộ phận, không bước Giao — việc đi
@@ -318,7 +382,7 @@ def _khuon(db, cd) -> list[dict] | None:
     return ra or None
 
 
-def _vat_tu(cd) -> list[dict]:
+def _vat_tu(cd, theo_bang: dict[int, float] | None = None) -> list[dict]:
     """Ảnh danh sách vật tư của bước (đọc quan hệ `.vat_tus` — đã snapshot mã/tên/đơn vị từ trước)."""
     out: list[dict] = []
     for vt in getattr(cd, "vat_tus", []) or []:
@@ -327,7 +391,7 @@ def _vat_tu(cd) -> list[dict]:
             "ma": vt.vat_tu_ma_snapshot,
             "ten": vt.vat_tu_ten_snapshot,
             "don_vi": vt.don_vi_snapshot,
-            "so_luong": _num(vt.so_luong),
+            "so_luong": _num((theo_bang or {}).get(vt.id, vt.so_luong)),
         })
     return out
 
@@ -476,7 +540,7 @@ def _cong_viec_theo_phan_doan(
             # / trên một lượt), chia nữa là chia hai lần. Sản lượng đã mang phần của phân đoạn —
             # và ba số PHÚT CHẠY thì có, vì chúng là tổng chứ không phải định mức (xem `_dinh_muc`).
             dinh_muc_json=_dinh_muc(cd, hanh_ly, ty_le),
-            vat_tu_json=_vat_tu(cd),
+            vat_tu_json=_vat_tu(cd, hanh_ly["vat_tu_theo_bang"]),
             # Dặn dò + thẻ quy cách: chụp CÙNG LÚC với vật tư, cùng lý do — thẻ việc phải tự đủ.
             ghi_chu=hanh_ly["ghi_chu"], quy_cach_json=hanh_ly["quy_cach_json"],
             # Con dao: chụp CÙNG LÚC với vật tư, cùng một lý do — bàn tổ và các màn theo dõi phải tự
@@ -727,6 +791,12 @@ def dung_phu_thuoc(
     return dem
 
 
+def cv_nguon_theo_id(cv_by_step: dict[str, list[SanXuatCongViec]], ids) -> list[SanXuatCongViec]:
+    # Một việc chung đứng dưới nhiều `step_key` (của bài và của từng lệnh) ⇒ gom theo id.
+    can = set(ids)
+    return list({cv.id: cv for cvs in cv_by_step.values() for cv in cvs if cv.id in can}.values())
+
+
 def dung_diem_toa(
     repo: SanXuatRepository,
     *,
@@ -754,6 +824,9 @@ def dung_diem_toa(
     so_con = repo.thanh_vien_so_con(bai_ghep_ids)
     tram = ban_do_tram(repo.db)
     dem = 0
+    dem_con = (TRAM_CON, TRAM_CAI)     # đã rời tờ: con và thành phẩm chia như nhau
+    tong_con: dict[int, int] = {}      # bài → Σ số con mọi lệnh
+    nhanh_toa: dict[tuple, list] = {}  # các phân đoạn điểm toả → [(cạnh của phân đoạn đầu, việc cần chia kế hoạch)]
     for lsx_id in sorted(lsx_ids):
         con = so_con.get(lsx_id)
         if not con or con <= 0:
@@ -786,43 +859,71 @@ def dung_diem_toa(
             continue
         don_vi_ra = steps[diem_toa_idx].don_vi_ra
         don_vi_vao = dich_cd.don_vi_vao
-        cung_dv = bool(don_vi_vao) and don_vi_vao == don_vi_ra
-        quy_tac = (
-            f"Điểm toả bài ghép: giao nguyên {don_vi_ra} chung, mỗi {don_vi_ra} cho {con} con của lệnh"
-            if cung_dv else
-            f"Điểm toả bài ghép: 1 {don_vi_ra or '?'} chung → {con} {don_vi_vao or '?'} riêng của lệnh"
-        )
-        if cung_dv:
-            # Bước riêng ăn CÙNG đơn vị với điểm toả nhận NGUYÊN số tờ ghép của bài (`he_so_nhanh_toa`
-            # = 1), nên kế hoạch vào của nó là số tờ ra của lượt chung, không phải số tờ theo bình
-            # bài riêng của lệnh (E2E 27/09/2026: Cắt LSX26-0024 nhận 2.583 tờ ghép mà khối kế
-            # hoạch in "1.330 tờ in"). Bước bị tách lần chạy thì chia lại theo tỷ lệ cũ của phân đoạn.
-            to_ghep = sum(float(n.so_luong_ra or 0) for n in nguon_cvs)
-            dcvs = cv_by_step[dich_cd.step_key]
-            cu = sum(float(d.so_luong_vao or 0) for d in dcvs)
-            if to_ghep > 0:
-                for dcv in dcvs:
-                    phan = float(dcv.so_luong_vao or 0) / cu if cu > 0 else 1.0 / len(dcvs)
-                    dcv.so_luong_vao = round(to_ghep * phan, 2)
-        if cung_dv and dich_cd.don_vi_ra and dich_cd.don_vi_ra != don_vi_vao:
-            # Bước riêng nhận TỜ GHÉP rồi tự cắt ra con (Cắt thành phẩm: tờ → con). Trong bài ghép
-            # mỗi tờ nó cắt cho đúng `con` con của lệnh — hệ số theo bình bài riêng của lệnh không
-            # còn đúng. Trần ghi mẻ + "còn thiếu" (`dau_vao.tran_ghi`, `board._con_thieu`) đọc hệ số
-            # này, còn toả giao nguyên số tờ ghép (`san_luong.so_nhanh_toa`) — nhân MỘT lần.
-            for dcv in cv_by_step[dich_cd.step_key]:
-                dcv.he_so_quy_doi = float(con)
-                # Thẻ quy cách chụp từ lệnh ghi "Con / tờ" theo bình bài riêng (180) trong khi thợ
-                # cắt tờ ghép ra `con` con của lệnh (E2E 27/09/2026, drawer Cắt LSX26-0028).
-                dcv.quy_cach_json = {**(dcv.quy_cach_json or {}), "so_con": float(con)}
+        tram_ra, tram_vao = tram_cua(don_vi_ra, tram), tram_cua(don_vi_vao, tram)
+        # Nhận biết theo TRẠM dòng giấy (spec 6.5); ngoài dòng giấy mới so mã đơn vị.
+        cung_dv = (tram_vao == tram_ra if tram_vao and tram_ra
+                   else bool(don_vi_vao) and don_vi_vao == don_vi_ra)
+        bai_id = nguon_cvs[0].bai_ghep_id
+        if bai_id not in tong_con:
+            tong_con[bai_id] = sum(repo.thanh_vien_so_con({bai_id}).values())
+        # Bảng 6.5: tờ → con mỗi lệnh số tờ × con; tờ → tờ nguyên số tờ; con → con chia theo tỷ lệ con.
+        theo_ty_le = tram_ra in dem_con and tram_vao in dem_con
+        he_so_chia = con / tong_con[bai_id] if theo_ty_le else (1.0 if cung_dv else float(con))
+        if theo_ty_le:
+            quy_tac = (f"Điểm toả bài ghép: số ra chung chia theo tỷ lệ {chu_con()}, lệnh này {con}/"
+                       f"{tong_con[bai_id]}")
+        elif cung_dv:
+            quy_tac = f"Điểm toả bài ghép: giao nguyên {chu_he_thong(don_vi_ra)} chung, mỗi {chu_he_thong(don_vi_ra)} cho {con} {chu_con()} của lệnh"
+        else:
+            quy_tac = (f"Điểm toả bài ghép: 1 {chu_he_thong(don_vi_ra or '?')} chung → {con} "
+                       f"{chu_he_thong(don_vi_vao or '?')} riêng của lệnh")
+        # Bước riêng nhận TỜ GHÉP chạy qua mấy bước tờ → tờ rồi mới đổi ra con: mỗi bước ấy nhận đủ số
+        # tờ của bài, còn bước đổi (Cắt / Bế) phải theo số con CỦA LỆNH TRONG BÀI, dù đứng sau mấy bước.
+        viec_to = [cv_by_step[dich_cd.step_key]]
+        if cung_dv and tram_ra == TRAM_TO:
+            viec_to = []
+            for cd in steps[diem_toa_idx + 1:]:
+                cvs = cv_by_step.get(cd.step_key)
+                if not cvs or cvs[0].bai_ghep_id is not None:
+                    continue
+                if tram_cua(cd.don_vi_vao, tram) != TRAM_TO:
+                    break
+                viec_to.append(cvs)
+                if cd.don_vi_ra and tram_cua(cd.don_vi_ra, tram) != TRAM_TO:
+                    # Trần ghi mẻ + "còn thiếu" (`dau_vao.tran_ghi`, `board._con_thieu`) đọc hệ số này.
+                    for dcv in cvs:
+                        dcv.he_so_quy_doi = float(con)
+                    break
+        canh_dau = None
         for nguon_cv in nguon_cvs:
-            repo.add(SanXuatPhuThuoc(
+            canh = SanXuatPhuThuoc(
                 goi_id=goi.id, phien_ban_so=phien_ban_so,
                 nhom_id=grp.id,
                 nguon_cong_viec_id=nguon_cv.id, dich_cong_viec_id=dich_cv.id,
-                ty_le_ghep=float(con),
+                ty_le_ghep=float(con), he_so_chia=he_so_chia,
                 don_vi_nguon=don_vi_ra, don_vi_dich=don_vi_vao,
                 quy_tac_quy_doi=quy_tac,
-            ))
+            )
+            repo.add(canh)
+            canh_dau = canh_dau or canh
             dem += 1
+        if cung_dv or theo_ty_le or (tram_ra == TRAM_TO and tram_vao in dem_con):
+            nhanh_toa.setdefault(tuple(c.id for c in nguon_cvs), []).append((canh_dau, viec_to))
+    repo.flush()
+    # Kế hoạch vào của bước riêng chia ĐÚNG như số toả sẽ chia (E2E 27/09/2026: Cắt nhận 2.583 tờ ghép mà
+    # khối kế hoạch in "1.330 tờ in" theo bình bài riêng). Bước tách lần chạy thì giữ tỷ lệ cũ.
+    from .san_luong import chia_theo_nhanh
+
+    for nguon_ids, muc in nhanh_toa.items():
+        tong_ra = sum(float(n.so_luong_ra or 0) for n in cv_nguon_theo_id(cv_by_step, nguon_ids))
+        if tong_ra <= 0:
+            continue
+        phan_chia = chia_theo_nhanh(tong_ra, [c for c, _v in muc])
+        for canh, viec_to in muc:
+            for dcvs in viec_to:
+                cu = sum(float(d.so_luong_vao or 0) for d in dcvs)
+                for dcv in dcvs:
+                    phan = float(dcv.so_luong_vao or 0) / cu if cu > 0 else 1.0 / len(dcvs)
+                    dcv.so_luong_vao = round(phan_chia[canh.id] * phan, 2)
     repo.flush()
     return dem

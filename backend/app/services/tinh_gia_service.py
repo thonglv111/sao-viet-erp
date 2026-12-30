@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -318,6 +319,43 @@ def _resolve_thanh_phan(db: Session, tp, nap: DanhMucNapSan | None = None) -> di
         for cp in sorted(getattr(tp, "chi_phi_khacs", []) or [], key=lambda r: (r.thu_tu or 0, r.id or 0))
     ]
     return d
+
+
+def co_tien_giay_tung_sp(kq: dict) -> list[bool]:
+    """Từng sản phẩm trong ảnh chụp kết quả (theo đúng thứ tự engine tính) có tiền giấy hay không.
+
+    Ảnh chụp từ 27/12/2026 có `co_giay`. Cũ hơn thì soi dòng tiền giấy đã lưu, khớp theo tên sản phẩm
+    (dòng trước 03/10 không có `san_pham`, tên nằm ở đầu `ten`). Trùng tên thì một sản phẩm thiếu là cả
+    tên thiếu; lý do trên báo giá vốn gộp theo tên."""
+    comps = (kq.get("meta") or {}).get("components") or []
+    co_tien: Counter = Counter()
+    for g in kq.get("groups") or []:
+        for r in g.get("rows") or []:
+            if r.get("loai") == "giay" and float(r.get("thanh_tien") or 0) > 0:
+                ten, co_dau, _ = str(r.get("ten") or "").rpartition(" · ")
+                co_tien[r["san_pham"] if "san_pham" in r else (ten if co_dau else "")] += 1
+    cung_ten: Counter = Counter((c.get("name") or "").strip() for c in comps)
+    ra = []
+    for c in comps:
+        co = c.get("co_giay")
+        ten = (c.get("name") or "").strip()
+        ra.append(bool(co) if co is not None else co_tien[ten] >= cung_ten[ten])
+    return ra
+
+
+def thieu_tien_giay_theo_phieu(db: Session, phieu) -> dict[int, bool]:
+    """{sản phẩm phiếu: giá vốn đang lưu của nó thiếu tiền giấy (tiền giấy cấp sản phẩm bằng 0)}.
+
+    Đọc ảnh chụp ghi cùng lượt ra `gia_von_tp`, không tính lại theo danh mục hôm nay. Phiếu chưa có
+    kết quả lưu thì tính thử từ khổ và giá, không ghi."""
+    tps = sorted(phieu.thanh_phans, key=lambda t: (t.thu_tu or 0, t.id or 0))
+    kq = phieu.result_json or {}
+    if not (kq.get("meta") or {}).get("components"):
+        nap = nap_danh_muc_phieu(db, tps)
+        kq = compute_phieu(so_luong=int(phieu.so_luong or 0),
+                           thanh_phans=[_resolve_thanh_phan(db, tp, nap) for tp in tps])
+    co = co_tien_giay_tung_sp(kq)
+    return {tp.id: not (pos < len(co) and co[pos]) for pos, tp in enumerate(tps)}
 
 
 def compute_phieu_snapshot(db: Session, phieu) -> dict:

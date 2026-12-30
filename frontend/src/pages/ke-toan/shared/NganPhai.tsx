@@ -14,7 +14,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { batTatRongHet, docDoRong, ghiDoRong } from "./doRongNgan";
+import { batTatRongHet, docDoRong, ghiDoRong, type RongRieng } from "./doRongNgan";
 
 /** `nhan` là ReactNode: tab "Chứng từ gốc" có chữ amber "chưa có" thay con số. */
 export type TabNgan = { id: string; nhan: ReactNode; dem?: number };
@@ -56,6 +56,8 @@ export function NganPhai({
   cauHoiBo = "Bỏ phiếu đang nhập?",
   tang = 0,
   cot,
+  rong,
+  lop,
   children,
 }: {
   /** Đường dẫn nhỏ trên cùng, vd "Phiếu chi > UNC-…" — ở ngăn chồng nó cho biết đang ở lớp trên. */
@@ -93,6 +95,10 @@ export function NganPhai({
   tang?: number;
   /** Cột thuộc tính bên phải (ngăn kiểu 3, 07/10/2026): thân ngăn chia hai cột, cột phải cuộn riêng. */
   cot?: ReactNode;
+  /** Độ rộng mặc định và chỗ nhớ riêng; bỏ trống thì dùng độ rộng chung. */
+  rong?: RongRieng;
+  /** Lớp thêm trên khung ngăn. */
+  lop?: string;
   children: ReactNode;
 }) {
   const [keo, setKeo] = useState(false);
@@ -101,6 +107,15 @@ export function NganPhai({
   const bamTuNen = useRef(false);
   const khungRef = useRef<HTMLElement>(null);
   const idTieuDe = useId();
+  // Ngăn có độ rộng riêng thì đặt biến CSS ngay trên nó, không đổi các ngăn khác.
+  const rongRef = useRef(rong);
+  rongRef.current = rong;
+  const noiDat = () => (rongRef.current ? khungRef.current ?? undefined : undefined);
+  const datRong = () => {
+    const r = rongRef.current;
+    (noiDat() ?? document.documentElement).style.setProperty("--kt-ngan-w", `${docDoRong(r, noiDat())}px`);
+  };
+  const moRong = () => batTatRongHet(rongRef.current, noiDat());
 
   // Hàm mới nhất qua ref: listener gắn một lần lúc mở, không gắn lại mỗi lần cha render.
   const moiNhat = useRef({ onDong, chanDong, len, xuong });
@@ -118,8 +133,8 @@ export function NganPhai({
   dongRef.current = dongNeuDuoc;
 
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty("--kt-ngan-w", `${docDoRong()}px`);
-  }, []);
+    datRong();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const toi = Symbol("ngan");
@@ -150,7 +165,7 @@ export function NganPhai({
     }
     // Màn đổi cỡ thì kẹp độ rộng đang nhớ cho vừa, không ghi đè số đã nhớ.
     function onResize() {
-      document.documentElement.style.setProperty("--kt-ngan-w", `${docDoRong()}px`);
+      datRong();
     }
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
@@ -177,7 +192,7 @@ export function NganPhai({
   };
   const dangDiChuyen = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dangKeo.current) return;
-    ghiDoRong(window.innerWidth - e.clientX);
+    ghiDoRong(window.innerWidth - e.clientX, rongRef.current, noiDat());
   };
   const thoiKeo = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dangKeo.current) return;
@@ -203,12 +218,12 @@ export function NganPhai({
         bamTuNen.current = false;
         if (tuNen && e.target === e.currentTarget) dongRef.current();
       }}>
-      <aside ref={khungRef} className={`kt-ngan${keo ? " kt-ngan--keo" : ""}`} role="dialog" aria-modal="true"
+      <aside ref={khungRef} className={`kt-ngan${keo ? " kt-ngan--keo" : ""}${lop ? ` ${lop}` : ""}`} role="dialog" aria-modal="true"
         aria-labelledby={idTieuDe} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="kt-ngan__keo" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng"
           title="Kéo để nới rộng. Bấm đúp để mở rộng hết."
           onPointerDown={batDauKeo} onPointerMove={dangDiChuyen} onPointerUp={thoiKeo} onPointerCancel={thoiKeo}
-          onDoubleClick={batTatRongHet} />
+          onDoubleClick={moRong} />
         <header className="kt-ngan__dau">
           <div className="kt-ngan__dong1">
             {duongDan != null && <span className="kt-ngan__duong">{duongDan}</span>}
@@ -224,7 +239,7 @@ export function NganPhai({
                 </button>
               )}
               {(len || xuong) && <span className="kt-ngan__vach" aria-hidden="true" />}
-              <button type="button" className="kt-ic" aria-label="Mở rộng" title="Mở rộng hết hoặc trả về" onClick={batTatRongHet}>
+              <button type="button" className="kt-ic" aria-label="Mở rộng" title="Mở rộng hết hoặc trả về" onClick={moRong}>
                 <Maximize2 size={16} aria-hidden="true" />
               </button>
               <button type="button" className="kt-ic" aria-label="Đóng" title="Đóng (Esc)" onClick={() => dongRef.current()}>

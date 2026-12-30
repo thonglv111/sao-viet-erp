@@ -273,6 +273,14 @@ describe("Tab Vật tư mở form Kho", () => {
     expect(screen.getByText("Yêu cầu xuất kho")).toBeTruthy();
   });
 
+  it("máy chủ từ chối thì ngăn nói đúng câu của máy chủ", async () => {
+    const ex = exec({ deNghiVatTu: vi.fn().mockResolvedValue(false), loiVuaRoi: () => "Công việc đã bị rút về kế hoạch." });
+    ve(capMoi, ex);
+    fireEvent.click(screen.getByRole("button", { name: /Yêu cầu cấp vật tư/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Gửi kho/ }));
+    expect(await screen.findByText("Công việc đã bị rút về kế hoạch.")).toBeTruthy();
+  });
+
   it("Yêu cầu nhập kho: mở form chiều nhập", async () => {
     ve(capMoi, exec());
     fireEvent.click(screen.getByRole("button", { name: /Yêu cầu nhập kho/ }));

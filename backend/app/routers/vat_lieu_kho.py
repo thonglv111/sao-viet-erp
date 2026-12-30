@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..db import get_db
 from ..deps import (
     CurrentUser, get_authorization_service, require_any_permission, require_permission,
@@ -79,29 +80,40 @@ Service = Annotated[VatLieuKhoService, Depends(get_service)]
 
 
 def thay_gia_giay(db: Session, user: User) -> bool:
-    """Giá mua giấy là giá vốn (L-SX-39): chỉ ô "Xem giá" của danh mục Giấy, hoặc ô xem chi tiết
-    giá vốn của Tính giá (thẻ sản phẩm chọn giấy hiện giá từng loại), mới thấy."""
+    """Giá mua giấy và vật tư khác là giá vốn (L-SX-39): chỉ ô "Xem giá" của danh mục Giấy, hoặc ô xem
+    chi tiết giá vốn của Tính giá (thẻ sản phẩm chọn giấy hiện giá từng loại), mới thấy. Vật tư khác
+    không có ô Xem giá riêng nên dùng chung điều kiện này (24/12/2026)."""
     authz = AuthorizationService(RoleRepository(db))
     return authz.can(user, MODULE, "view_cost") or authz.can(user, "tinh_gia_thanh", "view_cost")
 
 
 def _che_gia_giay(svc: MotDanhMucVatLieu, user: User, rows: list) -> None:
-    if not thay_gia_giay(svc.audit.db, user):
-        for r in rows:
-            r.don_gia = None
+    db = svc.audit.db
+    if thay_gia_giay(db, user):
+        return
+    # Công thức giá thường gõ thẳng đơn giá ("so_kem * 62200"). Người mở được màn danh mục thì vẫn thấy vì
+    # họ sửa công thức ở đó; người chỉ mượn danh mục để chọn (Tính giá, Kho, Sản xuất) thì không.
+    authz = AuthorizationService(RoleRepository(db))
+    mo_danh_muc = authz.can(user, MODULE_BY_KIND[svc.kind], "read")
+    for r in rows:
+        r.don_gia = None
+        if hasattr(r, "gia_thi_truong"):
+            r.gia_thi_truong = None
+        if not mo_danh_muc:
+            r.cong_thuc_gia = None
 
 
 def _giu_gia_giay(svc: MotDanhMucVatLieu, user: User, item_id: int | None, data: dict) -> None:
-    """Người không thấy giá vẫn sửa được dòng giấy: ô giá bị che gửi lên rỗng thì GIỮ giá cũ
+    """Người không thấy giá vẫn sửa được dòng giấy / vật tư: ô giá bị che gửi lên rỗng thì GIỮ giá cũ
     (tạo mới thì 0), không cho gõ đè giá mình không được xem."""
     if thay_gia_giay(svc.audit.db, user):
         if "don_gia" in data and data["don_gia"] is None:
             data["don_gia"] = 0
         return
-    if item_id is None:
-        data["don_gia"] = 0
-    else:
-        data["don_gia"] = float(svc.get(item_id).don_gia or 0)
+    cu = svc.get(item_id) if item_id is not None else None
+    data["don_gia"] = float(cu.don_gia or 0) if cu is not None else 0
+    if "gia_thi_truong" in data:
+        data["gia_thi_truong"] = getattr(cu, "gia_thi_truong", None)
 
 
 def _mot(kind: str):
@@ -181,7 +193,7 @@ _khai("giay", GiayIn, GiayRow, "giay", kem_don_vi=True, enable_clone=True, excel
       dem_them={**_DON_VI_GIA["dem_them"], "loai": "loai"},
       che_tien=_che_gia_giay, giu_tien=_giu_gia_giay)
 _khai("vat_tu", VatTuIn, VatTuRow, "vat-tu-in-an", kem_don_vi=True, enable_clone=True,
-      excel_spec=VAT_TU, **_DON_VI_GIA)
+      excel_spec=VAT_TU, che_tien=_che_gia_giay, giu_tien=_giu_gia_giay, **_DON_VI_GIA)
 # Thành phẩm: CÙNG nền CRUD, nhưng `VatLieuKhoService._chan_tao_tay` / `_chan_go_tay` chặn tạo/xoá — dòng ở
 # đây chỉ do `OrderService.confirm()` sinh ra (docs/prd-thanh-pham.md L1, L5). Không nhân bản được
 # vì cùng lý do: đây không phải danh mục khai tay.
@@ -440,6 +452,7 @@ def set_vat_lieu_anh(
     key, _name = make_key("materials", f"{loai}-{item_id}", file.filename)
     get_storage().save(key, data, file.content_type)
     svc.set_anh(loai, item_id, url_from_key(key))
+    ghi_thao_tac(svc.repo.db, user, "vat_tu_anh_dat", f"{loai}:{item_id}", f"Ảnh của {obj.ten}", commit=True)
     if old_key and old_key != key:
         try:
             get_storage().delete(old_key)   # ảnh cũ mồ côi không được chặn thao tác chính
@@ -460,6 +473,7 @@ def clear_vat_lieu_anh(
         raise loi_http(e) from None
     old_key = key_from_url(getattr(obj, "anh_url", None))
     svc.set_anh(loai, item_id, None)
+    ghi_thao_tac(svc.repo.db, user, "vat_tu_anh_go", f"{loai}:{item_id}", f"Ảnh của {obj.ten}", commit=True)
     if old_key:
         try:
             get_storage().delete(old_key)

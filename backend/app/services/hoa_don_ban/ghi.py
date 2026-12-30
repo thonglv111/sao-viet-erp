@@ -31,6 +31,7 @@ from ...models.order import STATUS_ORDERED
 from ...repositories.audit_repo import AuditLogRepository
 from ...repositories.document_sequence_repo import DocumentSequenceRepository
 from ...repositories.hoa_don_ban_repo import BoLoc, HoaDonBanRepository
+from ...repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
 from ..cong_no_khoa_ky import loi_ky_khoa
 from ..dinh_dang import so_vn, ten_hoa_don
 from ..hoa_don_theo_giao import _ngay_vn
@@ -57,6 +58,12 @@ class HoaDonBanValidationError(HoaDonBanError):
 
 class HoaDonBanConflict(HoaDonBanError):
     pass
+
+
+def cau_cho_nhap(dau: str, phieu: list[str], cho: int, con: int) -> str:
+    """Câu chặn khi phần đang ghi đè lên hàng khách trả chưa về kho."""
+    return (f"{dau}: phiếu giao hàng {', '.join(phieu)} đang chờ kho nhập lại {so_vn(cho)} khách trả, "
+            f"lần giao này chỉ còn lập được hóa đơn {so_vn(con)}. Kho nhập xong hoặc từ chối nhận rồi ghi lại.")
 
 
 def _chuan(v) -> str | None:
@@ -170,7 +177,11 @@ class HoaDonBanService:
         for oid, don in self.repo.don_theo_id(don_ids).items():
             for (kind, luot_id), ma in ma_luot_cua_don(self.repo, don).items():
                 ra[(oid, kind, luot_id)] = ma
-        return ra
+        # Lượt thuộc phiếu giao hàng thì ghi số phiếu thay mã lượt, như ở form ghi.
+        from ...repositories.phieu_giao_hang_doc_repo import PhieuGiaoHangDocRepository
+
+        phieu = PhieuGiaoHangDocRepository(self.repo.db).phieu_theo_luot([(k, i) for _o, k, i in ra])
+        return {(o, k, i): phieu[(k, i)][1] if (k, i) in phieu else ma for (o, k, i), ma in ra.items()}
 
     def _ra(self, hd: SalesInvoice, *, day_du: bool = False, canh_bao: list[str] | None = None) -> dict:
         ten = self.repo.ten_nguoi([hd.created_by_user_id, hd.cancelled_by_user_id])
@@ -250,12 +261,22 @@ class HoaDonBanService:
                                if hd.loai == LOAI_CT_DIEU_CHINH else []),
         }
 
-    def luot_chua_ghi(self, customer_id: int) -> list[dict]:
+    def luot_chua_ghi(self, customer_id: int, phieu_giao_hang_id: int | None = None) -> list[dict]:
         from .hang_cho import luot_chua_ghi
 
         if self.repo.khach(customer_id) is None:
             raise HoaDonBanNotFound("Không tìm thấy khách hàng.")
-        return luot_chua_ghi(self.repo, customer_id)
+        from ...repositories.phieu_giao_hang_doc_repo import PhieuGiaoHangDocRepository
+
+        ra = luot_chua_ghi(self.repo, customer_id)
+        # Lượt nào thuộc phiếu giao hàng thì hiện số phiếu; lượt của phiếu đang mở thì màn tick sẵn.
+        phieu = PhieuGiaoHangDocRepository(self.repo.db).phieu_theo_luot(
+            [(r["kind_luot"], r["luot_id"]) for r in ra])
+        for r in ra:
+            pid, ma = phieu.get((r["kind_luot"], r["luot_id"]), (None, None))
+            r.update(phieu_giao_hang_id=pid, phieu_giao_hang_ma=ma,
+                     cua_phieu=pid is not None and pid == phieu_giao_hang_id)
+        return ra
 
     def hang_cho(self) -> list[dict]:
         from .hang_cho import hang_cho
@@ -302,9 +323,15 @@ class HoaDonBanService:
             if don.status != STATUS_ORDERED:
                 raise HoaDonBanConflict(f"Đơn {don.order_no} chưa chốt — chỉ đơn đã chốt mới được ghi hóa đơn.")
         self._kiem_ngay(don_theo_id, ngay_chung_tu=ngay_chung_tu, invoice_date=invoice_date)
+        # Cùng khóa dòng khách với đường khách trả hàng và đường kho ghi sổ: bấm cùng lúc thì xếp hàng,
+        # người sau đọc số người trước đã chốt.
+        PhieuGiaoHangRepository(self.repo.db).khoa_khach(customer_id)
+
+        from ..phieu_giao_hang.kho import tra_cho_kho
 
         ket_qua: dict[int, dict] = {}
         da_ghi: dict[int, dict] = {}
+        cho_tra: dict[int, dict] = {}
         trong_phieu: dict[tuple, int] = {}
         rows: list[dict] = []
         moi_hang: dict[int, int] = {}
@@ -343,6 +370,7 @@ class HoaDonBanService:
             if oid not in ket_qua:
                 ket_qua[oid] = gia_tri_theo_dong_luot(self.repo.db, oid)
                 da_ghi[oid] = self.repo.da_ghi_theo_cap(oid, bo_qua_hoa_don_id=bo_qua_hoa_don_id)
+                cho_tra[oid] = tra_cho_kho(self.repo.db, oid)
             khoa = (int(lid), kind, luot_id)
             gt = ket_qua[oid].get(khoa)
             if gt is None:
@@ -351,13 +379,17 @@ class HoaDonBanService:
                     if la_tm else
                     "Lượt giao này không thuộc đơn hoặc khách chưa nhận hàng — giao xong mới ghi hóa đơn.")
             da = da_ghi[oid].get(khoa)
-            qty = int(l.get("qty") or 0) or qty_con(gt, da) - trong_phieu.get((oid,) + khoa, 0)
+            dang = trong_phieu.get((oid,) + khoa, 0)
+            cho, phieu_cho = cho_tra[oid].get(khoa, (0, []))
+            con = max(0, qty_con(gt, da) - cho) - dang
+            qty = int(l.get("qty") or 0) or con
+            if cho and (qty <= 0 or qty > con):
+                raise HoaDonBanValidationError(cau_cho_nhap(f"Đơn {don.order_no}", phieu_cho, cho, max(0, con)))
             if qty <= 0:
                 raise HoaDonBanValidationError(f"Dòng đơn của {don.order_no} đã ghi đủ số đã giao của lượt này.")
-            dang = trong_phieu.get((oid,) + khoa, 0)
-            if qty + dang > qty_con(gt, da):
+            if qty > con:
                 raise HoaDonBanValidationError(
-                    f"Số lượng ghi vượt số đã giao chưa ghi của lượt (còn {qty_con(gt, da) - dang}) ở đơn {don.order_no}.")
+                    f"Số lượng ghi vượt số đã giao chưa ghi của lượt (còn {con}) ở đơn {don.order_no}.")
             # Dòng thứ hai trỏ cùng cặp trong cùng chứng từ: coi phần đã ghi gồm cả dòng trước.
             da_tinh = dict(da or {"qty": 0, "truoc": 0, "thanh": 0, "ck": 0, "ke": 0})
             for r in rows:

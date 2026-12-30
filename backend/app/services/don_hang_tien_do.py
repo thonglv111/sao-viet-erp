@@ -14,12 +14,15 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from ..models.lsx import TT_DA_DONG, TT_DA_XUONG_XUONG, Lsx
+from ..models.lsx import TT_DA_XUONG_XUONG, Lsx
+from ..phan_he import module_bi_tat
 from ..models.san_xuat import CV_HOAN_THANH
 from ..repositories.delivery_repo import DeliveryRepository
 from ..repositories.employee_repo import EmployeeRepository
+from ..repositories.loc_danh_sach import hom_nay_vn
 from ..repositories.order_repo import OrderRepository
 from .delivery_service import DeliveryService
+from .phieu_giao_hang.doc import cua_don
 
 
 def tien_do_don(db: Session, order) -> dict:
@@ -35,6 +38,11 @@ def tien_do_don(db: Session, order) -> dict:
     chay = [i for i in lsx_ids if lenh[i].trang_thai in TT_DA_XUONG_XUONG]
     bc, tinh = danh_sach._soi(db, chay, bay_gio) if chay else (None, {})
 
+    from .san_xuat.kho import lenh_coi_nhu_dong
+
+    # Lệnh coi như đã đóng (kể cả khi bỏ KCS: xong hết, không còn số chưa gửi kho) — cùng hàm với cột Sản xuất.
+    dong_hl = lenh_coi_nhu_dong(bc, lenh, chay)
+
     def mot_lenh(i: int) -> dict:
         l = lenh[i]
         if i not in tinh:
@@ -42,7 +50,7 @@ def tien_do_don(db: Session, order) -> dict:
                     "xong": False, "buoc_hien_tai": None,
                     "trang_thai": None, "canh_bao": []}
         pct, uoc = tien_do.phan_tram(bc, i)
-        if l.trang_thai == TT_DA_DONG:
+        if i in dong_hl:
             pct = 100.0
         cvs = bc.cong_viec_du(i)
         cv = danh_sach.buoc_hien_tai(bc, i)
@@ -50,7 +58,7 @@ def tien_do_don(db: Session, order) -> dict:
             "id": i, "ma": l.ma, "da_xuong_xuong": True,
             "pct": round(float(pct), 1), "uoc_tinh": bool(uoc),
             "xong": (bool(cvs) and all(c.trang_thai == CV_HOAN_THANH for c in cvs))
-            or l.trang_thai == TT_DA_DONG,
+            or i in dong_hl,
             "buoc_hien_tai": cv.ten_cong_doan if cv is not None else None,
             "trang_thai": tinh[i]["trang_thai"],
             "canh_bao": list(tinh[i]["canh_bao"]),
@@ -109,6 +117,7 @@ def tien_do_don(db: Session, order) -> dict:
         "ly_do": sorted(ly_do),
         "cum": cum_out,
         "yeu_cau": _yeu_cau(svc, order),
+        "phieu_giao": _phieu_giao(db, order),
         "noi_nhan": _noi_nhan(db, order),
         "dang_cho": tom.get("dang_cho", []),
     }
@@ -138,6 +147,13 @@ def _noi_nhan(db: Session, order) -> dict:
         "lien_he": [{"id": c.id, "ten": c.name, "chuc_vu": c.title, "sdt": c.phone,
                      "chinh": bool(c.is_primary)} for c in lh],
     }
+
+
+def _phieu_giao(db: Session, order) -> list[dict] | None:
+    """Phiếu giao hàng của đơn; None khi bản cài không có module này."""
+    if module_bi_tat("phieu_giao_hang"):
+        return None
+    return cua_don(db, order.id, hom_nay=hom_nay_vn())
 
 
 def _yeu_cau(svc: DeliveryService, order) -> list[dict]:
@@ -219,6 +235,8 @@ def _yeu_cau(svc: DeliveryService, order) -> list[dict]:
             "code": r.code,
             "ngay_can_giao": r.ngay_can_giao,
             "trang_thai": svc.trang_thai_yeu_cau(r, trips=trips, da_giao=da),
+            # None = lần xuất kiểu cũ; có số thì phiếu giao hàng đã nói thay lần này.
+            "phieu_giao_hang_id": trips[-1].phieu_giao_hang_id if trips else None,
             "ly_do_huy": r.ly_do_huy,
             "dia_chi": r.dia_chi,
             "nguoi_nhan": r.nguoi_nhan,

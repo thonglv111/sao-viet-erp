@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { NavParams } from "./AppShell";
 import { Icon, type IconName } from "./Icons";
-import { AUTHENTICATED_NAV_IDS, NAV, type NavItem } from "./Sidebar";
+import { AUTHENTICATED_NAV_IDS, mucTheoBanCai, NAV, type NavItem } from "./Sidebar";
 
 export interface MucNhanh {
   id: string;
@@ -28,13 +28,14 @@ export function bangMuc(
   itemChildren: Record<string, { id: string; label: string; module?: string }[]>,
   readable: ReadonlySet<string>,
   hiddenIds: ReadonlySet<string>,
+  tachThuongMai: boolean,
 ): Map<string, MucNhanh> {
   const m = new Map<string, MucNhanh>();
   for (const s of NAV) {
     for (const i of [...s.items, ...(dynamicItems[s.id] ?? [])]) {
       if (hiddenIds.has(i.id)) continue;
       if (!AUTHENTICATED_NAV_IDS.has(i.id) && !(i.modules ?? [i.module]).some((k) => readable.has(k))) continue;
-      m.set(i.id, { id: i.id, label: i.label, icon: i.icon, nhom: s.label });
+      m.set(i.id, { id: i.id, label: mucTheoBanCai(i, tachThuongMai).label, icon: i.icon, nhom: s.label });
       for (const c of itemChildren[i.id] ?? i.children ?? []) {
         if (c.module && !readable.has(c.module)) continue;
         m.set(c.id, { id: c.id, label: c.label, icon: i.icon, nhom: i.label });

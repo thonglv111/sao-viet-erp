@@ -10,8 +10,8 @@ hai người dùng màn sản xuất, cộng người KCS riêng:
 
 - Quản đốc xưởng: nhìn thấy mọi lệnh đã đẩy xuống, xin vật tư cho lệnh, bấm Bắt đầu.
 - Kế toán: thỉnh thoảng đi vòng xưởng gom tờ giấy công nhân ghi, rồi nhập sản lượng vào máy.
-- KCS (chủ xác nhận 15/12/2026 là Hà Phương có người KCS riêng): dùng màn KCS theo lệnh đang có, không đổi; ghi lỗi theo
-  công đoạn gây, KCS cuối, đóng lệnh như hiện nay.
+- KCS: 15/12/2026 chốt có người KCS riêng dùng màn KCS đang có; 16/12/2026 chủ dự án ĐẢO, ẩn KCS và Tiêu chí KCS ở Hà
+  Phương. Xem mục "Bỏ KCS ở Hà Phương". Chỗ nào trong doc này còn nói KCS thì hiểu là bản trước khi bỏ.
 
 Không tính khoán. Sao Việt Nhật không đổi gì.
 
@@ -72,10 +72,8 @@ Trang một lệnh, từ trên xuống:
      Hỏng (chỉ khi lớn hơn 0), và nút Bắt đầu / Tiếp tục / Kết thúc (nút không nhắc tên bước). Bắt đầu bị chặn thì nút mờ,
      lý do ngắn đứng cạnh nút.
    - Lưu ý của bước (ghi chú kỹ thuật, ghi chú kế hoạch, dặn dò) nếu có.
-   - Dải ghi tại chỗ khi bước đang làm hoặc tạm dừng và người có quyền ghi: ngày làm (không quá hôm nay), ô Tốt có chữ
-     mờ "còn N", ô Hỏng, ô Ghi chú, nút Ghi sản lượng. Nhãn nằm trong ô, không hộp xám. Gõ quá số còn ghi được thì ô
-     viền đỏ, hiện một dòng "Quá … so với số còn ghi được (…)" và khoá nút. Enter là ghi. Ghi xong ô số trống lại,
-     ngày giữ nguyên, con trỏ về ô Tốt. Bước chưa bắt đầu thì người chỉ ghi thấy câu "Chờ quản đốc bấm Bắt đầu…".
+   - Dải ghi tại chỗ khi bước đang làm hoặc tạm dừng và người có quyền ghi: ghi từng người, xem mục "Ghi sản lượng
+     từng người (17/12/2026)". Bước chưa bắt đầu thì người chỉ ghi thấy câu "Chờ quản đốc bấm Bắt đầu…".
    - Các lần ghi (ngày, Tốt, Hỏng, ghi chú, người nhập) và KCS. Màn rộng hai khối này cạnh nhau, hẹp thì xếp dọc. KCS
      một dòng tóm tắt (Lỗi, Đạt, Đã đề nghị nhập kho), mỗi lỗi một dòng (mô tả, số, Bắt ở bước nào nếu bắt ở bước sau,
      người kiểm, ngày, chip "chưa xem" khi chưa xem, ảnh nhỏ bấm ra xem trước). Không lặp "tổ ghi tốt" vì đã có Đã làm.
@@ -89,7 +87,30 @@ Trang một lệnh, từ trên xuống:
 
 Điện thoại: đầu lệnh xếp dọc, In phiếu công nghệ thành nút ngang hết bề rộng; Lệnh trước / sau chỉ còn mũi tên; tuyến
 cuộn ngang tự tới bước đang chọn; nút Bắt đầu / Kết thúc và nút Ghi sản lượng hết bề rộng, nằm ngay trong phần của bước
-(không còn thanh dính đáy); dải ghi xếp hai hàng (ngày; Tốt, Hỏng; ghi chú; nút).
+(không còn thanh dính đáy); dải ghi xếp dọc (ngày và Thêm người một hàng; mỗi người một dòng; Tổng; ghi chú; nút).
+
+## Ghi sản lượng từng người (17/12/2026)
+
+Ý chủ dự án: kế toán chọn ngày, máy bày sẵn tên người trong tổ của công đoạn, gõ Tốt và Hỏng cạnh từng tên, bấm Ghi một
+lần là lưu hết, mở lại thấy từng người. Không có số chung cho cả nhóm, không chia số. Chỉ chạy khi bật cả
+`san_xuat_tai_xuong` lẫn `san_luong_tung_nguoi`; bản tắt cờ giữ dải một ô Tốt, một ô Hỏng.
+
+- Người bày sẵn: tổ của công đoạn và tổ con, cộng người đã từng ghi ở chính công việc đó (`nguoi_xuong.nguoi_bay_san`,
+  không gác quyền, để phiếu giấy dùng lại). Thứ tự cố định: người của tổ trước, người tổ khác sau, trong nhóm theo tên
+  gọi theo bảng chữ cái tiếng Việt (`van_ban.khoa_ten`). Công đoạn không khai tổ thì trống. Người khác trong khối sản
+  xuất thêm bằng nút Thêm người (tìm không dấu theo tên, mã, tổ).
+- Nghỉ xét theo Ngày làm trên tờ giấy, không theo hôm nay: nghỉ phép, nghỉ dài hạn, đình chỉ đứng nguyên chỗ, không có
+  ô; đã nghỉ việc hoặc chưa vào làm thì không trả về, kể cả người từng ghi. Số đang gõ cho người đó vẫn giữ dòng khi đổi
+  ngày và khoá nút. Máy chủ kiểm lại khi ghi.
+- Để trống cả hai ô là người không làm, không gửi đi. Tổng tự cộng; Tốt vượt số còn ghi được thì khoá nút.
+- Phím: Tab đi Tốt, Hỏng, người kế; Enter và mũi tên xuống đi cùng cột; người cuối sang Ghi chú; Enter ở Ghi chú hoặc
+  Ctrl+Enter là ghi.
+- Lưới 1 cột tới 4 người, 2 cột tới 12, 3 cột khi đông hơn và khung rộng từ 1080px; điện thoại 1 cột.
+- Xem lại: mỗi lần ghi có số riêng thì có nút "N người", bấm bung ra từng người. Sửa (quyền Ghi sản lượng) mở lại đúng
+  những người đó, thêm người được, không sửa ngày và ghi chú; trần khi sửa là số còn ghi được cộng Tốt cũ của lần đó.
+  Lần ghi cũ không có số từng người thì chỉ xem.
+- Cửa mới: `GET /api/san-xuat-xuong/cong-viec/{id}/nguoi-ghi?ngay=`. Cột mới `san_xuat_batch_nguoi.hong` (migration
+  0529).
 
 ## Làm gọn lại (15/12/2026, vòng trung gian, đã thay bằng mục trên)
 
@@ -151,6 +172,40 @@ lượng; chữ hoa giãn cách, chữ tiếng Anh; nối thông tin bằng `·`
 
 Cần lưu ý khi code: hộp ghi thật hiện chỉ có một ô số, chưa có Số hỏng; máy chủ đang đòi ít nhất 1 thợ mới cho Bắt đầu
 và câu chặn nhận hàng nhắc "tổ mình xác nhận" — cả hai phải nắn cho Hà Phương.
+
+## Bỏ KCS ở Hà Phương (16/12/2026, đã code)
+
+Chủ dự án đã chốt hai điều: ẩn module KCS và Tiêu chí KCS; thành phẩm sang kho bằng một NÚT gửi, không tự gửi khi ghi
+sản lượng. Các điểm dưới đây chủ dự án duyệt cùng ngày ("Làm đi").
+
+Vì sao không chỉ ẩn hai mục: hiện chỉ người có quyền KCS lập được yêu cầu nhập thành phẩm (`kho.tao_yeu_cau_nhap_kho_cong_doan`)
+và đóng, mở lại lệnh (`dong_lenh.py`). Giao hàng chỉ lấy hàng có trong Kho thành phẩm, nên ẩn không thôi thì đơn kẹt.
+
+Cách tắt: thêm phân hệ `kcs` (hai module quyền `kcs`, `dm_kcs_tieu_chi`), khai trong `PHAN_HE_TAT` của Hà Phương. Không xoá
+code, không đổi bảng. Sao Việt Nhật không khai nên y nguyên. Dữ liệu KCS cũ giữ lại.
+
+1. Nút Gửi nhập kho, ở phần của bước CUỐI trong màn Sản xuất tại xưởng.
+   - Số gửi do máy chủ tính: tổng Tốt của bước cuối, trừ lỗi KCS cũ đã ghi ở bước đó (nếu có), trừ số đã đề nghị còn hiệu
+     lực. Nút ghi sẵn số, ví dụ "Gửi nhập kho 1.000 cuốn". Gom mọi lần ghi chưa gửi vào một yêu cầu. Không gõ số.
+   - Hết số chưa gửi thì không hiện nút. Bước đã Kết thúc mà còn số chưa gửi thì nút vẫn hiện.
+   - Người bấm: ai có quyền Ghi sản lượng (kế toán). Không thêm ô quyền mới.
+   - Yêu cầu vào thẳng Kho thành phẩm, thủ kho đếm và nhận như hiện nay. Kho huỷ yêu cầu thì phần chưa nhận quay về nút gửi.
+   - Dùng lại `lap_yeu_cau_nhap_tp`, lõi mà thuê gia công đang gọi khi không qua KCS. Giữ khoá chống bấm đúp.
+   - Cạnh nút có một dòng: Đã gửi kho bao nhiêu, Kho đã nhận bao nhiêu.
+2. Sửa lần ghi ở bước cuối: tổng Tốt không được xuống dưới số đã gửi kho (thay cho luật "không dưới số KCS đã đạt").
+3. Nhắc quên bấm: danh sách lệnh thêm giá trị "Chưa gửi kho" trong điều kiện Cần lo, thế chỗ "Lỗi KCS chờ xem".
+4. Hàng lỗi: ô Hỏng và Ghi chú của từng lần ghi. Mất ảnh lỗi, quy lỗi về bước gây và báo cáo lỗi của KCS.
+5. Đóng lệnh: bỏ thao tác. Mọi bước đã Kết thúc, không còn số chưa gửi và kho không còn yêu cầu chờ nhận thì đơn coi như
+   lệnh đã xong, kể cả khi làm thiếu số. Phải có luật này vì `don_hang_san_xuat.py` đang dựa vào lệnh đã đóng để biết đơn
+   làm thiếu; bỏ đóng lệnh mà không thay thì đơn làm thiếu báo chờ kho mãi. Lệnh đã đóng từ trước giữ nguyên.
+6. Dấu vết KCS ẩn theo cờ: thẻ Lỗi KCS, chấm đỏ trên tuyến, khối KCS của bước, ô quyền "Đã xem lỗi KCS", tiêu chí KCS ở hồ
+   sơ lệnh, ô KCS ở sơ đồ Quy trình kinh doanh. Hồ sơ lệnh và tiến độ đơn: "Chờ KCS gửi thành phẩm sang kho" thành "Chờ gửi
+   nhập kho", "KCS đã gửi" thành "xưởng đã gửi".
+7. Lệnh cũ đã ghi xong bước cuối mà chưa gửi kho: nút tự hiện vì số tính từ Tốt, không cần chạy bù dữ liệu.
+8. Tài liệu: sửa cả ba cuốn của Hà Phương (Cấu hình, Kinh doanh, Sản xuất tại xưởng), cuốn nào cũng có nhắc KCS.
+9. Hàng Khuôn (thêm lúc bấm thử, không phụ thuộc cờ `kcs`): máy chủ chặn Bắt đầu khi bước có khuôn chưa nhận, mà màn xưởng
+   không có chỗ nhận nên mọi bước có khuôn bị kẹt. Nay bước có khuôn hiện mã, tên, kích thước, nơi để và nút Đã nhận khuôn,
+   Yêu cầu xuất khuôn, Trả khuôn. Nhận khuôn cần ô Điều hành; xin kho xuất và trả về kho cần thêm ô Xin vật tư.
 
 ## Còn để ngỏ
 

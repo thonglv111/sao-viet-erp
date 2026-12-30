@@ -13,6 +13,7 @@ import re
 from datetime import date
 from functools import lru_cache
 
+from ..phan_he import chu_he_thong
 from ..models.don_vi_do import HO_GOI_Y
 from .bien_cong_thuc import LOAI_QUY_DOI, bien_cho
 from .catalog_base import (
@@ -40,7 +41,7 @@ def cong_thuc_chu(cong_thuc: str) -> str:
     thuộc chuỗi; trải lịch một bàn tháng gọi lại cùng vài công thức hàng trăm lần."""
     ra = cong_thuc or ""
     for b in bien_cho(LOAI_QUY_DOI):
-        ra = re.sub(rf"\b{b['ma']}\b", b["nhan"], ra)
+        ra = re.sub(rf"\b{b['ma']}\b", chu_he_thong(b["nhan"]), ra)
     return ra.replace("*", "×").replace("/", "÷")
 
 

@@ -14,20 +14,26 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from . import khoi_dong
 from .bat_loi_chung import BatLoiChung
 from .config import assert_secure_config, settings
 from .cong_dong_thoi import CongDongThoi, gioi_han_mac_dinh
 from .db import SessionLocal
+from .loi_ghi_cung_luc import loi_ghi_cung_luc
 from .services import su_kien_danh_muc  # noqa: F401 — đăng ký listener SSE "danh mục đã đổi"
+from .services.phan_viec import nghe as _nghe_phan_viec  # noqa: F401 — đổi chứng từ thì việc đổi theo
 from .routers import (
     accounting,
     misa,
     thuong_mai,
     giao_hang_hp,
     xe_giao_hang,
+    phan_viec,
     module_notifications,
+    duyet,
+    hop_thu,
     auth,
     attendance,
     calendar,
@@ -58,6 +64,7 @@ from .routers import (
     kho,
     kho_baocao,
     delivery,
+    phieu_giao_hang,
     kho_request,
     kho_voucher,
     kho_nhap_tay,
@@ -70,7 +77,7 @@ from .routers import (
     tinh_gia,
     phieu_tinh_gia,
     lsx,
-    bai_ghep_2,
+    lsx_bai_ghep,
     xep_lich,
     ke_hoach_bo_phan,
     ke_hoach_vat_tu,
@@ -118,6 +125,8 @@ async def lifespan(app: FastAPI):
     don_tep_task: asyncio.Task | None = None
     don_anh_task: asyncio.Task | None = None
     phieu_luong_task: asyncio.Task | None = None
+    duyet_task: asyncio.Task | None = None
+    phan_viec_task: asyncio.Task | None = None
     if settings.care_reminder_seconds > 0:
         from .care_reminders import run_care_reminder_loop
         reminder_task = asyncio.create_task(run_care_reminder_loop(settings.care_reminder_seconds))
@@ -133,6 +142,12 @@ async def lifespan(app: FastAPI):
         phieu_luong_task = asyncio.create_task(
             run_phieu_luong_mo_loop(settings.care_reminder_seconds)
         )
+        # Quy trình duyệt: mỗi phút xét ủy quyền tới ngày, nhắc hạn, quá hạn.
+        from .duyet_quet import run_duyet_quet_loop
+        duyet_task = asyncio.create_task(run_duyet_quet_loop())
+        # Phân việc: mỗi phút nhắc hạn, báo lên trên, đưa việc của người nghỉ về hàng chờ.
+        from .phan_viec_quet import run_phan_viec_quet_loop
+        phan_viec_task = asyncio.create_task(run_phan_viec_quet_loop())
         # Dọn refresh token quá hạn mỗi giờ (thay cho quét ở mỗi lượt đăng nhập).
         from .don_dinh_ky import run_don_dep_loop
         don_dep_task = asyncio.create_task(run_don_dep_loop())
@@ -150,12 +165,13 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         for task in (reminder_task, bao_tri_task, don_dep_task, don_tep_task, phieu_luong_task,
-                     don_anh_task, bridge_task):
+                     don_anh_task, duyet_task, phan_viec_task, bridge_task):
             if task is not None:
                 task.cancel()
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_exception_handler(DBAPIError, loi_ghi_cung_luc)
 
 # Vết người gọi (IP + thiết bị) cho nhật ký + cổng giới hạn số request chạy cùng lúc — xem
 # `app/cong_dong_thoi.py`. Khai TRƯỚC CORS để CORS nằm NGOÀI cùng: câu 503 "máy chủ đang bận" vẫn
@@ -207,6 +223,8 @@ app.include_router(hoa_don_mua.router)
 app.include_router(accounting.router)
 app.include_router(misa.router)              # Nhập / xuất qua lại với MISA (docs/spec-dong-bo-misa.md)
 app.include_router(module_notifications.router)
+app.include_router(duyet.router)
+app.include_router(hop_thu.router)
 app.include_router(machines.router)
 app.include_router(operations.router)
 # Gỡ (2026-07-16): products · plate_die_rates · norms — không màn nào gọi, module quyền đã bỏ
@@ -224,6 +242,7 @@ app.include_router(bien_cong_thuc.router)
 # (1 đoạn) nên sẽ nuốt `/api/kho/de-nghi` và `/api/kho/nguong-ton` nếu đứng trước —
 # FastAPI khớp theo THỨ TỰ đăng ký, không theo độ cụ thể.
 app.include_router(delivery.router)
+app.include_router(phieu_giao_hang.router)
 app.include_router(kho_request.router)
 app.include_router(kho_voucher.router)
 app.include_router(kho_voucher.threshold_router)
@@ -242,11 +261,10 @@ app.include_router(nhat_ky_danh_muc.router)   # nhật ký 1 bản ghi — chung
 app.include_router(danh_muc_xoa.router)       # "còn ai dùng không" — chung cho 9 màn danh mục
 app.include_router(tinh_gia.router)
 app.include_router(phieu_tinh_gia.router)
+# Trước router lệnh: `/api/lsx/bai-ghep/...` không được rơi vào `/api/lsx/{lsx_id}/...`.
+app.include_router(lsx_bai_ghep.router)
 app.include_router(lsx.router)
-# Màn Bài ghép cũ gỡ 18/08/2026 (mg 0216) — router `/api/bai-ghep` xoá, chỉ còn bản này. ENGINE
-# (`services/bai_ghep_service.py` + `repositories/bai_ghep_repo.py`) vẫn là của chung, đừng nhầm
-# là code chết: router này chạy trên đó.
-app.include_router(bai_ghep_2.router)
+# Engine bài ghép (`services/bai_ghep_service.py` + `repositories/bai_ghep_repo.py`) do `lsx_bai_ghep` dùng.
 app.include_router(ke_hoach_bo_phan.router)  # Kế hoạch bộ phận (07/11/2026)
 app.include_router(xep_lich.router)          # Xếp lịch — bàn cấp LỆNH, module quyền `xep_lich`
                                              # (bàn theo công đoạn `xep_lich_2` xoá hẳn 18/09/2026, mg 0314)
@@ -264,6 +282,7 @@ app.include_router(bao_cao_thu_chi.router)    # Báo cáo thu chi theo mục × 
 app.include_router(thuong_mai.router)         # Đơn thương mại — chỉ In Hà Phương (phân hệ `thuong_mai`, quyền `don_hang_ban`)
 app.include_router(xe_giao_hang.router)       # Xe giao hàng kiểu Hà Phương — chỉ phân hệ `giao_hang_hp` (module `xe_giao_hang`)
 app.include_router(giao_hang_hp.router)       # Cách giao lúc Xuất hàng + cước chờ chi — chỉ phân hệ `giao_hang_hp`
+app.include_router(phan_viec.router)         # Việc của tôi, Việc phòng, người nhận (`services/phan_viec`)
 
 
 

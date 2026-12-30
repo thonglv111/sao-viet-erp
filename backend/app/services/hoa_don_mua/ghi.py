@@ -60,9 +60,20 @@ from .no_dich_vu import da_chi_theo_hoa_don
 HOA_DON_MUA_SUBDIR = "hoa-don-mua"
 MAX_FILE_MOI_HOA_DON = 30
 _EPS = 1e-9
+#: Ba số gõ từ tờ hóa đơn: cột ↔ tên ô trên màn.
+SO_TREN_HOA_DON = {
+    "tien_truoc_thue_go": "Tiền trước thuế", "tien_thue_go": "Tiền thuế GTGT", "tong_go": "Tổng thanh toán",
+}
 
 
 # --- phép tính thuần (không DB) --------------------------------------------------------------------
+
+
+def chan_thieu_so(so_go: dict) -> None:
+    """Ô nào gửi `None` thì từ chối và nêu tên. Số 0 người gõ là số thật, vẫn nhận."""
+    thieu = [ten for cot, ten in SO_TREN_HOA_DON.items() if cot in so_go and so_go[cot] is None]
+    if thieu:
+        raise PurchaseValidationError(f"Thiếu số trên hóa đơn: {', '.join(thieu)}. Không có thì ghi 0.")
 
 
 def _so_luong(gia_tri) -> float:
@@ -244,9 +255,10 @@ class HoaDonMuaService:
 
     def tao(
         self, *, supplier_id: int, invoice_symbol: str | None, invoice_number: str, invoice_date: date,
-        tien_truoc_thue_go: int, tien_thue_go: int, tong_go: int, note: str | None,
+        tien_truoc_thue_go: int | None, tien_thue_go: int | None, tong_go: int | None, note: str | None,
         lines: list[dict], actor,
     ) -> dict:
+        chan_thieu_so(dict(zip(SO_TREN_HOA_DON, (tien_truoc_thue_go, tien_thue_go, tong_go))))
         supplier = self.repo.get_supplier(supplier_id)
         if supplier is None:
             raise PurchaseNotFound("Không tìm thấy nhà cung cấp.")
@@ -276,6 +288,7 @@ class HoaDonMuaService:
         hd = self._lay(hoa_don_id, khoa=True)
         if hd.status != PI_ISSUED:
             raise PurchaseConflict("Hóa đơn đã hủy — không sửa được.")
+        chan_thieu_so(truong)
         supplier = hd.supplier
         dot_truoc = self._dot_cua(hd.lines)
         ky_hieu, so, ngay = self._chuan_dau(
@@ -292,8 +305,8 @@ class HoaDonMuaService:
         self._chan_trung(hd.supplier_id, ky_hieu, so, bo_qua_id=hd.id)
         hd.invoice_symbol, hd.invoice_number, hd.invoice_date = ky_hieu, so, ngay
         hd.due_date = tinh_han_tu_ngay(ngay, supplier)
-        for cot in ("tien_truoc_thue_go", "tien_thue_go", "tong_go"):
-            if truong.get(cot) is not None:
+        for cot in SO_TREN_HOA_DON:
+            if cot in truong:
                 setattr(hd, cot, int(truong[cot]))
         if "note" in truong:
             hd.note = (truong["note"] or "").strip() or None

@@ -17,6 +17,10 @@
 .hdm-giay { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
 .hdm-giay .lds-lk { padding: 0; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; }
 .hdb-in.hdm-o { width: 108px; font-variant-numeric: tabular-nums; }
+.hdb-in.hdm-o[aria-invalid="true"] { border-color: var(--signal); }
+/* Câu báo thiếu nằm dưới đúng ô của nó, trải hết bề ngang thẻ tổng. */
+.hdb-tong--go > .kt-o__loi { grid-column: 1 / -1; align-items: flex-start; line-height: 1.35; }
+.hdb-tong--go > .kt-o__loi svg { flex: none; margin-top: 1px; }
 .hdm-chenh { color: var(--tt-cam-fg); }
 
 @media (max-width: 639px) {

@@ -41,13 +41,14 @@ trên module *Khách hàng* — bật hay tắt đều không đổi gì. Script
 | **Giám đốc** | *Tất cả* | đủ 4 ô |
 
 ⚠️ **Không vai mua hàng nào duyệt được PMH.** Ô *Duyệt đơn mua hàng* thuộc module **Kế toán** —
-người mua lập phiếu, kế toán quyết chi. Tách vai cố ý.
+người mua lập phiếu, người khác quyết. Tách vai cố ý. Người duyệt thật do luồng
+**Đơn mua hàng** ở *Quy trình duyệt* quyết; ô này dùng để dựng luồng ban đầu.
 
 ### 2.2 Kế toán
 
 | Vai | Thực tế có gì |
 |---|---|
-| **Kế toán tổng hợp** | **Phiếu chi** · **Phiếu thu** (lập · sửa · huỷ · in) · **hai màn Công nợ** · **Tài khoản ngân hàng** (xem + sửa số dư) · **Lương** (bảng lương tháng · đánh dấu đã chi · xuất file) · Đơn mua hàng (Kế toán) **chỉ xem** |
+| **Kế toán tổng hợp** | **Phiếu chi** · **Phiếu thu** (lập · sửa · huỷ · in) · **hai màn Công nợ** · **Tài khoản ngân hàng** (xem + sửa số dư) · **Lương** (bảng lương tháng · đánh dấu đã chi · xuất file) · đơn mua mở **chỉ xem** từ Phiếu chi và Công nợ phải trả |
 | **Kế toán bán hàng** | Dashboard + **Đơn hàng bán** (ô *Ghi phiếu thu cọc*) — module của đội Kinh doanh |
 | **Kế toán kho** | Dashboard + **Kho** + ba danh mục vật liệu — module của đội Kho |
 | **Giám đốc** | đủ cả 6 màn, phạm vi *Tất cả* |
@@ -59,6 +60,7 @@ ngoài Giám đốc, tức người làm kế toán không mở nổi màn của
 
 ⚠️ **Kế toán tổng hợp KHÔNG duyệt được PMH.** Ô *Duyệt đơn mua hàng* (`ke_toan:approve`) vẫn
 chỉ Giám đốc giữ — cùng cách chia việc với phân hệ Mua hàng ở §2.1: người ghi sổ không tự quyết chi.
+Luồng duyệt đơn mua ban đầu dựng theo ô này; đổi người duyệt về sau thì sửa ở *Quy trình duyệt*.
 
 Từ 20/09/2026 tách vai chỉ còn nằm ở **phân quyền**: tầng nghiệp vụ không chặn người lập tự duyệt
 phiếu của mình nữa. Ai cầm ô *Duyệt* là duyệt được, kể cả phiếu chính mình lập — muốn tách vai thì

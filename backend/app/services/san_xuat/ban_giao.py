@@ -24,6 +24,7 @@ from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ..quyen_to import VIEC_XAC_NHAN, nguoi_co_quyen
 from .dau_vao import cung_to_cung_lsx
+from ...phan_he import KCS, tat
 from . import quyen_xuong
 from .thuc_thi import _gate, _kiem_version, _moc
 from .san_luong import _EPS
@@ -74,6 +75,14 @@ def _ket_qua(
         "dich_ten": dich_cv.ten_cong_doan if dich_cv else "",
         "don_vi": bg.don_vi,
     }
+
+
+def ma_lenh(db: Session, cong_viec_id: int | None) -> str | None:
+    """Mã lệnh của một công việc ở bàn tổ, để tin báo cho tổ nói đúng lệnh nào."""
+    repo = SanXuatRepository(db)
+    cv = repo.cong_viec(cong_viec_id) if cong_viec_id else None
+    lsx = repo.lsx(cv.lsx_id) if cv is not None and cv.lsx_id else None
+    return lsx.ma if lsx else None
 
 
 def lap_ban_giao(
@@ -127,7 +136,7 @@ def ghi_xac_nhan(db: Session, *, bg: SanXuatBanGiao, user) -> None:
 def ket_qua_cho_ben_nhan(db: Session, *, user, bg, nguon_cv, dich_cv) -> dict:
     """Bàn giao MỚI chờ bên nhận: báo người Xác nhận sản lượng ở tổ ĐÍCH (cùng tổ ⇒ không báo ai).
     Đích là công việc THUÊ GIA CÔNG thì không tổ nào nhận — báo người lập phiếu giao (ô
-    `thue_gia_cong:create`) bằng sự kiện "sẵn sàng giao": Hàng chờ đổi tình trạng không cần F5."""
+    `thue_gia_cong:create`) bằng sự kiện "sẵn sàng giao": màn Thuê gia công hiện nút Mang đi không cần F5."""
     if dich_cv.tgc_viec_id is not None:
         from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
         from ..thue_gia_cong.thong_tin_lenh import cua_viec
@@ -222,12 +231,14 @@ def de_xuat(
     chang_sau = {c.id: c for c in repo.cong_viec_chang_sau(nguon_cv)}
     if not chang_sau:
         raise ValueError(
+            "Bước cuối của lệnh không bàn giao — thành phẩm vào kho bằng nút Gửi nhập kho ở bước cuối."
+            if tat(KCS) else
             "Bước cuối của lệnh không bàn giao — thành phẩm vào kho qua KCS kiểm và đề nghị nhập kho."
         )
     if not dich_cong_viec_id:
-        raise ValueError("Bước này còn chặng sau theo routing — phải giao cho chặng sau.")
+        raise ValueError("Bước này còn chặng sau trong lệnh — phải giao cho chặng sau.")
     if dich_cong_viec_id not in chang_sau:
-        raise ValueError("Đích bàn giao không phải chặng sau của bước này theo routing.")
+        raise ValueError("Đích bàn giao không phải chặng sau của bước này trong lệnh.")
     dich_cv = chang_sau[dich_cong_viec_id]
 
     chon, sl = _so_theo_me(repo, nguon_cv, batch_ids)

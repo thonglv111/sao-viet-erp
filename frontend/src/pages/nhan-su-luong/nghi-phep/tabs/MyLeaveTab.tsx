@@ -1,5 +1,5 @@
 // Tab "Đơn của tôi" (tách từ pages/NghiPhepPage.tsx).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   api,
   ApiError,
@@ -7,14 +7,17 @@ import {
   type LeaveRequest,
   type LeaveType,
 } from "../../../../api/client";
+import { duyetApi } from "../../../../api/duyet";
 import { Button } from "../../../../components/Button";
 import { ConfirmDialog } from "../../../../components/ConfirmDialog";
+import { cauRutLai } from "../../../../components/duyet/rutLai";
+import "../../../../components/duyet/hop-duyet.css";
 import { trangHopLe } from "../../../../components/Pager";
 import { PhanTrangDayDu } from "../../../../components/PhanTrangDayDu";
 import { ThanhLoc } from "../../../thanh-loc/ThanhLoc";
 import { thamSoKy } from "../../../thanh-loc/ky-danh-sach";
 import { soDaAp } from "../../../thanh-loc/thanh-loc";
-import { dkTabDon, mucLocNhanh, tabTrangThai, useLocTab } from "../../dieu-kien-don";
+import { TAB_DON_HUY, dkTabDon, mucLocNhanh, tabTrangThai, useLocTab } from "../../dieu-kien-don";
 import { ChonCot, LocNhanhTrangThai, useCauHinhLuoi } from "../../../../components/LuoiDs";
 import {
   LOC_NP_TRONG,
@@ -29,7 +32,9 @@ import {
 import { Info, Plus } from "lucide-react";
 import { fmtDate } from "../../../../utils/format";
 import { cotDonNghi, LeaveTable } from "../components/LeaveTable";
-import { LeaveRequestDetailModal } from "../modals/LeaveRequestDetailModal";
+import { useDonMo } from "../../don/donMo";
+import { NganDonNghi } from "../../don/NganDonNghi";
+import { NutDonCuaToi } from "../../don/NutDonCuaToi";
 import { LeaveRequestFormModal } from "../modals/LeaveRequestFormModal";
 import { PAGE_SIZE } from "../shared/constants";
 import { errMsg } from "../shared/helpers";
@@ -37,7 +42,7 @@ import { homNayYmd, LyDoDialog } from "../../xin-huy/XinHuy";
 
 // --- Tab: Đơn của tôi -------------------------------------------------------
 
-export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, eventTick }: {
+export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, openDonId, navSeq, eventTick }: {
   token: string;
   /** Hàng đầu màn do trang dựng; phần này chỉ gài nút chính vào bên phải. */
   dau: (phai?: ReactNode) => ReactNode;
@@ -48,6 +53,7 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
   coQuyenGhi: boolean;
   /** Ô HUỶ (`nghi_phep:cancel`) hoặc ô Duyệt — huỷ / xin huỷ / rút lại xin huỷ đơn của mình. */
   coQuyenHuy: boolean;
+  openDonId?: number; navSeq?: number;
 }) {
   const [hasEmp, setHasEmp] = useState<boolean | null>(null);
   const [items, setItems] = useState<LeaveRequest[]>([]);
@@ -74,7 +80,8 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
   const [types, setTypes] = useState<LeaveType[]>([]);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
+  const { don, mo, dong, taiLai } = useDonMo<LeaveRequest>(token, "leaves", openDonId, navSeq);
+  useEffect(() => { taiLai(); }, [eventTick, taiLai]);
   const [form, setForm] = useState({ leave_type_id: "" as number | "", start_date: "", end_date: "", reason: "" });
 
   const [busy, setBusy] = useState(false);
@@ -96,12 +103,6 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
   const [listError, setListError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
 
-  // Đọc id đơn đang mở qua ref để `load` KHÔNG phụ thuộc `selectedRequest`.
-  // Nếu để trong deps + setSelectedRequest bên trong load → vòng lặp reopen: đóng modal
-  // xong các load() cũ resolve lại set selectedRequest → popup bật lên liên tục.
-  const selectedIdRef = useRef<number | null>(null);
-  useEffect(() => { selectedIdRef.current = selectedRequest?.id ?? null; }, [selectedRequest]);
-
   const load = useCallback(() => {
     setLoadingList(true);
     setListError(null);
@@ -115,15 +116,6 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
       const trangCanVe = trangHopLe(page, r.total, size);
       if (trangCanVe !== null) setPage(trangCanVe);
 
-      // Nếu modal đang mở thì đồng bộ lại trạng thái đơn (chỉ khi id còn khớp).
-      // ⚠ Chỉ dò trong TRANG hiện tại. Không tìm thấy thì GIỮ NGUYÊN đơn đang mở chứ đừng đóng
-      // modal — hủy một đơn ở trang 2 có thể đẩy nó khỏi trang, đóng phụt là người dùng mất
-      // luôn màn xác nhận việc mình vừa làm.
-      const openId = selectedIdRef.current;
-      if (openId != null) {
-        const updated = r.items.find((item) => item.id === openId);
-        if (updated) setSelectedRequest(updated);
-      }
     })
       // ⚠ TRƯỚC ĐÂY `.catch(() => setHasEmp(false))` — gọi hỏng (mất mạng, 500) cũng in
       // "tài khoản chưa gắn hồ sơ nhân viên": máy NÓI SAI, người dùng đi tìm HCNS trong khi
@@ -155,7 +147,7 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
       if (page !== 1) setPage(1);   // đổi trang ⇒ effect tự gọi lại `load`
       else load();
       onChanged?.();
-      setSelectedRequest(created); // Open details modal of newly created request
+      mo(created); // Gửi xong mở luôn đơn để thấy đang chờ ai.
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
   
@@ -171,11 +163,11 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
     setCanceling(true);
     setCancelError(null);
     try {
-      await api.leaves.cancel(token, cancelTargetId);
+      // Thiếu ô Hủy thì đi đường rút của Quy trình duyệt, như nút ở đầu ngăn.
+      if (coQuyenHuy) await api.leaves.cancel(token, cancelTargetId);
+      else await duyetApi.rut(token, "nghi_phep", cancelTargetId);
       setCancelTargetId(null);
-      setSelectedRequest(null);
-      load();
-      onChanged?.();
+      daDoi();
     } catch (e) {
       setCancelError(errMsg(e));
     } finally {
@@ -190,7 +182,7 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
     try {
       const r = await api.leaves.xinHuy(token, xinHuyDon.id, lyDo);
       setXinHuyDon(null);
-      if (selectedRequest?.id === r.id) setSelectedRequest(r);
+      mo(r);
       load();
       onChanged?.();
     } catch (e) {
@@ -204,25 +196,23 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
     if (!r.yeu_cau_huy) return;
     setActErr(null);
     try {
-      const moi = await api.leaves.rutLaiXinHuy(token, r.yeu_cau_huy.id);
-      if (selectedRequest?.id === moi.id) setSelectedRequest(moi);
-      load();
-      onChanged?.();
+      await api.leaves.rutLaiXinHuy(token, r.yeu_cau_huy.id);
+      daDoi();
     } catch (e) {
       setActErr(errMsg(e));
     }
   }
 
+  const daDoi = () => { load(); taiLai(); onChanged?.(); };
   const cancelItem = cancelTargetId
-    ? items.find((i) => i.id === cancelTargetId) ??
-      (selectedRequest?.id === cancelTargetId ? selectedRequest : null)
+    ? items.find((i) => i.id === cancelTargetId) ?? (don?.id === cancelTargetId ? don : null)
     : null;
 
   if (hasEmp === false) {
     return <>
       {dau()}
       <div className="banner banner--warn">
-        Tài khoản của bạn <strong>chưa gắn hồ sơ nhân viên</strong> nên không tạo đơn nghỉ được. Liên hệ HCNS.
+        <span>Tài khoản của bạn chưa gắn hồ sơ nhân viên nên không tạo đơn nghỉ được. Liên hệ HCNS.</span>
       </div>
     </>;
   }
@@ -258,13 +248,13 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
       </div>
 
       <section className="lds-loc">
-        <LocNhanhTrangThai dang={locTab.tt} onChon={(tt) => setLocTab({ ...locTab, tt })} muc={mucLocNhanh(dem)} />
+        <LocNhanhTrangThai dang={locTab.tt} onChon={(tt) => setLocTab({ ...locTab, tt })} muc={mucLocNhanh(dem, TAB_DON_HUY)} />
         <div className="lds-loc__thanh tl-thanh">
           <ThanhLoc
             ky={locTab.ky}
             moc={MOC_NP}
             onKy={(ky) => setLocTab({ ...locTab, ky })}
-            dieuKien={dkTabDon(dieuKien, tabTrangThai(dem))}
+            dieuKien={dkTabDon(dieuKien, tabTrangThai(dem, TAB_DON_HUY))}
             loc={locTab}
             onLoc={setLocTab}
           />
@@ -276,15 +266,16 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
         items={items}
         showEmployee={false}
         luoi={luoi}
-        onCancel={coQuyenHuy ? cancel : undefined}
+        onCancel={cancel}
+        chiRutDuoc={!coQuyenHuy}
         onXinHuy={coQuyenHuy ? (r) => { setXinHuyErr(null); setXinHuyDon(r); } : undefined}
         onRutLaiXinHuy={coQuyenHuy ? rutLai : undefined}
-        onRowClick={(r) => setSelectedRequest(r)}
+        onRowClick={mo}
         loading={loadingList}
         listError={listError}
         onRetry={load}
         emptyTitle={coLoc ? "Không có đơn nào khớp bộ lọc" : undefined}
-        emptySub={coLoc ? "Đổi kỳ, chọn tab Tất cả hoặc bỏ điều kiện lọc ở trên." : undefined}
+        emptySub={coLoc ? "Đổi kỳ, chọn tab Tất cả hoặc bỏ điều kiện lọc ở trên." : coQuyenGhi ? undefined : ""}
         chan={!listError && total > 0 && (
           <PhanTrangDayDu
             trang={page} size={size} tong={total} soDong={items.length}
@@ -299,6 +290,7 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
 
       {isCreateOpen && (
         <LeaveRequestFormModal 
+          token={token}
           types={types}
           busy={busy}
           error={error}
@@ -309,15 +301,13 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
         />
       )}
 
-      {selectedRequest && (
-        <LeaveRequestDetailModal 
-          request={selectedRequest}
-          busy={busy}
-          onClose={() => setSelectedRequest(null)}
-          onCancel={coQuyenHuy ? cancel : undefined}
-          onXinHuy={coQuyenHuy ? (r) => { setXinHuyErr(null); setXinHuyDon(r); } : undefined}
-          onRutLaiXinHuy={coQuyenHuy ? rutLai : undefined}
-        />
+      {don && (
+        <NganDonNghi token={token} don={don} onDong={dong} onThayDoi={daDoi}
+          nut={coQuyenHuy && don.cua_toi !== false ? (rutDuoc) => (
+            <NutDonCuaToi don={don} rutDuoc={rutDuoc} xinDuoc={don.end_date >= homNayYmd()}
+              onHuy={(r) => cancel(r.id)} onXinHuy={(r) => { setXinHuyErr(null); setXinHuyDon(r); }}
+              onRutLai={rutLai} />
+          ) : undefined} />
       )}
 
       <LyDoDialog
@@ -325,7 +315,7 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
         title="Xin hủy đơn đã duyệt"
         message={
           xinHuyDon
-            ? `${xinHuyDon.leave_type_name ?? "Đơn nghỉ"} · ${fmtDate(xinHuyDon.start_date)}–${fmtDate(xinHuyDon.end_date)} (${xinHuyDon.days} ngày). Đơn vẫn hiệu lực cho tới khi người duyệt đồng ý hủy.${
+            ? `${xinHuyDon.leave_type_name ?? "Đơn nghỉ"} từ ${fmtDate(xinHuyDon.start_date)} đến ${fmtDate(xinHuyDon.end_date)} (${xinHuyDon.days} ngày). Đơn vẫn hiệu lực cho tới khi người duyệt đồng ý hủy.${
                 xinHuyDon.start_date <= homNayYmd()
                   ? " Bạn đang nghỉ dở: đồng ý thì giữ các ngày đã nghỉ trước hôm nay, hủy từ hôm nay trở đi."
                   : ""
@@ -344,10 +334,11 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
 
       {/* Popup xác nhận hủy đơn xin nghỉ chuẩn hệ thống */}
       <ConfirmDialog
+        tieuDeNhe
         open={cancelTargetId !== null}
-        title="Hủy đơn xin nghỉ phép"
-        message="Bạn có chắc chắn muốn hủy đơn xin nghỉ này không? Thao tác này không thể hoàn tác."
-        confirmLabel="Hủy đơn"
+        title="Rút lại đơn?"
+        message={cauRutLai("đơn")}
+        confirmLabel="Rút lại đơn"
         cancelLabel="Giữ lại"
         danger
         busy={canceling}
@@ -361,30 +352,13 @@ export function MyLeaveTab({ token, dau, onChanged, coQuyenGhi, coQuyenHuy, even
         onConfirm={handleConfirmCancel}
       >
         {cancelItem && (
-          <div
-            style={{
-              background: "var(--paper)",
-              border: "1px solid var(--rule-soft)",
-              borderRadius: "var(--r-3)",
-              padding: "10px 14px",
-              marginTop: "10px",
-              fontSize: "13px",
-              lineHeight: "1.6",
-              color: "var(--ink)",
-            }}
-          >
-            <div>
-              <strong>{cancelItem.leave_type_name ?? "Đơn xin nghỉ"}</strong> · {cancelItem.days} ngày
-            </div>
-            <div style={{ color: "var(--ash)" }}>
-              Từ {fmtDate(cancelItem.start_date)} đến {fmtDate(cancelItem.end_date)}
-            </div>
-            {cancelItem.reason && (
-              <div style={{ color: "var(--ash-2)", fontSize: "12px", marginTop: "4px" }}>
-                Lý do: {cancelItem.reason}
-              </div>
-            )}
-          </div>
+          <dl className="dy-hop__tt">
+            <dt>Loại nghỉ</dt><dd>{cancelItem.leave_type_name ?? "Đơn xin nghỉ"}</dd>
+            <dt>Số ngày</dt><dd>{cancelItem.days} ngày</dd>
+            <dt>Từ ngày</dt><dd>{fmtDate(cancelItem.start_date)}</dd>
+            <dt>Đến ngày</dt><dd>{fmtDate(cancelItem.end_date)}</dd>
+            {cancelItem.reason && (<><dt>Lý do</dt><dd>{cancelItem.reason}</dd></>)}
+          </dl>
         )}
       </ConfirmDialog>
     </>

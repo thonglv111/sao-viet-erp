@@ -11,12 +11,13 @@ import pytest
 from app.config import settings
 from app.db import SessionLocal
 from app.models.quotation import DEFAULT_TERMS_THUONG_MAI, Quote
+from tests.che_do_cu import che_do_ha_phuong  # noqa: F401
 from tests.test_don_thuong_mai import _admin, _hang, _khach
 
 
 @pytest.fixture
-def bat_tm(monkeypatch):
-    monkeypatch.setattr(settings, "phan_he_bat", "thuong_mai")
+def bat_tm(che_do_ha_phuong):
+    """Bản cài có thương mại: bật cờ rồi dựng lại luồng duyệt theo bản cài đó (tests/che_do_cu.py)."""
 
 
 def _nguoi(username: str, quyen: dict[str, dict]) -> dict[str, str]:
@@ -220,3 +221,164 @@ def test_quyen_bao_gia_tach_theo_loai(client, bat_tm):
 
     assert ids(ca_hai) == {tm, sx}
     assert ids(chi_sx_kh) == {sx}
+
+
+# --- Người nhận lấy từ HỒ SƠ khách (khách chưa có dòng danh bạ nào) ---------------------------
+
+def _khach_chi_co_ho_so(client, h, ten: str) -> int:
+    from app.models.customer import Customer, CustomerContact
+
+    kh = _khach(client, h, ten)
+    with SessionLocal() as db:
+        db.query(CustomerContact).filter(CustomerContact.customer_id == kh).delete()
+        c = db.get(Customer, kh)
+        c.contact_name, c.phone = "Chị Ngọc", "0908123456"
+        db.commit()
+    return kh
+
+
+def _da_luu(qid: int) -> tuple:
+    """Đọc thẳng DB: chi tiết báo giá tự lấy tạm liên hệ của khách khi cột trống nên không chứng minh gì."""
+    with SessionLocal() as db:
+        q = db.get(Quote, qid)
+        return q.contact_id, q.contact_name_snapshot, q.contact_phone_snapshot
+
+
+def _dong_y(client, h, qid: int) -> dict:
+    client.post(f"/api/quotations/{qid}/transition", headers=h, json={"to_status": "sent"})
+    client.post(f"/api/quotations/{qid}/transition", headers=h, json={"to_status": "accepted"})
+    r = client.get(f"/api/thuong-mai/bao-gia/{qid}/khung-don", headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_nguoi_nhan_tu_ho_so_khach_duoc_luu_va_theo_sang_don(client, bat_tm):
+    h = _admin(client)
+    hid, dv = _hang(client, h, "TM-NN1")
+    kh = _khach_chi_co_ho_so(client, h, "KH chỉ có hồ sơ")
+    dong = [{"hang_id": hid, "dvt": dv, "qty": 2}]
+    # Màn gửi contact_id null vì không có ai trong danh bạ, trong khi ô đang hiện tên ở hồ sơ.
+    r = client.post("/api/thuong-mai/bao-gia", headers=h,
+                    json={"customer_id": kh, "lines": dong, "contact_id": None})
+    assert r.status_code == 201, r.text
+    bg = r.json()
+    assert _da_luu(bg["id"]) == (None, "Chị Ngọc", "0908123456")
+    # Sửa lại cũng không xoá mất.
+    r = client.put(f"/api/thuong-mai/bao-gia/{bg['id']}", headers=h,
+                   json={"customer_id": kh, "lines": dong, "contact_id": None})
+    assert _da_luu(bg["id"]) == (None, "Chị Ngọc", "0908123456")
+    k = _dong_y(client, h, bg["id"])
+    assert (k["contact_name"], k["contact_phone"]) == ("Chị Ngọc", "0908123456")
+    r = client.post("/api/thuong-mai/don", headers=h, json={
+        "customer_id": kh, "quotation_id": bg["id"], "lines": k["lines"], "contact_id": None})
+    assert r.status_code == 201, r.text
+    assert (r.json()["delivery_contact_name"], r.json()["delivery_contact_phone"]) == ("Chị Ngọc", "0908123456")
+    # Lưu nháp lại từ trang Sửa đơn vẫn giữ.
+    r = client.put(f"/api/thuong-mai/don/{r.json()['id']}", headers=h,
+                   json={"customer_id": kh, "lines": k["lines"], "contact_id": None})
+    assert r.status_code == 200, r.text
+    assert r.json()["delivery_contact_name"] == "Chị Ngọc"
+
+
+def test_co_y_bo_nguoi_nhan_thi_don_de_trong(client, bat_tm):
+    h = _admin(client)
+    hid, dv = _hang(client, h, "TM-NN2")
+    kh = _khach_chi_co_ho_so(client, h, "KH bỏ người nhận")
+    r = client.post("/api/thuong-mai/bao-gia", headers=h, json={
+        "customer_id": kh, "lines": [{"hang_id": hid, "dvt": dv, "qty": 2}], "contact_id": None})
+    bg = r.json()
+    k = _dong_y(client, h, bg["id"])
+    r = client.post("/api/thuong-mai/don", headers=h, json={
+        "customer_id": kh, "quotation_id": bg["id"], "lines": k["lines"], "contact_id": None,
+        "bo_nguoi_nhan": True})
+    assert r.status_code == 201, r.text
+    o = r.json()
+    assert o["delivery_contact_name"] is None and o["delivery_contact_phone"] is None
+
+
+def test_bao_gia_cu_cot_trong_thi_don_lay_dung_nguoi_dang_hien(client, bat_tm):
+    h = _admin(client)
+    hid, dv = _hang(client, h, "TM-NN4")
+    kh = _khach_chi_co_ho_so(client, h, "KH báo giá cũ")
+    bg = client.post("/api/thuong-mai/bao-gia", headers=h, json={
+        "customer_id": kh, "lines": [{"hang_id": hid, "dvt": dv, "qty": 2}], "contact_id": None}).json()
+    with SessionLocal() as db:
+        q = db.get(Quote, bg["id"])
+        q.contact_name_snapshot = q.contact_phone_snapshot = None
+        db.commit()
+    k = _dong_y(client, h, bg["id"])
+    assert (k["contact_name"], k["contact_phone"]) == ("Chị Ngọc", "0908123456")
+    r = client.post("/api/thuong-mai/don", headers=h, json={
+        "customer_id": kh, "quotation_id": bg["id"], "lines": k["lines"], "contact_id": None})
+    assert r.status_code == 201, r.text
+    assert r.json()["delivery_contact_name"] == "Chị Ngọc"
+
+
+def test_bo_chon_nguoi_trong_danh_ba_thi_bao_gia_de_trong(client, bat_tm):
+    h = _admin(client)
+    hid, dv = _hang(client, h, "TM-NN3")
+    kh = _khach(client, h, "KH có danh bạ")
+    r = client.post(f"/api/customers/{kh}/contacts", headers=h, json={"name": "Anh Danh Bạ", "is_primary": True})
+    assert r.status_code in (200, 201), r.text
+    r = client.post("/api/thuong-mai/bao-gia", headers=h, json={
+        "customer_id": kh, "lines": [{"hang_id": hid, "dvt": dv, "qty": 2}], "contact_id": None})
+    assert r.status_code == 201, r.text
+    assert _da_luu(r.json()["id"]) == (None, None, None)
+
+
+def test_doi_khach_tren_don_nhap_thi_bo_ten_cua_khach_cu(client, bat_tm):
+    h = _admin(client)
+    hid, dv = _hang(client, h, "TM-NN5")
+    kh = _khach_chi_co_ho_so(client, h, "KH cũ")
+    bg = client.post("/api/thuong-mai/bao-gia", headers=h, json={
+        "customer_id": kh, "lines": [{"hang_id": hid, "dvt": dv, "qty": 2}], "contact_id": None}).json()
+    k = _dong_y(client, h, bg["id"])
+    don = client.post("/api/thuong-mai/don", headers=h, json={
+        "customer_id": kh, "quotation_id": bg["id"], "lines": k["lines"], "contact_id": None}).json()
+    moi = _khach(client, h, "KH mới chưa có ai")
+    r = client.put(f"/api/thuong-mai/don/{don['id']}", headers=h,
+                   json={"customer_id": moi, "lines": k["lines"], "contact_id": None})
+    if r.status_code == 200:   # đơn từ báo giá có thể không cho đổi khách
+        assert r.json()["delivery_contact_name"] is None
+    else:
+        assert r.status_code == 400, r.text
+
+
+def test_hang_chua_co_gia_von_thi_khong_tinh_lai(client, bat_tm):
+    """27/12/2026: hàng chưa từng nhập mà tính vốn 0 thì cột Lãi ra hàng nghìn phần trăm."""
+    h = _admin(client)
+    co, dv = _hang(client, h, "TM-VON1", gia=5000)
+    chua, dv2 = _hang(client, h, "TM-VON2", gia=900000)
+    kh = _khach(client, h, "KH thiếu vốn")
+    _lo(co, dv, 100, 3000)
+    r = client.post("/api/thuong-mai/bao-gia", headers=h, json={"customer_id": kh, "lines": [
+        {"hang_id": co, "dvt": dv, "qty": 10}, {"hang_id": chua, "dvt": dv2, "qty": 10}]})
+    assert r.status_code == 201, r.text
+
+    def dong_ds(headers):
+        ds = client.get("/api/quotations?loai=thuong_mai&size=50", headers=headers).json()["items"]
+        return next(x for x in ds if x["id"] == r.json()["id"])
+
+    row = dong_ds(h)
+    assert row["margin_percent"] is None and row["thieu_gia_von"] is True
+    # Người không có ô Xem giá vốn không được biết gì về giá vốn, kể cả việc thiếu.
+    row = dong_ds(_nguoi("bg_tm_thieu_von", {"bao_gia_thuong_mai": _GHI}))
+    assert row["margin_percent"] is None and row["thieu_gia_von"] is False
+
+
+def test_cong_duyet_khong_mang_lai_cua_bao_gia_thuong_mai(client, bat_tm):
+    """Quy trình duyệt rẽ nhánh theo "Lãi trên giá vốn": báo giá thương mại (thiếu vốn hay đủ vốn) không
+    được mang con số lãi nào vào cổng, không thì dòng thiếu vốn làm lãi ảo và đi sai nhánh."""
+    from app.services.duyet.loai.bao_gia import BaoGia
+
+    h = _admin(client)
+    co, dv = _hang(client, h, "TM-CONG1", gia=5000)
+    chua, dv2 = _hang(client, h, "TM-CONG2", gia=900000)
+    kh = _khach(client, h, "KH cổng duyệt")
+    _lo(co, dv, 100, 3000)
+    r = client.post("/api/thuong-mai/bao-gia", headers=h, json={"customer_id": kh, "lines": [
+        {"hang_id": co, "dvt": dv, "qty": 10}, {"hang_id": chua, "dvt": dv2, "qty": 10}]})
+    assert r.status_code == 201, r.text
+    with SessionLocal() as db:
+        gia_tri = BaoGia().doc(db, db.get(Quote, r.json()["id"])).gia_tri
+    assert gia_tri["lai_tren_von"] is None and gia_tri["duoi_von"] is False

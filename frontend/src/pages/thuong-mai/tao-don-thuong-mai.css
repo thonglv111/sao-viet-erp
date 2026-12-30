@@ -15,6 +15,7 @@
   background: var(--canvas); border-top: 1px solid var(--rule-soft);
 }
 .tdtm__loi { margin-right: auto; color: var(--danger, #d92d20); font-size: 13px; }
+.tdtm__nhac { margin-right: auto; color: var(--ash); font-size: 12px; }
 .tdtm__than { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .tdtm__cot { display: grid; gap: 16px; min-width: 0; }
 .tdtm__the {

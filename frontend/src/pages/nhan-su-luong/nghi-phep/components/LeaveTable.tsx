@@ -13,7 +13,7 @@ import { ChipTT, CuonLuoi, rongLuoi, type CauHinhLuoi, type CotLuoi, type MauTT 
 import { RowActionButton } from "../../../../components/RowActionButton";
 // `fmtDate` DÙNG CHUNG (utils/format) — bản cục bộ cũ y hệt, chép lại chỉ tạo thêm một chỗ
 // phải nhớ sửa. Đừng viết lại.
-import { fmtDate, fmtDateTime } from "../../../../utils/format";
+import { fmtNgayVN, fmtDate, fmtDateTime } from "../../../../utils/format";
 import { dangXinHuy, homNayYmd, XinHuyNhan } from "../../xin-huy/XinHuy";
 
 /** Chip trạng thái — cùng sắc với chấm của hàng lọc nhanh (`mucLocNhanh`). */
@@ -45,26 +45,27 @@ export function cotDonNghi({ selectable, showEmployee, nguoiDuyet }: {
 }): CotDonNghi[] {
   return [
     ...(selectable ? [{ key: "chon", label: "Chọn", coDinh: true, w: 40 }] : []),
-    ...(showEmployee ? [{ key: "nv", label: "Nhân viên", coDinh: true, w: 190 }] : []),
+    ...(showEmployee ? [{ key: "nv", label: "Nhân viên", coDinh: true, w: 168 }] : []),
     { key: "loai", label: "Loại nghỉ", w: 180 },
-    { key: "luong", label: "Lương", w: 112 },
-    { key: "ngay", label: "Ngày nghỉ", w: 150 },
-    { key: "so_ngay", label: "Số ngày", n: true, w: 84 },
+    { key: "luong", label: "Lương", w: 124 },
+    { key: "ngay", label: "Ngày nghỉ", w: 196 },
+    { key: "so_ngay", label: "Số ngày", n: true, w: 76 },
     { key: "tt", label: "Trạng thái", w: 150 },
-    { key: "duyet", label: "NV duyệt", w: 150 },
+    { key: "duyet", label: "NV duyệt", w: 132 },
     { key: "ly_do", label: "Lý do" }, // co giãn
     { key: "tao", label: "Ngày tạo", w: 108 },
     { key: "nut", label: "Thao tác", coDinh: true, w: nguoiDuyet ? 76 : 48 },
   ];
 }
 
-export function LeaveTable({ items, showEmployee, onCancel, onApprove, onReject,
+export function LeaveTable({ items, showEmployee, onCancel, chiRutDuoc, onApprove, onReject,
   onXinHuy, onRutLaiXinHuy, onHuyDaDuyet,
   selectable, selected, onToggle, onToggleAll, allPendingCount, onRowClick,
   loading, listError, onRetry, emptyTitle, emptySub, chan, luoi }: {
   items: LeaveRequest[]; showEmployee: boolean;
   /** Hủy THẲNG — chỉ đơn ĐANG CHỜ (đơn đã duyệt thì người lao động phải xin hủy, 23/09/2026). */
-  onCancel?: (id: number) => void; onApprove?: (id: number) => void; onReject?: (r: LeaveRequest) => void;
+  onCancel?: (id: number) => void; /** Người xem thiếu ô Hủy: nút chỉ ở đơn máy chủ cho rút. */
+  chiRutDuoc?: boolean; onApprove?: (id: number) => void; onReject?: (r: LeaveRequest) => void;
   /** Người lao động XIN hủy đơn ĐÃ DUYỆT chưa qua. */
   onXinHuy?: (r: LeaveRequest) => void;
   /** Rút lại yêu cầu hủy đang chờ. */
@@ -132,7 +133,7 @@ export function LeaveTable({ items, showEmployee, onCancel, onApprove, onReject,
           </td>
         );
       case "tao":
-        return <td key={key} className="lds-mu" title={fmtDateTime(r.created_at)}>{r.created_at ? fmtDate(r.created_at) : "—"}</td>;
+        return <td key={key} className="lds-mu" title={fmtDateTime(r.created_at)}>{fmtNgayVN(r.created_at)}</td>;
       case "nut":
         return (
           <td key={key} className="lds-nut" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -145,8 +146,8 @@ export function LeaveTable({ items, showEmployee, onCancel, onApprove, onReject,
               {onReject && r.status === "pending" && r.duyet_duoc !== false && (
                 <RowActionButton dense danger label="Từ chối" icon="ban" onClick={() => onReject(r)} />
               )}
-              {onCancel && r.status === "pending" && (
-                <RowActionButton dense danger label="Hủy đơn" icon="x" onClick={() => onCancel(r.id)} />
+              {onCancel && r.status === "pending" && (!chiRutDuoc || r.rut_duoc) && (
+                <RowActionButton dense danger label="Rút lại đơn" icon="x" onClick={() => onCancel(r.id)} />
               )}
               {/* Đơn ĐÃ DUYỆT (23/09/2026): người lao động chỉ XIN hủy, và chỉ khi đơn chưa qua
                   hết; người duyệt quyết. Đang có yêu cầu chờ thì thay bằng nút Rút lại. */}
@@ -156,7 +157,7 @@ export function LeaveTable({ items, showEmployee, onCancel, onApprove, onReject,
               {onRutLaiXinHuy && r.status === "approved" && dangXinHuy(r.yeu_cau_huy) && (
                 <RowActionButton dense label="Rút lại yêu cầu hủy" icon="rotateCcw" onClick={() => onRutLaiXinHuy(r)} />
               )}
-              {onHuyDaDuyet && r.status === "approved" && (
+              {onHuyDaDuyet && r.status === "approved" && !dangXinHuy(r.yeu_cau_huy) && (
                 <RowActionButton dense danger label="Hủy đơn đã duyệt" icon="x" onClick={() => onHuyDaDuyet(r)} />
               )}
             </div>

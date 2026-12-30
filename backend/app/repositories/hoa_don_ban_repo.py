@@ -219,11 +219,13 @@ class HoaDonBanRepository:
             .options(selectinload(Order.lines)).order_by(Order.id)
         ).scalars().all())
 
-    def don_chot_co_luot(self) -> list[Order]:
-        """Mọi đơn đã chốt có khách (nguồn của hàng chờ theo khách)."""
+    def don_chot_co_luot(self, order_ids=None) -> list[Order]:
+        """Mọi đơn đã chốt có khách (nguồn của hàng chờ theo khách); `order_ids` để chỉ lấy vài đơn."""
+        q = select(Order).where(Order.status == STATUS_ORDERED, Order.customer_id.is_not(None))
+        if order_ids is not None:
+            q = q.where(Order.id.in_(order_ids))
         return list(self.db.execute(
-            select(Order).where(Order.status == STATUS_ORDERED, Order.customer_id.is_not(None))
-            .options(selectinload(Order.lines)).order_by(Order.customer_id, Order.id)
+            q.options(selectinload(Order.lines)).order_by(Order.customer_id, Order.id)
         ).scalars().all())
 
     def ten_khach(self, customer_ids) -> dict[int, str]:

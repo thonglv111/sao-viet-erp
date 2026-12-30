@@ -598,7 +598,7 @@ def test_13_len_don_TU_GUI_de_nghi_xuat_kho(client):
     dn = next(x for x in client.get("/api/kho/de-nghi", headers=h).json()["items"]
               if x["ma"] == phieu[0])
     assert dn["delivery_trip_id"] == trip
-    assert dn["giao_yeu_cau_ma"] == yc["code"] and dn["giao_don_ma"] == "DH-GH-13", dn
+    assert dn["giao_yeu_cau_ma"] == yc["code"] and dn["giao_don_mas"] == ["DH-GH-13"], dn
     assert dn["giao_luot_ma"] is None, dn          # chuyến lẻ — không thuộc lượt xe nào
 
 
@@ -1324,7 +1324,7 @@ def test_KHO_GHI_SO_day_realtime_toi_tai_xe(client, monkeypatch):
     day = _bat_day(monkeypatch)
     _kho_xuat(client, h, trip)
 
-    viec = [e["viec"] for uid, e in day if uid == _uid_cua(nv)]
+    viec = [e["viec"] for uid, e in day if uid == _uid_cua(nv) and e["type"] == "giao_hang_chuyen"]
     assert "da_xuat_kho" in viec, f"không báo tài xế lúc kho ghi sổ: {day}"
 
 

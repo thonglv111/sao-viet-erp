@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_permission, require_quyen_to
 from ..models.cong_doan import NHOM as NHOM_CONG_DOAN
+from ..phan_he import KCS, chan_khi_tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.san_xuat_kcs_tieu_chi_repo import (
     SanXuatKcsTieuChiRepository, cong_doan_gon, cong_doan_khop, hang_muc_theo_cong_doan,
@@ -33,7 +34,9 @@ from ..services.catalog_base import CatalogError
 from ..services.san_xuat_kcs_tieu_chi_service import SanXuatKcsTieuChiService
 from .catalog_base import loi_http, make_catalog_router
 
-router = APIRouter(prefix="/api/san-xuat-kcs-tieu-chi", tags=["san-xuat-kcs-tieu-chi"])
+# Cổng đọc nhận cả ô Sản xuất và dòng quyền theo tổ, nên module KCS tắt mà không chặn ở đây thì vẫn đọc được.
+router = APIRouter(prefix="/api/san-xuat-kcs-tieu-chi", tags=["san-xuat-kcs-tieu-chi"],
+                   dependencies=[Depends(chan_khi_tat(KCS))])
 MODULE = "dm_kcs_tieu_chi"
 
 # Ai ĐỌC được danh mục này: người khai tiêu chí + Sản xuất (board KCS cần hiển thị checklist).

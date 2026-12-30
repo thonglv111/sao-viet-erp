@@ -1,7 +1,7 @@
-// Ô chọn Nhà gia công của hộp Lập đơn gia công (16/11/2026). Danh sách riêng, không dính nhà cung cấp:
+// Ô chọn Nhà gia công của hộp Đặt nhà. Danh sách riêng, không dính nhà cung cấp:
 // thêm, bỏ ngay trong ô như ô Đơn vị vận chuyển (ChonDonViVc), không có hãng gợi ý. Gõ tên chưa có thì
 // hiện dòng "Thêm «tên»". Bỏ nhà đã có đơn thì máy chủ chỉ ẩn khỏi danh sách, đơn cũ vẫn giữ tên.
-// Danh sách treo ở `document.body` + `position: fixed` (như PopoverO): thân hộp Lập đơn tự cuộn nên
+// Danh sách treo ở `document.body` + `position: fixed` (như PopoverO): thân hộp tự cuộn nên
 // ô bật lên nằm trong đó bị cắt mất dòng cuối. Hết chỗ phía dưới thì lật lên trên ô; cuộn thì đóng.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -14,13 +14,15 @@ import "../giao-hang-hp/chon-don-vi-vc.css";
 const boDau = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d")
   .replace(/Đ/g, "D").toLowerCase().trim();
 
-export function ChonNhaGiaCong({ token, value, onChange, disabled, tenCu }: {
+export function ChonNhaGiaCong({ token, value, onChange, disabled, tenCu, tuChon = false }: {
   token: string | null;
   value: number | null;
   onChange: (id: number | null) => void;
   disabled?: boolean;
   /** Tên chụp trên đơn đang mở — hiện khi nhà của đơn đã bị bỏ khỏi danh sách. */
   tenCu?: string | null;
+  /** Mở hộp là đứng sẵn ở ô này. */
+  tuChon?: boolean;
 }) {
   const [ds, setDs] = useState<TgcNhaGiaCong[] | null>(null);
   const [mo, setMo] = useState(false);
@@ -48,7 +50,7 @@ export function ChonNhaGiaCong({ token, value, onChange, disabled, tenCu }: {
     const lat = duoi < 260 && tren > duoi;
     const cao = Math.min(380, lat ? tren : duoi);
     setViTri({
-      position: "fixed", zIndex: 450, left: r.left, width: r.width, right: "auto", maxHeight: cao,
+      position: "fixed", zIndex: 1000, left: r.left, width: r.width, right: "auto", maxHeight: cao,
       ...(lat ? { top: "auto", bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
     });
   }, [mo]);
@@ -60,7 +62,7 @@ export function ChonNhaGiaCong({ token, value, onChange, disabled, tenCu }: {
     if (!mo) return;
     const trong = (t: Node) => !!(goc.current?.contains(t) || pop.current?.contains(t));
     const ngoai = (e: MouseEvent) => { if (!trong(e.target as Node)) setMo(false); };
-    // Esc chỉ đóng danh sách, không lan tới hộp Lập đơn (hộp cũng đóng bằng Esc).
+    // Esc chỉ đóng danh sách, không lan tới hộp Đặt nhà (hộp cũng đóng bằng Esc).
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMo(false); } };
     const cuon = (e: Event) => { if (!trong(e.target as Node)) setMo(false); };
     document.addEventListener("mousedown", ngoai);
@@ -111,11 +113,11 @@ export function ChonNhaGiaCong({ token, value, onChange, disabled, tenCu }: {
 
   return (
     <div className="ocg cdv" ref={goc}>
-      <button type="button" className={`ocg__o${mo ? " is-open" : ""}`} aria-label="Nhà gia công"
+      <button type="button" autoFocus={tuChon} className={`ocg__o${mo ? " is-open" : ""}`} aria-label="Nhà gia công"
         aria-expanded={mo} disabled={ds == null || disabled} onClick={() => setMo((v) => !v)}>
         {tenHien && <KyHieu ten={tenHien} nho />}
         <span className={`ocg__ten${tenHien ? "" : " cdv__cho"}`}>
-          {tenHien ?? (ds == null ? "Đang tải…" : "Chọn hoặc thêm nhà gia công")}
+          {tenHien ?? (ds == null ? "Đang tải…" : "Chọn hoặc thêm mới")}
         </span>
         <ChevronDown size={14} className="ocg__chev" aria-hidden="true" />
       </button>

@@ -16,9 +16,9 @@ export const COT_CUOC_GIAO: (CotLuoi & { w?: number; n?: boolean })[] = [
   { key: "don", label: "Đơn hàng", w: 140 },
   { key: "khach", label: "Khách hàng", w: 200 },
   { key: "van_don", label: "Mã vận đơn", w: 130 },
-  { key: "cuoc", label: "Tiền cước", n: true, w: 120 },
-  { key: "da_chi", label: "Đã chi", n: true, w: 110 },
-  { key: "con", label: "Còn phải chi", n: true, w: 130 },
+  { key: "cuoc", label: "Tiền cước", n: true, w: 140 },
+  { key: "da_chi", label: "Đã chi", n: true, w: 140 },
+  { key: "con", label: "Còn phải chi", n: true, w: 140 },
   { key: "nut", label: "Thao tác", coDinh: true, w: 140 },
 ];
 
@@ -29,6 +29,7 @@ export function HangChoCuocGiao({
   loi,
   onLap,
   onMoDon,
+  onMoPhieu,
   luoi,
 }: {
   rows: CuocChoChi[] | null;
@@ -36,6 +37,8 @@ export function HangChoCuocGiao({
   /** Không có = không có quyền lập phiếu chi ⇒ không có ô tick, không nút. */
   onLap?: (dong: CuocChoChi[]) => void;
   onMoDon?: (orderId: number) => void;
+  /** Không có = không có quyền xem Phiếu giao hàng ⇒ mã phiếu là chữ thường. */
+  onMoPhieu?: (phieuId: number) => void;
   luoi?: CauHinhLuoi;
 }) {
   const goc = COT_CUOC_GIAO.filter((c) => (c.key !== "chon" && c.key !== "nut") || !!onLap);
@@ -68,15 +71,26 @@ export function HangChoCuocGiao({
       case "dvvc":
         return <td key={key} title={r.don_vi_vc_ten ?? undefined}>{r.don_vi_vc_ten ?? ""}</td>;
       case "lan":
-        return <td key={key}>{r.ma_lan_xuat ?? ""}</td>;
+        return (
+          <td key={key}>
+            {r.phieu_giao_hang_id != null && onMoPhieu ? (
+              <button type="button" className="lds-lk" onClick={() => onMoPhieu(r.phieu_giao_hang_id!)}>{r.ma_lan_xuat}</button>
+            ) : r.ma_lan_xuat ?? ""}
+          </td>
+        );
       case "ngay":
         return <td key={key}>{ngay(r.created_at)}</td>;
       case "don":
+        // Cước của phiếu giao hàng gồm nhiều đơn: mỗi số đơn một dòng.
         return (
           <td key={key}>
-            {onMoDon ? (
-              <button type="button" className="lds-lk" onClick={() => onMoDon(r.order_id)}>{r.order_no}</button>
-            ) : r.order_no}
+            {r.don.map((so, i) => (
+              <div key={so}>
+                {onMoDon ? (
+                  <button type="button" className="lds-lk" onClick={() => onMoDon(r.don_ids[i])}>{so}</button>
+                ) : so}
+              </div>
+            ))}
           </td>
         );
       case "khach":

@@ -2,6 +2,7 @@
  *  Kênh = khoá module của màn ở máy chủ (`services/thong_bao_man.py`); tổ SX là `to_sx_<id>`. */
 
 const KENH_NAV: Record<string, string> = {
+  phan_viec: "cong-viec",
   thu_mua: "mua-hang",
   ke_toan: "ke-toan-don-mua-hang",
   luong: "luong",
@@ -20,6 +21,9 @@ const KENH_NAV: Record<string, string> = {
   ky_thuat_may: "sua-chua-may",
   phieu_bao_tri: "phieu-bao-tri",
   khach_hang: "khach-hang",
+  thue_gia_cong: "thue-gia-cong",
+  giao_hang: "giao-hang",
+  phieu_giao_hang: "phieu-giao-hang",
 };
 const NAV_KENH: Record<string, string> = Object.fromEntries(
   Object.entries(KENH_NAV).map(([k, n]) => [n, k]),
@@ -30,10 +34,20 @@ const NAV_TO = "thuc-hien-sx:";
 const TIEN_TO_KH = "ke_hoach_bp_";
 const NAV_KH = "ke-hoach-bo-phan:";
 
-export function navCuaKenh(kenh: string): string | null {
+export function navCuaKenh(kenh: string, params?: Record<string, unknown>): string | null {
+  // Tin "chưa có người duyệt" nằm ở kênh duyệt nhưng đích là trang luồng của loại chứng từ đó.
+  if (params?.quyTrinhLoai) return "quy-trinh-duyet";
   if (kenh.startsWith(TIEN_TO_TO)) return NAV_TO + kenh.slice(TIEN_TO_TO.length);
   if (kenh.startsWith(TIEN_TO_KH)) return NAV_KH + kenh.slice(TIEN_TO_KH.length);
   return KENH_NAV[kenh] ?? null;
+}
+
+/** Mở màn thì dời mốc "đã xem" của những kênh nào. Phiếu chi và Công nợ gánh luôn kênh `ke_toan` của màn
+ *  "Đơn mua hàng" đã gỡ: tin cũ còn trong máy chủ không còn màn nào khác đọc hộ. */
+export function kenhDocKhiMo(navId: string): string[] {
+  const kenh = kenhCuaNav(navId);
+  const kem = navId === "ke-toan-phieu-chi" || navId === "ke-toan-cong-no" ? ["ke_toan"] : [];
+  return kenh ? [kenh, ...kem] : kem;
 }
 
 export function kenhCuaNav(navId: string): string | null {
@@ -68,6 +82,7 @@ const LOI_NHAC: Record<string, (ma: string | null) => string> = {
 };
 
 export function loiNhacCua(loai: string, ma: string | null): string | null {
-  const f = LOI_NHAC[loai];
+  // "#cham": dòng chỉ để bật chấm đỏ, sự việc đã có tin của quy trình duyệt nhắc rồi.
+  const f = ma?.endsWith("#cham") ? undefined : LOI_NHAC[loai];
   return f ? f(ma) : null;
 }

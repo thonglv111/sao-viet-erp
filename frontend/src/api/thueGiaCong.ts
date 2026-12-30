@@ -1,6 +1,6 @@
-// Thuê gia công (spec docs/superpowers/specs/2026-11-13-module-gia-cong-ngoai-design.md).
-// Máy chủ: `backend/app/routers/thue_gia_cong.py`. Lệnh chỉ còn cờ Thuê ngoài; đặt, giao, nhận,
-// trả tiền nằm ở màn Thuê gia công.
+// Thuê gia công (spec docs/superpowers/specs/2026-12-24-thue-gia-cong-gon-design.md).
+// Máy chủ: `backend/app/routers/thue_gia_cong.py`. Lệnh chỉ còn cờ Thuê ngoài; đặt nhà, mang đi, nhận
+// về, trả tiền nằm ở màn Thuê gia công: mỗi việc một dòng, mỗi dòng một nút cho việc kế tiếp.
 import { authed } from "./client";
 
 /** Thông tin lệnh đi kèm mọi bản ghi gia công: mã lệnh, khách, mã đơn, mặt hàng, hạn giao. */
@@ -13,44 +13,101 @@ export interface TgcLenh {
   han_giao: string | null;
 }
 
-/** Nhà gia công: danh sách riêng (mg 0484), thêm bỏ ngay ở ô Nhà gia công của hộp Lập đơn. */
+/** Nhà gia công: danh sách riêng (mg 0484), thêm bỏ ngay ở ô Nhà gia công của hộp Đặt nhà. */
 export interface TgcNhaGiaCong { id: number; ten: string; active: boolean }
 
 export type TgcKieu = "mot_phan" | "tron_goi";
-export type TgcTinhTrangHangCho = "san_sang_giao" | "cho_buoc_truoc" | "chua_dat";
+/** Tình trạng một việc: chưa đặt, chờ mang đi, đang ở ngoài, chờ trả tiền, xong. */
+export type TgcTinhTrang = "dat" | "di" | "ngoai" | "tra" | "xong";
+/** Chip lọc: `song` = mọi việc chưa Xong. */
+export type TgcLoc = "song" | TgcTinhTrang;
+/** Việc kế tiếp của dòng. `ket_thuc` = hàng đã về hết, tổ trước hết hàng: chỉ còn chốt xong. */
+export type TgcNut = "dat" | "di" | "nhan" | "ket_thuc" | "tra";
 
-export interface TgcHangChoDong {
+/** Một dòng của màn Thuê gia công. `phien_ban` gửi lại nguyên khi thao tác. */
+export interface TgcViec {
   viec_id: number;
-  version: number;
+  phien_ban: number;
+  don_id: number | null;
+  don_dong_id: number | null;
+  ma_don: string | null;
   kieu: TgcKieu;
   ten_viec: string;
-  sl_can: number | null;
-  /** Đơn vị nhận về (ra của bước cuối dải; trọn gói = đơn vị lệnh). */
-  don_vi: string | null;
-  /** Đơn vị giao đi (vào của bước đầu dải). */
-  don_vi_giao: string | null;
-  xuong_cap_giay: boolean;
+  /** Số bước liền nhau gộp trong việc; trên 1 thì tách được khi chưa đặt. */
+  so_buoc: number;
   lsx_id: number | null;
   bai_ghep_id: number | null;
   bai_ghep_ma: string | null;
   lenh: TgcLenh[];
-  tinh_trang: TgcTinhTrangHangCho;
-  /** Số tổ bước trước đã đề xuất bàn giao, đang chờ phiếu giao nhận. */
-  sl_san_sang: number;
-  so_buoc: number;
-  vat_tu_xuong_cap: { ten: string; so_luong: number; don_vi: string | null }[];
-  created_at: string | null;
+  so_luong: number | null;
+  don_vi: string | null;
+  xuong_cap_giay: boolean;
+  nha_id: number | null;
+  nha_ten: string | null;
+  ngay_dat: string | null;
+  ngay_hen_ve: string | null;
+  qua_hen: boolean;
+  don_gia: number | null;
+  tien_cong: number;
+  dat: number;
+  hong: number;
+  /** Số hụt chốt lúc việc xong; null = chưa xong. */
+  hut: number | null;
+  da_mang_di: number;
+  con_ngoai: number;
+  co_nhan: boolean;
+  tinh_trang: TgcTinhTrang;
+  nhan: string;
+  nut: TgcNut | null;
+  /** Đang ở ngoài mà tổ trước vừa giao thêm đợt: mang đi tiếp được. */
+  nut_phu: "di" | null;
+  /** Chữ thay nút khi chưa làm được gì, vd "Chờ Tổ in". */
+  cho: string | null;
+  ket_thuc_duoc: boolean;
+  phieu_nhan_cho_tra: number[];
+  xong_luc: string | null;
 }
 
-export interface TgcHangChoOut {
-  items: TgcHangChoDong[];
+export interface TgcViecListOut {
+  items: TgcViec[];
   total: number;
   page: number;
   size: number;
-  facets: Partial<Record<TgcTinhTrangHangCho, number>>;
+  facets: Partial<Record<TgcLoc, number>>;
 }
 
-export type TgcTrangThai = "chua_dat" | "nhap" | "da_dat" | "dang_o_ngoai" | "da_ve" | "xong";
+export interface TgcLanGhi {
+  loai: "dat" | "di" | "nhan" | "xong" | "tra";
+  luc: string;
+  ma: string | null;
+  nguoi_ten: string | null;
+  la_cuoi: boolean;
+  /** Lần nhận này làm việc tự xong. */
+  ket_thuc: boolean;
+  nha_ten: string | null;
+  /** Mang đi: `ten` trống = bán thành phẩm tổ trước giao sang. */
+  hang: { ten: string | null; kho: string | null; so_luong: number; don_vi_ten: string }[];
+  dat: number | null;
+  hong: number | null;
+  hut: number | null;
+  noi_ve: TgcNoiVe | null;
+  dich_ten: string | null;
+  ngay_khach_nhan: string | null;
+  so_tien: number | null;
+}
+
+export interface TgcViecChiTiet extends TgcViec {
+  /** Mới trước. */
+  lan_ghi: TgcLanGhi[];
+  huy_loai: TgcLanGhi["loai"] | null;
+  ly_do_khong_huy: string | null;
+}
+
+export interface TgcKetQua { viec_ids: number[]; canh_bao: string[] }
+
+interface ViecChon { viec_id: number; phien_ban: number }
+
+export type TgcTrangThai = "chua_dat" | "da_dat" | "dang_o_ngoai" | "da_ve" | "xong";
 
 /** Trạng thái CHỈ ĐỌC của một việc thuê gia công trên màn lệnh. */
 export interface TgcTrangThaiViec {
@@ -106,42 +163,7 @@ export interface TgcChoTraTien {
   tam_tinh: number;
 }
 
-export type TgcTrangThaiDon = "nhap" | "da_dat" | "giao_mot_phan" | "giao_du" | "ve_mot_phan" | "hoan_tat" | "huy";
-
-export interface TgcDonDong {
-  id: number;
-  viec_id: number;
-  ten_viec: string;
-  kieu: TgcKieu;
-  xuong_cap_giay: boolean;
-  sl_can: number | null;
-  lenh: TgcLenh[];
-  bai_ghep_id: number | null;
-  bai_ghep_ma: string | null;
-  sl_dat: number;
-  /** Đơn vị nhận về (đơn vị của số đặt). */
-  don_vi: string | null;
-  don_gia: number;
-  thanh_tien_dat: number;
-  da_giao: number;
-  don_vi_giao: string | null;
-  giao_quy_doi: number;
-  dat: number;
-  hong: number;
-  con_ngoai: number;
-  tam_tinh: number;
-  co_giao: boolean;
-  co_nhan: boolean;
-  hoan_tat_luc: string | null;
-  hao_hut: number | null;
-  huy_luc: string | null;
-  /** Chỉ có ở chi tiết đơn đã đặt: lý do máy chủ sẽ từ chối Hoàn tất / Mở lại. */
-  ly_do_khong_hoan_tat?: string | null;
-  ly_do_khong_mo_lai?: string | null;
-  vat_tu_ngoai?: TgcVatTuNgoai[];
-}
-
-/** Vật tư kho của một dòng đơn: ghi trên phiếu giao, kho xuất thực, đã trả, còn ở nhà gia công. */
+/** Vật tư kho của một việc: ghi lúc mang đi, kho xuất thực, đã trả, còn ở nhà gia công. */
 export interface TgcVatTuNgoai {
   hang_loai: string;
   hang_id: number;
@@ -158,178 +180,56 @@ export interface TgcVatTuNgoai {
 
 export type TgcNoiVe = "xuong" | "kho" | "khach";
 
-export interface TgcPnMoiDong {
-  don_dong_id: number;
+/** Điền sẵn hộp Nhận về của MỘT việc. */
+export interface TgcNhanVeViec {
   viec_id: number;
+  phien_ban: number;
+  ngay_hen_ve: string | null;
   ten_viec: string;
   kieu: TgcKieu;
   lenh: TgcLenh[];
   sl_dat: number;
   don_vi: string | null;
-  don_gia: number;
+  /** null với người không có ô Xem Thuê gia công (tổ bước sau nhận hàng). */
+  don_gia: number | null;
   da_giao: number;
   don_vi_giao: string | null;
   giao_quy_doi: number;
   da_dat: number;
   da_hong: number;
-  /** Một phần: số còn ở nhà gia công (đơn vị nhận). Trọn gói: null. */
+  /** Một phần: số còn ở nhà gia công (đơn vị nhận), trần của lần nhận. Trọn gói: null, không có trần. */
   con_ngoai: number | null;
-  canh_bao: string | null;
+  /** Phần chưa về (trọn gói: còn thiếu tới số đặt). */
+  con_lai: number;
+  /** Nhận hết phần còn lại thì việc tự xong; false = tổ trước còn hàng chưa giao sang. */
+  het_la_xong: boolean;
+  vat_tu_ngoai: TgcVatTuNgoai[];
   noi_ve_hop_le: TgcNoiVe[];
   buoc_sau: { cong_viec_id: number; ten: string; xac_nhan_duoc: boolean }[];
-  chia_theo_lenh: { lsx_id: number; lsx_ma: string; so_con: number; he_so_nhan: number; don_vi: string | null;
+  chia_theo_lenh: { lsx_id: number; lsx_ma: string; so_con: number; he_so_nhan: number; thu?: number; don_vi: string | null;
     buoc_nhan: string | null }[];
   ly_do_khong_nhan: string | null;
 }
 
-export interface TgcPhieuNhanMoi {
-  don_id: number;
-  ma_don: string;
-  version: number;
-  nha_cung_cap_ten: string;
-  chan_tu_nhan: string | null;
-  dong: TgcPnMoiDong[];
+export interface TgcNhanVeMoi { nha_ten: string; viec: TgcNhanVeViec[] }
+
+export interface TgcNhanVeViecIn extends ViecChon {
+  sl_dat: number;
+  sl_hong: number;
+  noi_ve: TgcNoiVe | null;
+  dich_cong_viec_id?: number | null;
+  ngay_khach_nhan?: string | null;
+  /** Chưa đủ số thì phải chọn: false = còn về tiếp, true = kết thúc ở đây (phần thiếu tính hụt). */
+  khong_ve_nua?: boolean | null;
+  tra_ve?: { hang_loai: string; hang_id: number; kho_rong: number; kho_dai: number; so_luong: number }[];
 }
 
-export interface TgcPhieuNhanIn {
-  version: number;
-  ghi_chu?: string | null;
-  dong: { don_dong_id: number; sl_dat: number; sl_hong: number; noi_ve: TgcNoiVe;
-    dich_cong_viec_id?: number | null; ngay_khach_nhan?: string | null }[];
-}
-
-export interface TgcPhieuNhan {
-  id: number;
-  ma: string;
-  version: number;
-  don_id: number;
-  ma_don: string;
-  nha_cung_cap_id: number | null;
-  nha_cung_cap_ten: string;
-  nhan_luc: string;
-  nguoi_nhan_ten: string | null;
-  ghi_chu: string | null;
-  huy_luc: string | null;
-  nguoi_huy_ten: string | null;
-  ly_do_huy: string | null;
-  created_at: string;
-  lenh: TgcLenh[];
-  de_nghi: { id: number; ma: string; trang_thai: string; da_lap_phieu: boolean }[];
-  tam_tinh: number;
-  phieu_chi_ma: string | null;
-  ly_do_khong_huy: string | null;
-  dong: {
-    id: number;
-    don_dong_id: number;
-    ten_viec: string;
-    kieu: TgcKieu | null;
-    sl_dat: number;
-    sl_hong: number;
-    don_vi: string | null;
-    don_vi_ten: string;
-    don_gia: number;
-    thanh_tien: number;
-    noi_ve: TgcNoiVe;
-    dich_ten: string | null;
-    ngay_khach_nhan: string | null;
-    ban_giao_trang_thai: string | null;
-  }[];
-  canh_bao?: string[];
-}
-
-export interface TgcPhieuNhanListOut {
-  items: TgcPhieuNhan[];
-  total: number;
-  page: number;
-  size: number;
-  facets: Record<string, number>;
-}
-
-export interface TgcHangONgoai {
-  nha_cung_cap_id: number | null;
-  nha_cung_cap_ten: string;
-  don_id: number;
-  ma_don: string;
-  don_dong_id: number;
-  ten_viec: string;
-  lenh: TgcLenh[];
-  ngay_hen_ve: string | null;
-  loai: "ban_thanh_pham" | "vat_tu";
-  ten_hang: string;
-  kho: string | null;
-  giao: number;
-  da_ve: number;
-  con_ngoai: number;
-  don_vi: string | null;
-  don_vi_ten: string;
-}
-
-export interface TgcHangONgoaiListOut {
-  items: TgcHangONgoai[];
-  total: number;
-  page: number;
-  size: number;
-  facets: Record<string, number>;
-}
-
-export interface TgcChungTuNgan { id: number; ma: string; luc: string; nguoi_ten: string | null; huy_luc: string | null }
-export interface TgcLichSu { id: number; luc: string; nguoi_ten: string; hanh_dong: string; chi_tiet: string }
-
-export interface TgcDon {
-  id: number;
-  ma: string;
-  version: number;
-  nha_cung_cap_id: number;
-  nha_cung_cap_ten: string;
-  ngay_dat: string;
-  ngay_hen_ve: string | null;
-  ghi_chu: string | null;
-  dat_luc: string | null;
-  nguoi_dat_ten: string | null;
-  huy_luc: string | null;
-  nguoi_huy_ten: string | null;
-  ly_do_huy: string | null;
-  created_at: string;
-  nguoi_tao_ten: string | null;
-  trang_thai: TgcTrangThaiDon;
-  nhan_trang_thai: string;
-  dong: TgcDonDong[];
-  lenh: TgcLenh[];
-  tong_tien_dat: number;
-  tam_tinh_da_nhan: number;
-  /** Ngăn đơn: còn bán thành phẩm, giấy xưởng cấp hay vật tư xưởng cấp phải giao không. */
-  co_gi_de_giao?: boolean;
-  phieu_giao: TgcChungTuNgan[];
-  phieu_nhan: TgcChungTuNgan[];
-  lich_su: TgcLichSu[];
-}
-
-export interface TgcDonListOut {
-  items: TgcDon[];
-  total: number;
-  page: number;
-  size: number;
-  facets: Partial<Record<TgcTrangThaiDon, number>>;
-}
-
-export interface TgcDonIn {
-  nha_cung_cap_id: number;
-  ngay_dat: string;
-  ngay_hen_ve: string | null;
-  ghi_chu: string | null;
-  /** `xuong_cap_giay` chỉ có nghĩa với việc trọn gói: true = xưởng cấp giấy, false = nhà gia công tự lo,
-   *  bỏ trống = giữ nguyên. Đã có phiếu giao mang giấy thì máy chủ chặn đổi. */
-  dong: { viec_id: number; sl_dat: number; don_gia: number; xuong_cap_giay?: boolean }[];
-}
-
-export type TgcMocDon = "dat" | "tao" | "hen";
-
-/** Điền sẵn phiếu giao của MỘT dòng đơn. */
-export interface TgcPgMoiDong {
-  don_dong_id: number;
+/** Điền sẵn hộp Mang đi của MỘT việc. */
+export interface TgcMangDiViec {
   viec_id: number;
+  phien_ban: number;
   ten_viec: string;
-  kieu: string;
+  kieu: TgcKieu;
   lenh: TgcLenh[];
   sl_dat: number;
   don_vi: string | null;
@@ -340,7 +240,6 @@ export interface TgcPgMoiDong {
     ban_giao: { ban_giao_id: number; so_luong: number; don_vi: string | null; nguon_ten: string; luc: string | null }[];
     /** Dải đứng đầu lệnh: không có bước trước nên gõ số. */
     go_tay: boolean;
-    /** Bước trước chưa bàn giao sang — chưa giao bán thành phẩm được. */
     cho_buoc_truoc: boolean;
   } | null;
   vat_tu: {
@@ -372,75 +271,36 @@ export interface TgcPgMoiDong {
   } | null;
 }
 
-export interface TgcPhieuGiaoMoi {
-  don_id: number;
-  ma_don: string;
-  version: number;
-  nha_cung_cap_ten: string;
-  /** Được xem số tồn kho gộp mọi kho — không thì các ô `ton` là null. */
+export interface TgcMangDiMoi {
+  nha_ten: string;
+  /** Được xem số tồn kho — không thì các ô `ton` là null. */
   xem_ton: boolean;
-  dong: TgcPgMoiDong[];
+  viec: TgcMangDiViec[];
 }
 
-export interface TgcPhieuGiaoIn {
-  version: number;
-  ghi_chu: string | null;
-  dong: {
-    don_dong_id: number;
-    giao_ban_thanh_pham: boolean;
-    sl_go: number | null;
-    vat_tu: { lsx_cong_doan_vat_tu_id: number; so_luong: number }[];
-    giay: { kho_rong: number; kho_dai: number; so_luong: number } | null;
-  }[];
+export interface TgcMangDiViecIn extends ViecChon {
+  giao_ban_thanh_pham: boolean;
+  sl_go: number | null;
+  vat_tu: { lsx_cong_doan_vat_tu_id: number; so_luong: number }[];
+  giay: { kho_rong: number; kho_dai: number; so_luong: number } | null;
 }
 
-export interface TgcPhieuGiao {
-  id: number;
-  ma: string;
-  version: number;
-  don_id: number;
-  ma_don: string;
-  nha_cung_cap_id: number | null;
-  nha_cung_cap_ten: string;
-  giao_luc: string;
-  nguoi_giao_ten: string | null;
-  ghi_chu: string | null;
-  huy_luc: string | null;
-  nguoi_huy_ten: string | null;
-  ly_do_huy: string | null;
-  created_at: string;
-  lenh: TgcLenh[];
-  de_nghi: { id: number; ma: string; trang_thai: string; da_lap_phieu: boolean }[];
-  dong: {
-    id: number;
-    don_dong_id: number;
-    ten_viec: string;
-    loai: "ban_thanh_pham" | "vat_tu";
-    so_luong: number;
-    don_vi: string | null;
-    ten_hang: string | null;
-    kho_rong: number;
-    kho_dai: number;
-    tu_ban_giao: boolean;
-  }[];
-}
-
-export interface TgcPhieuGiaoListOut {
-  items: TgcPhieuGiao[];
-  total: number;
-  page: number;
-  size: number;
-  facets: Record<string, number>;
+export interface TgcDatNhaIn {
+  nha_cung_cap_id: number;
+  ngay_hen_ve: string | null;
+  /** `xuong_cap_giay` chỉ gửi với việc trọn gói; `sl_dat` chỉ khi việc chưa có số cần. */
+  viec: (ViecChon & { don_gia: number; xuong_cap_giay?: boolean; sl_dat?: number })[];
 }
 
 function json(method: string, body: unknown) {
   return { method, body: JSON.stringify(body) };
 }
 
-function qs(p: Record<string, string | number | boolean | null | undefined>): string {
+function qs(p: Record<string, string | number | boolean | number[] | null | undefined>): string {
   const u = new URLSearchParams();
   for (const [k, v] of Object.entries(p)) {
-    if (v !== undefined && v !== null && v !== "") u.set(k, String(v));
+    if (Array.isArray(v)) v.forEach((x) => u.append(k, String(x)));
+    else if (v !== undefined && v !== null && v !== "") u.set(k, String(v));
   }
   const s = u.toString();
   return s ? `?${s}` : "";
@@ -457,11 +317,35 @@ export const tgcApi = {
   boNhaGiaCong(token: string, id: number): Promise<void> {
     return authed<void>(`/api/thue-gia-cong/nha-gia-cong/${id}`, token, { method: "DELETE" });
   },
-  hangCho(
+  dsViec(
     token: string,
-    p: { page?: number; size?: number; q?: string; tinh_trang?: TgcTinhTrangHangCho } = {},
-  ): Promise<TgcHangChoOut> {
-    return authed<TgcHangChoOut>(`/api/thue-gia-cong/hang-cho${qs(p)}`, token);
+    p: { tinh_trang?: TgcLoc; q?: string; tu_ngay?: string; den_ngay?: string; page?: number; size?: number } = {},
+  ): Promise<TgcViecListOut> {
+    return authed<TgcViecListOut>(`/api/thue-gia-cong/viec${qs(p)}`, token);
+  },
+  viec(token: string, viecId: number): Promise<TgcViecChiTiet> {
+    return authed<TgcViecChiTiet>(`/api/thue-gia-cong/viec/${viecId}`, token);
+  },
+  datNha(token: string, body: TgcDatNhaIn): Promise<TgcKetQua> {
+    return authed<TgcKetQua>("/api/thue-gia-cong/viec/dat-nha", token, json("POST", body));
+  },
+  moiMangDi(token: string, viecIds: number[]): Promise<TgcMangDiMoi> {
+    return authed<TgcMangDiMoi>(`/api/thue-gia-cong/viec/mang-di/moi${qs({ viec_id: viecIds })}`, token);
+  },
+  mangDi(token: string, viec: TgcMangDiViecIn[]): Promise<TgcKetQua> {
+    return authed<TgcKetQua>("/api/thue-gia-cong/viec/mang-di", token, json("POST", { viec }));
+  },
+  moiNhanVe(token: string, viecIds: number[]): Promise<TgcNhanVeMoi> {
+    return authed<TgcNhanVeMoi>(`/api/thue-gia-cong/viec/nhan-ve/moi${qs({ viec_id: viecIds })}`, token);
+  },
+  nhanVe(token: string, viec: TgcNhanVeViecIn[]): Promise<TgcKetQua> {
+    return authed<TgcKetQua>("/api/thue-gia-cong/viec/nhan-ve", token, json("POST", { viec }));
+  },
+  suaViec(token: string, viecId: number, body: { phien_ban: number; don_gia: number; ngay_hen_ve: string | null }): Promise<TgcKetQua> {
+    return authed<TgcKetQua>(`/api/thue-gia-cong/viec/${viecId}/sua`, token, json("POST", body));
+  },
+  huyLanCuoi(token: string, viecId: number, body: { phien_ban: number; ly_do: string }): Promise<TgcKetQua> {
+    return authed<TgcKetQua>(`/api/thue-gia-cong/viec/${viecId}/huy-lan-cuoi`, token, json("POST", body));
   },
   tachTheoBuoc(token: string, viecId: number, version: number): Promise<number[]> {
     return authed<number[]>(`/api/thue-gia-cong/viec/${viecId}/tach-theo-buoc`, token, json("POST", { version }));
@@ -478,88 +362,14 @@ export const tgcApi = {
   demChoTraTien(token: string): Promise<{ so: number }> {
     return authed<{ so: number }>("/api/thue-gia-cong/cho-tra-tien/dem", token);
   },
-  dsDon(
-    token: string,
-    p: { page?: number; size?: number; q?: string; trang_thai?: TgcTrangThaiDon; nha_cung_cap_id?: number;
-      tu_ngay?: string; den_ngay?: string; moc?: string } = {},
-  ): Promise<TgcDonListOut> {
-    return authed<TgcDonListOut>(`/api/thue-gia-cong/don${qs(p)}`, token);
-  },
-  don(token: string, id: number): Promise<TgcDon> {
-    return authed<TgcDon>(`/api/thue-gia-cong/don/${id}`, token);
-  },
-  taoDon(token: string, body: TgcDonIn & { dat: boolean }): Promise<TgcDon> {
-    return authed<TgcDon>("/api/thue-gia-cong/don", token, json("POST", body));
-  },
-  suaDon(token: string, id: number, body: TgcDonIn & { version: number }): Promise<TgcDon> {
-    return authed<TgcDon>(`/api/thue-gia-cong/don/${id}`, token, json("PUT", body));
-  },
-  datDon(token: string, id: number, version: number): Promise<TgcDon> {
-    return authed<TgcDon>(`/api/thue-gia-cong/don/${id}/dat`, token, json("POST", { version }));
-  },
-  huyDon(token: string, id: number, body: { version: number; ly_do: string }): Promise<TgcDon> {
-    return authed<TgcDon>(`/api/thue-gia-cong/don/${id}/huy`, token, json("POST", body));
-  },
-  goiYDonGia(token: string, nhaId: number, tenViec: string, boDonId?: number): Promise<{ don_gia: number | null }> {
+  goiYDonGia(token: string, nhaId: number, tenViec: string): Promise<{ don_gia: number | null }> {
     return authed<{ don_gia: number | null }>(
-      `/api/thue-gia-cong/goi-y-don-gia${qs({ nha_cung_cap_id: nhaId, ten_viec: tenViec, bo_don_id: boDonId })}`, token);
+      `/api/thue-gia-cong/goi-y-don-gia${qs({ nha_cung_cap_id: nhaId, ten_viec: tenViec })}`, token);
   },
   datTronGoi(token: string, lsxId: number, body: { sl_can?: number; xuong_cap_giay?: boolean } = {}): Promise<TgcTrangThaiViec> {
     return authed<TgcTrangThaiViec>(`/api/thue-gia-cong/lenh/${lsxId}/tron-goi`, token, json("POST", body));
   },
   huyTronGoi(token: string, viecId: number, body: { version: number; ly_do: string }): Promise<void> {
     return authed<void>(`/api/thue-gia-cong/viec/${viecId}/huy-tron-goi`, token, json("POST", body));
-  },
-  moiPhieuGiao(token: string, donId: number): Promise<TgcPhieuGiaoMoi> {
-    return authed<TgcPhieuGiaoMoi>(`/api/thue-gia-cong/don/${donId}/phieu-giao/moi`, token);
-  },
-  lapPhieuGiao(token: string, donId: number, body: TgcPhieuGiaoIn): Promise<TgcPhieuGiao> {
-    return authed<TgcPhieuGiao>(`/api/thue-gia-cong/don/${donId}/phieu-giao`, token, json("POST", body));
-  },
-  dsPhieuGiao(
-    token: string,
-    p: { page?: number; size?: number; q?: string; con_hieu_luc?: boolean; nha_cung_cap_id?: number;
-      tu_ngay?: string; den_ngay?: string } = {},
-  ): Promise<TgcPhieuGiaoListOut> {
-    return authed<TgcPhieuGiaoListOut>(`/api/thue-gia-cong/phieu-giao${qs(p)}`, token);
-  },
-  phieuGiao(token: string, id: number): Promise<TgcPhieuGiao> {
-    return authed<TgcPhieuGiao>(`/api/thue-gia-cong/phieu-giao/${id}`, token);
-  },
-  huyPhieuGiao(token: string, id: number, body: { version: number; ly_do: string }): Promise<TgcPhieuGiao> {
-    return authed<TgcPhieuGiao>(`/api/thue-gia-cong/phieu-giao/${id}/huy`, token, json("POST", body));
-  },
-  moiPhieuNhan(token: string, donId: number): Promise<TgcPhieuNhanMoi> {
-    return authed<TgcPhieuNhanMoi>(`/api/thue-gia-cong/don/${donId}/phieu-nhan/moi`, token);
-  },
-  lapPhieuNhan(token: string, donId: number, body: TgcPhieuNhanIn): Promise<TgcPhieuNhan> {
-    return authed<TgcPhieuNhan>(`/api/thue-gia-cong/don/${donId}/phieu-nhan`, token, json("POST", body));
-  },
-  dsPhieuNhan(
-    token: string,
-    p: { page?: number; size?: number; q?: string; con_hieu_luc?: boolean; nha_cung_cap_id?: number;
-      tu_ngay?: string; den_ngay?: string } = {},
-  ): Promise<TgcPhieuNhanListOut> {
-    return authed<TgcPhieuNhanListOut>(`/api/thue-gia-cong/phieu-nhan${qs(p)}`, token);
-  },
-  phieuNhan(token: string, id: number): Promise<TgcPhieuNhan> {
-    return authed<TgcPhieuNhan>(`/api/thue-gia-cong/phieu-nhan/${id}`, token);
-  },
-  huyPhieuNhan(token: string, id: number, body: { version: number; ly_do: string }): Promise<TgcPhieuNhan> {
-    return authed<TgcPhieuNhan>(`/api/thue-gia-cong/phieu-nhan/${id}/huy`, token, json("POST", body));
-  },
-  hoanTat(
-    token: string, donDongId: number,
-    body: { version: number; tra_ve: { hang_loai: string; hang_id: number; kho_rong: number; kho_dai: number; so_luong: number }[] },
-  ): Promise<{ don_id: number; don_dong_id: number; hao_hut: number | null; de_nghi_tra: string | null }> {
-    return authed(`/api/thue-gia-cong/don-dong/${donDongId}/hoan-tat`, token, json("POST", body));
-  },
-  moHoanTat(token: string, donDongId: number, version: number): Promise<{ don_id: number }> {
-    return authed(`/api/thue-gia-cong/don-dong/${donDongId}/mo-hoan-tat`, token, json("POST", { version }));
-  },
-  hangONgoai(
-    token: string, p: { page?: number; size?: number; q?: string; nha_cung_cap_id?: number } = {},
-  ): Promise<TgcHangONgoaiListOut> {
-    return authed<TgcHangONgoaiListOut>(`/api/thue-gia-cong/hang-o-ngoai${qs(p)}`, token);
   },
 };

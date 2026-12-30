@@ -15,7 +15,6 @@ import app.models  # noqa: F401 — đăng ký toàn bộ metadata
 from app.models.lsx import Lsx
 from app.models.san_xuat import SanXuatCongViec
 from app.repositories.rbac_repo import RoleRepository
-from app.schemas.lsx import HangChoItem
 from app.schemas.san_xuat import WorkItemsOut
 from app.services.gio_xuong import ve_gio_xuong
 from app.services.rbac_service import AuthorizationService
@@ -95,10 +94,3 @@ def test_ban_to_moc_du_kien_bo_lenh_chua_xep_gio(db, admin, to_co_3_lenh_9_buoc)
     assert [l["lsx_id"] for l in kq["lenh"]] == [a]
     kq = _ban(db, admin, to_id, tu_ngay=date(2026, 11, 1), moc="du_kien")
     assert {l["lsx_id"] for l in kq["lenh"]} == {a, b}
-
-
-def test_hang_cho_giu_san_pham_tom_tat():
-    item = HangChoItem.model_validate({
-        "order_id": 1, "order_no": "DH-1", "san_pham_tom_tat": "Hộp quà, Tờ rơi",
-    })
-    assert item.model_dump()["san_pham_tom_tat"] == "Hộp quà, Tờ rơi"

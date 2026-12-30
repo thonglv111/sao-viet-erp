@@ -90,7 +90,9 @@ def _lenh_mot(bc, l: Lsx, viecs: list, mo_cua: dict) -> dict:
     # Kiểu làm của lệnh: việc thuê gia công đã có (kể cả đã xong) nói lệnh này đi đường nào.
     kieu = ("tron_goi" if any(v.kieu == "tron_goi" for v in viecs)
             else "mot_phan" if viecs else "xuong")
-    return {"id": l.id, "ma": l.ma, "o": o, "kieu": kieu, "buoc": buoc, "pct": pct, "gia_cong": gc}
+    return {"id": l.id, "ma": l.ma, "o": o, "kieu": kieu, "buoc": buoc, "pct": pct, "gia_cong": gc,
+            # Đơn xuống là có lệnh ngay (12/2026): lệnh chưa ai phụ trách thì màn nói "Chưa giao".
+            "chua_giao": o == O_CHUA_XUONG and l.nguoi_phu_trach_id is None}
 
 
 def tom_tat_nhieu_don(db: Session, orders: list, *, nguon_san: dict[int, list] | None = None,
@@ -122,6 +124,9 @@ def tom_tat_nhieu_don(db: Session, orders: list, *, nguon_san: dict[int, list] |
         lenh, bc_san = (XepLichLenhRepository(db).lsx_theo_ids(lsx_ids) if lsx_ids else {}), None
     chay = [i for i in lsx_ids if lenh[i].trang_thai in TT_DA_XUONG_XUONG]
     bc = bc_san if bc_san is not None else (boi_canh.nap(db, chay) if chay else None)
+    # Lệnh coi như đã ĐÓNG: `da_dong`, và khi bỏ KCS thì lệnh xong hết, không còn số chưa gửi kho (một hàm cho mọi nơi).
+    from .san_xuat.kho import lenh_coi_nhu_dong
+    dong_hl = lenh_coi_nhu_dong(bc, lenh, lsx_ids)
     tgc = ThueGiaCongRepository(db)
     gcn_theo_lenh: dict[int, list] = {}
     for lsx_id, v, _bg in tgc.viec_cua_nhieu_lenh(lsx_ids):
@@ -162,7 +167,7 @@ def tom_tat_nhieu_don(db: Session, orders: list, *, nguon_san: dict[int, list] |
                 # Lệnh đã ĐÓNG hết và kho không còn phiếu KCS nào chờ nhận ⇒ chẳng còn gì đang tới:
                 # là đóng THIẾU, không phải "chờ KCS" (11/10/2026 — DH002 đóng lệnh ở 240/1.000 cuốn
                 # mà màn vẫn báo chờ KCS gửi kho). Đơn chuyển sang giao phần đã có.
-                if (o_cum == O_CHO_KHO and all(lenh[i].trang_thai == TT_DA_DONG for i in n["lsx_ids"])
+                if (o_cum == O_CHO_KHO and all(i in dong_hl for i in n["lsx_ids"])
                         and n["kho_de_nghi"] - n["kho_da_nhan"] <= 1e-9):
                     o_cum = O_DONG_THIEU
             if not du and not n["khach_nhan_du"] and o_cum != O_DONG_THIEU:

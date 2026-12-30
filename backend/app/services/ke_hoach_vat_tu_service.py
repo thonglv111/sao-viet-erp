@@ -52,7 +52,7 @@ from ..models.purchase import (
     PR_PENDING,
 )
 from ..models.stock_request import REQ_DONE
-from ..models.vat_lieu_kho import HANG_GIAY
+from ..models.vat_lieu_kho import HANG_GIAY, GiayNguyen
 from ..repositories.ke_hoach_vat_tu_repo import KeHoachVatTuRepository
 from ..repositories.purchase_repo import DepartmentPurchaseRequestRepository
 from .bien_cong_thuc import quy_cach_bien_bai
@@ -211,6 +211,18 @@ def phan_cua_phan_doan(tong: float, so_vao: list[float], vi_tri: int) -> float:
     if vi_tri == n - 1:
         return tong - sum(round(tong * t, 4) for t in ty_le[:-1])
     return round(tong * ty_le[vi_tri], 4)
+
+
+def chu_the_da_cap(hang: tuple, lsx_id, bg_id, bai_cua_lenh: dict[int, int], can_co: set[tuple]) -> tuple:
+    """`(lsx_id, bai_ghep_id)` mà phần ĐÃ CẤP phải trừ vào, khi đề nghị khai cho một lệnh trong bài.
+
+    Giấy luôn quy về bài (lệnh thành viên không có dòng giấy riêng). Vật tư khác chỉ quy về bài khi
+    lệnh KHÔNG còn nhu cầu riêng món đó và bài CÓ — cùng luật `stock_voucher_service`."""
+    if bg_id is None and lsx_id in bai_cua_lenh:
+        bai = bai_cua_lenh[lsx_id]
+        if hang[0] == "giay" or ((hang, lsx_id, None) not in can_co and (hang, None, bai) in can_co):
+            return None, bai
+    return lsx_id, bg_id
 
 
 class KeHoachVatTuService:
@@ -564,7 +576,7 @@ class KeHoachVatTuService:
 
     # ================== CÁC NGUỒN SỐ ĐÃ CÓ ==================
 
-    def _da_cap_dang_linh(self) -> tuple[dict, dict]:
+    def _da_cap_dang_linh(self, can_co: set[tuple]) -> tuple[dict, dict]:
         """`{(hang, lsx_id, bai_ghep_id): số}` cho ĐÃ CẤP và ĐANG LĨNH, đơn vị GỐC.
 
         `sl_da_ung` = kho ĐÃ ghi sổ (tồn đã trừ) ⇒ **đã cấp**.
@@ -601,9 +613,7 @@ class KeHoachVatTuService:
             # bài, chống đếm đôi). Thủ kho lại chọn được "lệnh" thay vì "bài" trên cùng một ô, nên
             # phần đã cấp phải QUY VỀ BÀI — không thì nó rơi vào một khoá chẳng dòng nào tra tới,
             # và bài ghép hiện đỏ dù kho đã cấp đủ giấy.
-            lsx_id, bg_id = ln.lsx_id, ln.bai_ghep_id
-            if bg_id is None and lsx_id in self._bai_cua_lenh:
-                lsx_id, bg_id = None, self._bai_cua_lenh[lsx_id]
+            lsx_id, bg_id = chu_the_da_cap(hang, ln.lsx_id, ln.bai_ghep_id, self._bai_cua_lenh, can_co)
             khoa = (hang, lsx_id, bg_id)
             for nguon, bang in (
                 (_f(ln.sl_da_ung), da_cap),
@@ -930,9 +940,11 @@ class KeHoachVatTuService:
         tho = self._gom_nhu_cau(lenh, lenh_map, bais)
         self._nap_mat_hang(tho)
         self._quy_doi_dong(tho)
+        # Chụp TRƯỚC khi bỏ bước đã xong: bước riêng xong rồi thì phần đã cấp cho nó vẫn là của lệnh.
+        can_co = {(d["hang"], d["lsx_id"], d["bai_ghep_id"]) for d in tho}
         tho, da_tieu = self._bo_buoc_da_xong(tho)
 
-        da_cap, dang_linh = self._da_cap_dang_linh()
+        da_cap, dang_linh = self._da_cap_dang_linh(can_co)
         # Phần đã cấp cho bước VỪA RỤNG coi như đã tiêu vào chính bước đó. Không trừ thì số ấy trôi
         # sang dòng còn lại của cùng lệnh + cùng mặt hàng (`da_cap` không có chiều bước — xem
         # `_da_cap_dang_linh`) và dán "đã cấp đủ" lên một bước chưa hề nhận hàng.
@@ -1212,20 +1224,30 @@ class KeHoachVatTuService:
         self._chung_nap = self.bai_ghep_repo.buoc_chung_theo_bai(bai_ids)
         if bais:
             self._bg().nap_truoc(bai_ids, tv_ids, buoc_chung=self._chung_nap)
+            self._bg()._lsx_svc()._nap_cd(
+                cd.cong_doan_id for i in tv_ids if (l := lenh_map.get(i) or ngoai.get(i))
+                for cd in l.cong_doans)
         # Neo giấy bài = bước chung THẬT nhận giấy (`buoc_giay_bai`, cùng luật đường tự lập yêu cầu
         # khi phát hành): Ghi kẽm CTP đứng đầu tuyến bài (đơn vị `kem`) không phải bước lấy giấy.
         from .san_xuat.buoc_giay_bai import buoc_lay_giay_bai_lo
 
         neo_bai = buoc_lay_giay_bai_lo(
             self.db, {bg.id: list(self._buoc_chung(bg.id)) for bg in bais if bg.giay_id})
+        vt_bang: dict[int, float] = {}          # vật tư bước riêng theo số của bài
+        co_giay_bai: set[int] = set()           # lệnh mà giấy đã tính ở dòng của bài
+        dong_may = self.bai_ghep_repo.vat_tu_may_tinh(
+            [c.id for i in tv_ids if (l := lenh_map.get(i) or ngoai.get(i)) for c in l.cong_doans])
         for bg in bais:
             ids = [tv.lsx_id for tv in bg.thanh_viens]
             lsx_map = {i: lenh_map[i] if i in lenh_map else ngoai[i]
                        for i in ids if i in lenh_map or i in ngoai}
             self._bai_ctx[bg.id] = lsx_map
+            if not all(int(tv.so_con_tren_to or 0) > 0 for tv in bg.thanh_viens):
+                continue    # chưa đủ số con thì chưa có số giấy nào để cân đối
+            so_to_dict = self._tinh_so_to(bg, lsx_map)
+            vt_bang.update(self._bg().vat_tu_theo_bang(bg, lsx_map, so_to_dict, dong_may))
             if not bg.giay_id:
                 continue
-            so_to_dict = self._tinh_so_to(bg, lsx_map)
             # Khổ + số tờ của giấy bài (spec §4.2), cùng luật với dòng giấy của lệnh: khổ nguyên của
             # bài với `to_nguyen_can`; thiếu khổ nguyên thì khổ tờ in của bài với `tong_to`. Dẫn xuất,
             # không có cột: khổ in sửa ở bài, khổ nguyên đi theo thành viên.
@@ -1248,6 +1270,7 @@ class KeHoachVatTuService:
                 d["ly_do_loi"] = (gy.get("ly_do")
                                   or "Bài ghép chưa tính được khối lượng giấy khổ rộng.")
                 tho.append(d)
+                co_giay_bai.update(ids)
                 continue
             so_to = _f(gy["so_luong"]) or (_f(so_to_dict.get("to_nguyen_can")) if to else 0.0)
             if so_to <= 0:
@@ -1258,6 +1281,7 @@ class KeHoachVatTuService:
                                self._dv_to() if to else gy["don_vi"], so_to, neo)
             d["ly_do_chua_kho"] = "Bài ghép chưa có khổ giấy — khai khổ tờ in của bài."
             tho.append(d)
+            co_giay_bai.update(ids)
 
         # --- vật tư khai tay ở bước lệnh ------------------------------------
         buoc_map = {cd.id: (cd, l) for l in lenh for cd in l.cong_doans}
@@ -1289,7 +1313,12 @@ class KeHoachVatTuService:
             buoc_dau = self._buoc_dau_giay(vts, buoc_map)
             for vt in vts:
                 cd, l = buoc_map[vt.lsx_cong_doan_id]
-                if cd.step_key in bi_buoc_chung_de or _f(vt.so_luong) <= 0:
+                sl = vt_bang.get(vt.id, _f(vt.so_luong))
+                if cd.step_key in bi_buoc_chung_de or sl <= 0:
+                    continue
+                # Giấy của bài chỉ tính một lần, ở dòng của bài. Sóng vẫn theo từng lệnh.
+                if (vt.hang_loai == HANG_GIAY and l.id in co_giay_bai
+                        and getattr(self.db.get(GiayNguyen, vt.vat_tu_id), "loai", None) != "song"):
                     continue
                 if l.id in tron_goi and not (l.id in cap_mo and vt.hang_loai == HANG_GIAY
                                              and l.id not in giay_theo_de_nghi):
@@ -1303,7 +1332,7 @@ class KeHoachVatTuService:
                 hang = khoa_ton(vt.hang_loai, vt.vat_tu_id,
                                 goc=getattr(vt, "don_vi_goc", None) or "",
                                 kho_rong=vt.kho_rong or 0, kho_dai=vt.kho_dai or 0)
-                d = self._dong_lenh(l, hang, vt.don_vi_snapshot, _f(vt.so_luong), cd)
+                d = self._dong_lenh(l, hang, vt.don_vi_snapshot, sl, cd)
                 tho.append(d)
                 if vt.hang_loai == HANG_GIAY:
                     co_giay_buoc.add(l.id)

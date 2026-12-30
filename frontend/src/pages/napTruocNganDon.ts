@@ -24,9 +24,10 @@ export function napTruocNganDon(
   token: string,
   orderId: number,
   dong?: { status: string; san_xuat_released_at: string | null },
+  xemLenh = true, // không có quyền xem Lệnh sản xuất thì đừng gọi (máy chủ trả 403)
 ) {
   dat(`nk:${orderId}`, api.orders.activity(token, orderId));
-  if (dong?.status === "ordered" && dong.san_xuat_released_at) {
+  if (xemLenh && dong?.status === "ordered" && dong.san_xuat_released_at) {
     dat(`lsx:${orderId}`, api.lsx.list(token, { order_id: orderId }));
   } else {
     kho.delete(`lsx:${orderId}`);

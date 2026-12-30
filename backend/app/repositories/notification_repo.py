@@ -50,7 +50,7 @@ class NotificationRepository:
         return list(
             self.db.execute(
                 select(Notification)
-                .where(Notification.user_id == user_id)
+                .where(Notification.user_id == user_id, ~Notification.da_xoa)
                 .order_by(Notification.created_at.desc(), Notification.id.desc())
                 .limit(limit)
             ).scalars().all()
@@ -58,7 +58,7 @@ class NotificationRepository:
 
     def count_unread(self, user_id: int) -> int:
         stmt = select(func.count()).select_from(Notification).where(
-            Notification.user_id == user_id, Notification.read_at.is_(None)
+            Notification.user_id == user_id, Notification.read_at.is_(None), ~Notification.da_xoa
         )
         return int(self.db.execute(stmt).scalar() or 0)
 
@@ -90,6 +90,7 @@ class NotificationRepository:
         return (
             Notification.user_id == user_id,
             Notification.created_at >= tu,
+            ~Notification.da_xoa,
             ~(
                 (Notification.loai == "kho_moi")
                 & Notification.tieu_de.like("Yêu cầu%")

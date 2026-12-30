@@ -17,6 +17,7 @@ from app.services.bai_ghep_service import BaiGhepValidationError
 from app.services.lsx_service import LsxValidationError
 from app.services.may_to import may_chon_duoc
 
+from tests.ho_tro_buoc_chung import gop_buoc
 from tests.test_bai_ghep_service import (  # noqa: F401
     _don_da_chuyen_sx,
     _hai_lsx_san_sang,
@@ -239,19 +240,12 @@ def _bai_hai_to(db, orders, lsx_svc, admin, customer, bg_svc):
     return bg, sa, sb, to_goc, x.id, mx.id
 
 
-def test_gop_buoc_chung_lay_to_theo_may(db, orders, lsx_svc, admin, customer, bg_svc):
-    bg, sa, sb, _, x, mx = _bai_hai_to(db, orders, lsx_svc, admin, customer, bg_svc)
-    bg_svc.gop(bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
-    chung = bg_svc._buoc_chungs(bg_svc._get(bg.id))[0]
-    assert (chung.may_id, chung.department_id) == (mx, x)
-
-
 def test_so_do_buoc_chung_gui_may_cua_cong_doan_theo_thu_tu(
         db, orders, lsx_svc, admin, customer, bg_svc):
     """Form lượt chung lọc + xếp máy như ngăn bước lệnh: chỉ máy CÒN DÙNG của công đoạn, máy "Đặt mặc
     định" đứng đầu (23/10/2026) — không còn mời máy ngoài công đoạn rồi để máy chủ chặn lúc lưu."""
     bg, sa, sb, _, _, mx = _bai_hai_to(db, orders, lsx_svc, admin, customer, bg_svc)
-    bg_svc.gop(bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
+    gop_buoc(bg_svc, bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
     node = bg_svc.so_do(bg_svc._get(bg.id))["gop"][0]
     cd = db.get(CongDoan, sa.cong_doan_id)
     assert node["may_chon_duoc"] == may_chon_duoc(db, cd, None)
@@ -259,9 +253,11 @@ def test_so_do_buoc_chung_gui_may_cua_cong_doan_theo_thu_tu(
 
 
 def test_ke_hoach_buoc_chung_cap_lech_bi_chan(db, orders, lsx_svc, admin, customer, bg_svc):
-    bg, sa, sb, to_goc, _, mx = _bai_hai_to(db, orders, lsx_svc, admin, customer, bg_svc)
-    bg_svc.gop(bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
+    bg, sa, sb, to_goc, x, mx = _bai_hai_to(db, orders, lsx_svc, admin, customer, bg_svc)
+    gop_buoc(bg_svc, bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
     chung = bg_svc._buoc_chungs(bg_svc._get(bg.id))[0]
+    chung.department_id = x
+    db.commit()
     with pytest.raises(BaiGhepValidationError, match="Máy MX không thuộc"):
         bg_svc.lap_ke_hoach_buoc_chung(bai_ghep_id=bg.id, gang_step_key=chung.step_key,
                                        patch={"department_id": to_goc, "may_id": mx}, actor=admin)

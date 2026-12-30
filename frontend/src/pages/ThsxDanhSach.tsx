@@ -6,6 +6,7 @@
 // tạo + ngày tổ nhận ở cột Lệnh, tên + khách ở cột Sản phẩm, và chuỗi công đoạn thu thành dải tuyến
 // nhỏ ở cột "Hàng đang tới đâu" (rê chuột lên chấm đọc số liệu từng bước như dải to cũ). Máy chủ vẫn
 // cắt trang theo LỆNH — một lệnh không bị xé qua hai trang.
+import { useTat } from "../auth/permissions";
 import { Icon } from "../components/Icons";
 import type { SxChoXacNhanBanGiao, SxLenhNhom, SxMucVatTu, SxTrangThaiVatTu, SxWorkItem } from "../api/client";
 import { ChipKcs, ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "../components/ChipBuoc";
@@ -216,6 +217,7 @@ export function ThsxDanhSach({
 }
 
 function OThsx({ cot, l, w, cho }: { cot: string; l: SxLenhNhom; w: SxWorkItem; cho?: SxChoCuaViec }) {
+  const boKcs = useTat()("kcs");
   switch (cot) {
     case "ma": {
       const nhan = w.nhan_luc ?? l.nhan_luc;
@@ -253,7 +255,7 @@ function OThsx({ cot, l, w, cho }: { cot: string; l: SxLenhNhom; w: SxWorkItem; 
           </span>
           <span className="thsx-lds-chips thsx-g2__chips">
             <ChipLoaiBuoc loai_buoc={w.loai_buoc} nha_cung_cap={w.nha_cung_cap} />
-            {w.la_kcs_cuoi && <span className="thsx-g2__kcs">KCS cuối</span>}
+            {w.la_kcs_cuoi && !boKcs && <span className="thsx-g2__kcs">KCS cuối</span>}
             <ChipKcs so_lan={w.kcs_so_lan} loi={w.kcs_loi} />
             <ChipKhuon can_khuon={w.khuons.length > 0} khuon={chipKhuonTuDs(w.khuons, w.khuon_da_nhan)} />
           </span>
@@ -272,13 +274,14 @@ function OThsx({ cot, l, w, cho }: { cot: string; l: SxLenhNhom; w: SxWorkItem; 
       );
     }
     case "sl": {
-      const can = w.muc_tieu ?? w.so_luong_ra;
+      // Bước không mang số lượng (ghi kẽm…) về 0: coi như không có mốc, không in "0 / 0".
+      const can = (w.muc_tieu ?? w.so_luong_ra) || null;
       const dv = nhanChangLenh(w.don_vi_ra || (w.ngoai_dong ? w.don_vi_vao : null), w.don_vi_tinh);
       const td = tienDoThucTe(w);
       const pct = td ? td.pct : can ? Math.min(100, Math.round(((w.da_lam ?? 0) / can) * 100)) : null;
       return (
         <td className="n">
-          <span>{can != null ? num(w.da_lam ?? 0) : slTot(w)}</span>
+          {can != null || w.da_lam ? <span>{can != null ? num(w.da_lam ?? 0) : slTot(w)}</span> : <span className="lds-mu3">—</span>}
           {can != null && <span className="thsx-g2__can"> / {num(can)}{dv ? ` ${dv}` : ""}</span>}
           {pct != null && <span className="thsx-g2__pb" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
         </td>

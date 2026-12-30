@@ -64,15 +64,16 @@ function stubApi() {
   return posts;
 }
 
-function ve(td: DonTienDo = TD, xuat = false) {
+function ve(td: DonTienDo = TD, xuat = false, coXuat = true, navigate?: (id: string, p?: Record<string, unknown>) => void) {
   const caps = buildCapabilities([
     { module_key: "giao_hang", scope: "all", can_read: true, can_create: true } as ModuleCapability,
     { module_key: "don_hang_ban", scope: "all", can_read: true, can_update: true } as ModuleCapability,
+    { module_key: "phieu_giao_hang", scope: "all", can_read: true, can_create: coXuat } as ModuleCapability,
   ]);
   return render(
     <AuthContext.Provider value={AUTH}>
-      <PermissionsProvider caps={caps} phanHeTat={xuat ? new Set(["giao_hang" as const]) : undefined}>
-        <BuocGiaoHang order={ORDER} td={td} taiLai={() => {}} onIn={() => {}} />
+      <PermissionsProvider caps={caps} phanHeTat={xuat ? new Set(["giao_hang" as const, "giao_hang_hp" as const]) : undefined}>
+        <BuocGiaoHang order={ORDER} td={td} taiLai={() => {}} onIn={() => {}} navigate={navigate} />
       </PermissionsProvider>
     </AuthContext.Provider>,
   );
@@ -81,6 +82,58 @@ function ve(td: DonTienDo = TD, xuat = false) {
 beforeEach(() => vi.unstubAllGlobals());
 
 describe("Bước Giao hàng · chỉ giao phần kho đã nhận", () => {
+  it("phiếu giao hàng: Kinh doanh không có ô Thao tác thì không thấy nút", () => {
+    stubApi();
+    ve(TD, true, false);
+    expect(screen.queryByRole("button", { name: "Lập phiếu giao hàng" })).toBeNull();
+    expect(screen.getByText("Chỉ xem: vai của bạn chưa có ô Thao tác ở Phiếu giao hàng.")).toBeInTheDocument();
+  });
+
+  it("phiếu giao hàng: liệt kê phiếu của đơn, bấm mở đúng phiếu, lập phiếu mới mang theo đơn", async () => {
+    stubApi();
+    const di = vi.fn();
+    ve({
+      ...TD,
+      phieu_giao: [{
+        id: 42, ma: "PGH0042", ngay_giao: "2026-12-26", trang_thai_hien: "cho_kho",
+        dong: [{ order_line_id: 11, so_luong: 30, so_giao: null }],
+      }],
+      // Lần xuất của chính phiếu đó không lặp lại thành một bảng thứ hai.
+      yeu_cau: [{ id: 5, code: "YC5", ngay_can_giao: "2026-12-26", trang_thai: "dang_thuc_hien", ly_do_huy: null,
+        dia_chi: "Lô C3", nguoi_nhan: null, sdt_nguoi_nhan: null, ghi_chu: null, created_at: "2026-12-26T00:00:00",
+        dong: [{ order_line_id: 11, ten: "Hộp thuốc", qty: 30, da_giao: 0 }], chuyen: null, phieu_giao_hang_id: 42 }],
+    }, true, true, di);
+    const bang = screen.getByRole("columnheader", { name: "Phiếu giao hàng" }).closest("table")!;
+    expect(within(bang).getByText("Chờ kho xuất")).toBeInTheDocument();
+    expect(within(bang).getByText("30 hộp")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Lần xuất" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "PGH0042" }));
+    expect(di).toHaveBeenLastCalledWith("phieu-giao-hang", { openPhieuGiaoId: 42 });
+    await userEvent.click(screen.getByRole("button", { name: "Lập phiếu giao hàng" }));
+    expect(di).toHaveBeenLastCalledWith("phieu-giao-hang", { lapTuDon: 3 });
+  });
+
+  it("đang chờ kho thì gọi là phiếu; lần xuất kiểu cũ giữ chữ cũ", () => {
+    const yc = (id: number, phieu: number | null) => ({
+      id, code: `YC${id}`, ngay_can_giao: "2026-12-26", trang_thai: "dang_thuc_hien" as const, ly_do_huy: null,
+      dia_chi: "Lô C3", nguoi_nhan: null, sdt_nguoi_nhan: null, ghi_chu: null, created_at: "2026-12-26T00:00:00",
+      dong: [{ order_line_id: 11, ten: "Hộp thuốc", qty: 10, da_giao: 0 }], chuyen: null, phieu_giao_hang_id: phieu,
+    });
+    const td = { ...TD, cum: [cum({ khoa: "hop", ten: "Hộp thuốc", dang_giu: 20 })] };
+    const cau = (ds: ReturnType<typeof yc>[], phieu: boolean) => viecTiepTheo({
+      trangThai: "ordered", canCoc: false, duCoc: true, thieuCoc: 0, chuyenSxLuc: "2026-12-01", gap: false,
+      hanGiao: null, td: { ...td, cum: [cum({ sx_xong: true, kho_da_nhan: 100, ton_that: 100, cho_kho: 0, dang_giu: 20, giao_duoc: 80 })], yeu_cau: ds },
+      xuat: true, phieu, boKcs: false,
+    })?.cau;
+    expect(cau([yc(5, 42)], true)).toBe("Kho đang xuất 1 phiếu");
+    expect(cau([yc(5, 42), yc(6, null)], true)).toBe("Kho đang xuất 1 phiếu và 1 lần xuất");
+    expect(cau([yc(6, null)], false)).toBe("Kho đang xuất 1 lần xuất");
+    stubApi();
+    ve({ ...td, yeu_cau: [yc(5, 42)] }, true);
+    expect(screen.getByText("1 phiếu")).toBeInTheDocument();
+    expect(screen.queryByText("1 lần xuất")).toBeNull();
+  });
+
   it("điền sẵn phần giao được, sản phẩm chưa có hàng không có ô, gửi đúng dòng đầu cụm", async () => {
     const posts = stubApi();
     ve();
@@ -140,7 +193,7 @@ describe("Bước Giao hàng · chỉ giao phần kho đã nhận", () => {
     stubApi();
     ve({ ...TD, noi_nhan: { ...TD.noi_nhan, dia_chi: null, so_dia_chi: [] } });
     await userEvent.click(screen.getByRole("button", { name: "Tạo yêu cầu giao hàng" }));
-    expect(screen.getByText(/chưa có địa chỉ giao — thêm ở hồ sơ khách hàng/)).toBeInTheDocument();
+    expect(screen.getByText(/chưa có địa chỉ giao — nhờ Kinh doanh thêm ở hồ sơ khách hàng/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Gửi yêu cầu" })).toBeDisabled();
   });
 
@@ -161,6 +214,26 @@ describe("Bước Giao hàng · chỉ giao phần kho đã nhận", () => {
     ve({ ...TD, cum: TD.cum.map((c) => ({ ...c, giao_duoc: 0, ton_that: 0 })) });
     expect(screen.getByRole("button", { name: "Tạo yêu cầu giao hàng" })).toBeDisabled();
     expect(screen.getByText("Kho chưa có Hộp thuốc và Tờ hướng dẫn.")).toBeInTheDocument();
+  });
+
+  it("từ ba mặt hàng và ba lệnh trở lên thì chân bảng đếm, không liệt kê", () => {
+    stubApi();
+    const mon = [1, 2, 3].map((i) => cum({
+      khoa: `m${i}`, ten: `Món ${i}`, order_line_ids: [20 + i], dat: 10, con_phai_giao: 10, ton_that: 0, giao_duoc: 0,
+      lenh: [{ id: i, ma: `LSX26-000${i}` } as DonTienDoCum["lenh"][number]],
+    }));
+    ve({ ...TD, cum: mon }, true);
+    expect(screen.getByText(
+      "Kho chưa có 3 mặt hàng của đơn này. 3 lệnh sản xuất nhập kho xong là xuất được.")).toBeInTheDocument();
+  });
+
+  it("từ ba mặt hàng bị giữ hết thì cũng đếm", () => {
+    stubApi();
+    const mon = [1, 2, 3].map((i) => cum({
+      khoa: `g${i}`, ten: `Món ${i}`, order_line_ids: [30 + i], dat: 10, con_phai_giao: 10, ton_that: 10, giao_duoc: 0,
+    }));
+    ve({ ...TD, cum: mon }, true);
+    expect(screen.getByText("3 mặt hàng có ở kho nhưng đã giữ hết cho lần xuất đang chờ.")).toBeInTheDocument();
   });
 
   it("bảng mặt hàng có cột Đang có ở kho, đọc tồn thật của Kho thành phẩm", () => {
@@ -418,11 +491,13 @@ describe("⭐ Món có lệnh mà đủ hàng nhờ TỒN CÓ SẴN của mã (D
 
   it("lệnh chưa xuống xưởng ⇒ thẻ nói chưa đóng, không nói vẫn chạy", () => {
     const chuaXuong = { ...tuTon, lenh: [{ ...LENH, da_xuong_xuong: false }] };
-    const v = viecTiepTheo({
+    const goc = {
       trangThai: "ordered", canCoc: false, duCoc: true, thieuCoc: 0, chuyenSxLuc: "2026-10-05T06:54:32Z",
       gap: false, hanGiao: null, td: { ...TD, cum: [chuaXuong] }, hoaDon: "none", xuat: true,
-    })!;
-    expect(v.the.map((x) => x.nhan)).toContain("LSX26-0005 chưa đóng dù đã đủ hàng");
+    } satisfies Parameters<typeof viecTiepTheo>[0];
+    expect(viecTiepTheo(goc)!.the.map((x) => x.nhan)).toContain("LSX26-0005 chưa đóng dù đã đủ hàng");
+    // Không dùng KCS thì không có thao tác đóng lệnh.
+    expect(viecTiepTheo({ ...goc, boKcs: true })!.the.map((x) => x.nhan)).toContain("LSX26-0005 chưa xuống xưởng dù đã đủ hàng");
   });
 
   it("bản cài tắt giao hàng: việc tiếp theo là Xuất hàng, nút ghi Xem xuất hàng", () => {
@@ -490,6 +565,11 @@ describe("Việc tiếp theo của đơn", () => {
   it("KCS đã gửi mà kho chưa nhận ⇒ việc của Kho, đứng trước lệnh đang chạy", () => {
     const td = { ...TD, cum: [cum({ ten: "Hộp kem", don_vi: "cái", lenh: [LENH] })] };
     expect(viecTiepTheo({ ...goc, td })!.cau).toBe("Kho chưa nhận 20 cái Hộp kem KCS đã gửi");
+  });
+
+  it("bản cài không dùng KCS ⇒ nói xưởng, không nói KCS", () => {
+    const daGui = { ...TD, cum: [cum({ ten: "Hộp kem", don_vi: "cái", lenh: [LENH] })] };
+    expect(viecTiepTheo({ ...goc, td: daGui, boKcs: true })!.cau).toBe("Kho chưa nhận 20 cái Hộp kem xưởng đã gửi");
   });
 
   it("lệnh đang chạy, kho không vướng ⇒ nói lệnh và công đoạn đang làm", () => {

@@ -1499,6 +1499,9 @@
   box-shadow: var(--shadow-lg);
   font-size: var(--fs-sm);
 }
+/* Hộp đang hiện câu lỗi ngay trên nút thì không nói lại lần nữa ở toast. */
+body:has(.thsx-hop__loi) .thsx-toast,
+body:has(.thsx-ngan-kho .kna-canh--do) .thsx-toast { display: none; }
 
 /* ---------------- Trạng thái tải / rỗng ----------------------------------- */
 .thsx-centerempty {
@@ -2390,6 +2393,7 @@
 .thsx-b-vs.is-me .thsx-b-vs__nm { color: var(--ink); }
 .thsx-b-vs__to { font-size: 12px; color: var(--b-mo3); display: flex; gap: 8px; flex-wrap: wrap; }
 .thsx-b-vs__minh { color: var(--tt-la-fg); }
+.thsx-b-vs__bai { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 /* Ô đuôi: làm xong bước cuối thì hàng đi đâu — sau vạch đứt, không chấm tròn (không phải một bước của xưởng). */
 .thsx-b-duoi { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--rule); font-size: 13px; }
 .thsx-b-duoi > svg { margin: 1px 0 0 1px; color: var(--b-mo3); }
@@ -2430,8 +2434,8 @@
 .thsx-b-viec__tho { align-self: center; }
 .thsx-b-tho { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .thsx-b-tho li { display: flex; align-items: center; min-width: 0; }
-.thsx-b-tho__the { gap: 6px; border: 1px solid var(--rule-soft); border-radius: 999px; padding: 2px 4px 2px 2px; max-width: 100%; }
-.thsx-b-tho__the > span:not(.thsx-roster-avatar-glow) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.thsx-b-tho__the { gap: 6px; border: 1px solid var(--rule-soft); border-radius: 14px; padding: 2px 4px 2px 2px; max-width: 100%; }
+.thsx-b-tho__the > span:not(.thsx-roster-avatar-glow) { min-width: 0; overflow-wrap: anywhere; }
 .thsx-b-tho__them { border: 1px dashed var(--rule); border-radius: 999px; background: none; font: inherit; font-size: 12.5px;
   color: var(--ash); padding: 3px 10px; min-height: 28px; cursor: pointer; }
 .thsx-b-tho__them:hover { border-color: var(--ash-2); color: var(--ink); }
@@ -2484,6 +2488,8 @@
 .thsx-b-sec__dau .thsx-b-sec__h { margin: 0; }
 .thsx-b-sec__phai { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .thsx-b-trong { margin: 0; font-size: 13px; color: var(--ash-2); }
+.thsx-b-nk { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; font-size: 13px; }
+.thsx-b-nk .thsx-b-mo3 { margin-right: 6px; }
 .thsx-b-trong small { display: block; font-size: 12px; color: var(--b-mo3); margin-top: 2px; }
 .thsx-b-bao { margin-bottom: 12px; }
 .thsx-b-canh { color: var(--tt-vang-fg); font-size: 12.5px; }

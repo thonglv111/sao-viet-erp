@@ -2,14 +2,20 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from types import SimpleNamespace
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models.accounting import PAYMENT_VOUCHER_CANCELLED, PaymentVoucher
+from ..models.customer import Customer
+from ..models.delivery import DeliveryRequest
 from ..models.department import Department
 from ..models.giao_hang_hp import DonViVanChuyen, PT_DICH_VU, PhieuChiCuocGiao, PhuongThucGiaoHp, XeGiaoHang
 from ..models.order import Order
+from ..models.phieu_giao_hang import PGH_DA_GUI_KHO, PhieuGiaoHang, PhieuGiaoHangDong
+from ..models.stock_request import REQ_CANCELLED, REQ_REJECTED, StockRequest
+from ..models.thuong_mai import LuotXuatThuongMai
 from ..models.user import User
 from .catalog_base import CatalogRepo
 
@@ -119,20 +125,75 @@ class GiaoHangHpRepository:
         self.db.flush()
         return row
 
-    def cua_don(self, order_id: int) -> list[PhuongThucGiaoHp]:
-        return list(self.db.execute(
-            select(PhuongThucGiaoHp).where(PhuongThucGiaoHp.order_id == int(order_id))
-            .order_by(PhuongThucGiaoHp.id)).scalars().all())
+    def cua_don(self, order_id: int) -> list:
+        """Mọi lần giao của đơn: dòng ghi theo đơn (trước khi có phiếu) và dòng của phiếu đã gửi kho."""
+        rieng = list(self.db.execute(
+            select(PhuongThucGiaoHp).where(PhuongThucGiaoHp.order_id == int(order_id))).scalars().all())
+        return sorted(rieng + self._qua_phieu([int(order_id)]), key=lambda r: r.id)
 
-    def moi_nhat_theo_don(self, order_ids: Iterable[int]) -> dict[int, PhuongThucGiaoHp]:
+    def moi_nhat_theo_don(self, order_ids: Iterable[int]) -> dict:
+        """Lần xuất GẦN NHẤT của từng đơn (cột "Giao hàng" ở danh sách Đơn hàng bán)."""
         ids = sorted({int(i) for i in order_ids})
         if not ids:
             return {}
-        sub = (select(func.max(PhuongThucGiaoHp.id))
-               .where(PhuongThucGiaoHp.order_id.in_(ids))
-               .group_by(PhuongThucGiaoHp.order_id))
-        return {r.order_id: r for r in self.db.execute(
-            select(PhuongThucGiaoHp).where(PhuongThucGiaoHp.id.in_(sub))).scalars().all()}
+        rows = list(self.db.execute(
+            select(PhuongThucGiaoHp).where(PhuongThucGiaoHp.order_id.in_(ids))).scalars().all())
+        return {r.order_id: r for r in sorted(rows + self._qua_phieu(ids), key=lambda r: r.id)}
+
+    @staticmethod
+    def ban_hien(row: PhuongThucGiaoHp, **them):
+        """Bản chỉ để đọc của một dòng cách giao, gắn thêm thông tin của đơn hay phiếu."""
+        cot = {c.key: getattr(row, c.key) for c in PhuongThucGiaoHp.__table__.columns}
+        return SimpleNamespace(**{**cot, **them})
+
+    def _qua_phieu(self, order_ids: list[int]) -> list:
+        """Dòng cách giao của phiếu đã gửi kho, tách ra mỗi (phiếu, đơn) một dòng."""
+        hang = self.db.execute(
+            select(PhuongThucGiaoHp, PhieuGiaoHangDong.order_id, PhieuGiaoHang.ma, PhieuGiaoHang.id)
+            .join(PhieuGiaoHang, PhieuGiaoHang.id == PhuongThucGiaoHp.phieu_giao_hang_id)
+            .join(PhieuGiaoHangDong, PhieuGiaoHangDong.phieu_id == PhieuGiaoHang.id)
+            .where(PhieuGiaoHang.trang_thai == PGH_DA_GUI_KHO, PhieuGiaoHangDong.order_id.in_(order_ids),
+                   # Dòng dữ liệu cũ đã mang đơn của nó, đọc ở nhánh theo đơn.
+                   PhuongThucGiaoHp.order_id.is_(None))
+            .distinct()).all()
+        if not hang:
+            return []
+        phieu_ids = sorted({h[3] for h in hang})
+        yc = {(p, o): i for i, p, o in self.db.execute(select(
+            DeliveryRequest.id, DeliveryRequest.phieu_giao_hang_id, DeliveryRequest.order_id)
+            .where(DeliveryRequest.phieu_giao_hang_id.in_(phieu_ids))).all()}
+        luot = {(p, o): i for i, p, o in self.db.execute(select(
+            LuotXuatThuongMai.id, LuotXuatThuongMai.phieu_giao_hang_id, LuotXuatThuongMai.order_id)
+            .where(LuotXuatThuongMai.phieu_giao_hang_id.in_(phieu_ids))).all()}
+        return [self.ban_hien(pt, order_id=oid, ma_lan_xuat=ma, delivery_request_id=yc.get((pid, oid)),
+                              luot_xuat_tm_id=luot.get((pid, oid))) for pt, oid, ma, pid in hang]
+
+    # -- cách giao của phiếu giao hàng ------------------------------------------------------
+
+    def cua_phieu(self, phieu_id: int) -> PhuongThucGiaoHp | None:
+        return self.db.execute(select(PhuongThucGiaoHp).where(
+            PhuongThucGiaoHp.phieu_giao_hang_id == int(phieu_id),
+            PhuongThucGiaoHp.order_id.is_(None)).order_by(PhuongThucGiaoHp.id)).scalars().first()
+
+    def theo_phieu(self, phieu_ids: Iterable[int]) -> dict[int, PhuongThucGiaoHp]:
+        """Cách giao để HIỆN trên phiếu: dòng của cả phiếu; phiếu dựng từ lần xuất cũ thì lấy dòng cũ
+        (còn mang đơn) mà migration đã gắn số phiếu."""
+        ids = sorted({int(i) for i in phieu_ids})
+        if not ids:
+            return {}
+        rows = self.db.execute(select(PhuongThucGiaoHp).where(PhuongThucGiaoHp.phieu_giao_hang_id.in_(ids))
+                               .order_by(PhuongThucGiaoHp.order_id.is_(None), PhuongThucGiaoHp.id)).scalars()
+        return {r.phieu_giao_hang_id: r for r in rows}  # dòng cả phiếu đứng sau nên thắng
+
+    def xoa(self, row: PhuongThucGiaoHp) -> None:
+        self.db.delete(row)
+        self.db.flush()
+
+    def ma_va_khach_cua_phieu(self, phieu_id: int) -> tuple[str, str | None]:
+        return tuple(self.db.execute(
+            select(PhieuGiaoHang.ma, Customer.name)
+            .outerjoin(Customer, Customer.id == PhieuGiaoHang.customer_id)
+            .where(PhieuGiaoHang.id == int(phieu_id))).one())
 
     def get(self, pt_id: int) -> PhuongThucGiaoHp | None:
         return self.db.get(PhuongThucGiaoHp, int(pt_id))
@@ -152,12 +213,35 @@ class GiaoHangHpRepository:
             q = q.where(PhieuChiCuocGiao.phuong_thuc_giao_hp_id.in_(ids))
         return {int(k): int(v or 0) for k, v in self.db.execute(q).all()}
 
-    def dich_vu_co_cuoc(self) -> list[tuple[PhuongThucGiaoHp, Order]]:
-        """Lần giao dịch vụ có tiền cước > 0 của đơn chưa huỷ, cũ trước."""
-        return list(self.db.execute(
-            select(PhuongThucGiaoHp, Order).join(Order, Order.id == PhuongThucGiaoHp.order_id)
-            .where(PhuongThucGiaoHp.loai == PT_DICH_VU, PhuongThucGiaoHp.tien_cuoc > 0)
-            .order_by(PhuongThucGiaoHp.id)).all())
+    def dich_vu_co_cuoc(self) -> list[tuple]:
+        """Lần giao dịch vụ có tiền cước > 0, cũ trước: `(dòng cách giao, đơn hoặc None, phiếu hoặc None)`.
+        Cước của phiếu chỉ chờ chi khi phiếu đã gửi kho và còn đề nghị xuất chưa bị huỷ, từ chối."""
+        dk = (PhuongThucGiaoHp.loai == PT_DICH_VU, PhuongThucGiaoHp.tien_cuoc > 0)
+        theo_don = [(pt, o, None) for pt, o in self.db.execute(
+            select(PhuongThucGiaoHp, Order).join(Order, Order.id == PhuongThucGiaoHp.order_id).where(*dk)).all()]
+        con_song = select(StockRequest.phieu_giao_hang_id).where(
+            StockRequest.phieu_giao_hang_id.is_not(None), StockRequest.loai == "XUAT",
+            StockRequest.trang_thai.notin_((REQ_CANCELLED, REQ_REJECTED)))
+        theo_phieu = [(pt, None, p) for pt, p in self.db.execute(
+            select(PhuongThucGiaoHp, PhieuGiaoHang)
+            .join(PhieuGiaoHang, PhieuGiaoHang.id == PhuongThucGiaoHp.phieu_giao_hang_id)
+            .where(*dk, PhuongThucGiaoHp.order_id.is_(None), PhieuGiaoHang.trang_thai == PGH_DA_GUI_KHO,
+                   PhieuGiaoHang.id.in_(con_song))).all()]
+        return sorted(theo_don + theo_phieu, key=lambda h: h[0].id)
+
+    def so_don_cua_phieu(self, phieu_ids: Iterable[int]) -> dict[int, list[tuple[int, str]]]:
+        """`{phiếu: [(id đơn, số đơn)]}` theo thứ tự dòng trên phiếu."""
+        ids = sorted({int(i) for i in phieu_ids})
+        ra: dict[int, list[tuple[int, str]]] = {}
+        if ids:
+            for pid, oid, so in self.db.execute(
+                    select(PhieuGiaoHangDong.phieu_id, Order.id, Order.order_no)
+                    .join(Order, Order.id == PhieuGiaoHangDong.order_id)
+                    .where(PhieuGiaoHangDong.phieu_id.in_(ids))
+                    .order_by(PhieuGiaoHangDong.phieu_id, PhieuGiaoHangDong.thu_tu)).all():
+                if (oid, so) not in ra.setdefault(pid, []):
+                    ra[pid].append((oid, so))
+        return ra
 
     def yeu_cau_giao_theo_yc_kho(self, ids: Iterable[int | None]) -> dict[int, int]:
         """`{yêu cầu kho: yêu cầu giao}` của đơn sản xuất, đi qua chuyến mà yêu cầu kho trỏ tới."""

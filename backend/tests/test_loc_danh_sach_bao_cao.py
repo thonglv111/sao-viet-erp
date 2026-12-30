@@ -297,10 +297,11 @@ def test_bao_cao_kho_nhom_thanh_pham_va_ly_do():
 
     req = NS(purchase_delivery_id=None, san_xuat_cong_viec_id=None, tgc_phieu_giao_id=None,
              tgc_phieu_nhan_id=None, tgc_don_dong_id=None,
-             vat_tu_tra_cong_viec_id=None, delivery_trip_id=None)
+             vat_tu_tra_cong_viec_id=None, delivery_trip_id=None, phieu_giao_hang_id=None)
     assert _ly_do(NS(loai="NHAP"), NS(**{**vars(req), "san_xuat_cong_viec_id": 3}), False) == "nhap_thanh_pham"
     assert _ly_do(NS(loai="NHAP"), NS(**{**vars(req), "purchase_delivery_id": 1}), False) == "nhap_mua"
     assert _ly_do(NS(loai="XUAT"), NS(**{**vars(req), "delivery_trip_id": 9}), False) == "xuat_giao_khach"
+    assert _ly_do(NS(loai="XUAT"), NS(**{**vars(req), "phieu_giao_hang_id": 4}), False) == "xuat_giao_khach"
     assert _ly_do(NS(loai="XUAT"), req, True) == "xuat_san_xuat"
     assert _ly_do(NS(loai="XUAT"), None, False) == "xuat_khac"
 

@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 from sqlalchemy import select
 
+from ..phan_he import chu_he_thong
 from ..models.customer import Customer
 from ..models.department import Department
 from ..models.don_vi_do import TRAM_NHAN, TRAM_NHAN_NGAN
@@ -316,7 +317,10 @@ _NHAN_BU_HAO = {"khong": "Không bù hao", "theo_bac": "Theo bậc số lượng
 
 # Chặng dòng giấy: nhãn xuất = TRAM_NHAN; nhập nhận thêm dạng ngắn ("Tờ in", "tờ nguyên").
 _DOC_TRAM, _GHI_TRAM = _enum_viet(
-    TRAM_NHAN, "Đơn vị", bi_danh={v: k for k, v in TRAM_NHAN_NGAN.items()})
+    {k: chu_he_thong(v) for k, v in TRAM_NHAN.items()}, "Đơn vị",
+    # Nhận cả chữ gốc lẫn chữ của bản cài: tệp xuất từ trước vẫn nhập lại được.
+    bi_danh={**{v: k for k, v in TRAM_NHAN.items()}, **{v: k for k, v in TRAM_NHAN_NGAN.items()},
+             **{chu_he_thong(v): k for k, v in TRAM_NHAN_NGAN.items()}})
 _DOC_NHOM, _GHI_NHOM = _enum_viet(_NHAN_NHOM, "Nhóm", bi_danh={"che ban": "prepress"})
 _DOC_BU_HAO, _GHI_BU_HAO = _enum_viet(_NHAN_BU_HAO, "Kiểu bù hao")
 # "Khuôn bế" là chữ cũ của "Khuôn bế đứt": file xuất trước 12/12/2026 vẫn nhập được.

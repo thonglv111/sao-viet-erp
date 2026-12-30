@@ -22,7 +22,14 @@ from ..models.attendance import (
     LOAI_WEB,
 )
 from ..phan_he import APP_DIEN_THOAI, tat
+from .rbac_service import AuthorizationService
 from .app_cham_cong import ThongTinApp, la_ua_dien_thoai, phien_ban_nho_hon
+from ..repositories.duyet_repo import DuyetRepository
+from ..repositories.rbac_repo import RoleRepository
+from .duyet import may as duyet_may
+from .duyet import thong_bao as duyet_tin
+from .duyet.dang_ky import LoiDuyet
+from .duyet.loai import _don_nhan_su as don_duyet
 
 COOKIE_MAY = "cham_cong_may"
 COOKIE_PATH = "/api/attendance"
@@ -274,16 +281,22 @@ class MayChamCong:
         # Mỗi người tối đa MỘT yêu cầu chờ: yêu cầu cũ (ở trình duyệt khác) chuyển `huy`.
         cu = self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET)
         for c in cu:
-            self.repo.update_device(c, trang_thai=DEV_HUY)
+            self._huy_cho(c, "Đã có yêu cầu mới.")
         ma = sinh_ma()
         moi = self.repo.create_device(
-            employee_id=emp.id, token_hash=bam_ma(ma),
+            commit=False, employee_id=emp.id, token_hash=bam_ma(ma),
             user_agent=ua[:400] or None, trang_thai=DEV_CHO_DUYET, requested_at=now,
             van_tay=van_tay, **self._truong_loai(app, ua))
+        vuong = self._gui_duyet(moi, user)
+        if vuong:
+            thong_bao = f"Đã ghi yêu cầu đổi máy nhưng chưa có người duyệt. {vuong}"
+        elif moi.trang_thai == DEV_DANG_DUNG:  # luồng không có bước duyệt: máy dùng được ngay
+            thong_bao = "Đã nhận máy này. Bấm chấm công lại."
         self.audit.create(actor_user_id=user.id, action="register_attendance_device",
                           target=f"attendance_device:{moi.id}",
                           detail=f"{emp.code} {moi.ten_may}" + (f" ({ghi_chu})" if ghi_chu else ""))
-        return {"giu": {"message": thong_bao, "cookie_token": ma, "bao_nguoi_duyet": not cu}}
+        return {"giu": {"message": thong_bao, "cookie_token": ma, "bao_nguoi_duyet": not cu and not vuong
+                        and moi.trang_thai == DEV_CHO_DUYET}}
 
     def _nhan_lai(self, *, user, emp, may) -> dict:
         """Luật I: cài lại app (cookie mất) nhưng mã điện thoại khớp máy `dang_dung` của chính mình ⇒
@@ -308,12 +321,12 @@ class MayChamCong:
         if self.repo.may_trung_van_tay(van_tay, tru_employee_id=emp.id):
             return None
         for c in self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET):
-            self.repo.update_device(c, trang_thai=DEV_HUY)
-        self.repo.update_device(web, trang_thai=DEV_THU_HOI, revoked_by=user.id, revoked_at=now,
+            self._huy_cho(c, "Đã chuyển sang máy khác, không cần duyệt nữa.")
+        self.repo.update_device(web, commit=False, trang_thai=DEV_THU_HOI, revoked_by=user.id, revoked_at=now,
                                 decision_note=GHI_CHU_MAY_WEB_CU)
         ma = sinh_ma()
         moi = self.repo.create_device(
-            employee_id=emp.id, token_hash=bam_ma(ma), user_agent=None, trang_thai=DEV_DANG_DUNG,
+            commit=False, employee_id=emp.id, token_hash=bam_ma(ma), user_agent=None, trang_thai=DEV_DANG_DUNG,
             requested_at=now, decided_at=now, decision_note=GHI_CHU_TU_CHUYEN, van_tay=van_tay,
             **self._truong_loai(app, ""))
         self.audit.create(actor_user_id=user.id, action="auto_switch_attendance_device",
@@ -326,10 +339,10 @@ class MayChamCong:
         """Luật B: người không có máy đang dùng (chưa từng có, hoặc đã bị thu hồi) mà chấm hợp lệ ⇒ máy này
         thành máy `dang_dung` ngay."""
         for c in self.repo.devices_of_employee(emp.id, DEV_CHO_DUYET):
-            self.repo.update_device(c, trang_thai=DEV_HUY)
+            self._huy_cho(c, "Đã chuyển sang máy khác, không cần duyệt nữa.")
         ma = sinh_ma()
         moi = self.repo.create_device(
-            employee_id=emp.id, token_hash=bam_ma(ma),
+            commit=False, employee_id=emp.id, token_hash=bam_ma(ma),
             user_agent=ua[:400] or None, trang_thai=DEV_DANG_DUNG, requested_at=now,
             decided_at=now, van_tay=van_tay, **self._truong_loai(app, ua))
         self.audit.create(actor_user_id=user.id, action="auto_attendance_device",
@@ -365,7 +378,7 @@ class MayChamCong:
         if app is not None and app.ma and cho[0].ma_thiet_bi != app.ma:
             # Yêu cầu đang chờ thuộc máy khác (web hoặc điện thoại khác): không huỷ từ điện thoại này.
             raise AttendanceValidationError("Điện thoại này không có yêu cầu máy chấm công nào đang chờ duyệt.")
-        dev = self.repo.update_device(cho[0], trang_thai=DEV_HUY)
+        dev = self._huy_cho(cho[0], "Người xin đã hủy yêu cầu.")
         self.audit.create(actor_user_id=user.id, action="cancel_attendance_device",
                           target=f"attendance_device:{dev.id}", detail=f"{emp.code} {dev.ten_may}")
         return dev, emp
@@ -385,17 +398,7 @@ class MayChamCong:
         dev, emp = self._lay_trong_pham_vi(device_id, scope, actor)
         if dev.trang_thai != DEV_CHO_DUYET:
             raise AttendanceValidationError("Yêu cầu đã được xử lý.")
-        now = _now()
-        cu = []
-        for c in self.repo.devices_of_employee(emp.id, DEV_DANG_DUNG):
-            self.repo.update_device(c, trang_thai=DEV_THU_HOI, revoked_by=actor.id, revoked_at=now,
-                                    decision_note="Đổi sang máy mới")
-            cu.append(c.ten_may)
-        dev = self.repo.update_device(dev, trang_thai=DEV_DANG_DUNG, decided_by=actor.id,
-                                      decided_at=now, decision_note=None)
-        self.audit.create(actor_user_id=actor.id, action="approve_attendance_device",
-                          target=f"attendance_device:{dev.id}",
-                          detail=f"{emp.code} {dev.ten_may}" + (f" (thu hồi {cu[0]})" if cu else ""))
+        self._quyet(dev, actor=actor, scope=scope, duyet=True, y_kien=None)
         return dev, emp
 
     def tu_choi(self, *, actor, scope, device_id: int, note: str):
@@ -406,12 +409,42 @@ class MayChamCong:
         note = (note or "").strip()
         if not note:
             raise AttendanceValidationError("Phải ghi lý do từ chối.")
-        dev = self.repo.update_device(dev, trang_thai=DEV_TU_CHOI, decided_by=actor.id,
-                                      decided_at=_now(), decision_note=note[:500])
-        self.audit.create(actor_user_id=actor.id, action="reject_attendance_device",
-                          target=f"attendance_device:{dev.id}",
-                          detail=f"{emp.code} {dev.ten_may} · {note}")
+        self._quyet(dev, actor=actor, scope=scope, duyet=False, y_kien=note)
         return dev, emp
+
+    # --- nối quy trình duyệt ---------------------------------------------------------
+
+    def _huy_cho(self, dev, ly_do: str):
+        """Hủy yêu cầu chờ và đóng lượt duyệt của nó. Không commit: đi chung giao dịch với việc gây ra."""
+        duyet_may.dong_luot(self.repo.db, "may_cham_cong", dev.id, ly_do=ly_do)
+        return self.repo.update_device(dev, commit=False, trang_thai=DEV_HUY)
+
+    def _gui_duyet(self, dev, user) -> str | None:
+        """Gửi duyệt. Không tìm được người duyệt thì KHÔNG làm hỏng lần chấm: yêu cầu nằm chờ ở "Chứng từ
+        chưa mở được lượt", người sửa được Quy trình duyệt nhận tin, và trả câu vướng cho người gửi."""
+        try:
+            with self.repo.db.begin_nested():
+                don_duyet.gui(self.repo.db, "may_cham_cong", dev.id, actor=user)
+        except LoiDuyet as e:
+            db = self.repo.db
+            nv = self.employees.get_by_id(dev.employee_id)
+            ma = f"máy của {nv.full_name} ({dev.ten_may})"[:64]  # người đọc không hiểu mã MCC
+            duyet_tin.ghi(db, [duyet_tin.tin(duyet_tin.THIEU_NGUOI, u, user.id, ma)
+                               for u in RoleRepository(db).user_ids_co_o("quy_trinh_duyet", "can_update")])
+            return e.message
+        return None
+
+    def _quyet(self, dev, *, actor, scope, duyet: bool, y_kien: str | None) -> None:
+        from .attendance_service import AttendanceConflict, AttendanceForbidden, AttendanceValidationError
+        db = self.repo.db
+        try:
+            don_duyet.quyet(db, "may_cham_cong", dev.id, actor=actor, duyet=duyet, y_kien=y_kien,
+                            con_cho=True, employee_id=dev.employee_id, scope=scope)
+        except LoiDuyet as e:
+            db.rollback()
+            loai = {403: AttendanceForbidden, 409: AttendanceConflict}
+            raise loai.get(e.http, AttendanceValidationError)(e.message) from None
+        db.commit()
 
     def thu_hoi(self, *, actor, scope, device_id: int, note: str | None):
         from .attendance_service import AttendanceValidationError
@@ -445,17 +478,47 @@ class MayChamCong:
             o = self.out(d, e, phong=phong, ten_nguoi_duyet=ten_duyet)
             # Chỉ có nghĩa ở dòng chờ duyệt: "đổi máy" khi người đó đang có máy khác.
             o["may_dang_dung_cu"] = dang_theo_nv[e.id] if d.trang_thai == DEV_CHO_DUYET else None
-            if d.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG) and d.van_tay:  # luật N
-                khoa = (d.van_tay, e.id, d.loai, d.ma_thiet_bi if d.loai == LOAI_APP else None)
+            khoa = (d.van_tay, e.id, d.loai, d.ma_thiet_bi if d.loai == LOAI_APP else None)
+            if d.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG) and d.van_tay and e.user_id != actor.id:  # luật N
                 if khoa not in trung_theo:
-                    # Hai máy app khác mã điện thoại chắc chắn là hai điện thoại: không báo trùng.
-                    kia = [(m, n) for m, n in self.repo.may_trung_van_tay(d.van_tay, tru_employee_id=e.id)
-                           if not (d.loai == LOAI_APP and m.loai == LOAI_APP
-                                   and m.ma_thiet_bi != d.ma_thiet_bi)]
-                    trung_theo[khoa] = kia[0][1].full_name if kia else None
+                    trung_theo[khoa] = self.trung_voi(d)
                 o["trung_voi"] = trung_theo[khoa]
             items.append(o)
         return items, total, dem
+
+    def trung_voi(self, d) -> str | None:
+        """Tên người khác có máy cùng vân tay. Hai máy app khác mã điện thoại chắc chắn là hai điện
+        thoại: không báo trùng."""
+        kia = [(m, n) for m, n in self.repo.may_trung_van_tay(d.van_tay, tru_employee_id=d.employee_id)
+               if not (d.loai == LOAI_APP and m.loai == LOAI_APP and m.ma_thiet_bi != d.ma_thiet_bi)]
+        return kia[0][1].full_name if kia else None
+
+    def trung_voi_cho(self, user, d) -> str | None:
+        """`trung_voi` cho đúng người được đọc: người giữ hay từng giữ việc duyệt, hoặc người duyệt máy trong
+        phạm vi. Người đứng tên máy không bao giờ thấy, kể cả khi họ cũng có quyền duyệt: câu này nêu tên
+        đồng nghiệp và nói họ đang bị nghi."""
+        emp = self.employees.get_by_id(d.employee_id)
+        if not d.van_tay or emp is None or emp.user_id == user.id:
+            return None
+        if not DuyetRepository(self.employees.db).lien_quan_trong(user.id, "may_cham_cong", [d.id]):
+            authz = AuthorizationService(RoleRepository(self.employees.db))
+            if not (authz.can(user, "cham_cong", "approve_devices") and self.employees.can_access(
+                    employee=emp, scope=authz.scope_for(user, "cham_cong") or "own", actor=user)):
+                return None
+        return self.trung_voi(d)
+
+    def mot(self, device_id: int, user) -> dict | None:
+        """Một máy cho ngăn chi tiết; quyền xem do router gác."""
+        dev = self.repo.get_device(device_id)
+        if dev is None:
+            return None
+        o = self.ket_qua(dev, self.employees.get_by_id(dev.employee_id))
+        if dev.trang_thai == DEV_CHO_DUYET:
+            dang = self.repo.devices_of_employee(dev.employee_id, DEV_DANG_DUNG)
+            o["may_dang_dung_cu"] = dang[0].ten_may if dang else None
+        if dev.trang_thai in (DEV_CHO_DUYET, DEV_DANG_DUNG):
+            o["trung_voi"] = self.trung_voi_cho(user, dev)
+        return o
 
     def dem_cho_duyet(self, *, scope, actor) -> int:
         return self.repo.count_devices_cho_duyet(employee_ids=self.svc._allowed_employee_ids(scope, actor))

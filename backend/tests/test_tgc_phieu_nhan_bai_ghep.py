@@ -20,7 +20,7 @@ from tests.lenh_sx_fixtures import admin, customer, orders, lsx_svc, sess  # noq
 def _don_giao(sess, admin, bg, sl=1000):
     v = sess.query(TgcViec).filter_by(bai_ghep_id=bg.id).one()
     d = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "Cán màng Tân Phát").id, ngay_dat=date.today(),
-                    dong=[{"viec_id": v.id, "sl_dat": sl, "don_gia": 500}], dat=True)
+                    dong=[{"viec_id": v.id, "sl_dat": sl, "don_gia": 500}])
     giao_sang(sess, admin, cv_chung(sess, bg.id, "In"), cv_chung(sess, bg.id, "Cán màng"), sl)
     sess.refresh(d)
     (dd,) = don_svc.ThueGiaCongRepository(sess).dong_cua_don(d.id)

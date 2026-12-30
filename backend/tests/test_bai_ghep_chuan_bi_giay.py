@@ -15,7 +15,9 @@ from app.models.lsx import TT_SAN_SANG
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuThanhPham, PhieuTinhGia
 from app.models.vat_lieu_kho import GiayNguyen
 from app.services.kho_giay import kg_tu_to
+from app.services.lsx_service import LsxConflict
 from app.services.san_xuat.buoc_giay_bai import buoc_lay_giay_bai_lo
+from tests.ho_tro_buoc_chung import gop_buoc
 from tests.test_bai_ghep_service import bg_svc  # noqa: F401 — fixture dùng chung
 from tests.test_ke_hoach_vat_tu import svc  # noqa: F401
 from tests.test_ke_hoach_vat_tu_buoc_dau import _khoa_giay
@@ -62,10 +64,12 @@ def _ptg_hai_hop(db, *, song_a: bool = False) -> PhieuTinhGia:
     return p
 
 
-def _hai_lenh(db, orders, lsx_svc, admin, customer, *, song_to=None, **kw):
+def _hai_lenh(db, orders, lsx_svc, admin, customer, *, song_to=None, ton_nguyen=True, **kw):
     ptg = _ptg_hai_hop(db, **kw)
     if song_to:
         _ton(db, "G-SONGE", *song_to, "to", 999_999)
+    if ton_nguyen:      # kho có khổ nguyên 650×860: phương án điểm cao nhất là tờ to (xả 2)
+        _ton(db, "G-DUP350", 650, 860, "to", 999_999)
     d = _don_da_chuyen_sx(db, orders, admin, customer, ptg)
     ids = [l["order_line_id"] for l in lsx_svc.preview(d.id)["lines"]]
     a, b = lsx_svc.tao(order_id=d.id, order_line_ids=ids, actor=admin)
@@ -85,20 +89,24 @@ def _chung(db, bg) -> list[BaiGhepCongDoan]:
 
 def _gop_in(db, bg_svc, lsx_svc, admin, bg, a, b):
     a, b = lsx_svc.get(a.id), lsx_svc.get(b.id)
-    return bg_svc.gop(bai_ghep_id=bg.id, step_keys=[_theo(db, a, "CD-IN-BG").step_key,
+    return gop_buoc(bg_svc, bai_ghep_id=bg.id, step_keys=[_theo(db, a, "CD-IN-BG").step_key,
                                                     _theo(db, b, "CD-IN-BG").step_key], actor=admin)
 
 
 def test_lenh_vao_bai_dung_khau_theo_nguon_bai_giu_te_song(db, orders, lsx_svc, bg_svc, admin, customer):
     _le_song(db, 5)
-    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer, song_a=True, song_to=(430, 650))
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer, song_a=True, song_to=(430, 650), ton_nguyen=False)
     assert "TGI" not in _ma(db, lsx_svc.get(a.id))
+
+    _ton(db, "G-DUP350", 790, 1090, "to", 999_999)   # không phải khổ nguyên của phiếu
 
     bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
 
-    assert bg.nguon_giay == "mua"
+    # Chấm điểm như lệnh: tờ to đang có trong kho thắng tờ đúng khổ in chưa có hàng.
+    assert (bg.giay_kho_rong, bg.giay_kho_dai, bg.giay_kho_tay) == (790, 1090, False)
+    assert bg.nguon_giay == "to_nguyen"
     a, b = lsx_svc.get(a.id), lsx_svc.get(b.id)
-    assert a.nguon_giay == b.nguon_giay == "mua"
+    assert a.nguon_giay == b.nguon_giay == "to_nguyen"
     assert _ma(db, a) == ["TGI", "CD-IN-BG", "TS", "BTĐ", "CD-CAN-BG"]
     assert _ma(db, b) == ["TGI", "CD-IN-BG", "CD-CAN-BG"]
 
@@ -125,17 +133,6 @@ def test_buoc_lay_giay_bai_la_buoc_chung_dau(db, orders, lsx_svc, bg_svc, admin,
 
     chung = _chung(db, bg)
     assert buoc_lay_giay_bai_lo(db, {bg.id: chung})[bg.id].id == chung[0].id
-
-
-def test_tach_in_chung_go_luon_khau_chung(db, orders, lsx_svc, bg_svc, admin, customer):
-    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer)
-    bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
-    _gop_in(db, bg_svc, lsx_svc, admin, bg, a, b)
-    in_chung = _chung(db, bg)[-1]
-
-    bg_svc.tach(bai_ghep_id=bg.id, gang_step_key=in_chung.step_key, actor=admin)
-
-    assert _chung(db, bg) == []
 
 
 def test_lenh_roi_bai_dung_lai_khau_rieng(db, orders, lsx_svc, bg_svc, admin, customer):
@@ -182,7 +179,7 @@ def test_khvt_bai_mot_dong_giay_o_buoc_chung_dau(db, orders, lsx_svc, bg_svc, sv
 
 
 def test_khvt_bai_cuon_ra_kg_theo_rong_cuon(db, orders, lsx_svc, bg_svc, svc, admin, customer):
-    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer)
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer, ton_nguyen=False)
     _ton(db, "G-DUP350", 870, 0, "kg", 50_000)
     bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
     assert bg.nguon_giay == "cuon"
@@ -211,3 +208,90 @@ def test_doi_nguon_lenh_trong_bai_bi_chan(db, orders, lsx_svc, bg_svc, admin, cu
                              ve_tot_nhat=True, actor=admin)
     keys = {c.step_key for c in lsx_svc.get(a.id).cong_doans} | {c.step_key for c in lsx_svc.get(b.id).cong_doans}
     assert {m.lsx_step_key for m in db.query(BaiGhepCongDoanMap).all()} <= keys
+
+
+def _b_giay_khac(db, lsx_svc, lsx):
+    """Lệnh B in giấy khác bài: kho có đúng khổ in nên lệnh rời không tề (ca GB26-0003)."""
+    g = GiayNguyen(ma="G-IVORY", ten="Ivory 350", loai="giay", gsm=350, don_gia=3_000,
+                   don_vi_gia="to", don_vi_them=["to", "kg"])
+    db.add(g)
+    db.flush()
+    _ton(db, "G-IVORY", 430, 650, "to", 999_999)
+    l = lsx_svc.get(lsx.id)
+    l.quy_cach_json = {**l.quy_cach_json, "giay_id": g.id, "kho_nguyen_rong": 430,
+                       "kho_nguyen_dai": 650, "so_manh_xa": 1}
+    lsx_svc._go_khau_chuan_bi_giay(l)
+    lsx_svc._dung_khau_chuan_bi(l, lsx_svc._chon_giay_tot_nhat(l))
+    lsx_svc._ap_chuoi_nguoc(l)
+    db.commit()
+    assert "TGI" not in _ma(db, lsx_svc.get(lsx.id))
+
+
+@pytest.mark.parametrize("b_dung_truoc", [False, True])
+def test_khau_te_theo_giay_bai_khi_hai_lenh_khac_giay(db, orders, lsx_svc, bg_svc, admin, customer,
+                                                      b_dung_truoc):
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer)
+    _b_giay_khac(db, lsx_svc, b)
+    ids = [b.id, a.id] if b_dung_truoc else [a.id, b.id]
+    bg = bg_svc.tao(lsx_ids=ids, actor=admin)
+    giay_a = db.query(GiayNguyen).filter_by(ma="G-DUP350").one().id
+    bg = bg_svc.sua(bai_ghep_id=bg.id, patch={"giay_id": giay_a, "kho_in_dai": 650,
+                                              "kho_in_rong": 430}, actor=admin)
+
+    _gop_in(db, bg_svc, lsx_svc, admin, bg, a, b)
+
+    a, b = lsx_svc.get(a.id), lsx_svc.get(b.id)
+    chung = _chung(db, bg)
+    assert [db.get(CongDoan, c.cong_doan_id).ma for c in chung] == ["TGI", "CD-IN-BG"]
+    phu = {m.lsx_step_key for m in db.query(BaiGhepCongDoanMap).filter_by(bai_ghep_cong_doan_id=chung[0].id)}
+    assert phu == {_theo(db, a, "TGI").step_key, _theo(db, b, "TGI").step_key}
+    so_to = bg_svc.tinh_so_to(bg_svc._get(bg.id), {a.id: a, b.id: b})
+    assert so_to["to_nguyen_can"] == -(-so_to["tong_to"] // 2)          # tờ nguyên xả 2
+    assert float(chung[0].so_luong_vao) == pytest.approx(so_to["to_nguyen_can"])
+
+    # Rút lệnh B: lấy lại đúng khâu của chính nó, quy cách của nó không bị bài ghi đè.
+    tv = next(t for t in bg_svc._get(bg.id).thanh_viens if t.lsx_id == b.id)
+    bg_svc.bo_thanh_vien(bai_ghep_id=bg.id, thanh_vien_id=tv.id, actor=admin)
+    b = lsx_svc.get(b.id)
+    assert b.nguon_giay == "to_in" and "TGI" not in _ma(db, b)
+
+
+def test_bai_nhap_cu_lech_khau_te_tu_ve_dung_khi_dong_bo(db, orders, lsx_svc, bg_svc, admin, customer):
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer)
+    bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
+    _gop_in(db, bg_svc, lsx_svc, admin, bg, a, b)
+    # Dữ liệu cũ: lệnh B không có bước tề dù bài cần tề.
+    lsx_svc._go_khau_chuan_bi_giay(lsx_svc.get(b.id))
+    db.commit()
+
+    bg = bg_svc._get(bg.id)
+    bg_svc._dung_khau_chuan_bi_bai(bg)
+    db.commit()
+
+    assert "TGI" in _ma(db, lsx_svc.get(b.id))
+    assert [db.get(CongDoan, c.cong_doan_id).ma for c in _chung(db, bg)][0] == "TGI"
+
+
+def test_thieu_ton_lay_to_dung_kho_in(db, orders, lsx_svc, bg_svc, admin, customer):
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer, ton_nguyen=False)
+
+    bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
+
+    assert (bg.nguon_giay, bg.giay_kho_rong, bg.giay_kho_dai) == ("to_in", 430, 650)
+    assert "TGI" not in _ma(db, lsx_svc.get(a.id))
+
+
+
+def test_lenh_trong_bai_chi_khoa_giay_song_van_doi_duoc(db, orders, lsx_svc, bg_svc, admin, customer):
+    _le_song(db, 5)
+    a, b = _hai_lenh(db, orders, lsx_svc, admin, customer, song_a=True, song_to=(430, 650))
+    bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
+
+    vl = lsx_svc.phuong_an_vat_lieu(lsx_svc.get(a.id))
+
+    assert vl["giay"] is None and vl["khoa"] is None and vl["song"]["dang_lay"]
+    lsx_svc.doi_vat_lieu(lsx_id=a.id, vat_lieu="song", rong=None, dai=None, tru_le_mm=3,
+                         ve_tot_nhat=False, actor=admin)
+    with pytest.raises(LsxConflict):
+        lsx_svc.doi_vat_lieu(lsx_id=a.id, vat_lieu="giay", rong=None, dai=None, tru_le_mm=None,
+                             ve_tot_nhat=True, actor=admin)

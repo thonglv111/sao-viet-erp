@@ -18,7 +18,8 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ...models.lsx import Lsx
+from ...models.bai_ghep_cong_doan import BaiGhepCongDoanMap
+from ...models.lsx import TT_DA_DONG, Lsx
 from ...models.san_xuat import SanXuatCongViec, BUOC_THUE_NGOAI, CV_DANG_CHAY, CV_HOAN_THANH, CV_PHAT_HANH, CV_TAM_DUNG
 from ...models.san_xuat_kcs import SanXuatKcsBatch, SanXuatKcsLoi
 from ...repositories.lenh_sx_doc_repo import LenhNhe
@@ -26,7 +27,7 @@ from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ..lenh_sx import boi_canh, danh_sach as ds_lenh
 from ..lenh_sx.boi_canh import BoiCanh
-from . import board, dau_vao, quyen_xuong, trang_thai_vat_tu
+from . import board, dau_vao, kho, quyen_xuong, trang_thai_vat_tu
 from .snapshot import the_da_chup
 from ..gio_xuong import thuc_te_hien_thi
 
@@ -49,6 +50,8 @@ class Loc:
     co_viec_can_ghi: bool = False
     cho_vat_tu: bool = False
     loi_kcs_cho_xem: bool = False
+    # Bỏ KCS (`kcs` tắt): lệnh còn số tốt ở bước cuối chưa gửi nhập kho.
+    chua_gui_kho: bool = False
     # Điều kiện của nút Lọc (15/12/2026): khách hàng của đơn, tên công đoạn ĐANG LÀM (bước hiện tại).
     khach_hang_id: int | None = None
     buoc: str | None = None
@@ -65,6 +68,7 @@ class _Info:
     co_viec_can_ghi: bool = False
     cho_vat_tu: bool = False
     loi_kcs_cho_xem: bool = False
+    chua_gui_kho: bool = False
     vat_tu_muc: str | None = None
     buoc_ten: str | None = None
     xong: int = 0
@@ -121,7 +125,17 @@ def _lenh_co_loi_chua_xem(db: Session, lsx_ids) -> set[int]:
         .join(SanXuatCongViec, SanXuatCongViec.id == gay)
         .where(SanXuatCongViec.lsx_id.in_(lsx_ids), SanXuatKcsLoi.phan_hoi_luc.is_(None))
     ).scalars()
-    return {int(i) for i in rows if i is not None}
+    # Việc chung của bài ghép không mang lệnh: lỗi của nó là của mọi lệnh có bước nằm trong việc ấy.
+    chung = db.execute(
+        select(BaiGhepCongDoanMap.lsx_id).distinct()
+        .select_from(SanXuatKcsBatch)
+        .join(SanXuatKcsLoi, SanXuatKcsLoi.kcs_batch_id == SanXuatKcsBatch.id)
+        .join(SanXuatCongViec, SanXuatCongViec.id == gay)
+        .join(BaiGhepCongDoanMap,
+              BaiGhepCongDoanMap.bai_ghep_cong_doan_id == SanXuatCongViec.bai_ghep_cong_doan_id)
+        .where(BaiGhepCongDoanMap.lsx_id.in_(lsx_ids), SanXuatKcsLoi.phan_hoi_luc.is_(None))
+    ).scalars()
+    return {int(i) for i in [*rows, *chung] if i is not None}
 
 
 def _soi(db: Session, bc: BoiCanh, song: list[int]) -> dict[int, _Info]:
@@ -129,7 +143,9 @@ def _soi(db: Session, bc: BoiCanh, song: list[int]) -> dict[int, _Info]:
     tat_ca = [cv for cvs in cvs_cua.values() for cv in cvs]
     cho = [cv for cv in tat_ca if cv.trang_thai == CV_PHAT_HANH and cv.loai_buoc != BUOC_THUE_NGOAI]
     vt = trang_thai_vat_tu.trang_thai_vat_tu(db, cho) if cho else {}
-    loi = _loi_chua_xem(db, [cv.id for cv in tat_ca])
+    # `kcs` tắt (In Hà Phương): không còn lỗi KCS để chờ xem, khỏi truy vấn.
+    co_kcs = not kho.kcs_dang_tat()
+    loi = _loi_chua_xem(db, [cv.id for cv in tat_ca]) if co_kcs else {}
     sl = SanXuatSanLuongRepository(db)
 
     ra: dict[int, _Info] = {}
@@ -154,6 +170,8 @@ def _soi(db: Session, bc: BoiCanh, song: list[int]) -> dict[int, _Info]:
         if hien is not None:
             info.buoc_ten = ds_lenh._ten_chang(hien)
             info.ghi_chu = hien.ghi_chu
+        if not co_kcs and bc.lenh[i].trang_thai != TT_DA_DONG:
+            info.chua_gui_kho = kho.con_gui_cua_lenh(bc, i) > kho._EPS
         for cv in cvs:
             if cv.loai_buoc == BUOC_THUE_NGOAI or cv.tgc_viec_id is not None:
                 continue
@@ -183,6 +201,8 @@ def _dat(info: _Info, loc: Loc, *, bo_trang_thai: bool = False, bo_chip: bool = 
         if loc.cho_vat_tu and not info.cho_vat_tu:
             return False
         if loc.loi_kcs_cho_xem and not info.loi_kcs_cho_xem:
+            return False
+        if loc.chua_gui_kho and not info.chua_gui_kho:
             return False
     if not bo_khach and loc.khach_hang_id is not None:
         if khach is None or (khach.get(lsx_id) or (None,))[0] != loc.khach_hang_id:
@@ -237,13 +257,13 @@ def _loc_va_sap(db: Session, loc: Loc, *, can_thong_tin: bool = True):
     bc = boi_canh.nap(db, song)
     info = _soi(db, bc, song)
     # Lệnh đã giao đủ không nạp bối cảnh (cửa A7) nhưng lỗi KCS chưa xem của nó vẫn phải được đếm.
-    co_loi = _lenh_co_loi_chua_xem(db, da_giao_het)
+    co_loi = _lenh_co_loi_chua_xem(db, da_giao_het) if not kho.kcs_dang_tat() else set()
     for i in da_giao_het:
         info[i] = _Info(trang_thai=TT_HOAN_THANH, loi_kcs_cho_xem=i in co_loi)
 
     facets = {
         "tong": 0, TT_DANG_LAM: 0, TT_TAM_DUNG: 0, TT_CHUA_BAT_DAU: 0, TT_HOAN_THANH: 0,
-        "co_viec_can_ghi": 0, "cho_vat_tu": 0, "loi_kcs_cho_xem": 0,
+        "co_viec_can_ghi": 0, "cho_vat_tu": 0, "loi_kcs_cho_xem": 0, "chua_gui_kho": 0,
     }
     dem_khach: dict[int, list] = {}
     dem_buoc: dict[str, int] = {}
@@ -256,7 +276,7 @@ def _loc_va_sap(db: Session, loc: Loc, *, can_thong_tin: bool = True):
             facets["tong"] += 1
             facets[f.trang_thai] += 1
         if _dat(f, loc, bo_chip=True, lsx_id=i, **kw):
-            for k in ("co_viec_can_ghi", "cho_vat_tu", "loi_kcs_cho_xem"):
+            for k in ("co_viec_can_ghi", "cho_vat_tu", "loi_kcs_cho_xem", "chua_gui_kho"):
                 if getattr(f, k):
                     facets[k] += 1
         if i in khach and _dat(f, loc, bo_khach=True, lsx_id=i, **kw):
@@ -297,6 +317,7 @@ def _dong(bc: BoiCanh, i: int, f: _Info) -> dict:
         "vat_tu_muc": f.vat_tu_muc,
         "co_viec_can_ghi": f.co_viec_can_ghi,
         "loi_kcs_cho_xem": f.loi_kcs_cho_xem,
+        "chua_gui_kho": f.chua_gui_kho,
         "ghi_chu": f.ghi_chu,
     }
 
@@ -331,7 +352,8 @@ def danh_sach(db: Session, user, loc: Loc, *, page: int = 1, page_size: int = PA
 def lan_can(db: Session, user, loc: Loc, lsx_id: int) -> dict:
     """Lệnh liền trước / liền sau trong ĐÚNG tập đã lọc + sắp của danh sách (qua ranh trang)."""
     quyen_xuong.gate(db, user, quyen_xuong.XEM)
-    can = bool(loc.trang_thai or loc.co_viec_can_ghi or loc.cho_vat_tu or loc.loi_kcs_cho_xem or loc.buoc)
+    can = bool(loc.trang_thai or loc.co_viec_can_ghi or loc.cho_vat_tu or loc.loi_kcs_cho_xem
+               or loc.chua_gui_kho or loc.buoc)
     ids, *_ = _loc_va_sap(db, loc, can_thong_tin=can)
     if lsx_id not in ids:
         return {"vi_tri": None, "tong": len(ids), "truoc_id": None, "sau_id": None}
@@ -353,6 +375,76 @@ def _moc_phien(bc: BoiCanh, cv) -> tuple:
             thuc_te_hien_thi(cuoi) if cuoi and cv.trang_thai == CV_HOAN_THANH else None)
 
 
+def _chung_cua_lenh(db: Session, lsx_id: int, cvs) -> dict[int, dict]:
+    """`{bai_ghep_cong_doan_id: {"step_keys": [...], "bai": mã bài, "bai_id", "cung_lenh": [mã lệnh khác]}}` cho các
+    việc CHUNG (`lsx_id` rỗng) của lệnh. Ba truy vấn gộp, chỉ chạy khi lệnh có việc chung."""
+    ids = {c.bai_ghep_cong_doan_id for c in cvs if c.lsx_id is None and c.bai_ghep_cong_doan_id}
+    if not ids:
+        return {}
+    from ...models.bai_ghep import BaiGhep
+    from ...models.bai_ghep_cong_doan import BaiGhepCongDoan, BaiGhepCongDoanMap
+    from ...models.lsx import Lsx
+
+    maps = list(db.execute(select(BaiGhepCongDoanMap).where(
+        BaiGhepCongDoanMap.bai_ghep_cong_doan_id.in_(ids))).scalars())
+    bai = {bd: (bid, ma) for bd, bid, ma in db.execute(
+        select(BaiGhepCongDoan.id, BaiGhep.id, BaiGhep.ma)
+        .join(BaiGhep, BaiGhep.id == BaiGhepCongDoan.bai_ghep_id)
+        .where(BaiGhepCongDoan.id.in_(ids))).all()}
+    ma_lenh = dict(db.execute(select(Lsx.id, Lsx.ma).where(Lsx.id.in_({m.lsx_id for m in maps}))).all())
+    out: dict[int, dict] = {}
+    for bd in ids:
+        mm = [m for m in maps if m.bai_ghep_cong_doan_id == bd]
+        out[bd] = {
+            "step_keys": [m.lsx_step_key for m in mm if m.lsx_id == lsx_id],
+            "bai_id": bai.get(bd, (None, None))[0], "bai": bai.get(bd, (None, None))[1],
+            "cung_lenh": sorted({ma_lenh[m.lsx_id] for m in mm if m.lsx_id != lsx_id and m.lsx_id in ma_lenh}),
+        }
+    return out
+
+
+def _vi_tri(cv, thu_tu: dict[str, int], chung: dict[int, dict]) -> int:
+    """Vị trí của một việc trong dải bước của lệnh: việc riêng theo `step_key`; việc chung theo bước NHỎ NHẤT của lệnh
+    mà nó phủ. Không tra được thì đứng cuối."""
+    if cv.lsx_id is None and cv.bai_ghep_cong_doan_id in chung:
+        vt = [thu_tu[k] for k in chung[cv.bai_ghep_cong_doan_id]["step_keys"] if k in thu_tu]
+        return min(vt) if vt else 10_000
+    return thu_tu.get(cv.step_key, 10_000)
+
+
+def _in_chung(cv, chung: dict[int, dict], da_lam: float, tran: dict | None) -> dict | None:
+    """Khối "bước này chạy chung" cho màn xưởng; None với việc riêng của lệnh. `da_ghi` là Σ Tốt của CẢ bài (sản
+    lượng nằm trên việc chung, ghi ở lệnh nào cũng cộng vào đây); `ke_hoach` là số kế hoạch của bài ở bước này."""
+    if cv.lsx_id is not None or cv.bai_ghep_cong_doan_id not in chung:
+        return None
+    c = chung[cv.bai_ghep_cong_doan_id]
+    ke_hoach = tran["toi_da_nhan"] if tran and tran.get("toi_da_nhan") else (
+        float(cv.so_luong_ra) if cv.so_luong_ra else None)
+    return {"bai_ghep_id": c["bai_id"], "bai_ghep_ma": c["bai"], "cung_lenh": c["cung_lenh"],
+            "da_ghi": round(da_lam, 3), "ke_hoach": round(ke_hoach, 3) if ke_hoach else None}
+
+
+def _quy_cach_cua_bai(db: Session, lsx_id: int, qc: dict | None, cvs, chung: dict[int, dict]) -> dict | None:
+    """Thẻ quy cách của lệnh nằm trong bài ghép: con/tờ là số của lệnh TRONG BÀI (số riêng của lệnh không còn
+    đứng trên tờ in) và số kẽm là số của bài (một bộ bản cho cả tờ), đọc từ thẻ đã chụp của việc chung."""
+    from ...models.bai_ghep import BaiGhepThanhVien
+
+    qc = dict(qc or {})
+    bai_ids = {c["bai_id"] for c in chung.values() if c.get("bai_id")}
+    if bai_ids:
+        con = db.execute(select(BaiGhepThanhVien.so_con_tren_to).where(
+            BaiGhepThanhVien.lsx_id == lsx_id, BaiGhepThanhVien.bai_ghep_id.in_(bai_ids))).scalars().first()
+        if con:
+            qc["so_con"] = float(con)
+    for cv in cvs:
+        if cv.lsx_id is None and cv.bai_ghep_cong_doan_id in chung:
+            the = the_da_chup(cv.quy_cach_json) or {}
+            if the.get("so_kem"):
+                qc["so_kem"] = the["so_kem"]
+                break
+    return qc or None
+
+
 def chi_tiet(db: Session, user, lsx_id: int) -> dict:
     quyen_xuong.gate(db, user, quyen_xuong.XEM)
     bc = boi_canh.nap(db, [lsx_id])
@@ -364,12 +456,19 @@ def chi_tiet(db: Session, user, lsx_id: int) -> dict:
     cvs = bc.cong_viec_du(lsx_id)
 
     # Thứ tự theo ROUTING (cột `thu_tu` của bước), lần chạy sau đứng sau lần chạy trước.
+    # Việc CHUNG của bài ghép mang `step_key` của BÀI, không có trong routing của lệnh — tra qua bảng phủ
+    # `bai_ghep_cong_doan_map` để đứng đúng chỗ bước của lệnh mà nó phủ (phủ nhiều bước thì lấy vị trí nhỏ nhất).
     thu_tu = {s.step_key: k for k, s in enumerate(SanXuatRepository(db).routing_steps(lsx_id))}
-    cvs = sorted(cvs, key=lambda c: (thu_tu.get(c.step_key, 10_000), c.phan_doan_so or 1, c.id))
+    chung = _chung_cua_lenh(db, lsx_id, cvs)
+    cvs = sorted(cvs, key=lambda c: (_vi_tri(c, thu_tu, chung), c.phan_doan_so or 1, c.id))
 
     sl = SanXuatSanLuongRepository(db)
-    loi = _loi_chua_xem(db, [c.id for c in cvs])
-    tong_loi = _loi_tong(db, [c.id for c in cvs])
+    co_kcs = not kho.kcs_dang_tat()
+    loi = _loi_chua_xem(db, [c.id for c in cvs]) if co_kcs else {}
+    tong_loi = _loi_tong(db, [c.id for c in cvs]) if co_kcs else {}
+    # `kcs` tắt: bước cuối có khối Gửi nhập kho. Hai truy vấn cho cả lệnh (không N+1).
+    cuoi_gui = [c for c in cvs if not co_kcs and kho._la_buoc_cuoi_tu_lam(c)]
+    dong_kho = kho.dong_nhap_kho_cua_cong_viec(db, [c.id for c in cuoi_gui]) if cuoi_gui else {}
     ten_dept = {}
     from ...models.department import Department
     dept_ids = {c.department_id for c in cvs if c.department_id}
@@ -401,6 +500,12 @@ def chi_tiet(db: Session, user, lsx_id: int) -> dict:
         t = None if ngoai else dau_vao.tran_ghi(db, cv, repo=sl)
         tn = None if ngoai else dau_vao.tran_nhan(db, cv, repo=sl)
         bd, kt = _moc_phien(bc, cv)
+        nhap_kho = None
+        if cv in cuoi_gui:
+            dong = dong_kho.get(cv.id, [])
+            loi_kcs = sum(float(k.so_luong_khong_dat or 0) for k in bc.kcs.get(cv.id, ()))
+            nhap_kho = kho.khoi_nhap_kho(db, cv, dong, tot=da_lam, loi_kcs=loi_kcs,
+                                         da_dong=lsx.trang_thai == TT_DA_DONG)
         buoc.append({
             "cong_viec_id": cv.id,
             "ten": cv.ten_cong_doan,
@@ -422,6 +527,8 @@ def chi_tiet(db: Session, user, lsx_id: int) -> dict:
             "so_loi_chua_xem": loi.get(cv.id, 0),
             "la_thue_ngoai": ngoai,
             "version": cv.version,
+            "nhap_kho": nhap_kho,
+            "in_chung": _in_chung(cv, chung, da_lam, t),
         })
 
     # Vật tư: KHÔNG tự tính lại. Mỗi bước lấy nguyên khối `vat_tu_cap` mà tab Vật tư của Việc của tổ
@@ -435,7 +542,15 @@ def chi_tiet(db: Session, user, lsx_id: int) -> dict:
         if cap["doi_chieu"] or cap["cac_de_nghi"]:
             vat_tu.append({"cong_viec_id": cv.id, "buoc": cv.ten_cong_doan, "vat_tu_cap": cap})
 
+    from ...models.san_xuat import SanXuatGoiPhatHanh
+    from ..lenh_sx.ho_so import goi_id_hien_tai
+    goi_id = goi_id_hien_tai(db, bc, lsx_id)
+    goi = db.get(SanXuatGoiPhatHanh, goi_id) if goi_id is not None else None
+
     dau = cvs[0] if cvs else None
+    quy_cach = (the_da_chup(dau.quy_cach_json) or None) if dau is not None else None
+    if chung:
+        quy_cach = _quy_cach_cua_bai(db, lsx_id, quy_cach, cvs, chung)
     return {
         "lsx_id": lsx.id,
         "ma": lsx.ma,
@@ -449,7 +564,8 @@ def chi_tiet(db: Session, user, lsx_id: int) -> dict:
         "trang_thai": _soi(db, bc, [lsx_id])[lsx_id].trang_thai,
         "buoc": buoc,
         "vat_tu": vat_tu,
-        "quy_cach": (the_da_chup(dau.quy_cach_json) or None) if dau is not None else None,
+        "quy_cach": quy_cach,
         "luu_y": {"ghi_chu_lenh": lsx.ghi_chu},
         "quyen": quyen_xuong.quyen_tren_viec(db, user),
+        "phien_ban": goi.version_hien_tai if goi is not None else None,
     }

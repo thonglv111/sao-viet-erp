@@ -21,6 +21,7 @@
 .popo__ta { min-height: 72px; }
 .popo__ft { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .popo__btn {
+  font-family: inherit;
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--rule-soft);
@@ -34,6 +35,7 @@
 .popo__btn--pri { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
 .popo__btn--pri:hover { background: var(--ink); opacity: 0.9; }
 .popo__item {
+  font-family: inherit;
   display: block;
   width: 100%;
   text-align: left;

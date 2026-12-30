@@ -37,6 +37,8 @@ async def cho_schema_san(nhip: float = 0.2) -> None:
 
 def chuan_bi() -> None:
     from .db import init_db
+    from .services.duyet import loai  # noqa: F401 — nạp là đăng ký loại chứng từ
+    from .services.duyet.may import mo_luot_ton_dong
     from .db_migrations import run_migrations
     from .migrate import phien_migrate
     from .seed import dong_bo_danh_muc_he_thong, seed_all
@@ -57,5 +59,7 @@ def chuan_bi() -> None:
         dong_bo_danh_muc_he_thong(db)
         # SEED_DEMO=false ⇒ seed_all không ghi gì (DB trắng: `python -m app.khoi_tao_admin`).
         seed_all(db)
+        # Chứng từ chờ duyệt từ trước khi có luồng: mở lượt (đọc cả đối tượng nên phải sau mọi migration).
+        mo_luot_ton_dong(db)
     finally:
         db.close()

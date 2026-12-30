@@ -68,7 +68,8 @@ describe("KhoGiaGocThanhPham", () => {
     await screen.findByText("LOT-TP-00010-260918-01");
     expect(ds).toHaveBeenLastCalledWith("t", expect.objectContaining({ page: 1, size: 25 }));
     expect(screen.getByRole("navigation", { name: "Phân trang giá gốc thành phẩm" })).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dòng/trang" }));
+    fireEvent.mouseDown(screen.getByRole("option", { name: "50" }));
     await waitFor(() => expect(ds).toHaveBeenLastCalledWith("t", expect.objectContaining({ page: 1, size: 50 })));
   });
 

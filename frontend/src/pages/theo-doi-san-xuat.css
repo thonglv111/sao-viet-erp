@@ -142,7 +142,9 @@
   outline: 2px solid var(--rust);
   outline-offset: -2px;
 }
-.tdsx-mh__mui {
+.tdsx-mh td.tdsx-mh__mui {
+  /* Cột hẹp: bỏ lề ngang của ô, không thì mũi tên bị cắt thành "▸..". */
+  padding: 8px 0;
   color: var(--ash-2);
   text-align: center;
 }

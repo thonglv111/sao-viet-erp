@@ -12,7 +12,11 @@ Ba thứ đổi ở lát này, mỗi thứ vá một bệnh tester ghi:
    bán kính mọi điểm chấm công và lưới phân ca cả tháng.
 """
 
+from datetime import date
+
 from app.db import SessionLocal
+from app.models.attendance import AttendanceAdjustRequest
+from app.models.employee import Employee
 from app.models.role import SCOPE_ALL
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
@@ -350,40 +354,61 @@ def test_xuat_excel_nhan_su_doi_o_rieng(client):
 # ══════════════════════════════ 7) Đợt D — tách ô Yêu cầu chỉnh công · Đi muộn chỉ còn Duyệt
 
 
-def test_duyet_yeu_cau_chinh_cong_doi_o_rieng(client):
-    """Tách khỏi ô "Chấm bù" của màn Chấm công (11/08/2026).
+def _yeu_cau_chinh_cong_dang_cho(ten: str) -> int:
+    """Một yêu cầu chỉnh công thật đang chờ: đường duyệt hỏi người giữ việc của chính yêu cầu đó."""
+    with SessionLocal() as db:
+        nv = Employee(code=ten, full_name=ten,
+                      department_id=DepartmentRepository(db).get_by_name("Sản xuất").id)
+        db.add(nv)
+        db.flush()
+        yc = AttendanceAdjustRequest(employee_id=nv.id, work_date=date(2026, 9, 1), check_type="out",
+                                     reason="Quên chấm ra")
+        db.add(yc)
+        db.commit()
+        return yc.id
 
-    Duyệt yêu cầu chỉnh công là việc của người QUẢN tổ/phòng; còn `cham_cong:read` thì ai xem bảng
-    công cũng có. Trước đây xem thì dùng chung `read`, duyệt thì dùng chung `adjust`."""
+
+def _con_cho(yc_id: int) -> bool:
+    with SessionLocal() as db:
+        return db.get(AttendanceAdjustRequest, yc_id).status == "pending"
+
+
+def _bam_bi_tu_choi(client, token: str, yc_id: int, ai: str) -> None:
+    for viec in ("approve", "reject"):
+        duong = f"/api/attendance/adjust-requests/{yc_id}/{viec}"
+        r = client.post(duong, json={"fault_party": "nv_quen", "note": "x"}, headers=_h(token))
+        assert r.status_code == 403, f"{ai} mà {viec} được: {r.status_code} {r.text}"
+        assert _con_cho(yc_id), f"{ai} bấm {viec} làm đổi yêu cầu"
+
+
+def test_duyet_yeu_cau_chinh_cong_doi_o_rieng(client):
+    """Ô "Chấm bù" của màn Chấm công không kéo theo quyền duyệt yêu cầu chỉnh công (11/08/2026).
+
+    Chỉ người đang giữ việc duyệt của yêu cầu mới quyết được, ô quyền không thay được việc đó."""
     cham_bu = _tai_khoan("ycch-cham-bu", {
         "cham_cong": dict(can_read=True, can_adjust=True, scope=SCOPE_ALL),
     })
-    assert client.get("/api/attendance/adjust-requests",
-                      headers=_h(cham_bu)).status_code == 403, "ô Chấm bù vẫn mở được màn này"
-    assert client.post("/api/attendance/adjust-requests/1/approve", json={},
-                       headers=_h(cham_bu)).status_code == 403
-
-    # mg 0194: khoá riêng `yeu_cau_chinh_cong` GỘP về ô Duyệt của chính màn Chấm công.
     co_o = _tai_khoan("ycch-co-o", {
         "cham_cong": dict(can_read=True, can_approve=True, scope=SCOPE_ALL),
     })
+    yc = _yeu_cau_chinh_cong_dang_cho("ycch-nv-1")
+    assert client.get("/api/attendance/adjust-requests",
+                      headers=_h(cham_bu)).status_code == 403, "ô Chấm bù vẫn mở được màn này"
+    _bam_bi_tu_choi(client, cham_bu, yc, "chỉ có ô Chấm bù")
+
     assert client.get("/api/attendance/adjust-requests", headers=_h(co_o)).status_code == 200
-    assert client.post("/api/attendance/adjust-requests/1/approve", json={},
-                       headers=_h(co_o)).status_code != 403
+    # Có ô Duyệt thì thấy danh sách, nhưng không giữ việc của yêu cầu này thì vẫn không quyết được.
+    _bam_bi_tu_choi(client, co_o, yc, "có ô Duyệt nhưng không giữ việc")
 
 
 def test_xem_yeu_cau_chinh_cong_khong_keo_theo_quyen_duyet(client):
-    """mg 0194 — tab Yêu cầu chỉnh công nay hiện theo CHÍNH ô Duyệt, bỏ ô "xem" riêng.
-
-    Ô xem riêng là thứ thừa: mở tab đó ra mà không duyệt được thì chẳng để làm gì, mà nó lại là
-    một ô nữa để quản trị phải hiểu."""
+    """Chỉ có ô Xem chấm công thì không mở được danh sách và không duyệt, không từ chối được: người đó
+    không giữ việc của yêu cầu."""
     chi_xem = _tai_khoan("ycch-chi-xem",
                          {"cham_cong": dict(can_read=True, scope=SCOPE_ALL)})
+    yc = _yeu_cau_chinh_cong_dang_cho("ycch-nv-2")
     assert client.get("/api/attendance/adjust-requests", headers=_h(chi_xem)).status_code == 403
-    for duong in ("/api/attendance/adjust-requests/1/approve",
-                  "/api/attendance/adjust-requests/1/reject"):
-        assert client.post(duong, json={"reason": "x"},
-                           headers=_h(chi_xem)).status_code == 403, f"chỉ Xem mà duyệt được: {duong}"
+    _bam_bi_tu_choi(client, chi_xem, yc, "chỉ Xem")
 
 
 def test_di_muon_chi_con_o_duyet(client):

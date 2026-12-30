@@ -58,12 +58,9 @@ SCOPELESS_MODULES = frozenset(MODULE_KEYS) | {
     # Hóa đơn bán (04/12/2026): chứng từ chung của kế toán / bán hàng, không có "của tôi".
     "hoa_don_ban",
     # Ba màn tách khỏi `san_xuat` ngày 17/08/2026. Đã soi: KHÔNG router nào của chúng đọc scope
-    # (`bai_ghep_2.py` · `xep_lich.py` · `ke_hoach_vat_tu.py` đều 0 lần) — bài ghép và lịch xưởng
-    # là bức tranh chung, không có "bài ghép của tôi". Riêng `san_xuat` KHÔNG vào đây: `lsx.py` đọc
+    # (`xep_lich.py`, `ke_hoach_vat_tu.py` đều 0 lần): lịch xưởng là bức tranh chung. Riêng `san_xuat` KHÔNG vào đây: `lsx.py` đọc
     # scope thật (`_phu_trach_ids`) — từ 08/11/2026 theo NGƯỜI PHỤ TRÁCH lệnh (trước đó theo chủ đơn).
-    # Khoá `bai_ghep` gỡ 18/08/2026 (mg 0216) — quyền đã chép sang `bai_ghep_2`.
     "ke_hoach_vat_tu",
-    "bai_ghep_2",
     # Xếp lịch — bàn cấp LỆNH SẢN XUẤT: `routers/xep_lich.py` 0 lần đọc scope, vì đây là bức
     # tranh chung của cả xưởng, không có "lịch của tôi". Hai khoá cũ `xep_lich_2`/`xep_lich_3`
     # xoá ở mg `0314`.
@@ -82,6 +79,8 @@ SCOPELESS_MODULES = frozenset(MODULE_KEYS) | {
     # việc truy. Cái thật sự giới hạn tầm nhìn là QUYỀN TRÊN TỪNG MÀN — dòng của màn nào người xem
     # không mở được thì `ActivityService` che đi (và nói rõ có bao nhiêu dòng bị che).
     "activity_log",
+    # Quy trình duyệt (24/12/2026): luồng của cả công ty, không có "luồng của tôi".
+    "quy_trinh_duyet",
     # Báo cáo kho (24/09/2026): sổ của CẢ KHO. `routers/kho_baocao.py` không đọc scope quyền —
     # `_scope_kho_ids` là lọc theo kho người dùng chọn, không phải phạm vi của vai.
     "bao_cao_kho",
@@ -172,6 +171,7 @@ READ_IMPLYING_KEYS = (
     "can_confirm_output",
     "can_warehouse",
     "can_close_short",
+    "can_view_cost_total",
 )
 
 
@@ -312,7 +312,7 @@ class RoleService:
         không gác thì chết" — bản đầu làm vậy và khoá nhầm hàng loạt ô chỉ thi hành ở giao diện
         (In/xuất phiếu · Đặt trưởng phòng · Xem lương…). Xem `deps.O_CHET_DA_XAC_MINH`.
         """
-        from ..deps import O_CHET_DA_XAC_MINH
+        from ..deps import O_CHET_DA_XAC_MINH, o_quyen_co_tac_dung
         from ..repositories.quyen_kho_repo import QuyenKhoRepository
         from .quyen_kho import khoa_kho, la_khoa_kho
         from .quyen_loai_chung_tu import tach_loai
@@ -366,6 +366,8 @@ class RoleService:
                     "label": ("Đơn hàng sản xuất" if m.key == "don_hang_ban" and tach_loai()
                               else m.label),
                     "viec_chet": sorted(a for (k, a) in O_CHET_DA_XAC_MINH if k == m.key),
+                    "viec_ghi": [v for v in ("create", "update", "delete")
+                                 if (m.key, v) in o_quyen_co_tac_dung() and (m.key, v) not in O_CHET_DA_XAC_MINH],
                 })
             else:
                 i, dept_id, cap = vi_tri
@@ -454,6 +456,7 @@ class RoleService:
                     "can_confirm_output": bool(p.can_confirm_output) if p else False,
                     "can_warehouse": bool(p.can_warehouse) if p else False,
                     "can_close_short": bool(p.can_close_short) if p else False,
+                    "can_view_cost_total": bool(p.can_view_cost_total) if p else False,
                 }
             )
         return rows
@@ -501,12 +504,10 @@ class RoleService:
             # Giao diện đã tự tick (`applyPermissionDependency`), đây là chốt cho đường gọi API thẳng.
             if normalized.get("can_edit_salary"):
                 normalized["can_view_salary"] = True
-            # Tính giá: có quyền ghi thì "Xem chi tiết giá vốn" bật kèm — lưu phiếu đòi cả hai
-            # (`routers/phieu_tinh_gia.py` → `RuotGia`). Giao diện khoá ô này (`FINE_THEO_WRITE`).
-            if normalized["module_key"] == "tinh_gia_thanh" and any(
-                normalized.get(k) for k in ("can_create", "can_update", "can_delete")
-            ):
-                normalized["can_view_cost"] = True
+            # Tính giá: xem được từng dòng giá vốn thì cộng ra được tổng, nên ô tổng bật kèm. Quyền Thao tác
+            # KHÔNG kéo theo ô tiền nào (29/12/2026): khai và lưu phiếu được mà không thấy giá vốn.
+            if normalized["module_key"] == "tinh_gia_thanh" and normalized.get("can_view_cost"):
+                normalized["can_view_cost_total"] = True
             if _la_scopeless(normalized["module_key"]):
                 normalized["scope"] = "all"
             can_approve = normalized.get("can_approve", False)
@@ -569,6 +570,7 @@ class RoleService:
                 can_confirm_output=normalized.get("can_confirm_output", False),
                 can_warehouse=normalized.get("can_warehouse", False),
                 can_close_short=normalized.get("can_close_short", False),
+                can_view_cost_total=normalized.get("can_view_cost_total", False),
                 commit=False,
                 co_san=co_san,
             )

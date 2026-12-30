@@ -28,3 +28,12 @@ describe("Phiếu lương của tôi — nạp lại theo sự kiện (#39)", ()
     await vi.waitFor(() => expect(myPayslip).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("Phiếu lương của tôi — mở từ tin ở Hộp thư", () => {
+  it("hỏi đúng kỳ của tin", async () => {
+    myPayslip.mockClear();
+    myPayslip.mockResolvedValue({ has_employee: true, line: null, period: null, ky_xem_duoc: [], cho_phat: null });
+    render(<PhieuLuongTab token="t" kyMo="2026-05" />);
+    await vi.waitFor(() => expect(myPayslip).toHaveBeenCalledWith("t", { year: 2026, month: 5 }));
+  });
+});

@@ -54,6 +54,7 @@ from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.customer_repo import CustomerRepository
 from ..repositories.org_scope import nhom_dung_chung_user_ids
 from ..storage import get_storage, key_from_url
+from . import tin_dich_danh
 
 # MST is 10 digits (doanh nghiệp) or 13 digits (đơn vị trực thuộc: 10 + '-' + 3, but we
 # store digits only) — suy luận theo chuẩn VN, chưa xác nhận với người giao.
@@ -158,6 +159,9 @@ class CustomerService:
         # DIP: the consumer owns the port; default is the raising stub until Công nợ
         # back-fills SEAM-16. Injectable so a test / real provider can swap it in.
         self.receivable = receivable_port or default_receivable_port()
+
+    def _ghi_kh(self, actor, action: str, target: str, detail: str) -> None:
+        self.audit.create(actor_user_id=actor.id, action=action, target=target, detail=detail)
 
     # --- validation helpers -------------------------------------------------
 
@@ -423,8 +427,7 @@ class CustomerService:
         self._bao_hen_di_theo(hen, den_sale=to_sale_user_id, actor=actor)
         return len(moved), skipped
 
-    @staticmethod
-    def _bao_hen_di_theo(hen: dict[int, int], *, den_sale: int | None, actor) -> None:
+    def _bao_hen_di_theo(self, hen: dict[int, int], *, den_sale: int | None, actor) -> None:
         """Hẹn mở đi theo khách lúc điều chuyển (đã commit): người NHẬN được ting (toast + số đỏ nút
         "Lịch hẹn"), người MẤT hẹn chỉ nạp lại im lặng. Không ting chính người bấm điều chuyển."""
         tong = sum(hen.values())
@@ -432,6 +435,7 @@ class CustomerService:
             return
         if den_sale != actor.id:
             hub.publish(den_sale, {"type": "care_moved", "so": tong, "nhan": True})
+            tin_dich_danh.hen_chuyen_toi(self.customers.db, den_sale, tong, actor_id=actor.id)
         for uid, so in hen.items():
             if uid != actor.id:
                 hub.publish(uid, {"type": "care_moved", "so": so, "nhan": False})
@@ -603,13 +607,16 @@ class CustomerService:
         self, *, customer_id: int, scope: str, actor, name: str, title: str | None,
         duty: str | None, phone: str | None, email: str | None, is_primary: bool,
     ) -> CustomerContact:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         name = self._validate_name(name)
-        return self.customers.add_contact(
+        row = self.customers.add_contact(
             customer_id,
             name=name, title=_clean(title), duty=_clean(duty),
             phone=_clean(phone), email=_clean(email), is_primary=bool(is_primary),
         )
+        self._ghi_kh(actor, "add_customer_contact", f"customer:{customer_id}",
+                     f"Người liên hệ {name} của khách {kh.name}")
+        return row
 
     def update_contact(
         self, *, customer_id: int, contact_id: int, scope: str, actor, name: str,
@@ -618,7 +625,7 @@ class CustomerService:
     ) -> CustomerContact:
         """Sửa thông tin người liên hệ. Chứng từ cũ giữ bản chụp lúc lập, không đổi theo.
         `active` vắng = giữ nguyên; `True` = dùng lại người đã ngừng."""
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         contact = self.customers.get_contact(contact_id)
         if contact is None or contact.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy người liên hệ.")
@@ -626,23 +633,31 @@ class CustomerService:
         dung = contact.active if active is None else bool(active)
         if is_primary and not dung:
             raise CustomerValidationError("Người đã ngừng dùng không làm liên hệ chính được.")
-        return self.customers.update_contact(
+        row = self.customers.update_contact(
             contact,
             name=name, title=_clean(title), duty=_clean(duty),
             phone=_clean(phone), email=_clean(email), is_primary=bool(is_primary), active=dung,
         )
+        self._ghi_kh(actor, "update_customer_contact", f"customer:{customer_id}",
+                     f"Người liên hệ {name} của khách {kh.name}")
+        return row
 
     def delete_contact(self, *, customer_id: int, contact_id: int, scope: str, actor) -> bool:
         """Xoá người liên hệ. Người đã có phiếu tính giá, báo giá hay đơn trỏ tới thì chỉ NGỪNG DÙNG
         (để lịch sử và bộ lọc theo người còn đúng). Trả True nếu xoá hẳn, False nếu ngừng dùng."""
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         contact = self.customers.get_contact(contact_id)
         if contact is None or contact.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy người liên hệ.")
+        ten = contact.name
         if self.customers.lien_he_co_chung_tu(contact.id):
             self.customers.ngung_dung_contact(contact)
+            self._ghi_kh(actor, "delete_customer_contact", f"customer:{customer_id}",
+                         f"Ngừng dùng người liên hệ {ten} của khách {kh.name} vì đã có chứng từ")
             return False
         self.customers.delete_contact(contact)
+        self._ghi_kh(actor, "delete_customer_contact", f"customer:{customer_id}",
+                     f"Xoá người liên hệ {ten} của khách {kh.name}")
         return True
 
     def list_addresses(self, *, customer_id: int, scope: str, actor) -> list[CustomerAddress]:
@@ -653,22 +668,25 @@ class CustomerService:
         self, *, customer_id: int, scope: str, actor, label: str, address: str,
         phone: str | None, note: str | None, is_default: bool,
     ) -> CustomerAddress:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         label = (label or "").strip()
         address = (address or "").strip()
         if not label or not address:
             raise CustomerValidationError("Tên điểm giao và địa chỉ là bắt buộc.")
-        return self.customers.add_address(
+        row = self.customers.add_address(
             customer_id,
             label=label, address=address, phone=_clean(phone), note=_clean(note),
             is_default=bool(is_default),
         )
+        self._ghi_kh(actor, "add_customer_address", f"customer:{customer_id}",
+                     f"Điểm giao {label} của khách {kh.name}")
+        return row
 
     def update_address(
         self, *, customer_id: int, address_id: int, scope: str, actor, label: str,
         address: str, phone: str | None, note: str | None, is_default: bool,
     ) -> CustomerAddress:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         row = self.customers.get_address(address_id)
         if row is None or row.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy địa chỉ giao hàng.")
@@ -676,18 +694,24 @@ class CustomerService:
         address = (address or "").strip()
         if not label or not address:
             raise CustomerValidationError("Tên điểm giao và địa chỉ là bắt buộc.")
-        return self.customers.update_address(
+        row = self.customers.update_address(
             row,
             label=label, address=address, phone=_clean(phone), note=_clean(note),
             is_default=bool(is_default),
         )
+        self._ghi_kh(actor, "update_customer_address", f"customer:{customer_id}",
+                     f"Điểm giao {label} của khách {kh.name}")
+        return row
 
     def delete_address(self, *, customer_id: int, address_id: int, scope: str, actor) -> None:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         row = self.customers.get_address(address_id)
         if row is None or row.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy địa chỉ giao hàng.")
+        ten = row.label
         self.customers.delete_address(row)
+        self._ghi_kh(actor, "delete_customer_address", f"customer:{customer_id}",
+                     f"Điểm giao {ten} của khách {kh.name}")
 
     def list_attachments(self, *, customer_id: int, scope: str, actor) -> list[CustomerAttachment]:
         self._guarded(customer_id=customer_id, scope=scope, actor=actor)
@@ -841,13 +865,14 @@ class CustomerService:
         return self.customers.list_notes(customer_id)
 
     def add_note(self, *, customer_id: int, scope: str, actor, body: str) -> CustomerNote:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         body = (body or "").strip()
         if not body:
             raise CustomerValidationError("Nội dung ghi chú là bắt buộc.")
-        # KHÔNG ghi audit: giữ ghi chú TÁCH khỏi Nhật ký (audit target=customer:<id> sẽ
-        # hiện trong tab Nhật ký).
-        return self.customers.add_note(customer_id, body=body, created_by=actor.id)
+        note = self.customers.add_note(customer_id, body=body, created_by=actor.id)
+        # Đích riêng `customer_note` (không phải `customer:<id>`) để tab Nhật ký của khách vẫn tách ghi chú.
+        self._ghi_kh(actor, "add_customer_note", f"customer_note:{note.id}", f"Khách {kh.name}")
+        return note
 
     def update_note(
         self, *, customer_id: int, note_id: int, scope: str, actor,
@@ -855,7 +880,7 @@ class CustomerService:
     ) -> CustomerNote:
         """Sửa nội dung và/hoặc bật-tắt ghim. `updated_at` chỉ bump khi NỘI DUNG đổi thật
         (ghim không tính là sửa). Không có gì để đổi → trả nguyên trạng."""
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         note = self.customers.get_note(note_id)
         if note is None or note.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy ghi chú.")
@@ -871,14 +896,18 @@ class CustomerService:
             fields["pinned"] = bool(pinned)
         if fields:
             note = self.customers.update_note(note, **fields)
+            viec = "Sửa nội dung" if "body" in fields else ("Ghim" if fields["pinned"] else "Bỏ ghim")
+            self._ghi_kh(actor, "update_customer_note", f"customer_note:{note_id}",
+                         f"{viec} ghi chú của khách {kh.name}")
         return note
 
     def delete_note(self, *, customer_id: int, note_id: int, scope: str, actor) -> None:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         note = self.customers.get_note(note_id)
         if note is None or note.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy ghi chú.")
         self.customers.delete_note(note)
+        self._ghi_kh(actor, "delete_customer_note", f"customer_note:{note_id}", f"Khách {kh.name}")
 
     # --- chăm sóc khách hàng (#20/#27/#28) --------------------------------------
 
@@ -907,9 +936,9 @@ class CustomerService:
 
     def add_care_event(
         self, *, customer_id: int, scope: str, actor, kind: str, note: str,
-        happened_at: datetime | None = None,
+        happened_at: datetime | None = None, ghi_nhat_ky: bool = True,
     ) -> CustomerCareEvent:
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         note = (note or "").strip()
         if not note:
             raise CustomerValidationError("Nội dung chăm sóc là bắt buộc.")
@@ -918,7 +947,10 @@ class CustomerService:
         fields = dict(kind=kind, note=note, created_by=actor.id)
         if happened_at is not None:
             fields["happened_at"] = happened_at
-        return self.customers.add_care_event(customer_id, **fields)
+        ev = self.customers.add_care_event(customer_id, **fields)
+        if ghi_nhat_ky:
+            self._ghi_kh(actor, "add_customer_care", f"customer_care:{ev.id}", f"Khách {kh.name}")
+        return ev
 
     def list_care_tasks(
         self, *, customer_id: int, scope: str, actor
@@ -949,6 +981,8 @@ class CustomerService:
             created_by=actor.id, repeat_freq=repeat_freq,
             repeat_interval=max(int(repeat_interval or 1), 1), repeat_until=repeat_until,
         )
+        self._ghi_kh(actor, "add_care_task", f"customer_care_task:{task.id}",
+                     f"Khách {customer.name} hẹn ngày {self._as_date(due_date):%d/%m/%Y}")
         # Giao cho NGƯỜI KHÁC → "ting" real-time cho người phụ trách (không ting chính mình).
         if task.assignee_user_id and task.assignee_user_id != actor.id:
             hub.publish(task.assignee_user_id, {
@@ -963,11 +997,11 @@ class CustomerService:
 
     def set_care_task_status(
         self, *, customer_id: int, task_id: int, scope: str, actor, status: str,
-        log_kind: str | None = None, log_note: str | None = None,
+        log_kind: str | None = None, log_note: str | None = None, ghi_nhat_ky: bool = True,
     ) -> CustomerCareTask:
         """Đổi trạng thái việc (done/cancelled/open-lại). Hoàn thành có thể ghi kèm một
         dòng nhật ký chăm sóc (log_kind + log_note) trong cùng thao tác."""
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         task = self.customers.get_care_task(task_id)
         if task is None or task.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy việc chăm sóc.")
@@ -982,8 +1016,12 @@ class CustomerService:
         if status == TASK_DONE and (log_note or "").strip():
             self.add_care_event(
                 customer_id=customer_id, scope=scope, actor=actor,
-                kind=log_kind or CARE_KHAC, note=log_note or "",
+                kind=log_kind or CARE_KHAC, note=log_note or "", ghi_nhat_ky=False,
             )
+        if ghi_nhat_ky:
+            viec = {TASK_DONE: "Hoàn thành", TASK_CANCELLED: "Huỷ", TASK_OPEN: "Mở lại"}.get(status, "Đổi")
+            self._ghi_kh(actor, "update_care_task", f"customer_care_task:{task_id}",
+                         f"{viec} lịch hẹn của khách {kh.name}")
         return task
 
     def care_stats(self, tasks: list[CustomerCareTask]) -> tuple[int, int, int]:
@@ -1154,7 +1192,7 @@ class CustomerService:
         """Thao tác 1 LẦN hẹn: complete | cancel | reschedule | ghi (ghi chú kết quả). Hẹn lặp →
         lần bị đụng thành một dòng ngoại lệ, đầu chuỗi tiến sang lần kế nếu đụng lần hiện tại; hẹn
         đơn lẻ (kể cả một dòng ngoại lệ) → đổi thẳng dòng. `ket_qua=None` là không đụng ghi chú."""
-        self._guarded(customer_id=customer_id, scope=scope, actor=actor)
+        kh = self._guarded(customer_id=customer_id, scope=scope, actor=actor)
         head = self.customers.get_care_task(head_id)
         if head is None or head.customer_id != customer_id:
             raise CustomerNotFound("Không tìm thấy việc chăm sóc.")
@@ -1163,19 +1201,27 @@ class CustomerService:
         if action == "ghi" and ket_qua is None:
             ket_qua = ""
         recurring = (head.repeat_freq or "none") != "none" and head.series_id is None
+        viec = {"complete": "Hoàn thành", "cancel": "Huỷ", "reschedule": "Dời", "ghi": "Ghi kết quả"}[action]
+
+        def ghi_viec():
+            self._ghi_kh(actor, "update_care_task", f"customer_care_task:{head_id}",
+                         f"{viec} lịch hẹn của khách {kh.name}")
+
         if not recurring:
             if action == "complete":
                 self.set_care_task_status(customer_id=customer_id, task_id=head.id, scope=scope,
-                                          actor=actor, status=TASK_DONE, log_kind=log_kind, log_note=log_note)
+                                          actor=actor, status=TASK_DONE, log_kind=log_kind, log_note=log_note,
+                                          ghi_nhat_ky=False)
             elif action == "cancel":
                 self.set_care_task_status(customer_id=customer_id, task_id=head.id, scope=scope,
-                                          actor=actor, status=TASK_CANCELLED)
+                                          actor=actor, status=TASK_CANCELLED, ghi_nhat_ky=False)
             elif action == "reschedule":
                 if new_due is None:
                     raise CustomerValidationError("Thiếu ngày dời hẹn.")
                 self.customers.update_care_task(head, due_date=new_due)
             if ket_qua is not None:
                 self.customers.update_care_task(head, ket_qua=ket_qua.strip() or None)
+            ghi_viec()
             return
         if occurrence_date is None:
             raise CustomerValidationError("Thiếu ngày của lần hẹn.")
@@ -1188,6 +1234,7 @@ class CustomerService:
                 self.customers.update_care_task(head, due_date=new_due)
             else:
                 self._materialize_exception(head, occ_d, status=TASK_OPEN, due=new_due, actor=actor)
+            ghi_viec()
             return
         if action == "ghi":
             self._materialize_exception(head, occ_d, status=None, due=self._gio_cua(head, occ_d),
@@ -1199,13 +1246,14 @@ class CustomerService:
                                         actor=actor, done_at=done_at, ket_qua=ket_qua)
             if action == "complete" and (log_note or "").strip():
                 self.add_care_event(customer_id=customer_id, scope=scope, actor=actor,
-                                    kind=log_kind or CARE_KHAC, note=log_note or "")
+                                    kind=log_kind or CARE_KHAC, note=log_note or "", ghi_nhat_ky=False)
         if is_current:
             nxt = self._next_occurrence(head, occ_d)
             if nxt is not None:
                 self.customers.update_care_task(head, due_date=self._gio_cua(head, nxt))
             else:
                 self.customers.update_care_task(head, status=TASK_CANCELLED)
+        ghi_viec()
 
     def _materialize_exception(self, head, occ_d: date, *, status: str | None, due: datetime, actor,
                                done_at=None, ket_qua: str | None = None,

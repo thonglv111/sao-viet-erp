@@ -34,11 +34,13 @@
   gap: 6px;
 }
 
-.ptdd__size select {
-  padding: 3px 6px;
+.ptdd__size .sel { width: 68px; }
+.ptdd__size .sel__trigger.ptdd__chon {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
+  border-color: #cbd5e1;
   font-size: 12px;
 }
 

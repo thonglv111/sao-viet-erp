@@ -31,21 +31,31 @@ class LateEarlyRepository:
 
     # --- CRUD ---------------------------------------------------------------
 
-    def create_request(self, **fields) -> LateEarlyRequest:
+    def create_request(self, *, commit: bool = True, **fields) -> LateEarlyRequest:
         r = LateEarlyRequest(**fields)
         self.db.add(r)
-        self.db.commit()
-        self.db.refresh(r)
+        if commit:
+            self.db.commit()
+            self.db.refresh(r)
+        else:
+            self.db.flush()
         return r
+
+    def khoa_don(self, request_id: int) -> LateEarlyRequest | None:
+        """`SELECT ... FOR UPDATE`: đơn gốc sắp bị sửa khi đồng ý hủy."""
+        return self.db.get(LateEarlyRequest, request_id, with_for_update=True, populate_existing=True)
 
     def get_request(self, request_id: int) -> LateEarlyRequest | None:
         return self.db.get(LateEarlyRequest, request_id)
 
-    def update_request(self, r: LateEarlyRequest, **fields) -> LateEarlyRequest:
+    def update_request(self, r: LateEarlyRequest, *, commit: bool = True, **fields) -> LateEarlyRequest:
         for key, value in fields.items():
             setattr(r, key, value)
-        self.db.commit()
-        self.db.refresh(r)
+        if commit:
+            self.db.commit()
+            self.db.refresh(r)
+        else:
+            self.db.flush()
         return r
 
     def list_by_employee(self, employee_id: int, *, limit: int = 100) -> list[LateEarlyRequest]:

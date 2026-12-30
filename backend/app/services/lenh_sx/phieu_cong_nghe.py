@@ -68,6 +68,10 @@ Cột "Lớp" GỠ (13/10): tổ trưởng không đọc được 0 1 2 3. Thứ
 bước, và CHỈ ở bước mà dòng ngay trên nó không nói đúng (`_lam_sau`). Cột "Nhóm" và "Loại bước"
 cũng gỡ: dòng phụ ghi thẳng máy và tổ, hoặc "Thuê ngoài: <nhà gia công>".
 
+Nhánh từng người (17/12/2026): bật cả `san_xuat_tai_xuong` lẫn `san_luong_tung_nguoi` thì phần bảng các
+bước thay bằng khối từng bước kèm bảng người làm (`phieu_tung_nguoi.py`); đầu trang, QR, chân trang, thông
+tin lệnh, thông số khâu và hai ô cuối dùng chung.
+
 --- KHOÁ MÁY: DỊCH SANG TIẾNG VIỆT TRƯỚC KHI IN -------------------------------------------------
 Phiếu mang hai khoá máy đọc: `quy_cach_in` (`mot_mat`…) và `loai_buoc` (`thue_ngoai`…). Cùng một
 loại lỗi với "480 to", trên cùng tờ giấy.
@@ -118,11 +122,13 @@ from sqlalchemy.orm import Session
 
 from ...config import settings
 from ...models.don_vi_do import TRAM_CAI, TRAM_TO_NGUYEN, nhan_tram
+from ...phan_he import KCS, tat, chu_con
 from ...repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
 from ...repositories.lsx_repo import LsxRepository
 from ..gio_xuong import gio_xuong
 from ..pdf_font import THUONG, cat_vua, dang_ky_font as _dang_ky_font
-from . import ho_so
+from ..san_xuat.nguoi_ghi import ghi_tung_nguoi_o_xuong
+from . import ho_so, phieu_tung_nguoi
 
 # Khổ A4 dùng lề 15mm hai bên ⇒ khung nội dung rộng 180mm. Mọi bảng bên dưới cộng KHÔNG vượt số
 # đó — cộng vừa khít độ rộng khung là rủi ro tràn 1-2px khi ReportLab làm tròn, nên chừa dư.
@@ -469,7 +475,7 @@ def render_pdf(
         ],
         "finishing": [
             ("Thành phẩm", kho(ts.get("dai_thanh_pham"), ts.get("rong_thanh_pham"), ts.get("cao_thanh_pham"))),
-            ("Con", f"{_so(ts['so_con'])} con một tờ in" if ts.get("so_con") else ""),
+            (chu_con(hoa=True), f"{_so(ts['so_con'])} {chu_con()} một tờ in" if ts.get("so_con") else ""),
         ],
     }
     ts_khau = {k: [(n, v) for n, v in ds if v not in (None, "", [])] for k, ds in ts_khau.items()}
@@ -526,33 +532,40 @@ def render_pdf(
     cho = _lam_sau(nodes, thu_tu_in)
     vat_tu_buoc = LsxRepository(db).vat_tu_cac_buoc(lsx_id)
 
-    def _dong_buoc(node: dict, i: int) -> list:
-        # Dựng ô theo thứ tự ĐỌC (số, tên, dòng phụ, số lượng) — bài test soi mặt giấy theo thứ tự đó.
-        o_stt, o_ten = p(i, s_gt), p(node.get("ten") or "", s_gt)
-        # Dòng phụ của ô Công đoạn: AI làm, lấy gì, lấy dao ở đâu, chờ bước nào — thợ đọc một ô là đủ.
+    def muc_phu(node: dict) -> tuple[bool, list[tuple[str, str]]]:
+        """(thuê ngoài?, [(nhãn, chữ)]) — AI làm, lấy gì, lấy dao ở đâu, chờ bước nào. Dùng chung cho
+        bảng các bước và cho khối từng người (`phieu_tung_nguoi`)."""
         ncc = (node.get("nha_cung_cap") or "").strip()
         ngoai = bool(ncc) or node.get("loai_buoc") == "thue_ngoai"
         if ngoai:
             nhan_ngoai = _nhan_khoa(_NHAN_LOAI_BUOC, "thue_ngoai")
             # Bước thuê ngoài mà không ghi tên nhà gia công thì tổ không biết giao hàng cho ai.
-            phu = [f"{nhan_ngoai}: {ncc}" if ncc else nhan_ngoai]
+            muc = [("", f"{nhan_ngoai}: {ncc}" if ncc else nhan_ngoai)]
         else:
-            phu = [x for x in ((node.get("may") or "").strip(), (node.get("to") or "").strip()) if x]
-        o_phu = [p(x, s_phu) for x in phu]
+            muc = [("", x) for x in ((node.get("may") or "").strip(), (node.get("to") or "").strip()) if x]
         # Vật tư khai ở bước: tổ biết phải lĩnh gì, bao nhiêu, không phải đi hỏi kế hoạch.
-        for ten, sl, ma_dv in vat_tu_buoc.get(node["id"], []):
-            o_phu.append(Paragraph(
-                f'<font color="#777777">Lấy</font>&nbsp;{_xml_escape(f"{ten} {_so(sl)} {dv(ma_dv)}".strip())}',
-                s_vt))
-        # Mỗi khuôn một dòng: thợ cầm tờ giấy đi lấy đủ khuôn, kèm kích thước nếu có.
+        muc += [("Lấy", f"{ten} {_so(sl)} {dv(ma_dv)}".strip()) for ten, sl, ma_dv in vat_tu_buoc.get(node["id"], [])]
+        # Mỗi khuôn một mẩu: thợ cầm tờ giấy đi lấy đủ khuôn, kèm kích thước nếu có.
         for k in node.get("khuons") or []:
             k_ma = (k.get("ma") or "").strip()
             if k_ma:
                 cm = (f" {_so(k['dai_cm'])} × {_so(k['rong_cm'])} cm"
                       if k.get("dai_cm") and k.get("rong_cm") else "")
-                o_phu.append(p(f"Khuôn {k_ma}{cm}", s_phu))
+                muc.append(("Khuôn", f"{k_ma}{cm}"))
         if node["id"] in cho:
-            o_phu.append(p(cho[node["id"]], s_phu))
+            muc.append(("", cho[node["id"]]))
+        return ngoai, muc
+
+    def _dong_buoc(node: dict, i: int) -> list:
+        # Dựng ô theo thứ tự ĐỌC (số, tên, dòng phụ, số lượng) — bài test soi mặt giấy theo thứ tự đó.
+        o_stt, o_ten = p(i, s_gt), p(node.get("ten") or "", s_gt)
+        # Dòng phụ của ô Công đoạn: thợ đọc một ô là đủ.
+        ngoai, muc = muc_phu(node)
+        o_phu = [
+            Paragraph(f'<font color="#777777">Lấy</font>&nbsp;{_xml_escape(chu)}', s_vt) if nhan == "Lấy"
+            else p(f"{nhan} {chu}".strip(), s_phu)
+            for nhan, chu in muc
+        ]
 
         vao = so_buoc(node.get("so_luong_vao"), node.get("don_vi_vao"))
         ra = so_buoc(node.get("so_luong_ra"), node.get("don_vi_ra"))
@@ -572,55 +585,18 @@ def render_pdf(
             "",
         ]
 
-    dong_bang = [[p(t, s_th) for t in (
-        "#", "Công đoạn", "Kế hoạch", "Bắt đầu", "Xong",
-        "Số đạt", "Số hỏng", "Người làm ký", "Bước sau nhận ký",
-    )]]
-    kieu_dai: list[tuple] = []
-    theo_id = {n["id"]: n for n in nodes}
-    for k in _NHAN_KHAU:
-        cac_buoc = [nid for nid in thu_tu_in if khau_cua[nid] == k]
-        # Khâu không có bước mà có thông số (lệnh thuê ngoài trọn khâu in) vẫn in dải: thông số
-        # không được mất chỉ vì không có dòng nào đứng dưới nó.
-        if not cac_buoc and not ts_khau.get(k):
-            continue
-        r = len(dong_bang)
-        dong_bang.append([[p(_NHAN_KHAU[k], s_khau), *dai_thong_so(ts_khau.get(k, []))]] + [""] * 8)
-        kieu_dai += [
-            ("SPAN", (0, r), (-1, r)),
-            ("BACKGROUND", (0, r), (-1, r), colors.HexColor("#f2f2f2")),
-            ("LINEABOVE", (0, r), (-1, r), 1.2, colors.black),
-            ("TOPPADDING", (0, r), (-1, r), 4),
-            ("BOTTOMPADDING", (0, r), (-1, r), 3),
-        ]
-        if cac_buoc:
-            # Dải khâu không được đứng trơ một mình ở đáy trang, tách khỏi bước đầu của nó.
-            kieu_dai.append(("NOSPLIT", (0, r), (-1, r + 1)))
-        for nid in cac_buoc:
-            dong_bang.append(_dong_buoc(theo_id[nid], so_buoc_cua[nid]))
-
-    bang_buoc = Table(
-        dong_bang,
-        # 179 mm trong khung 180: chừa dư 1 mm cho phép làm tròn. Cột # 9 mm để "10" không gãy dòng.
-        colWidths=[mm * w for w in (9, 52, 32, 13, 13, 15, 15, 15, 15)],
-        repeatRows=1,
-    )
-    bang_buoc.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
-        ("GRID", (0, 0), (-1, -1), 0.8, vien),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f2f2f2")),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        *kieu_dai,
-    ]))
-    story += [Spacer(1, 3 * mm), bang_buoc]
+    def buoc_cho_nguoi(node: dict, nguoi: list[dict]) -> dict:
+        ngoai, muc = muc_phu(node)
+        return {
+            "stt": so_buoc_cua[node["id"]], "ten": node.get("ten") or "", "muc": muc, "ngoai": ngoai,
+            "vao": so_buoc(node.get("so_luong_vao"), node.get("don_vi_vao")),
+            "ra": so_buoc(node.get("so_luong_ra"), node.get("don_vi_ra")),
+            "don_vi": dv_buoc(node.get("don_vi_ra") or node.get("don_vi_vao")), "nguoi": nguoi,
+        }
 
     # Ô ghi chú xưởng + ô KCS cuối ký: dính liền nhau, sang trang thì sang cả cặp.
     o_cuoi = Table(
-        [[p("Xưởng ghi chú", s_nhan), "", p("KCS cuối ký, ghi ngày", s_nhan)]],
+        [[p("Xưởng ghi chú", s_nhan), "", p("Người kiểm ký, ghi ngày" if tat(KCS) else "KCS cuối ký, ghi ngày", s_nhan)]],
         colWidths=[116 * mm, 4 * mm, 60 * mm],
         rowHeights=[18 * mm],
         hAlign="LEFT",
@@ -632,7 +608,68 @@ def render_pdf(
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
     ]))
-    story.append(KeepTogether([Spacer(1, 3 * mm), o_cuoi]))
+    cuoi = [Spacer(1, 3 * mm), o_cuoi]
+
+    tu_tren, tu_duoi = 42 * mm, 16 * mm          # phần trang dành cho đầu trang và chân trang
+    if ghi_tung_nguoi_o_xuong():
+        # Ghi sản lượng từng người (In Hà Phương): mỗi bước một khối, in sẵn tên người của tổ.
+        ten = phieu_tung_nguoi.ten_theo_buoc(db, nodes, gio_xuong().date())
+        theo_id = {n["id"]: n for n in nodes}
+        cac_khau = []
+        for k in _NHAN_KHAU:
+            cac_buoc = [nid for nid in thu_tu_in if khau_cua[nid] == k]
+            if cac_buoc or ts_khau.get(k):
+                cac_khau.append((_NHAN_KHAU[k], dai_thong_so(ts_khau.get(k, [])),
+                                 [buoc_cho_nguoi(theo_id[n], ten[n]) for n in cac_buoc]))
+        story += [Spacer(1, 3 * mm),
+                  *phieu_tung_nguoi.khoi_buoc(cac_khau, cuoi, cao_a4 - tu_tren - tu_duoi)]
+    else:
+        dong_bang = [[p(t, s_th) for t in (
+            "#", "Công đoạn", "Kế hoạch", "Bắt đầu", "Xong",
+            "Số đạt", "Số hỏng", "Người làm ký", "Bước sau nhận ký",
+        )]]
+        kieu_dai: list[tuple] = []
+        theo_id = {n["id"]: n for n in nodes}
+        for k in _NHAN_KHAU:
+            cac_buoc = [nid for nid in thu_tu_in if khau_cua[nid] == k]
+            # Khâu không có bước mà có thông số (lệnh thuê ngoài trọn khâu in) vẫn in dải: thông số
+            # không được mất chỉ vì không có dòng nào đứng dưới nó.
+            if not cac_buoc and not ts_khau.get(k):
+                continue
+            r = len(dong_bang)
+            dong_bang.append([[p(_NHAN_KHAU[k], s_khau), *dai_thong_so(ts_khau.get(k, []))]] + [""] * 8)
+            kieu_dai += [
+                ("SPAN", (0, r), (-1, r)),
+                ("BACKGROUND", (0, r), (-1, r), colors.HexColor("#f2f2f2")),
+                ("LINEABOVE", (0, r), (-1, r), 1.2, colors.black),
+                ("TOPPADDING", (0, r), (-1, r), 4),
+                ("BOTTOMPADDING", (0, r), (-1, r), 3),
+            ]
+            if cac_buoc:
+                # Dải khâu không được đứng trơ một mình ở đáy trang, tách khỏi bước đầu của nó.
+                kieu_dai.append(("NOSPLIT", (0, r), (-1, r + 1)))
+            for nid in cac_buoc:
+                dong_bang.append(_dong_buoc(theo_id[nid], so_buoc_cua[nid]))
+
+        bang_buoc = Table(
+            dong_bang,
+            # 179 mm trong khung 180: chừa dư 1 mm cho phép làm tròn. Cột # 9 mm để "10" không gãy dòng.
+            colWidths=[mm * w for w in (9, 52, 32, 13, 13, 15, 15, 15, 15)],
+            repeatRows=1,
+        )
+        bang_buoc.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
+            ("GRID", (0, 0), (-1, -1), 0.8, vien),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f2f2f2")),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            *kieu_dai,
+        ]))
+        story += [Spacer(1, 3 * mm), bang_buoc]
+        story.append(KeepTogether(cuoi))
 
     ma = tt.get("ma") or f"LSX-{lsx_id}"
     ten_sp = (tt.get("ten") or "").strip()
@@ -725,7 +762,7 @@ def render_pdf(
     buf = io.BytesIO()
     # Khung nội dung KHÔNG đệm (Frame mặc định đệm 6pt mỗi cạnh): mép trái của dòng thông tin,
     # lưới thông số và bảng các bước phải thẳng hàng với mã LSX và vạch đầu trang vẽ ở `le`.
-    tren, duoi = 42 * mm, 16 * mm
+    tren, duoi = tu_tren, tu_duoi
     khung = Frame(le, duoi, rong_a4 - 2 * le, cao_a4 - tren - duoi,
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc = BaseDocTemplate(buf, pagesize=A4, title=f"Phiếu công nghệ {ma}",

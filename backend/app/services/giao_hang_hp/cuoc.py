@@ -20,23 +20,29 @@ def hang_cho_chi(db) -> list[dict]:
     if not ds:
         return []
     # Lần xuất đã huỷ thì không còn gì để trả cước (phần đã chi vẫn nằm trên phiếu chi).
-    huy = repo.lan_xuat_da_huy(pt for pt, _ in ds)
-    ds = [(pt, o) for pt, o in ds if pt.id not in huy]
-    da_chi = repo.da_chi_theo_pt([pt.id for pt, _ in ds])
-    dvvc = repo.dvvc_theo_ids(pt.don_vi_vc_id for pt, _ in ds)
-    kh_ids = sorted({o.customer_id for _, o in ds if o.customer_id})
+    huy = repo.lan_xuat_da_huy(pt for pt, _, _ in ds)
+    ds = [h for h in ds if h[0].id not in huy]
+    da_chi = repo.da_chi_theo_pt([pt.id for pt, _, _ in ds])
+    dvvc = repo.dvvc_theo_ids(pt.don_vi_vc_id for pt, _, _ in ds)
+    kh_ids = sorted({(o or p).customer_id for _, o, p in ds if (o or p).customer_id})
     khach = {c.id: c.name for c in db.execute(
         select(Customer).where(Customer.id.in_(kh_ids))).scalars().all()} if kh_ids else {}
+    don_cua_phieu = repo.so_don_cua_phieu(p.id for _, _, p in ds if p is not None)
     ra = []
-    for pt, o in ds:
+    for pt, o, p in ds:
         chi = da_chi.get(pt.id, 0)
         con = int(pt.tien_cuoc or 0) - chi
-        if con <= 0 or o.status == "cancelled":
+        if con <= 0 or (o is not None and o.status == "cancelled"):
             continue
         n = dvvc.get(pt.don_vi_vc_id)
+        don = don_cua_phieu.get(p.id, []) if p is not None else [(o.id, o.order_no)]
         ra.append({
-            "phuong_thuc_giao_hp_id": pt.id, "order_id": o.id, "order_no": o.order_no,
-            "customer_name": khach.get(o.customer_id), "ma_lan_xuat": pt.ma_lan_xuat,
+            "phuong_thuc_giao_hp_id": pt.id, "order_id": None if o is None else o.id,
+            "order_no": None if o is None else o.order_no,
+            "don": [so for _, so in don], "don_ids": [i for i, _ in don],
+            "phieu_giao_hang_id": None if p is None else p.id, "phieu_ma": None if p is None else p.ma,
+            "customer_name": khach.get((o or p).customer_id),
+            "ma_lan_xuat": pt.ma_lan_xuat if p is None else p.ma,
             "don_vi_vc_id": pt.don_vi_vc_id, "don_vi_vc_ten": n.ten if n else "",
             "ma_van_don": pt.ma_van_don, "tien_cuoc": int(pt.tien_cuoc or 0), "da_chi": chi,
             "con": con, "created_at": pt.created_at,

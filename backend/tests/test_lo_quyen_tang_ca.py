@@ -180,3 +180,13 @@ def test_to_truong_VAN_duyet_duoc_nguoi_khac_trong_to(client):
     assert client.post(f"/api/overtime/{rid}/approve", json={}, headers=_h(lead)).status_code == 200
     lid = _leave_pending(client, admin, tho)
     assert client.post(f"/api/leaves/{lid}/approve", json={}, headers=_h(lead)).status_code == 200
+
+
+def test_tran_thang_cua_tai_khoan_chua_co_ho_so_bao_ro_khong_500(client):
+    from .thong_bao_helpers import dang_nhap, tao_nguoi
+
+    tao_nguoi("chua_ho_so", {"tang_ca": dict(can_read=True, can_create=True, scope="own")})
+    r = client.get("/api/overtime/tran-thang", params={"year": 2026, "month": 12},
+                   headers=dang_nhap(client, "chua_ho_so"))
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"] == "Tài khoản của bạn chưa gắn hồ sơ nhân viên."

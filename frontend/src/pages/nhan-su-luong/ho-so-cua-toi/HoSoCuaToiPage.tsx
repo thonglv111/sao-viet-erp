@@ -8,6 +8,7 @@
 // (tách từ pages/HoSoCuaToiPage.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  authed,
   ApiError,
   api,
   assetUrl,
@@ -51,7 +52,6 @@ import {
 } from "./shared/constants";
 import {
   fmtDate,
-  fmtDateTime,
   fmtSdt,
   fmtSo,
   kieuFile,
@@ -59,6 +59,7 @@ import {
   oThieu,
   thamNien,
 } from "./shared/helpers";
+import { fmtDateTimePhut } from "../../../utils/format";
 import type { SoCong, SoLuong, SoPhep, Tai } from "./shared/types";
 import {
   LOC_DE_NGHI_TRONG, MOC_DE_NGHI, dieuKienDeNghi, locDeNghiLenUrl, locDeNghiTuUrl, type LocManDeNghi,
@@ -66,8 +67,11 @@ import {
 import "../../nhan-su.css";
 import "../../ho-so-cua-toi.css";
 
-export function HoSoCuaToiPage({ navigate, eventTick }: {
+export function HoSoCuaToiPage({ navigate, eventTick, openDonId, navSeq }: {
   navigate?: NavigateFn;
+  /** Mở sẵn một đề nghị cập nhật của chính mình (từ Hộp thư, Công việc). */
+  openDonId?: number;
+  navSeq?: number;
   /** Nhảy theo sự kiện nhóm nhân sự — có `phieu_luong_cong_bo` / `_thu_hoi` (L-SX-46). */
   eventTick?: number;
 }) {
@@ -148,6 +152,14 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
   // Danh sách đề nghị tải RIÊNG: đổi pill lọc hay lật trang chỉ gọi lại đúng nó, không kéo theo
   // hồ sơ · giấy tờ · quá trình công tác chạy lại cả loạt.
   useEffect(() => { loadReqs(); }, [loadReqs]);
+  useEffect(() => {
+    if (!openDonId || !token) return;
+    let bo = false;
+    authed<UpdateRequest>(`/api/employees/update-requests/${openDonId}`, token)
+      .then((r) => { if (!bo) setXemReq(r); })
+      .catch(() => {});
+    return () => { bo = true; };
+  }, [openDonId, navSeq, token]);
   const setLocReq = (t: LocManDeNghi) => { setLocReqGoc(t); setReqPage(1); };
   const dangLocReq = khoaReq !== JSON.stringify({ status: [], loc: {} });
 
@@ -220,10 +232,22 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
     napLuong();
   }, [emp, napPhep, napCong, napLuong, tatChamCong]);
 
+  // Đề nghị được duyệt thì hồ sơ đã đổi ở máy chủ. Hỏi lại êm, giống cũ thì giữ nguyên để các thẻ
+  // phép, công, lương không chớp "đang tải".
+  const napHoSo = () => {
+    if (!token) return;
+    api.employees.me(token)
+      .then((r) => {
+        setHasEmp(r.has_employee);
+        setEmp((cu) => (JSON.stringify(cu) === JSON.stringify(r.employee) ? cu : r.employee));
+      })
+      .catch(() => {});
+  };
+
   // Công bố / thu hồi phiếu tới thì thẻ "Phiếu lương gần nhất" tự đổi, không chờ mở lại màn. HCNS
-  // duyệt / từ chối đề nghị thì khối Đề nghị cập nhật cũng tự đổi (L-VAI-21).
+  // duyệt / từ chối đề nghị thì khối Đề nghị cập nhật (L-VAI-21) và hồ sơ cũng tự đổi.
   useEffect(() => {
-    if (emp && eventTick) { napLuong(); loadReqs(); }
+    if (emp && eventTick) { napLuong(); loadReqs(); napHoSo(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventTick]);
 
@@ -238,7 +262,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
       title: ev.event_type === "promoted" && ev.field === "job_grade"
         ? "Đổi bậc tay nghề (đã gỡ)"
         : (EVENT_LABEL[ev.event_type] ?? ev.event_type),
-      meta: [fmtDate(ev.effective_date), ev.note || null].filter(Boolean).join(" · "),
+      meta: ev.note ? <><span>{fmtDate(ev.effective_date)}</span><span>{ev.note}</span></> : fmtDate(ev.effective_date),
       accent: tone === "moss" || tone === "rust", tone,
     };
   });
@@ -309,7 +333,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
         <Row k="Tên đăng nhập" v={profile?.username} />
         <Row k="Vai trò" v={profile?.role_name} rong="Chưa gán" />
         <Row k="Phòng ban" v={profile?.department_name} rong="Chưa gán" />
-        <Row k="Ngày tạo tài khoản" v={profile ? fmtDateTime(profile.created_at) : null} />
+        <Row k="Ngày tạo tài khoản" v={profile ? fmtDateTimePhut(profile.created_at) : null} />
       </div>
       <p className="cc-note mine__acct-note">
         Mật khẩu không hiển thị được. Đổi ngay nếu bạn nghi có người khác biết.
@@ -483,7 +507,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
         {!tatChamCong && <StatChip
           nhan="Phép năm còn lại" icon="calendar" tt={phep}
           giaTri={(d) => ({ so: fmtSo(d.con_lai), donVi: "ngày" })}
-          phu={(d) => `Đã dùng ${fmtSo(d.da_dung)}/${fmtSo(d.han_muc)} ngày${d.them > 0 ? ` · +${d.them} loại khác` : ""}`}
+          phu={(d) => <><span>Đã dùng {fmtSo(d.da_dung)}/{fmtSo(d.han_muc)} ngày</span>{d.them > 0 && <span>+{d.them} loại khác</span>}</>}
           tone={(d) => (d.con_lai >= 3 ? "ok" : d.con_lai >= 0.5 ? "warn" : "low")}
           doc={(d) => `Phép năm còn lại ${d.con_lai} ngày, đã dùng ${d.da_dung} trên ${d.han_muc}. Mở màn Nghỉ phép.`}
           onGo={() => navigate?.("nghi-phep")} onThuLai={napPhep} moTaGo="Mở màn Nghỉ phép"
@@ -491,7 +515,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
         {!tatChamCong && <StatChip
           nhan={`Công tháng ${new Date().getMonth() + 1}`} icon="clock" tt={cong}
           giaTri={(d) => ({ so: fmtSo(d.cong), donVi: "công" })}
-          phu={(d) => `${d.chuan != null ? `Chuẩn ${fmtSo(d.chuan)} công · ` : ""}${fmtSo(d.ngay)} ngày có mặt`}
+          phu={(d) => <>{d.chuan != null && <span>Chuẩn {fmtSo(d.chuan)} công</span>}<span>{fmtSo(d.ngay)} ngày có mặt</span></>}
           tone={() => "info"}
           doc={(d) => `Công tháng ${d.thang}: ${d.cong} công, ${d.ngay} ngày có mặt. Mở màn Chấm công.`}
           onGo={() => navigate?.("cham-cong")} onThuLai={() => napCong(emp.id)} moTaGo="Mở màn Chấm công"
@@ -510,7 +534,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
           nhan="Đề nghị chờ duyệt" icon="send"
           tt={reqs.tt === "ok" ? { tt: "ok", du: dsReq } : reqs.tt === "loi" ? { tt: "loi" } : DANG_TAI}
           giaTri={() => ({ so: fmtSo(soCho), donVi: "đề nghị" })}
-          phu={() => (soCho > 0 ? "Đang chờ HCNS xử lý" : "Không có đề nghị nào đang chờ")}
+          phu={() => (soCho > 0 ? "Đang chờ duyệt" : "Không có đề nghị nào đang chờ")}
           tone={() => (soCho > 0 ? "warn" : "none")}
           doc={() => `${soCho} đề nghị đang chờ duyệt. Xem khối Đề nghị cập nhật.`}
           onGo={cuonToiReq} onThuLai={loadReqs} moTaGo="Xem khối Đề nghị cập nhật"
@@ -535,8 +559,9 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
                 </div>
                 <span className="mine__nudge-sub">
                   Còn {missingCount} mục chưa khai
-                  {thieu.tu.length > 0 ? ` (${thieu.tu.length} mục bạn tự sửa` : ""}
-                  {thieu.hcns.length > 0 ? `${thieu.tu.length > 0 ? " · " : " ("}${thieu.hcns.length} mục do HCNS)` : ")"}
+                  {thieu.tu.length > 0 && thieu.hcns.length > 0
+                    ? `, trong đó ${thieu.tu.length} mục bạn tự sửa và ${thieu.hcns.length} mục do HCNS`
+                    : thieu.hcns.length > 0 ? ", đều do HCNS" : ", bạn tự sửa được"}
                 </span>
               </div>
             </div>
@@ -596,7 +621,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
         <div className="mine__card">
           <h4 className="ns-info-card__title mine__cardtitle">
             <span className="mine__card-icon"><Icon name="calculator" size={14} /></span>
-            Ngân hàng · Thuế · BHXH
+            Ngân hàng, thuế và BHXH
             <LockChip onClick={() => setRequesting(true)} />
           </h4>
           <Row k="Số tài khoản" v={emp.bank_account} />
@@ -763,7 +788,7 @@ export function HoSoCuaToiPage({ navigate, eventTick }: {
       {editing && <ContactModal token={token!} emp={emp} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
       {requesting && <RequestModal token={token!} emp={emp} onClose={() => setRequesting(false)} onSaved={() => { setRequesting(false); veDauDsReq(); }} />}
       {xemReq && (
-        <ReqDetailModal req={xemReq} emp={emp} onClose={() => setXemReq(null)}
+        <ReqDetailModal token={token!} req={xemReq} emp={emp} onClose={() => setXemReq(null)}
                         onHuy={() => { setHuyErr(null); setHuyReq(xemReq); }} />
       )}
       <ConfirmDialog

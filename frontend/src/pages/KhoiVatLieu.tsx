@@ -27,10 +27,8 @@ interface Props {
 
 export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props) {
   const [data, setData] = useState<VatLieuDauVao | null>(null);
-  const [mo, setMo] = useState<"giay" | "song" | null>(null);
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
-  const goc = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -41,20 +39,10 @@ export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props)
     return () => { bo = true; };
   }, [token, lsxId, phienBan]);
 
-  useEffect(() => {
-    if (!mo) return;
-    const dong = (e: MouseEvent) => { if (goc.current && !goc.current.contains(e.target as Node)) setMo(null); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMo(null); };
-    document.addEventListener("mousedown", dong);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", dong); document.removeEventListener("keydown", esc); };
-  }, [mo]);
-
   const gui = useCallback(async (body: DoiVatLieuBody) => {
     if (!token) return;
     setDang(true);
     setLoi(null);
-    setMo(null);
     try {
       const lsx = await api.lsx.doiVatLieu(token, lsxId, body);
       onDoi(lsx);
@@ -69,11 +57,35 @@ export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props)
   if (!data || (!data.giay && !data.song)) {
     return loi ? <div className="khsx-note-banner khsx-note-banner--error" role="alert">{loi}</div> : null;
   }
-  const khoa = khoaNgoai ?? data.khoa;
+  return <BangVatLieu data={data} khoa={khoaNgoai ?? data.khoa} tat={dang} loi={loi} onGui={(b) => void gui(b)} />;
+}
+
+/** Phần vẽ, dùng chung cho trang lệnh và trang bài ghép. Người gọi quyết lựa chọn đi đâu. */
+export function BangVatLieu({ data, khoa = null, tat: tatNgoai = false, loi = null, onGui }: {
+  data: VatLieuDauVao;
+  /** Câu khoá hiện dưới bảng; có câu thì không đổi được. */
+  khoa?: string | null;
+  tat?: boolean;
+  loi?: string | null;
+  onGui: (body: DoiVatLieuBody) => void;
+}) {
+  const [mo, setMo] = useState<"giay" | "song" | null>(null);
+  const goc = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!mo) return;
+    const dong = (e: MouseEvent) => { if (goc.current && !goc.current.contains(e.target as Node)) setMo(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMo(null); };
+    document.addEventListener("mousedown", dong);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", dong); document.removeEventListener("keydown", esc); };
+  }, [mo]);
+
+  const gui = (body: DoiVatLieuBody) => { setMo(null); onGui(body); };
 
   const dong = (k: "giay" | "song", m: VatLieuDauVaoMon) => {
     const p = m.dang_lay;
-    const tat = !!khoa || dang || m.tu_khai;
+    const tat = !!khoa || tatNgoai || m.tu_khai;
     return (
       <tr key={k}>
         <td>
@@ -97,7 +109,7 @@ export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props)
                 {p ? tenPa(p) : "Chưa chọn"}
               </button>
               {!m.tot_nhat && !tat && (
-                <button type="button" className="khsx-vl__ve" onClick={() => void gui({ vat_lieu: k, ve_tot_nhat: true })}>
+                <button type="button" className="khsx-vl__ve" onClick={() => gui({ vat_lieu: k, ve_tot_nhat: true })}>
                   Về phương án tốt nhất
                 </button>
               )}
@@ -119,8 +131,8 @@ export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props)
                         aria-selected={chon}
                         tabIndex={0}
                         className={`khsx-vl__pa${chon ? " is-chon" : ""}`}
-                        onClick={() => { if (!chon) void gui({ vat_lieu: k, rong: x.rong, dai: x.dai }); else setMo(null); }}
-                        onKeyDown={(e) => { if (e.key === "Enter" && !chon) void gui({ vat_lieu: k, rong: x.rong, dai: x.dai }); }}
+                        onClick={() => { if (!chon) gui({ vat_lieu: k, rong: x.rong, dai: x.dai }); else setMo(null); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !chon) gui({ vat_lieu: k, rong: x.rong, dai: x.dai }); }}
                       >
                         <span className="khsx-vl__tick" />
                         <span className="khsx-vl__so">{tenPa(x)}</span>
@@ -169,7 +181,7 @@ export function KhoiVatLieu({ lsxId, token, khoaNgoai, phienBan, onDoi }: Props)
                 disabled={tat}
                 onBlur={(e) => {
                   const v = Number(e.currentTarget.value.replace(/\D/g, "") || 0);
-                  if (v !== (m.tru_le_mm ?? 0)) void gui({ vat_lieu: "song", tru_le_mm: v });
+                  if (v !== (m.tru_le_mm ?? 0)) gui({ vat_lieu: "song", tru_le_mm: v });
                 }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
               />

@@ -202,8 +202,10 @@ export function useHuyPhieu<T>(goiHuy: ((lyDo: string) => Promise<T>) | null, on
 }
 
 /** Khung viền đỏ "Hủy phiếu …" ở đầu tab Chi tiết (đặc tả PC-6, PT-2). */
-export function KhungHuyPhieu({ ma, ghi, huy, ten = "phiếu" }: {
+export function KhungHuyPhieu({ ma, ghi, huy, ten = "phiếu", goiY }: {
   ma: string;
+  /** Chữ mờ trong ô lý do; mặc định nói chuyện ghi nhầm tiền của kế toán. */
+  goiY?: string;
   /** Gọi đối tượng bị huỷ là gì: mặc định "phiếu"; Hóa đơn bán gọi "chứng từ". */
   ten?: string;
   /** Câu hệ quả, vd "Phiếu vẫn còn trong sổ với dấu Đã hủy, in ra có chữ ĐÃ HỦY. Cần chi lại thì lập phiếu mới." */
@@ -222,7 +224,7 @@ export function KhungHuyPhieu({ ma, ghi, huy, ten = "phiếu" }: {
       <p className="kt-ghi">{ghi}</p>
       <div className={`kt-o${huy.loi ? " kt-o--loi" : ""}`}>
         <label htmlFor="kt-ly-do-huy">Lý do hủy <em className="kt-bb">*</em></label>
-        <textarea id="kt-ly-do-huy" autoFocus value={huy.lyDo} placeholder={`VD: Ghi nhầm số tiền nên lập lại ${ten} đúng`}
+        <textarea id="kt-ly-do-huy" autoFocus value={huy.lyDo} placeholder={goiY ?? `VD: Ghi nhầm số tiền nên lập lại ${ten} đúng`}
           aria-invalid={huy.loi ? true : undefined}
           onChange={(e) => huy.setLyDo(e.target.value)} />
         {huy.loi && (

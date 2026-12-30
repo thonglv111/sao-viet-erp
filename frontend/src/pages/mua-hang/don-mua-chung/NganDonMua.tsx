@@ -1,7 +1,7 @@
 // NGĂN ĐƠN MUA dùng CHUNG cho Mua hàng và Kế toán — phương án 3 sắp lại (07/10/2026,
 // docs/mockups/mua-hang-phuong-an-3-chi-tiet.html).
 //
-// Hai phần cố định: TRÁI là tab (Mặt hàng | Đợt giao | Thanh toán | Chứng từ | Lịch sử), dài bao nhiêu
+// Hai phần cố định: TRÁI là tab (Mặt hàng | Đợt giao | Thanh toán | Tệp đính kèm | Lịch sử), dài bao nhiêu
 // cuộn bấy nhiêu, đầu bảng dính trên cùng; PHẢI là cột 250px đứng yên ở mọi tab: Tiền | Điều khoản |
 // Người. Đơn 1 món hay 30 món thì tiền vẫn nằm đúng chỗ. Đầu ngăn KHÔNG lặp Tổng đơn hay Còn nợ.
 //
@@ -22,12 +22,15 @@ import {
 } from "../../../api/client";
 import { useAuth } from "../../../auth/useAuth";
 import { useCan, useTat } from "../../../auth/permissions";
-import { fmtDate, fmtDateTime } from "../../../utils/format";
+import { fmtDate, fmtDateTime, fmtDateTimePhut } from "../../../utils/format";
+import { DaiDaSua, DaiTraLai, biTra } from "../../../components/duyet/DaiTraLai";
+import { ChipDuyet, NutDuyetChungTu, useDuyetChungTu, useManHep } from "../../../components/duyet/NutDuyetChungTu";
+import { TabQuyTrinh } from "../../../components/duyet/TabQuyTrinh";
 import { NganPhai } from "../../ke-toan/shared/NganPhai";
 import { tenDonVi } from "../../tenDonVi";
 import { lineTotal } from "../phieu-mua-hang/shared/helpers";
 import { OMuaCho, khoaMuaCho } from "../mua-cho/OMuaCho";
-import { ChipTT, TT_DON, TT_KHO, TT_TIEN, nhanHangDon } from "../trang-thai-mua";
+import { ChipTT, TT_DON, TT_KHO, TT_TIEN, nhanHangDon, coNguoiDuyet, lanTraTruocKhiHuy } from "../trang-thai-mua";
 import { Icon } from "../../../components/Icons";
 import { hanGanNhat } from "./BangDonMua";
 import { moTaHanTra } from "./hanTra";
@@ -35,7 +38,10 @@ import { khoanPhieuChiCuaDon, type KhoanPhieuChi } from "../../ke-toan/shared/ph
 import "../../ke-toan/ke-toan.css";
 import "../trang-thai-mua.css";
 
-export type TabDon = "mh" | "dg" | "tt" | "ct" | "ls";
+export type TabDon = "mh" | "qt" | "dg" | "tt" | "ct" | "ls";
+
+/** Ngày theo giờ Việt Nam của một mốc giờ máy chủ: `fmtDate` đọc mốc không múi giờ là giờ máy nên lùi một ngày. */
+const ngayMoc = (v: string | null | undefined) => fmtDateTimePhut(v).split(" ").pop()!;
 
 const so = (n: number) => Math.round(n).toLocaleString("vi-VN");
 const dv = (u: string) => tenDonVi(u) ?? u;
@@ -101,6 +107,9 @@ export function NganDonMua({
   onDong,
   phieuChiTick = 0,
   onMoLenh,
+  coDuyet = false,
+  tang,
+  viecLam,
 }: {
   row: PurchaseRequestRow;
   duongDan: string;
@@ -125,9 +134,28 @@ export function NganDonMua({
   /** Tăng lên khi vừa lập phiếu chi — nạp lại danh sách phiếu chi của đơn. */
   phieuChiTick?: number;
   onMoLenh?: (l: MuaChoLenh) => void;
+  /** Ngăn mở từ việc được giao: dải việc ở đầu, nút "Trả lại việc" ở chân. */
+  viecLam?: { dau: ReactNode; nut: ReactNode };
+  /** 1 = ngăn mở chồng lên ngăn khác (đơn mở từ phiếu chi, công nợ). */
+  tang?: number;
+  /** Gắn bộ duyệt theo luồng: tab Quy trình, dải bị trả lại, chip và nút Trả lại, Duyệt, Rút lại. */
+  coDuyet?: boolean;
 }) {
   const { token } = useAuth();
   const can = useCan();
+  const coQuyTrinh = !useTat()("duyet_don_mua") && coDuyet;
+  const hep = useManHep();
+  const duyet = useDuyetChungTu(token ?? "", "don_mua_hang", coQuyTrinh ? row.id : null, {
+    onThayDoi: () => {
+      api.purchaseRequests.get(token!, row.id).then(onDoi)
+        .catch((e) => onLoi(e instanceof ApiError ? e.message : "Không tải lại được đơn."));
+    },
+  });
+  const nutDuyet = duyet.coNut
+    ? <NutDuyetChungTu duyet={duyet} dong={row.lines.map((l) => ({ id: String(l.id), ten: l.item_name }))} />
+    : null;
+  // Đã có dải "trả lại" của luồng thì không nhắc lý do lần nữa.
+  const daNoiTra = !!biTra(duyet.duong);
   const xemPhieuChi = can("phieu_chi", "read");
   const huy = row.status === "cancelled" || row.status === "rejected";
   const chiXem = huy && row.deliveries.length === 0;
@@ -156,14 +184,15 @@ export function NganDonMua({
 
   const tabs = useMemo(() => {
     const ds: { id: TabDon; nhan: string; dem?: number }[] = [{ id: "mh", nhan: "Mặt hàng", dem: row.lines.length }];
+    if (coQuyTrinh) ds.push({ id: "qt", nhan: "Quy trình" });
     if (!chiXem) {
       ds.push({ id: "dg", nhan: "Đợt giao", dem: row.deliveries.length });
       ds.push({ id: "tt", nhan: "Thanh toán", dem: phieuChi ? phieuChi.filter((v) => v.status !== "cancelled").length : undefined });
     }
-    if (!chiXem || row.attachments.length > 0) ds.push({ id: "ct", nhan: "Chứng từ", dem: row.attachments.length });
+    if (!chiXem || row.attachments.length > 0) ds.push({ id: "ct", nhan: "Tệp đính kèm", dem: row.attachments.length });
     ds.push({ id: "ls", nhan: "Lịch sử", dem: row.activity_history.length });
     return ds;
-  }, [row, chiXem, phieuChi]);
+  }, [row, chiXem, phieuChi, coQuyTrinh]);
   const [tab, setTab] = useState<TabDon>(tabDau);
   const tabDung = tabs.some((t) => t.id === tab) ? tab : "mh";
 
@@ -175,21 +204,27 @@ export function NganDonMua({
   return (
     <>
       <NganPhai
+        tang={tang}
         duongDan={duongDan}
         tieuDe={row.code}
         the={
           <span className="mh-hai-chip">
-            <ChipTT nhan={nhanHangDon(row)} />
+            {row.status === "pending_approval" && duyet.chip ? <ChipDuyet duyet={duyet} /> : <ChipTT nhan={nhanHangDon(row)} />}
             {row.nhom_tien && <ChipTT nhan={TT_TIEN[row.nhom_tien]} />}
           </span>
         }
-        hanhDong={hanhDong}
+        hanhDong={!hep && nutDuyet ? <>{nutDuyet}{hanhDong}</> : hanhDong}
+        chan={viecLam || (hep && nutDuyet) ? <>{viecLam?.nut}{hep && nutDuyet}</> : undefined}
         phuDe={
           <div style={{ display: "block", width: "100%" }}>
             {nd && <div className="mh-mo" style={{ marginBottom: 8 }}>{nd}</div>}
-            {huy && row.reject_reason && (
-              <div className="mh-canh" style={{ marginBottom: 8 }}>
-                <span className="mh-canh__nhan">{row.status === "cancelled" ? "Lý do huỷ" : "Lý do trả lại"}</span>
+            {huy && row.reject_reason && (row.status === "cancelled" || !daNoiTra) && (
+              <div className="mh-canh" style={{ marginBottom: 12 }}>
+                <span className="mh-canh__nhan">
+                  {row.status === "cancelled"
+                    ? moc?.actor_name ? `${moc.actor_name} hủy đơn` : "Lý do hủy"
+                    : row.bi_tu_choi ? "Lý do từ chối" : "Lý do trả lại"}
+                </span>
                 <span>{row.reject_reason}</span>
               </div>
             )}
@@ -214,13 +249,16 @@ export function NganDonMua({
               </span>
               <span>Mua cho<b><OMuaCho loai={row.loai_mua_cac} lenh={row.mua_cho} onMoLenh={onMoLenh} /></b></span>
               <span>Ngày cần<b>{fmtDate(row.needed_date)}</b></span>
-              <span>Ngày tạo<b title={fmtDateTime(row.created_at)}>{fmtDate(row.created_at)}</b></span>
+              <span>Ngày tạo<b title={fmtDateTimePhut(row.created_at)}>{ngayMoc(row.created_at)}</b></span>
             </div>
           </div>
         }
         canhBao={
-          credit?.vuot_han_muc || canhBao || tiepTheo ? (
-            <>
+          credit?.vuot_han_muc || canhBao || tiepTheo || coQuyTrinh || viecLam ? (
+            <div className="mh-dai-duyet">
+              {viecLam?.dau}
+              {coQuyTrinh && row.status !== "cancelled" && <><DaiTraLai duong={duyet.duong} dong={row.lines.map((l) => ({ id: String(l.id), ten: l.item_name }))} />
+                <DaiDaSua duong={duyet.duong} /></>}
               {tiepTheo}
               {/* Vượt hạn mức nợ NCC: chỉ nhắc, không chặn. Đặt ở đây để ngăn Mua hàng lẫn Kế toán
                   cùng thấy (trước 15/10/2026 chỉ ngăn Kế toán có). */}
@@ -234,7 +272,7 @@ export function NganDonMua({
                 </div>
               )}
               {canhBao}
-            </>
+            </div>
           ) : undefined
         }
         tabs={tabs}
@@ -245,6 +283,7 @@ export function NganDonMua({
         <div className="mh-ngan">
           <div className="mh-ngan__trai">
             {tabDung === "mh" && <TabMatHang row={row} coHangVe={coHangVe} onMoLenh={onMoLenh} />}
+            {tabDung === "qt" && <TabQuyTrinh {...duyet.tab} />}
             {tabDung === "dg" && <TabDotGiao row={row} viecDot={viecDot} />}
             {tabDung === "tt" && (
               <TabThanhToan row={row} phieuChi={phieuChi} xemPhieuChi={xemPhieuChi} onMoChoChi={onMoChoChi} />
@@ -374,6 +413,7 @@ function CotPhai({
   const han = hanGanNhat(row);
   const hanTra = moTaHanTra(row.supplier_credit_days, row.supplier_debt_cutoff_day);
   const henGiao = ["approved", "purchased", "partially_received"].includes(row.status);
+  const traRoiHuy = lanTraTruocKhiHuy(row);
   return (
     <aside className="mh-ngan__phai" aria-label="Tiền, điều khoản và người">
       <div className="mh-sb">
@@ -383,7 +423,7 @@ function CotPhai({
         <div className="mh-r"><span>Thuế GTGT</span><span>{so(tienVat)}</span></div>
         <div className="mh-r mh-r--lon mh-r--tong">
           <span>Tổng đơn</span>
-          <span className={huy ? "mh-gach" : undefined}>{so(row.total_estimate)} đ</span>
+          <span className={row.status === "cancelled" ? "mh-gach" : undefined}>{so(row.total_estimate)} đ</span>
         </div>
         {coNo && (
           <>
@@ -427,11 +467,11 @@ function CotPhai({
               ) : (
                 <span className="mh-mo3">Không cọc</span>
               )}
-              {row.status === "pending_approval" && <small className="mh-r__phu">chờ người duyệt đồng ý</small>}
-              {row.approved_at && !["draft", "pending_approval", "rejected"].includes(row.status) && (
+              {row.status === "pending_approval" && row.deposit_expected > 0 && <small className="mh-r__phu">chờ người duyệt đồng ý</small>}
+              {row.approved_at && !["draft", "pending_approval", "rejected"].includes(row.status) && !lanTraTruocKhiHuy(row) && (
                 <span
                   className="mh-khoa-coc"
-                  title={`Chốt khi duyệt${row.approved_by_name ? `: ${row.approved_by_name}` : ""} lúc ${fmtDateTime(row.approved_at)}. Không đổi được nữa.`}
+                  title={`Chốt khi duyệt${row.approved_by_name ? `: ${row.approved_by_name}` : ""} lúc ${fmtDateTimePhut(row.approved_at)}. Không đổi được nữa.`}
                 >
                   <Icon name="lock" size={12} /> đã duyệt
                 </span>
@@ -484,31 +524,44 @@ function CotPhai({
           // Bản cài không duyệt đơn mua: gửi là chốt, người chốt nằm ở ô người duyệt.
           <>
             <div className="mh-r"><span>Người chốt</span><span>{row.approved_by_name || <span className="mh-mo3">Chưa chốt</span>}</span></div>
-            {row.approved_at && <div className="mh-r"><span>Chốt lúc</span><span>{fmtDateTime(row.approved_at)}</span></div>}
+            {row.approved_at && <div className="mh-r"><span>Chốt lúc</span><span>{fmtDateTimePhut(row.approved_at)}</span></div>}
           </>
         ) : (
           <>
             <div className="mh-r">
               <span>Gửi duyệt</span>
-              <span>{row.submitted_at ? fmtDate(row.submitted_at) : <span className="mh-mo3">Chưa gửi</span>}</span>
+              <span>{row.submitted_at ? fmtDateTimePhut(row.submitted_at) : <span className="mh-mo3">Chưa gửi</span>}</span>
             </div>
-            {row.approved_by_name && (
+            {/* Bị trả lại, từ chối thì người quyết nằm ở dòng "Trả lại bởi", "Từ chối bởi". */}
+            {coNguoiDuyet(row) && (
               <>
                 <div className="mh-r"><span>NV duyệt</span><span>{row.approved_by_name}</span></div>
-                {row.approved_at && <div className="mh-r"><span>Duyệt lúc</span><span>{fmtDateTime(row.approved_at)}</span></div>}
+                {row.approved_at && <div className="mh-r"><span>Duyệt lúc</span><span>{fmtDateTimePhut(row.approved_at)}</span></div>}
               </>
             )}
+          </>
+        )}
+        {traRoiHuy && (
+          <>
+            <div className="mh-r">
+              <span>{row.bi_tu_choi ? "Từ chối bởi" : "Trả lại bởi"}</span>
+              <span>{traRoiHuy.actor_name || <span className="mh-mo3">Không rõ</span>}</span>
+            </div>
+            <div className="mh-r">
+              <span>{row.bi_tu_choi ? "Từ chối lúc" : "Trả lại lúc"}</span>
+              <span>{fmtDateTimePhut(traRoiHuy.created_at)}</span>
+            </div>
           </>
         )}
         {huy && moc && (
           <>
             <div className="mh-r">
-              <span>{row.status === "cancelled" ? "Huỷ bởi" : "Trả lại bởi"}</span>
+              <span>{row.status === "cancelled" ? "Hủy bởi" : row.bi_tu_choi ? "Từ chối bởi" : "Trả lại bởi"}</span>
               <span>{moc.actor_name || <span className="mh-mo3">Không rõ</span>}</span>
             </div>
             <div className="mh-r">
-              <span>{row.status === "cancelled" ? "Huỷ lúc" : "Trả lại lúc"}</span>
-              <span>{fmtDateTime(moc.created_at)}</span>
+              <span>{row.status === "cancelled" ? "Hủy lúc" : row.bi_tu_choi ? "Từ chối lúc" : "Trả lại lúc"}</span>
+              <span>{fmtDateTimePhut(moc.created_at)}</span>
             </div>
           </>
         )}
@@ -579,7 +632,7 @@ function TabMatHang({ row, coHangVe, onMoLenh }: { row: PurchaseRequestRow; coHa
           )}
         </div>
       )}
-      <div className="lds-bang">
+      <div className="lds-bang dm-bang">
         <table className="lds-g">
           <colgroup>
             <col />
@@ -635,7 +688,7 @@ function TabMatHang({ row, coHangVe, onMoLenh }: { row: PurchaseRequestRow; coHa
                     </td>
                     {cotMuaCho && (
                       <td onClick={(e) => e.stopPropagation()}>
-                        <OMuaCho loai={l.loai_mua ? [l.loai_mua] : []} lenh={l.mua_cho} donVi={dv(l.unit)} onMoLenh={onMoLenh} />
+                        <OMuaCho loai={l.loai_mua ? [l.loai_mua] : []} lenh={l.mua_cho} donVi={l.unit_label ?? dv(l.unit)} onMoLenh={onMoLenh} />
                       </td>
                     )}
                     <td>
@@ -643,7 +696,7 @@ function TabMatHang({ row, coHangVe, onMoLenh }: { row: PurchaseRequestRow; coHa
                       {dot.some(({ x }) => x.khac_kho_dat) && <span className="mh-tag mh-tag--canh">khác khổ</span>}
                     </td>
                     {coGiay && <td className="n">{l.hang_loai === "giay" ? (l.dinh_luong ?? "–") : ""}</td>}
-                    <td>{dv(l.unit)}</td>
+                    <td>{l.unit_label ?? dv(l.unit)}</td>
                     <td className="n">
                       {so(l.quantity)}
                       {l.so_luong_kho != null && (
@@ -709,7 +762,7 @@ function TabDotGiao({ row, viecDot }: { row: PurchaseRequestRow; viecDot?: ViecD
   }
   return (
     <>
-      <div className="lds-bang">
+      <div className="lds-bang dm-bang">
         <table className="lds-g">
           <colgroup>
             <col style={{ width: 96 }} />
@@ -779,13 +832,13 @@ function TabDotGiao({ row, viecDot }: { row: PurchaseRequestRow; viecDot?: ViecD
                       )}
                       {viecDot?.ghiDuoc && khoa && (
                         <span className="mh-mo3" style={{ marginLeft: 12 }}
-                          title="Đợt đã có phiếu chi, huỷ phiếu chi trước rồi mới sửa hoặc xoá được.">
+                          title="Đợt đã có phiếu chi, hủy phiếu chi trước rồi mới sửa hoặc xoá được.">
                           Đã chi, khoá sửa
                         </span>
                       )}
                       {viecDot?.ghiDuoc && khoaKho && (
                         <span className="mh-mo3" style={{ marginLeft: 12 }}
-                          title="Kho đã lập phiếu nhập cho đợt này, huỷ phiếu bên kho trước rồi mới sửa hoặc xoá được.">
+                          title="Kho đã lập phiếu nhập cho đợt này, hủy phiếu bên kho trước rồi mới sửa hoặc xoá được.">
                           Kho đã lập phiếu, khoá sửa
                         </span>
                       )}
@@ -794,7 +847,7 @@ function TabDotGiao({ row, viecDot }: { row: PurchaseRequestRow; viecDot?: ViecD
                   {moRa && (
                     <tr>
                       <td colSpan={6}>
-                        <div className="lds-bang lds-bang--long">
+                        <div className="lds-bang lds-bang--long dm-bang">
                           <table className="lds-g">
                             <colgroup>
                               <col />
@@ -878,7 +931,7 @@ function TabThanhToan({
         <span className={v.status === "cancelled" ? "mh-gach" : undefined}>{v.code}</span>
         <span className="mh-mo" style={{ marginLeft: 8 }}>{LOAI_PHIEU[v.voucher_type] ?? v.voucher_type}</span>
         {v.created_by_name && <span className="mh-mo3" style={{ marginLeft: 8 }}>{v.created_by_name}</span>}
-        {v.status === "cancelled" && <span className="mh-tag">Đã huỷ</span>}
+        {v.status === "cancelled" && <span className="mh-tag">Đã hủy</span>}
         {gop && (
           <span className="mh-mo3" style={{ marginLeft: 8 }} title="Một phiếu chi trả nhiều khoản, số bên phải là phần của khoản này">
             {`phiếu gộp ${so(v.amount_vnd)}`}
@@ -902,7 +955,7 @@ function TabThanhToan({
   }
   return (
     <>
-      <div className="lds-bang">
+      <div className="lds-bang dm-bang">
         <table className="lds-g">
           <colgroup>
             <col />
@@ -1005,7 +1058,7 @@ function TabChungTu({
     }
   }
   return (
-    <div className="lds-bang">
+    <div className="lds-bang dm-bang">
       <table className="lds-g">
         <colgroup>
           <col />
@@ -1062,8 +1115,13 @@ function TabChungTu({
 
 function TabLichSu({ row }: { row: PurchaseRequestRow }) {
   const ten = (s: string | null) => (s ? TT_DON[s as keyof typeof TT_DON]?.label ?? s : "");
+  // Chỉ biết lần quyết gần nhất là từ chối, nên chỉ dòng đổi sang "rejected" mới nhất đổi chữ.
+  const lanTuChoi = row.bi_tu_choi
+    ? row.activity_history.filter((a) => a.event_type === "status" && a.to_status === "rejected")
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.id
+    : undefined;
   return (
-    <div className="lds-bang">
+    <div className="lds-bang dm-bang">
       <table className="lds-g">
         <colgroup>
           <col style={{ width: 140 }} />
@@ -1078,9 +1136,10 @@ function TabLichSu({ row }: { row: PurchaseRequestRow }) {
             <tr><td colSpan={3} className="lds-trong">Chưa ghi nhận hoạt động nào của đơn.</td></tr>
           )}
           {row.activity_history.map((a) => {
+            const toi = a.id === lanTuChoi ? "Bị từ chối" : ten(a.to_status);
             const viec =
               a.event_type === "status"
-                ? a.from_status ? `${ten(a.from_status)} sang ${ten(a.to_status)}` : `Lập đơn, ${ten(a.to_status)}`
+                ? a.from_status ? `${ten(a.from_status)} sang ${toi}` : `Lập đơn, ${toi}`
                 : a.title;
             const them = [a.detail, a.reason ? `Lý do: ${a.reason}` : null].filter(Boolean).join(". ");
             return (

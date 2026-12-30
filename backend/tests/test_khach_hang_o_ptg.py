@@ -80,7 +80,7 @@ def _phieu(*, created_by: int | None = None) -> int:
                          tong_gia_von=1_000_000, gia_von_don=1000, ktv="KTV", created_by=created_by)
         db.add(p)
         db.flush()
-        db.add(PhieuThanhPhan(phieu_id=p.id, thu_tu=0, ten="Ruột", so_luong=1000,
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), phieu_id=p.id, thu_tu=0, ten="Ruột", so_luong=1000,
                               gia_von_tp=1_000_000, loai_thanh_phan="to_roi"))
         db.commit()
         return p.id
@@ -312,5 +312,6 @@ def test_khong_lap_duoc_bao_gia_tu_phieu_ngoai_pham_vi(client):
 
 import pytest as _pytest  # noqa: E402
 from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+from tests.khach_phieu_fixtures import giay_mau
 
 pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

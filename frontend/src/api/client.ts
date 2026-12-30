@@ -5,6 +5,8 @@
 // Hình dạng kết quả nhập Excel là CHUNG cho mọi màn (13 danh mục + Hồ sơ nhân sự) nên khai một
 // chỗ ở `rebuildCatalog`. `import type` ⇒ TS xoá lúc build, không đẻ vòng import lúc chạy.
 import type { ImportExcelOut } from "./rebuildCatalog";
+import { chuCon, chuConHoa } from "../lib/chuCon";
+import type { TrangThaiPhieu } from "./phieuGiaoHang";
 import { laAnhCanNen, nenNeuLaAnh } from "../lib/anhNen";
 import { cauLoi422 } from "./loi422";
 import { headerApp, trongApp } from "../lib/appVo";
@@ -262,7 +264,7 @@ async function safeDetail(resp: Response): Promise<{ text: string | null; raw: u
       if (ds.length > 0) {
         // Cắt ở 3: một form sai chục ô thì banner dài hơn cả form. Ba cái đầu đủ để biết đi đâu sửa.
         const text =
-          ds.slice(0, 3).join(" · ") + (ds.length > 3 ? ` (+${ds.length - 3} lỗi nữa)` : "");
+          ds.slice(0, 3).join(". ") + (ds.length > 3 ? `. Còn ${ds.length - 3} lỗi nữa` : "");
         return { text, raw: detail };
       }
     }
@@ -448,13 +450,11 @@ export interface AdvanceNotifySummary {
   pending_approval_count: number;
 }
 
-/** Badge Thu mua. Ba số đã lọc theo phạm vi người gọi ở SERVER — FE chỉ việc cộng.
- *  `dot_giao_qua_han` là số CÔNG NỢ: server trả 0 cho người không có `ke_toan:read`, nên đừng
- *  thêm luật che ở đây (hai nơi cùng giữ một luật là hai nơi lệch nhau). */
+/** Badge Thu mua. Ba số đã lọc theo phạm vi người gọi ở SERVER — FE chỉ việc cộng. */
 export interface PurchaseNotifySummary {
   ycmh_cho_lap_phieu: number;
   pmh_bi_tu_choi: number;
-  dot_giao_qua_han: number;
+  pmh_cho_toi_duyet: number;
 }
 
 // Kênh chấm đỏ = khoá module của màn (danh sách ở máy chủ `services/thong_bao_man.py`); tổ SX
@@ -475,6 +475,8 @@ export type QuoteEvent =
   | { type: "danh_muc_doi"; loai: string[] }
   // Có bản ghi mới ở một kênh chấm đỏ thanh bên (tín hiệu TRẦN — hỏi lại tóm tắt).
   | { type: "thong_bao_man"; kenh: string }
+  /** Quy trình duyệt: có lượt gửi, quyết, trả liên quan tới người này. */
+  | { type: "duyet"; loai: string; banGhiIds: string[] }
   // Đơn hàng bán dùng CHUNG kênh hub (bám logic SSE báo giá): quyết định duyệt/đủ cọc gửi riêng
   // người soạn; 'pending_changed' là tín hiệu danh sách chờ đổi → refetch notify-summary theo vai.
   // `order_decision` đã gỡ cùng luồng duyệt đơn đặc thù (backend không publish nữa).
@@ -571,10 +573,8 @@ export type QuoteEvent =
   | { type: "order_sx_hint_changed"; code?: string; order_id: number; is_rush: boolean }
   // Kế hoạch tạo/sửa/xoá lệnh sản xuất → hàng chờ + bước "Sản xuất" ở Đơn hàng cập nhật ngay.
   | { type: "lsx_changed"; order_id: number }
-  // Giao đơn cho người phụ trách (08/11/2026) — đẩy ĐÍCH DANH tới người được giao.
-  | { type: "don_giao_lam_lenh"; codes: string[]; nguoi_giao?: string }
-  // Người giao tạo hộ lệnh của đơn đã giao cho mình — đẩy đích danh tới người được giao.
-  | { type: "lsx_tao_ho"; code: string; so_lenh: number; nguoi_tao?: string }
+  // Giao thẳng từng lệnh (12/2026): `codes` là mã lệnh. Đẩy ĐÍCH DANH tới người được giao.
+  | { type: "lsx_giao"; codes: string[]; nguoi_giao?: string }
   // Thêm/xoá tệp đính kèm của một lệnh — chỉ màn chi tiết đúng lệnh đó tải lại danh sách tệp.
   | { type: "lsx_dinh_kem_changed"; lsx_id: number }
   // Bài ghép tạo/sửa/xoá → hàng chờ ghép + danh sách bài ghép cập nhật ngay (không cần refresh).
@@ -686,10 +686,10 @@ export type QuoteEvent =
       don_vi?: string | null;
       lsx_ma?: string | null;
     }
-  // Thuê gia công (spec 2026-11-13): `tgc_changed` = hàng chờ / đơn / phiếu / trạng thái bước trên
+  // Thuê gia công (spec 2026-11-13): `tgc_changed` = việc thuê gia công hoặc trạng thái bước trên
   // lệnh đổi; `tgc_san_sang_giao` = tổ bước trước vừa bàn giao sang việc thuê gia công (toast người
-  // phụ trách); `tgc_cho_tra_tien_changed` = tab Chờ trả tiền + badge Phiếu chi.
-  | { type: "tgc_changed"; lsx_id?: number | null; lsx_ids?: number[]; don_id?: number | null }
+  // phụ trách); `tgc_cho_tra_tien_changed` = việc chờ trả tiền + badge Phiếu chi.
+  | { type: "tgc_changed"; lsx_id?: number | null; lsx_ids?: number[]; viec_ids?: number[] }
   | {
       type: "tgc_san_sang_giao";
       viec_id?: number | null;
@@ -847,8 +847,6 @@ export const LSX_THIEU_LABELS: Record<string, NhanMa> = {
   // `thieu_nha_gia_cong` GỠ 13/11/2026: lệnh không chọn nhà gia công nữa (màn Thuê gia công lo).
   // Bước cần dụng cụ lưu kho (khuôn bế) mà chưa trỏ con dao nào — cùng danh sách với thiếu bộ phận.
   thieu_khuon: "Có công đoạn cần khuôn mà chưa chọn",
-  // Khuôn đã yêu cầu mua, chưa về kho (12/12/2026): chờ nhập kho khuôn là hết, không ai phải gõ gì.
-  cho_khuon: "Khuôn đang chờ về kho",
   // Bước Máy/Tổ giao cho một tổ chưa khai công việc khoán nào (18/09/2026, spec §5.4): thợ mở bàn
   // tổ ra không có việc nào để ghi mẻ ⇒ cả lệnh đứng ở tổ đó. Thuê ngoài miễn.
   // Hệ số quy đổi nay do server suy, không ai khai — chỉ thiếu NGUỒN của nó mới là lỗi thật.
@@ -856,8 +854,8 @@ export const LSX_THIEU_LABELS: Record<string, NhanMa> = {
   // số trang / trang mỗi tay (KHÔNG dùng con/tờ) — nên lệnh sách thiếu ở chỗ khác lệnh tờ rời.
   thieu_con_tren_to: (dv) =>
     dv.to && dv.tp
-      ? `Chưa khai Con/tờ — có công đoạn đổi ${dv.to} → ${dv.tp}`
-      : "Chưa khai Con/tờ — có công đoạn đổi cách đếm",
+      ? `Chưa khai ${chuConHoa()}/tờ — có công đoạn đổi ${dv.to} → ${dv.tp}`
+      : `Chưa khai ${chuConHoa()}/tờ — có công đoạn đổi cách đếm`,
   thieu_manh_xa: (dv) =>
     dv.toNguyen && dv.to
       ? `Chưa có số mảnh xả — có công đoạn đổi ${dv.toNguyen} → ${dv.to}`
@@ -886,7 +884,7 @@ export const BAI_GHEP_THIEU_LABELS: Record<string, string> = {
   thieu_thanh_vien: "Cần ít nhất 2 lệnh",
   thieu_giay: "Chưa chọn giấy chạy chung",
   thieu_kho_in: "Chưa có khổ tờ in chung",
-  thieu_ups: "Có thành viên chưa khai số con/tờ",
+  get thieu_ups() { return `Có thành viên chưa khai số ${chuCon()}/tờ`; },
   // Chưa gộp bước nào = N lệnh rời, chưa phải bài ghép. Đây là trạng thái MẶC ĐỊNH của bài mới
   // tạo, nên thiếu nhãn là ai mở bài cũng thấy chữ mã trần.
   thieu_buoc_chung: "Chưa gộp bước nào — chọn bước cùng công đoạn ở các lệnh rồi bấm Gộp",
@@ -895,7 +893,7 @@ export const BAI_GHEP_THIEU_LABELS: Record<string, string> = {
   khac_giay: "Giấy của bài lệch giấy đang khai ở một thành viên",
   buoc_chung_thieu_thanh_vien: "Bước dùng chung chưa gộp đủ mọi thành viên trong bài",
   thieu_buoc_chung_tren_giay: "Chưa có bước dùng chung nào nằm trên dòng giấy (điểm toả)",
-  vuot_con_toi_da: "Số con/tờ vượt khả năng khổ tờ ghép",
+  get vuot_con_toi_da() { return `Số ${chuCon()}/tờ vượt khả năng khổ tờ ghép`; },
   vuot_dien_tich: "Diện tích thành phẩm vượt quá tờ ghép",
 };
 
@@ -912,40 +910,7 @@ export const BAI_GHEP_CANH_BAO_LABELS: Record<string, string> = {
   don_huy: "Có lệnh thuộc đơn đã huỷ",
 };
 
-export interface HangChoGhepItem {
-  lsx_id: number; ma: string; ten: string | null;
-  so_luong_dat: number; don_vi_tinh: string | null; so_con: number;
-  han_hoan_thanh_sx: string | null; han_giao_khach: string | null; is_rush: boolean;
-  order_id: number | null; customer_name: string | null;
-  giay_id: number | null; giay_ten: string | null; gsm: number | null;
-  so_mau_a: number | null; so_mau_b: number | null; quy_cach_in: string | null;
-  /** TẬP mã mực mỗi mặt — hai lệnh cùng nhãn "4/1" vẫn có thể khác bộ bản. */
-  muc_a: string[]; muc_b: string[];
-  kho_tp: string | null; kho_in: string | null;
-}
-export interface HangChoGhepOut {
-  items: HangChoGhepItem[];
-  total: number;
-  /** Số lệnh KHỚP MỌI BỘ LỌC nhưng bị giấu vì đang giữ chỗ vật tư.
-   *
-   *  Lệnh đang giữ chỗ không hiện ở hàng chờ ghép — nhưng biến mất im lặng thì người ghép đi tìm
-   *  một mã cụ thể sẽ không phân biệt nổi ba lý do: chưa sẵn sàng · là ruột sách · đang giữ chỗ.
-   *  Chỉ lý do thứ ba là thứ họ tự gỡ được, nên phải nói ra. */
-  so_giu_cho: number;
-}
 
-export interface BaiGhepListItem {
-  id: number; ma: string; trang_thai: BaiGhepTrangThai; so_lsx: number;
-  giay_ten: string | null; kho_in: string | null;
-  so_to_tot: number; tong_to: number; han_in_muon_nhat: string | null; so_canh_bao: number;
-  /** 0 = chưa gộp bước nào ⇒ mới là N lệnh rời, chưa thành bài ghép. Server vẫn luôn trả (schema
-   *  `BaiGhepListItem` có sẵn), chỉ là type này quên khai. */
-  so_buoc_chung: number;
-  /** Giấy phải LĨNH KHO = tờ in + hao lượt chung — khác `so_to_tot` (tờ in). */
-  to_nguyen_can: number;
-  hao_de_xuat: number;
-}
-export interface BaiGhepListOut { items: BaiGhepListItem[]; total: number }
 
 export interface BaiGhepThanhVien {
   thanh_vien_id: number; lsx_id: number; lsx_ma: string | null; lsx_ten: string | null;
@@ -958,8 +923,8 @@ export interface BaiGhepThanhVien {
   nhu_cau_to: number;
   du_to: number;
   phan_giay_to: number; ty_le_giay: number;
-  /** D3: gợi ý con/tờ — tối đa theo khổ (ước lượng) + gợi ý cân sản lượng để giảm dư. 0 = không có. */
-  con_toi_da: number; con_goi_y: number;
+  /** Con/tờ tối đa theo khổ (ước lượng). 0 = không tính được. */
+  con_toi_da: number;
   giay_id: number | null; giay_ten: string | null;
   so_mau_a: number | null; so_mau_b: number | null; quy_cach_in: string | null;
   muc_a: string[]; muc_b: string[];
@@ -985,6 +950,12 @@ export interface BaiGhepSoDoNode {
 }
 /** Một lượt chạy CHUNG — thẻ trải ngang, nhánh tụ vào trái và toả ra phải. */
 export interface BaiGhepSoDoBuocChung {
+  /** Ba nguồn ô chọn, chỉ `/api/lsx/bai-ghep/{id}/so-do` trả. */
+  bo_phan_chon?: { id: number; ten: string; so_nhom: number }[];
+  requires_tooling?: boolean;
+  tooling_types?: string[];
+  khuon_ids?: number[];
+  khuons?: KhuonChonDuoc[];
   /** `id` của bai_ghep_cong_doan — dùng NEO NHÃN (TagPicker). Ổn định như `step_key`. */
   id: number;
   step_key: string; ten: string; nhom: string | null; cong_doan_id: number | null;
@@ -1089,27 +1060,13 @@ export interface BaiGhepSoTo {
   /** T1: hao THẬT đang áp (tôn trọng khai tay/khai 0) + tỷ lệ hao/tốt (cảnh báo makeready nuốt sản lượng). */
   hao_ap_dung: number; ty_le_hao: number;
   /** T4: breakdown hao đề xuất per bước chung — để tooltip "Giấy lĩnh kho" nối tổng với thẻ. */
-  hao_theo_buoc: { ten: string; hao: number }[];
+  hao_theo_buoc: { ten: string; hao: number; don_vi?: string | null }[];
   to_nguyen_can: number; so_buoc_chung: number;
   rows: { thanh_vien_id: number; lsx_id: number; can: number; con: number; co_gop: boolean;
           toa_step_key: string | null;
           nhu_cau_to: number; du_to: number; san_luong_du_kien: number; du: number }[];
 }
 
-/** Kế hoạch của lượt chạy chung. Số lượng/hao/thời lượng KHÔNG có ở đây — chúng là dẫn xuất. */
-export interface BaiGhepBuocChungBody {
-  department_id?: number | null; may_id?: number | null; loai_buoc?: LsxLoaiBuoc;
-  /** Số giờ kế hoạch của lượt chung loại TỔ — số thập phân ≥ 0, để 0 là hợp lệ (mg `0319`). */
-  so_gio_ke_hoach?: number | null;
-  /** Ô DUY NHẤT còn gõ được (2026-08-04): chuẩn bị + tốc độ kế thừa SỐNG từ máy đang gán. */
-  phat_sinh_phut?: number; so_luot_chay?: number;
-  ghi_chu?: string | null;
-  vat_tus?: { vat_tu_id: number; so_luong: number; nguon_so_luong?: string }[];
-}
-/** `step_key → gộp thêm vào được không, không thì vì sao` (kiểm TRƯỚC khi cho bấm Gộp). */
-export interface BaiGhepUngVienGop {
-  ung_vien: Record<string, { gop_duoc: boolean; ly_do: string | null }>;
-}
 export interface BaiGhepDetail {
   id: number; ma: string; trang_thai: BaiGhepTrangThai;
   giay_id: number | null; giay_ten: string | null;
@@ -1127,14 +1084,8 @@ export interface BaiGhepDetail {
   so_to: BaiGhepSoTo;
   thieu: string[]; canh_bao: string[];
 }
-export interface BaiGhepUpdateBody {
-  giay_id?: number | null; kho_in_dai?: number | null; kho_in_rong?: number | null;
-  /** Gửi `null` = xoá khai báo (quay về hao máy đề xuất); gửi `0` = khai "không bù hao". */
-  may_id?: number | null; hao_hut_setup?: number | null; hao_hut_chay?: number | null;
-  ghi_chu?: string | null;
-}
 
-/** Metadata riêng của Bài ghép 2. Các phép tính/routing vẫn dùng chung engine Bài ghép. */
+/** Phần của bài ngoài sơ đồ và số tờ. */
 export interface BaiGhep2Meta {
   ten: string;
   han_hoan_thanh_sx: string | null;
@@ -1144,15 +1095,7 @@ export interface BaiGhep2Meta {
   nguoi_phu_trach_id: number | null;
   nguoi_phu_trach_ten?: string | null;
 }
-export interface BaiGhep2ListItem extends BaiGhepListItem, BaiGhep2Meta {}
-export interface BaiGhep2ListOut { items: BaiGhep2ListItem[]; total: number }
 export interface BaiGhep2Detail extends BaiGhepDetail, BaiGhep2Meta {}
-export interface BaiGhep2UpdateBody extends BaiGhepUpdateBody {
-  ten?: string;
-  is_rush?: boolean;
-  nguoi_phu_trach_id?: number | null;
-}
-export interface BaiGhep2NguoiPhuTrachOption { id: number; ten: string }
 
 export interface BaiGhep2VatTuDong {
   pham_vi: "bai_ghep" | "lsx";
@@ -1171,6 +1114,8 @@ export interface BaiGhep2VatTuNhom {
   hang_id: number;
   hang_ma: string | null;
   hang_ten: string | null;
+  kho_rong?: number;
+  kho_dai?: number;
   don_vi_goc: string | null;
   tong_can: number;
   dong: BaiGhep2VatTuDong[];
@@ -1546,7 +1491,8 @@ export interface SxSlCongDoan {
   san_luong: SxSlTotHong[];
   me: SxSlMe[];
 }
-export interface SxSlKho { dai: number; rong: number }
+/** `cao` chỉ có ở con là hộp. */
+export interface SxSlKho { dai: number; rong: number; cao?: number | null }
 export interface SxSlQuyCach {
   /** Lệnh nhiều giấy ⇒ danh sách tên (cùng ảnh chụp với thẻ quy cách bàn tổ). */
   giay: string | string[] | null;
@@ -1676,6 +1622,8 @@ export interface SxWorkItem {
   khuon_da_tra: boolean;
   /** Yêu cầu xuất / trả khuôn đang mở của việc, hoặc null. */
   khuon_yeu_cau?: { ma: string; loai: "XUAT" | "NHAP"; trang_thai: string } | null;
+  /** Khuôn đã xuất từ kho cho việc này: trả khuôn đòi quyền Kho thay vì Thực hiện lệnh. */
+  khuon_tra_can_kho?: boolean;
   /** Người xem giữ Thực hiện lệnh trên việc này (máy chủ tính theo dòng quyền tổ, mức "Của tôi" chỉ
    *  bật trên việc đang giao cho mình) — nút chạy nhanh trên dòng bảng hiện theo cờ này. */
   chay_duoc: boolean;
@@ -1964,6 +1912,8 @@ export interface SxLotVao {
 }
 export interface SxBatch {
   id: number;
+  /** Lần giao bài ghép tự chia từ lần ghi này (không nằm trong `batch_ids` của lần giao). */
+  ban_giao_toa?: number[];
   bat_dau: string;
   ket_thuc: string;
   /** Ngày làm ghi tay (Sản xuất tại xưởng); null = lần ghi thường. Giờ bắt đầu/kết thúc chỉ là giờ nhập thật. */
@@ -2084,6 +2034,9 @@ export interface SxNguoiThamGiaBatch {
   la_ho_tro?: boolean;
   /** Số riêng người này (chỉ In Hà Phương ghi từng người); null = lần ghi theo số tổng. */
   so_luong?: number | null;
+  /** Số hỏng riêng và mã nhân viên, chỉ có ở lần ghi theo từng người (màn xưởng In Hà Phương). */
+  hong?: number | null;
+  ma?: string | null;
 }
 /** Mã lệnh + tên công đoạn — ghi chú cạnh tên người trong hộp Ghi sản lượng. */
 export interface SxViecNgan { cong_viec_id: number; ma: string | null; ten_cong_doan: string }
@@ -2126,6 +2079,8 @@ export interface SxBanGiao {
   nguon_to?: string | null;
   dich_cong_doan?: string | null;
   dich_to?: string | null;
+  /** Mã lệnh nhận, chỉ có khi việc của bài giao sang bước riêng của từng lệnh. */
+  dich_lsx_ma?: string | null;
   cung_to: boolean;
   so_luong: number;
   don_vi: string;
@@ -2140,9 +2095,21 @@ export interface SxBanGiao {
 }
 /** CHẶNG SAU theo routing lệnh — đích bàn giao hợp lệ duy nhất. Nhiều dòng khi bước sau tách lần
  *  chạy ("lần k/N") hoặc routing rẽ nhánh; rỗng = bước cuối lệnh — không bàn giao, thành phẩm vào kho qua KCS. */
+export interface SxLenhTrongBai {
+  lsx_id: number;
+  lsx_ma: string;
+  ten: string;
+  con: number;
+  can: number;
+  /** Null ở bước chung chưa tách ra từng lệnh. `con_thieu` âm là dư. */
+  da_in: number | null;
+  con_thieu: number | null;
+}
 export interface SxBanGiaoChangSau {
   cong_viec_id: number;
   ten_cong_doan: string;
+  /** Chỉ có ở việc của bài ghép. */
+  lsx_ma?: string | null;
   to_id: number | null;
   to_ten: string | null;
   du_kien_bat_dau: string | null;
@@ -2170,9 +2137,9 @@ export interface SxCongDoanTruoc {
   da_xac_nhan: number;
   cho_xac_nhan: number;
   don_vi_giao: string | null;
-  /** Bước trước thuê gia công đang chờ hàng về: tổ bước này mở hộp Nhận hàng gia công đúng dòng đơn. */
+  /** Bước trước thuê gia công đang chờ hàng về: tổ bước này mở hộp Nhận về của đúng việc đó. */
   gia_cong?: {
-    don_id: number; don_dong_id: number; ma_don: string; nha_cung_cap_ten: string;
+    viec_id: number; don_id: number; don_dong_id: number; ma_don: string; nha_cung_cap_ten: string;
     ngay_hen_ve: string | null; con_ngoai: number; don_vi: string | null;
   } | null;
 }
@@ -2384,6 +2351,12 @@ export interface SxWorkItemChiTiet {
   /** Dải công đoạn đầy đủ của lệnh — khối "Hàng đang tới đâu" ở cột phải ngăn. Rỗng = lệnh một
    *  bước hoặc bài ghép. */
   routing?: SxRoutingBuoc[];
+  /** Việc là điểm tách của bài ghép: mỗi lần ghi tự chia số sang các lệnh trong bài. */
+  chia_sang_lenh?: boolean;
+  /** Chỉ có ở việc của bài ghép. */
+  lenh_trong_bai?: SxLenhTrongBai[] | null;
+  /** Bước cuối tự làm, bản cài không dùng KCS: số còn gửi kho được, đã gửi, kho đã nhận. */
+  nhap_kho?: import("./sanXuatXuong").NhapKhoBuoc | null;
   dai_duoi?: SxDaiDuoi | null;
   /** Báo hỏng còn mở của máy (máy dừng trước, mới trước). Từ chối / sửa xong là rụng khỏi đây. */
   bao_hong_may?: SxBaoHongMay[];
@@ -2423,6 +2396,7 @@ export interface SxWorkItemChiTiet {
 // --- Kết quả các mặt GHI G3/G4 (đủ để cập nhật lạc quan; drawer refetch để lấy chi tiết) ---
 export interface SxKetQuaNhanh {
   lsx_id: number;
+  lsx_ma: string;
   so_luong: number;
   don_vi: string;
   ban_giao_id: number | null;
@@ -2515,6 +2489,8 @@ export interface SxBatchIn {
   nguoi_ids?: number[];
   /** Số từng người `{employee_id: số}` (chỉ In Hà Phương) — `tot` phải bằng tổng. */
   so_luong_nguoi?: Record<number, number>;
+  /** Số hỏng từng người (màn xưởng In Hà Phương) — `hong` phải bằng tổng. */
+  hong_nguoi?: Record<number, number>;
   /** Tuỳ chọn khi ghi `{ma: giá trị}` — thiếu mã là 0. */
   tuy_chon?: Record<string, number>;
   /** Lệnh in AB: mặt máy chạy lần này — bậc giá theo số màu mặt đó. */
@@ -2537,6 +2513,9 @@ export interface SxSuaSoMeIn {
   nguoi_ids?: number[];
   /** Số từng người (chỉ In Hà Phương); gửi thì người làm lấy theo khoá. */
   so_luong_nguoi?: Record<number, number>;
+  /** Hỏng mới và số hỏng từng người (màn xưởng In Hà Phương). */
+  hong?: number;
+  hong_nguoi?: Record<number, number>;
   /** Tuỳ chọn khi ghi; bỏ trống = không đổi. */
   tuy_chon?: Record<string, number>;
 }
@@ -3019,44 +2998,6 @@ export interface SxDongLenhKetQua {
    `piece_leader_bonus_brackets` và cột lương `thuong_to_truong` cũng GỠ 13/09/2026 (mg `0300`). */
 
 
-export interface HangChoItem {
-  order_id: number;
-  order_no: string;
-  customer_name: string | null;
-  sale_name: string | null;
-  delivery_committed_date: string | null;
-  is_rush: boolean;
-  production_note: string | null;
-  san_xuat_released_at: string | null;
-  /** Ngày tạo đơn — cột "Ngày tạo" + mốc kỳ `tao` của hàng chờ. */
-  created_at?: string | null;
-  so_dong: number;
-  so_dong_co_lsx: number;
-  san_pham_tom_tat?: string | null;
-  /** Người phụ trách đơn (08/11/2026); null = Chưa giao. */
-  nguoi_lam_lenh_id?: number | null;
-  nguoi_lam_lenh_ten?: string | null;
-  /** Chưa giao | Đã giao. Đã tạo bao nhiêu lệnh đọc ở `so_dong_co_lsx`/`so_dong`. */
-  trang_thai?: TrangThaiCho;
-  /** Đơn giao cho NGƯỜI XEM mà họ chưa mở lần nào kể từ lần giao — chấm đỏ đầu dòng. */
-  chua_mo?: boolean;
-}
-export type TrangThaiCho = "chua_giao" | "da_giao";
-/** Hai tab dùng chung bảng đơn: `giao` = Hàng chờ tiếp nhận (chỉ người có ô Giao đơn), `tao` = Tạo lệnh. */
-export type CheDoCho = "giao" | "tao";
-export interface HangChoOut {
-  items: HangChoItem[];
-  /** TỔNG đơn còn nợ lệnh trên MÁY CHỦ, không phải số dòng của trang. */
-  total: number;
-  page: number;
-  size: number;
-  /** Người xem có ô Giao đơn — bật cột tick, chip lọc và nút Giao. */
-  la_nguoi_giao?: boolean;
-  /** Số trên chip `tat_ca` / `chua_giao` / `da_giao`, cùng thanh lọc với bảng. */
-  facets?: Record<string, number>;
-  /** Chấm của tab, không theo thanh lọc. */
-  cham?: boolean;
-}
 /** Người phụ trách chọn được ở nút Giao: cùng phòng (kể cả phòng con) với người giao, có Thao tác ở Lệnh SX. */
 export interface NguoiLamLenh {
   id: number;
@@ -3070,60 +3011,6 @@ export interface GiaoDonOut {
   bo_qua: number;
 }
 
-export interface LsxPreviewRouting {
-  thu_tu: number; ten: string; nhom: string | null;
-  /** Cùng bộ mã với `LsxCongDoan.loai_buoc` — thay cờ `thue_ngoai` cũ, để màn "lệnh dự kiến"
-   *  và màn lệnh đã tạo hiển thị giống nhau. */
-  loai_buoc: LsxLoaiBuoc;
-  department_id: number | null; department_ten: string | null;
-  nha_cung_cap: string | null;
-}
-export interface LsxPreviewLine {
-  order_line_id: number;
-  ten: string;
-  so_luong_dat: number;
-  don_vi_tinh: string;
-  phieu_thanh_phan_id: number | null;
-  ptg_ma: string | null;
-  /** Nhãn nhóm — chỉ gom hiển thị; sản xuất vẫn 1 lệnh cho mỗi dòng đơn. */
-  nhom: string | null;
-  // null = chưa tính được (dòng chưa có bài tính giá) → hiện "—", không phải số 0 thật.
-  bu_hao_to: number | null;
-  so_to_ke_hoach: number | null;
-  so_to_nguyen: number | null;
-  so_con: number | null;
-  so_kem: number | null;
-  so_luot: number | null;
-  /** MÃ đơn vị từng chặng dòng giấy của DÒNG NÀY. null = routing không nói tới chặng đó (vd không
-   *  có bước xả giấy) ⇒ dùng nhãn mặc định. Tên lấy bằng `tenDonVi(ma)`. */
-  don_vi_to: string | null;
-  don_vi_to_nguyen: string | null;
-  don_vi_tp: string | null;
-  don_vi_tay: string | null;
-  routing: LsxPreviewRouting[];
-  quy_cach: Record<string, unknown> | null;
-  /** SL lúc tính giá KHÁC SL đơn (cảnh báo mềm — số dùng thật là của đơn). */
-  sl_ptg: number | null;
-  lsx_id: number | null;
-  lsx_ma: string | null;
-  /** Kho đang có bao nhiêu sản phẩm bán này của khách (tồn của mã trừ phần đơn khác đang giữ).
-   *  Ruột và bìa cùng cuốn mang cùng số; đơn vị là `ton_dvt` của cụm. Thiếu = khách chưa có mã. */
-  ton_san?: number | null;
-  ton_dvt?: string | null;
-}
-export interface LsxPreviewOut {
-  order_id: number;
-  order_no: string;
-  customer_name: string | null;
-  sale_name: string | null;
-  delivery_committed_date: string | null;
-  is_rush: boolean;
-  production_note: string | null;
-  /** Người phụ trách đơn — đầu ngăn ghi "Người phụ trách: X" khi X không phải người xem. */
-  nguoi_lam_lenh_id?: number | null;
-  nguoi_lam_lenh_ten?: string | null;
-  lines: LsxPreviewLine[];
-}
 
 /** Một bộ phận người lập lệnh chọn được cho bước — `so_nhom` = số nhóm của bộ phận làm được công đoạn. */
 export interface LsxBoPhanChon { id: number; ten: string; so_nhom: number }
@@ -3210,6 +3097,8 @@ export interface LsxCongDoan {
   /** Số ĐÚNG RA phải là theo danh mục HIỆN TẠI, chỉ có khi KHÁC số đã lưu. null = không lệch.
    *  Lệnh là ảnh chụp nên server không tự đè — màn gạch số cũ rồi mời bấm Lưu. */
   so_luong_vao_moi: number | null;
+  /** Lệnh trong bài ghép: số tờ vào mà định mức vật tư của bước đang tính theo. */
+  sl_vao_bai?: number | null;
   so_luong_ra_moi: number | null;
 }
 export interface LsxCongDoanBody {
@@ -3301,8 +3190,6 @@ export interface LsxXemTruocRoutingRow {
 /* `LsxDauViecOption` GỠ 18/09/2026 (mg `0320`) cùng ô "Đầu việc thợ làm" của bước và endpoint
    `dau-viec-options`. */
 export interface LsxListItem {
-  /** Lệnh đang chờ khuôn đã yêu cầu mua về kho (12/12/2026). */
-  cho_khuon?: boolean;
   id: number; ma: string; loai: string; ten: string; trang_thai: LsxTrangThai;
   /** Nhãn nhóm của dòng đơn — cho biết lệnh "Bìa" thuộc "Catalogue A4 - 32 trang". */
   nhom: string | null;
@@ -3444,8 +3331,6 @@ export interface LsxDetail {
   /** Mã CHẶN nút "Sẵn sàng lập kế hoạch" (dịch bằng `LSX_THIEU_LABELS`). Rổ cảnh báo mềm
    *  `canh_bao` đã gỡ cả hai đầu 25/08/2026 — không màn nào hiện nó. */
   thieu: string[];
-  /** Khuôn đã yêu cầu mua, chưa về kho — lệnh đứng ở "Chờ khuôn" (12/12/2026). */
-  cho_khuon?: boolean;
   /** Mã thiếu cấp BƯỚC → id các bước dính — màn lệnh gọi đích danh bước nào chặn nút Sẵn sàng. */
   thieu_buoc?: Record<string, number[]>;
   lead_time: LsxLeadTime | null;
@@ -3506,6 +3391,8 @@ export interface LsxBaiGhep {
   may_id: number | null; may_ten: string | null;
   giay_id: number | null; kho_in_dai: number | null; kho_in_rong: number | null;
   so_con_tren_to: number;
+  /** Số tờ tốt cả bài cần (`so_to_tot`) và số tờ vào máy gồm hao (`tong_to`). Thiếu ở bản máy chủ cũ. */
+  so_to_tot?: number; tong_to?: number; to_nguyen_can?: number;
   /** `lsx_step_key → bước chung đang ĐÈ lên nó`. Màn lệnh phải nói được CẢ HAI số ("bài cấp
    *  1.480 tờ · phần lệnh này 987 tờ"), không thì người sửa máy ở đây mà không biết máy thật
    *  nằm ở bài. Không còn `buoc_in_step_key`: bài gộp cả CTP/cán/bế, không riêng bước in. */
@@ -3520,7 +3407,7 @@ export interface LsxUpdateBody {
   so_to_ke_hoach?: number; so_to_nguyen?: number; so_con?: number;
   is_rush?: boolean;
   may_id?: number | null;
-  nguoi_phu_trach_id?: number | null; ghi_chu?: string | null;
+  ghi_chu?: string | null;
   quy_cach?: LsxQuyCachBody;
 }
 /** THÔNG SỐ (nguyên nhân) kế hoạch sửa được trên lệnh. HỆ QUẢ — số kẽm, số lượt, số mảnh xả,
@@ -3599,10 +3486,12 @@ export interface KhbpViec {
   version: number;
   lsx_id: number | null;
   lsx_ma: string | null;
+  /** Tên hàng của lệnh; việc của bài ghép thì là mã các lệnh trong bài. */
   lsx_ten: string | null;
   bai_ghep_id: number | null;
   bai_ghep_ma: string | null;
   khach_hang: string | null;
+  /** Hạn giao của lệnh; việc của bài ghép thì là hạn gần nhất trong các lệnh. */
   han_giao: string | null;
   ten_cong_doan: string;
   nhom_cong_doan: string | null;
@@ -3618,8 +3507,10 @@ export interface KhbpViec {
   /** Ghi chú kế hoạch đang có (việc vừa rút về thì hộp Giao điền sẵn). */
   ghi_chu_ke_hoach?: string | null;
   may_id: number | null;
-  /** Máy theo báo giá (máy in của bài tính giá) — chạy máy khác phải có lý do. */
+  /** Máy gợi ý của bước (máy bài ghép đã chọn, hoặc máy ghi ở lệnh) — chạy máy khác phải có lý do. */
   may_goi_y_id: number | null;
+  /** Máy gợi ý lấy từ đâu: bước của bài ghép hay bước của lệnh. Thiếu ở bản máy chủ cũ = lệnh. */
+  may_goi_y_nguon?: "bai_ghep" | "lenh";
   /** Nhóm đang làm (chỉ có khi đã giao). */
   department_id: number | null;
   department_ten: string | null;
@@ -3798,6 +3689,8 @@ export interface ModuleDef {
    *  khoá + hover cảnh báo đúng mấy ô đó. Mặc định coi mọi ô còn sống: thà để thừa một ô vô hại
    *  còn hơn khoá nhầm một ô đang dùng. */
   viec_chet?: string[];
+  /** Cột Thêm / Sửa / Xóa máy chủ thật sự gác ở màn này — công tắc Thao tác chỉ xét những cột đó. */
+  viec_ghi?: string[];
   key: string;
   label: string;
   /** Dòng quyền THEO TỔ (`to_sx_<id>`, mg 0302): phòng ban mà dòng gắn vào + cấp trong cây khối
@@ -4055,6 +3948,8 @@ export interface ModuleCapability {
   can_warehouse?: boolean;
   /** Chỉ dòng tổ có cờ KCS (mg 0382) — Đóng lệnh thiếu. */
   can_close_short?: boolean;
+  /** Chỉ dòng Tính giá (mg 0554) — Xem tổng giá vốn. */
+  can_view_cost_total?: boolean;
   /** cham_cong (mg 0194) — MỘT Ô = MỘT TAB. Xem `PermissionMatrix` để biết ô nào mở tab nào. */
   can_view_timesheet?: boolean;
   can_approve_late_early?: boolean;
@@ -4086,6 +3981,17 @@ export interface Role {
   id: number;
   name: string;
   department_id: number;
+}
+
+export interface TaiKhoanCoChua {
+  co_so_tai_khoan: boolean;
+  co_ngan_hang: boolean;
+}
+
+/** Bước duyệt mà một vai là nguồn, theo bản luồng đang chạy. */
+export interface VaiDuyet {
+  dong: { loai: string; tenLoai: string; buoc: string }[];
+  coTruongNguoiGui: boolean;
 }
 
 export interface PermissionRow {
@@ -4139,6 +4045,8 @@ export interface PermissionRow {
   can_warehouse?: boolean;
   /** Chỉ dòng tổ có cờ KCS (mg 0382) — Đóng lệnh thiếu. */
   can_close_short?: boolean;
+  /** Chỉ dòng Tính giá (mg 0554) — Xem tổng giá vốn. */
+  can_view_cost_total?: boolean;
   /** cham_cong (mg 0194) — MỘT Ô = MỘT TAB. Xem `PermissionMatrix` để biết ô nào mở tab nào. */
   can_view_timesheet?: boolean;
   can_approve_late_early?: boolean;
@@ -4670,6 +4578,7 @@ export interface TinhGiaComponentMeta {
   idx: number;
   name: string;
   gia_von_tp: number;
+  co_giay?: boolean; // false = tiền giấy của sản phẩm ra 0đ (ảnh chụp cũ không có khoá này)
   so_luong: number; // SL dùng cho sản phẩm này (0 = lấy SL mặc định phiếu)
   gia_von_don: number; // giá vốn / SL của sản phẩm này (đơn giá riêng)
   con: number; // ④ con/tờ engine chốt
@@ -4796,8 +4705,11 @@ export interface PhieuTinhGiaListItem {
   /** Σ SL CÁC SẢN PHẨM bên trong phiếu (BE tính lại) — không phải ô SL mặc định ở đầu phiếu.
    *  Đây là số mà `gia_von_don` đang chia, nên SL × giá vốn/đơn = tổng giá vốn. */
   so_luong: number;
-  gia_von_don: number;
-  tong_gia_von: number;
+  /** null = vai không có ô "Xem tổng giá vốn". */
+  gia_von_don: number | null;
+  tong_gia_von: number | null;
+  /** Phiếu đã ra giá chưa; nhãn trạng thái đọc cờ này vì số tiền có thể bị che. */
+  da_tinh?: boolean;
   ktv: string | null;
   so_thanh_phan: number;
   /** Tên các sản phẩm BÊN TRONG phiếu, đúng thứ tự khai. Cột "Sản phẩm" rơi về đây khi ô tên ở
@@ -4816,7 +4728,7 @@ export interface PhieuTinhGiaListOut {
   items: PhieuTinhGiaListItem[];
   total: number;
   /** Σ tổng giá vốn của mọi dòng khớp bộ lọc — dòng "Cộng" cuối bảng. */
-  tong_gia_von?: number;
+  tong_gia_von?: number | null;
 }
 /** Đếm cho thanh tab — độc lập trang/tìm kiếm hiện tại. */
 export interface PhieuTinhGiaStatsOut {
@@ -4976,8 +4888,10 @@ export interface PhieuTinhGiaOut {
   ten_san_pham: string;
   kho_thanh_pham: string | null;
   so_luong: number;
-  tong_gia_von: number;
-  gia_von_don: number;
+  /** null = vai không có ô "Xem tổng giá vốn". Vai có Thao tác mà thiếu "Xem chi tiết giá vốn" vẫn nhận
+   *  `result`, nhưng chỉ còn số tờ, số con, định mức vật tư — không số tiền nào. */
+  tong_gia_von: number | null;
+  gia_von_don: number | null;
   result: TinhGiaPreviewOut | null;
   warnings: string[] | null;
   /** CHỈ có ở bản RÚT GỌN (vai thiếu `tinh_gia_thanh:view_cost`): tên + tổng tiền từng rổ, không
@@ -5169,6 +5083,10 @@ export interface PhieuTinhGiaKhachHangPatch {
 export interface QuotationRow {
   id: number;
   code: string;
+  /** Nháp vì người duyệt trả lại, chưa trình lại. */
+  bi_tra_lai?: boolean;
+  /** "Từ chối" do người duyệt, không phải khách từ chối. */
+  bi_tu_choi?: boolean;
   version: number;
   customer_id: number | null;
   customer_name: string | null;
@@ -5179,11 +5097,13 @@ export interface QuotationRow {
   version_count?: number;
   sent_at?: string | null;
   margin_percent?: number | null;
+  /** Báo giá thương mại có hàng chưa có giá vốn nên không tính Lãi. */
+  thieu_gia_von?: boolean;
   product_summary?: string | null;
   updated_at?: string | null;
   salesperson_name?: string | null;
   created_at?: string | null;
-  /** Cột "Người duyệt": `cho` (nguoi = ai có thể duyệt, luc = lúc trình), `da_duyet` / `tu_choi`
+  /** Cột "Người duyệt": `cho` (nguoi = ai đang giữ việc duyệt, luc = lúc trình), `da_duyet` / `tu_choi`
    *  (nguoi = người quyết, luc = lúc quyết), `khong_can` (báo giá thường). null = để trống. */
   duyet?: {
     trang_thai: "cho" | "da_duyet" | "tu_choi" | "khong_can";
@@ -5315,6 +5235,8 @@ export interface QuoteAttachment {
 export interface QuotationDetail {
   id: number;
   code: string;
+  bi_tra_lai?: boolean;
+  bi_tu_choi?: boolean;
   version: number;
   customer_id: number | null;
   customer: CustomerDisplay | null;
@@ -6215,6 +6137,8 @@ export interface AttendanceNotify {
   unseen_shift_changes: number;
   /** Số máy chấm công đang chờ duyệt trong phạm vi người xem (0 nếu không có ô Duyệt). */
   may_cham_cho_duyet?: number;
+  /** Số yêu cầu chỉnh công đang chờ chính người này duyệt (cùng nguồn với Công việc). */
+  chinh_cong_cho_toi?: number;
 }
 
 // --- Nghỉ phép (leave) ---
@@ -6244,6 +6168,8 @@ export interface OvertimeRequest {
   id: number;
   employee_id: number;
   employee_name: string | null;
+  /** Máy chủ trả false khi mở đơn của người khác. */
+  cua_toi?: boolean;
   work_date: string;
   from_minute: number;
   to_minute: number;
@@ -6308,6 +6234,8 @@ export interface LateEarlyRequest {
   id: number;
   employee_id: number;
   employee_name: string | null;
+  /** Máy chủ trả false khi mở đơn của người khác. */
+  cua_toi?: boolean;
   work_date: string;
   from_minute: number;
   to_minute: number;
@@ -6364,6 +6292,8 @@ export interface LeaveRequest {
   id: number;
   employee_id: number;
   employee_name: string | null;
+  /** Máy chủ trả false khi mở đơn của người khác. */
+  cua_toi?: boolean;
   leave_type_id: number | null;
   leave_type_name: string | null;
   is_paid: boolean | null;
@@ -6382,6 +6312,8 @@ export interface LeaveRequest {
   yeu_cau_huy?: YeuCauHuy | null;
   /** false = người đang xem không duyệt được (đơn của chính mình, phạm vi khác Tất cả). */
   duyet_duoc?: boolean | null;
+  /** Chỉ ở "Đơn của tôi": rút được theo Quy trình duyệt (mình gửi, chưa ai quyết). */
+  rut_duoc?: boolean;
 }
 
 /** Yêu cầu HỦY đơn nghỉ / phiếu tăng ca ĐÃ DUYỆT (chủ chốt 23/09/2026): người lao động chỉ XIN,
@@ -7307,6 +7239,8 @@ export interface TamUngDanhSach {
   ids_tab: number[];
   /** Id mọi phiếu khớp lọc của tab, mọi trang. */
   ids_loc: number[];
+  /** Phiếu đang chờ chính người xem quyết. */
+  ids_cho_toi?: number[];
 }
 /** Một kỳ NLĐ tra lại được. CHỈ nhãn tháng — không kèm tiền. */
 export interface KyXemDuoc {
@@ -7682,6 +7616,9 @@ export interface AdjustRequest {
   check_type: string;
   suggested_time: string | null;
   suggested_next_day?: boolean;
+  /** Giờ của lượt chấm bù đã ghi khi duyệt. */
+  logged_time?: string | null;
+  logged_next_day?: boolean;
   reason: string;
   fault_party: string | null;
   status: string;            // pending | approved | rejected | cancelled
@@ -7877,8 +7814,6 @@ export interface SupplierRow {
   /** ĐỊNH MỨC = số NGÀY cho nợ kể từ ngày giao. `0` = trả ngay · `null` = CHƯA ĐẶT hạn (đợt giao
       của NCC này không vào cột Quá hạn). Hai thứ khác nhau, đừng ép null thành 0. */
   credit_days: number | null;
-  /** Nhà làm khuôn (12/12/2026): khuôn chỉ mua của nhà có cờ này, giấy và vật tư chỉ mua của nhà không tick. */
-  lam_khuon: boolean;
   /** Cách tính hạn trả (16/10/2026, thuộc NCC): `null` = từ ngày hoá đơn · 1–31 = chốt công nợ
    *  hằng tháng ngày đó (31 = cuối tháng). Sửa chỉ áp cho đợt giao ghi từ đó. */
   debt_cutoff_day: number | null;
@@ -7904,13 +7839,6 @@ export interface SupplierRow {
   late_count: number;
   /** Trễ trung bình tính TRÊN CÁC ĐƠN TRỄ. `null` = chưa trễ đơn nào. */
   avg_late_days: number | null;
-}
-
-export interface SupplierItemCatalogRow {
-  item_name: string;
-  unit: string;
-  supplier_count: number;
-  min_unit_price: number;
 }
 
 /** Một mặt hàng ĐỌC ĐƯỢC từ file Excel — chưa vào DB, mới chỉ nạp vào form. */
@@ -7954,7 +7882,6 @@ export interface SupplierInput {
   credit_days?: number | null;
   /** Ngày chốt công nợ hằng tháng 1–31 (31 = cuối tháng) · `null` = tính từ ngày hoá đơn. */
   debt_cutoff_day?: number | null;
-  lam_khuon?: boolean;
   status?: SupplierStatus;
   note?: string | null;
   items?: SupplierItemInput[];
@@ -8762,20 +8689,6 @@ export interface ReceivableReceiptRow {
   so_dong?: number;
 }
 
-export interface SalesInvoiceInput {
-  order_id: number;
-  invoice_symbol: string;
-  invoice_number: string;
-  invoice_date: string;
-  /** Lượt giao khách đã nhận mà hóa đơn lập cho — máy chủ bắt buộc (mg 0402). Đơn thương mại gửi
-   *  `luot_xuat_tm_id` thay vào. */
-  delivery_trip_id?: number;
-  /** Đơn thương mại (chỉ In Hà Phương): lượt xuất đã xuất mà hoá đơn lập cho. */
-  luot_xuat_tm_id?: number;
-  /** Bỏ trống = toàn bộ hàng đã giao của lượt chưa ghi hóa đơn. */
-  amount_vnd?: number | null;
-}
-
 export interface SalesInvoiceRow {
   /** Mã nội bộ của chứng từ (HDB… hoặc HDM…). */
   ma?: string | null;
@@ -8993,6 +8906,7 @@ export interface PurchaseRequestLineOut {
   id: number;
   item_name: string;
   unit: string;
+  unit_label?: string | null;
   quantity: number;
   /** `null` = chưa khai lúc nhận hàng ⇒ hiểu là nhận đủ `quantity`. */
   received_quantity: number | null;
@@ -9036,6 +8950,7 @@ export interface LineFulfilment {
   purchase_request_id: number;
   purchase_code: string;
   purchase_status: PurchaseRequestStatus;
+  bi_tu_choi?: boolean;
   supplier_name: string | null;
   ordered_quantity: number;
   ordered_unit: string;
@@ -9105,6 +9020,7 @@ export interface DepartmentRequestPurchaseRow {
   id: number;
   code: string;
   status: PurchaseRequestStatus;
+  bi_tu_choi?: boolean;
   supplier_name: string | null;
 }
 
@@ -9297,8 +9213,14 @@ export interface SupplierCredit {
 
 export interface PurchaseRequestRow {
   id: number;
+  /** Trạng thái "rejected" vì người duyệt từ chối (không phải trả lại để sửa). */
+  bi_tu_choi?: boolean;
   code: string;
   status: PurchaseRequestStatus;
+  /** Chờ duyệt mà không có lượt duyệt nào chạy: không ai quyết được, người lập rút về nháp. */
+  ket_duyet?: boolean;
+  /** Máy chủ cho người đang xem huỷ đơn này. */
+  duoc_huy?: boolean;
   supplier_id: number | null;
   supplier_name: string | null;
   /** Các loại mua có trong đơn (đơn gom nhiều yêu cầu có thể trộn) + lệnh gộp của mọi dòng. */
@@ -10072,7 +9994,6 @@ export interface OrderLineOut {
   chiet_khau?: number | null;
   /** Tiền kê nằm trong `line_total` (giá bán sau kê) — chi lại sau khi khách trả đủ. null = đơn cũ. */
   ke_gia?: number | null;
-  cost_snapshot: number | null;
   phieu_thanh_phan_id: number | null;
   /** Mã thành phẩm của khách (TP-xxxxx) mà dòng sinh ra lúc chốt đơn; chưa chốt thì null. */
   ma_thanh_pham?: string | null;
@@ -10229,6 +10150,8 @@ export interface LenhMon {
   kieu: "xuong" | "mot_phan" | "tron_goi";
   buoc: string | null;
   pct: number | null;
+  /** Chưa xuống xưởng và chưa ai phụ trách. */
+  chua_giao?: boolean;
   gia_cong: GiaCongMon | null;
 }
 
@@ -10261,6 +10184,8 @@ export interface OrderListOut {
   tong_coc?: number;
 }
 export interface OrderDetail extends OrderRow {
+  /** Chỉ có sau lúc huỷ: lệnh nào còn nằm lại xưởng và phải làm gì với nó. */
+  canh_bao_huy?: string[];
   /** Người liên hệ của khách cho đơn (chép từ báo giá; đơn thương mại chọn tay). */
   contact_id?: number | null;
   contact_name?: string | null;
@@ -10276,8 +10201,6 @@ export interface OrderDetail extends OrderRow {
   production_note: string | null;
   vat_pct_estimate: number;
   lines: OrderLineOut[];
-  order_cost: number | null;
-  margin_pct: number | null;
   cancel_reason: string | null;
   cancel_fault: string | null;
   deposits: OrderDepositReceipt[];   // V5: phiếu thu cọc THẬT (PaymentReceipt nguồn đơn)
@@ -10433,8 +10356,15 @@ export interface KhuonCuaBuoc {
   loai: string | null;
   dai_cm: number | null;
   rong_cm: number | null;
-  /** Đã yêu cầu mua, chưa về kho (12/12/2026). */
-  cho_ve_kho?: boolean;
+}
+
+/** Khuôn làm mới cho một bước của lệnh. Khách do máy chủ lấy từ lệnh. */
+export interface KhuonMoiInput {
+  buoc_id: number;
+  ten: string;
+  loai: string;
+  dai_cm?: number | null;
+  rong_cm?: number | null;
 }
 
 /** Khuôn sale định làm mới, chép từ phiếu tính giá (không chứa tiền). */
@@ -10669,6 +10599,8 @@ export interface StockRequest {
   loai: StockRequestKind;
   nguoi_tao_id: number;
   nguoi_tao_ten: string | null;
+  /** Chỉ đề nghị xuất của phiếu giao hàng: người nhận ghi trên phiếu giao. */
+  nguoi_giao_nhan?: string | null;
   bo_phan_id: number | null;
   bo_phan_ten: string | null;
   kho_id: number | null;
@@ -10706,7 +10638,10 @@ export interface StockRequest {
   delivery_trip_id?: number | null;
   giao_luot_ma?: string | null;
   giao_yeu_cau_ma?: string | null;
-  giao_don_ma?: string | null;
+  giao_don_mas?: string[];
+  /** Phiếu giao hàng sinh ra yêu cầu (xuất, khách trả). Máy chủ cũ chưa trả thì vắng. */
+  phieu_giao_hang_id?: number | null;
+  phieu_giao_hang_ma?: string | null;
   /** Khối "Giao hàng" ở ngăn đề nghị bên kho: khách, xe, tài xế tới lấy hàng. */
   giao_khach_ten?: string | null;
   giao_xe_bien_so?: string | null;
@@ -11863,6 +11798,7 @@ export interface LenhSxRoutingNode {
   la_buoc_ghep: boolean;
   /** Mã bài ghép đang phủ bước — có thì loại/tổ/nhà gia công là của BƯỚC CHUNG. */
   bai_ghep_ma?: string | null;
+  bai_ghep_id?: number | null;
   la_buoc_hien_tai: boolean;
   /** `released` | `running` | `paused` | `completed`; `null` = bước chưa có công việc. */
   trang_thai: string | null;
@@ -12134,7 +12070,7 @@ export interface LenhSxNganOut {
   kho: LenhSxKho;
   phien_ban: number | null;
   /** Lệnh gia công trọn gói ⇒ ngăn bày MỘT bước mang tên nhà gia công. */
-  tron_goi: { nha_cung_cap: string | null; xong: boolean } | null;
+  tron_goi: { nha_cung_cap: string | null; xong: boolean; da_nhan?: number; don_vi_ten?: string | null } | null;
   /** KCS cuối của THÀNH PHẨM — cấp nhóm như `kho` (lệnh Bìa đọc được KCS cuối nằm ở lệnh Ruột).
    *  `so_lan = 0` ⇒ chưa kiểm. */
   kcs_cuoi: { so_lan: number; nhan: number; dat: number; khong_dat: number };
@@ -12163,6 +12099,8 @@ export type TdsxNhomMon = "vuong" | "dang" | "chua" | "kho" | "giao";
 export interface TdsxMonTomTat {
   ten: string | null;
   o: string;
+  /** Lệnh có rồi mà chưa ai phụ trách. */
+  chua_giao?: boolean;
   nhom: TdsxNhomMon;
   dat: number;
   don_vi: string | null;
@@ -12239,6 +12177,7 @@ export interface TdsxLenhCuaMon {
   xong: boolean;
   co: string[];
   da_xuong: boolean;
+  chua_giao?: boolean;
   tron_goi: boolean;
   nha_gia_cong: string | null;
   buoc: string | null;
@@ -12258,6 +12197,8 @@ export interface TdsxMon {
   dat: number;
   don_vi: string | null;
   o: string;
+  /** Lệnh có rồi mà chưa ai phụ trách. */
+  chua_giao?: boolean;
   nhom: TdsxNhomMon;
   co: string[];
   kho_da_nhan: number;
@@ -12938,7 +12879,7 @@ export interface NoiQuyRecord {
 /** Gọi một endpoint trả nhị phân, tự làm mới token khi 401. Tách khỏi `blobUrl` để chỗ cần ĐỌC
  *  THÊM header của response (vd. `blobUrlComTen` đọc `Content-Disposition`) không phải chép lại
  *  logic retry 401 lần thứ hai. */
-async function fetchNhiPhan(path: string, token: string): Promise<Response> {
+export async function fetchNhiPhan(path: string, token: string): Promise<Response> {
   const doFetch = (bearer: string) =>
     fetch(`${BASE_URL}${path}`, {
       credentials: "include",
@@ -13286,8 +13227,8 @@ export const api = {
    *  thành viên một phòng ban "Tổ KCS" (mg 0306) — không phải ô quyền của vai. */
   myAccess(
     token: string,
-  ): Promise<{ modules: string[]; permissions: ModuleCapability[]; phan_he_tat?: string[] }> {
-    return authed<{ modules: string[]; permissions: ModuleCapability[]; phan_he_tat?: string[] }>(
+  ): Promise<{ modules: string[]; permissions: ModuleCapability[]; phan_he_tat?: string[]; chu_bat?: boolean }> {
+    return authed<{ modules: string[]; permissions: ModuleCapability[]; phan_he_tat?: string[]; chu_bat?: boolean }>(
       "/api/auth/permissions",
       token,
     );
@@ -13580,6 +13521,9 @@ export const api = {
           department_id: opts?.departmentId ?? null,
         }),
       });
+    },
+    vaiDuyet(token: string, roleId: number): Promise<VaiDuyet> {
+      return authed<VaiDuyet>(`/api/roles/${roleId}/duyet`, token);
     },
     permissions(token: string, roleId: number): Promise<PermissionRow[]> {
       return authed<PermissionRow[]>(`/api/roles/${roleId}/permissions`, token);
@@ -14117,6 +14061,16 @@ export const api = {
       return authed<EmployeeCreateOut>("/api/employees", token, {
         method: "POST",
         body: JSON.stringify(ngayRongThanhNull(input, NGAY_HO_SO)),
+      });
+    },
+    /** Chỉ bản tắt lương: hồ sơ đã có số tài khoản, ngân hàng chưa. Không trả số. */
+    taiKhoan(token: string, id: number): Promise<TaiKhoanCoChua> {
+      return authed<TaiKhoanCoChua>(`/api/employees/${id}/tai-khoan`, token);
+    },
+    doiTaiKhoan(token: string, id: number, moi: { bank_account: string; bank_name: string }): Promise<TaiKhoanCoChua> {
+      return authed<TaiKhoanCoChua>(`/api/employees/${id}/tai-khoan`, token, {
+        method: "PUT",
+        body: JSON.stringify(moi),
       });
     },
     update(token: string, id: number, input: EmployeeInput): Promise<EmployeeUpdateOut> {
@@ -15177,10 +15131,6 @@ export const api = {
     createRequest(token: string, input: DeliveryRequestInput): Promise<DeliveryRequest> {
       return authed<DeliveryRequest>("/api/giao-hang/requests", token, { method: "POST", body: JSON.stringify(input) });
     },
-    /** Xuất hàng ở đơn bán — chỉ bản cài TẮT giao hàng (docs/prd-tat-phan-he-theo-ban-cai.md). */
-    xuatHang(token: string, input: DeliveryRequestInput & { ghi_chu?: string | null }): Promise<{ request_code: string; phieu_kho: string | null }> {
-      return authed("/api/giao-hang/xuat-hang", token, { method: "POST", body: JSON.stringify(input) });
-    },
     updateRequest(token: string, id: number, input: Partial<DeliveryRequestInput>): Promise<DeliveryRequest> {
       return authed<DeliveryRequest>(`/api/giao-hang/requests/${id}`, token, { method: "PUT", body: JSON.stringify(input) });
     },
@@ -15453,62 +15403,12 @@ export const api = {
 
   // --- Lệnh sản xuất (LSX) — bàn Kế hoạch sản xuất ---------------------------
   lsx: {
-    /** Đơn Sale đã "Chuyển xuống sản xuất" mà còn dòng chưa lên lệnh. */
-    hangCho(
-      token: string,
-      params: { page?: number; size?: number; chiDem?: boolean; loc?: ThamSoLoc } = {},
-    ): Promise<HangChoOut> {
-      const qs = new URLSearchParams();
-      if (params.page) qs.set("page", String(params.page));
-      if (params.size) qs.set("size", String(params.size));
-      // Badge chỉ cần `total` — máy chủ bỏ qua bước dựng trang, `items` về rỗng.
-      if (params.chiDem) qs.set("chi_dem", "true");
-      // Thanh lọc (06/10/2026): `customer_id`, `tu_ngay`/`den_ngay`/`moc` (tao | chuyen); 08/11/2026
-      // thêm `che_do` (giao | tao), `trang_thai`, `nguoi_phu_trach_id`.
-      ganThamSoLoc(qs, params.loc);
-      const suffix = qs.toString() ? `?${qs.toString()}` : "";
-      return authed<HangChoOut>(`/api/lsx/hang-cho${suffix}`, token);
-    },
-    /** Ô "Khách hàng" của thanh lọc hàng chờ — khách đang có đơn trong tab, kèm số đơn. */
-    hangChoKhachLoc(token: string, cheDo: CheDoCho): Promise<LuaChonLoc[]> {
-      return authed<LuaChonLoc[]>(`/api/lsx/hang-cho/khach-loc?che_do=${cheDo}`, token);
-    },
-    /** Ô "Người phụ trách" của thanh lọc hàng chờ — người đang có đơn trong tab, kèm số đơn. */
-    hangChoPhuTrachLoc(token: string, cheDo: CheDoCho): Promise<LuaChonLoc[]> {
-      return authed<LuaChonLoc[]>(`/api/lsx/hang-cho/phu-trach-loc?che_do=${cheDo}`, token);
-    },
-    /** Chấm của hai tab Hàng chờ tiếp nhận / Tạo lệnh — không theo thanh lọc. */
-    hangChoCham(token: string): Promise<{ giao: boolean; tao: boolean }> {
-      return authed<{ giao: boolean; tao: boolean }>("/api/lsx/hang-cho/cham", token);
-    },
-    /** Người chọn được ở nút Giao (chỉ người có ô Giao đơn). */
-    nguoiLamLenh(token: string): Promise<NguoiLamLenh[]> {
-      return authed<NguoiLamLenh[]>("/api/lsx/hang-cho/nguoi-lam-lenh", token);
-    },
-    /** Giao (hoặc giao lại) các đơn đã tick cho MỘT người phụ trách. */
-    giaoDon(token: string, orderIds: number[], nguoiNhanId: number): Promise<GiaoDonOut> {
-      return authed<GiaoDonOut>("/api/lsx/hang-cho/giao", token, {
-        method: "POST",
-        body: JSON.stringify({ order_ids: orderIds, nguoi_nhan_id: nguoiNhanId }),
-      });
-    },
     /** Ô "Khách hàng" / "Đơn hàng" của thanh lọc bảng lệnh — trong phạm vi, kèm số lệnh. */
     khachLoc(token: string): Promise<LuaChonLoc[]> {
       return authed<LuaChonLoc[]>("/api/lsx/khach-loc", token);
     },
     donLoc(token: string): Promise<LuaChonLoc[]> {
       return authed<LuaChonLoc[]>("/api/lsx/don-loc", token);
-    },
-    /** Danh sách lệnh DỰ KIẾN của 1 đơn — dẫn xuất tại chỗ, chưa ghi DB. */
-    preview(token: string, orderId: number): Promise<LsxPreviewOut> {
-      return authed<LsxPreviewOut>(`/api/lsx/preview/${orderId}`, token);
-    },
-    /** Xác nhận tạo lệnh cho các dòng đã tick. */
-    tao(token: string, orderId: number, orderLineIds: number[]): Promise<LsxListOut> {
-      return authed<LsxListOut>(`/api/lsx/tao/${orderId}`, token, {
-        method: "POST",
-        body: JSON.stringify({ order_line_ids: orderLineIds }),
-      });
     },
     list(
       token: string,
@@ -15563,18 +15463,11 @@ export const api = {
     khuonChonDuoc(token: string, id: number): Promise<KhuonChonDuoc[]> {
       return authed<KhuonChonDuoc[]>(`/api/lsx/${id}/khuon-chon-duoc`, token);
     },
-    /** Yêu cầu mua khuôn làm mới (12/12/2026): MỘT giao dịch đẻ mã khuôn + yêu cầu mua, KHÔNG gửi
-     *  khách (server lấy từ chính lệnh), không nhà cung cấp, không giá. Người mua khuôn lo tiếp. */
-    yeuCauMuaKhuon(
-      token: string, id: number,
-      body: {
-        ngay_can: string; ghi_chu?: string | null;
-        khuons: { buoc_id: number; loai: string; ten: string; dai_cm?: number | null;
-                  rong_cm?: number | null; du_kien_thu_tu?: number | null }[];
-      },
-    ): Promise<{ id: number; ma: string; khuons: KhuonChonDuoc[] }> {
-      return authed<{ id: number; ma: string; khuons: KhuonChonDuoc[] }>(
-        `/api/lsx/${id}/khuon/yeu-cau-mua`, token, { method: "POST", body: JSON.stringify(body) });
+    /** Nút "Khuôn mới" ở bước (24/12/2026): tạo mã khuôn và gắn vào bước trong MỘT giao dịch. KHÔNG
+     *  gửi khách (server lấy từ chính lệnh). Khuôn không đi qua Mua hàng. */
+    khuonMoi(token: string, id: number, body: KhuonMoiInput): Promise<KhuonChonDuoc> {
+      return authed<KhuonChonDuoc>(`/api/lsx/${id}/khuon-moi`, token,
+        { method: "POST", body: JSON.stringify(body) });
     },
     /** Bộ số đang sửa trên drawer thì bước chạy bao nhiêu phút? CHỈ ĐỌC.
      *
@@ -15695,88 +15588,6 @@ export const api = {
     },
     xoaDinhKem(token: string, id: number, dinhKemId: number): Promise<void> {
       return authed<void>(`/api/lsx/${id}/dinh-kem/${dinhKemId}`, token, { method: "DELETE" });
-    },
-  },
-
-  // --- Bài ghép 2 — cùng tài nguyên/engine, API và quyền độc lập trong giai đoạn nghiệm thu. ---
-  baiGhep2: {
-    nguoiPhuTrachOptions(token: string): Promise<{ items: BaiGhep2NguoiPhuTrachOption[] }> {
-      return authed<{ items: BaiGhep2NguoiPhuTrachOption[] }>("/api/bai-ghep-2/nguoi-phu-trach-options", token);
-    },
-    hangCho(token: string, params: { q?: string } = {}): Promise<HangChoGhepOut> {
-      const qs = new URLSearchParams();
-      if (params.q) qs.set("q", params.q);
-      const suffix = qs.toString() ? `?${qs.toString()}` : "";
-      return authed<HangChoGhepOut>(`/api/bai-ghep-2/hang-cho${suffix}`, token);
-    },
-    list(token: string): Promise<BaiGhep2ListOut> {
-      return authed<BaiGhep2ListOut>("/api/bai-ghep-2", token);
-    },
-    get(token: string, id: number): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}`, token);
-    },
-    tao(token: string, lsxIds: number[]): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>("/api/bai-ghep-2", token, {
-        method: "POST", body: JSON.stringify({ lsx_ids: lsxIds }),
-      });
-    },
-    update(token: string, id: number, body: BaiGhep2UpdateBody): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}`, token, {
-        method: "PUT", body: JSON.stringify(body),
-      });
-    },
-    themThanhVien(token: string, id: number, lsxIds: number[]): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}/thanh-vien`, token, {
-        method: "POST", body: JSON.stringify({ lsx_ids: lsxIds }),
-      });
-    },
-    suaThanhVien(token: string, id: number, tvId: number, soConTrenTo: number): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}/thanh-vien/${tvId}`, token, {
-        method: "PUT", body: JSON.stringify({ so_con_tren_to: soConTrenTo }),
-      });
-    },
-    boThanhVien(token: string, id: number, tvId: number): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}/thanh-vien/${tvId}`, token, { method: "DELETE" });
-    },
-    soDo(token: string, id: number): Promise<BaiGhepSoDo> {
-      return authed<BaiGhepSoDo>(`/api/bai-ghep-2/${id}/so-do`, token);
-    },
-    gop(token: string, id: number, stepKeys: string[]): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}/gop`, token, {
-        method: "POST", body: JSON.stringify({ step_keys: stepKeys }),
-      });
-    },
-    tach(token: string, id: number, gangStepKey: string): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(
-        `/api/bai-ghep-2/${id}/gop/${encodeURIComponent(gangStepKey)}`, token, { method: "DELETE" },
-      );
-    },
-    luuBuocChung(
-      token: string, id: number, gangStepKey: string, body: BaiGhepBuocChungBody,
-    ): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(
-        `/api/bai-ghep-2/${id}/gop/${encodeURIComponent(gangStepKey)}`, token,
-        { method: "PUT", body: JSON.stringify(body) },
-      );
-    },
-    ungVienGop(token: string, id: number, stepKeys: string[]): Promise<BaiGhepUngVienGop> {
-      return authed<BaiGhepUngVienGop>(`/api/bai-ghep-2/${id}/ung-vien-gop`, token, {
-        method: "POST", body: JSON.stringify({ step_keys: stepKeys }),
-      });
-    },
-    vatTuHieuLuc(token: string, id: number): Promise<BaiGhep2VatTuHieuLuc> {
-      return authed<BaiGhep2VatTuHieuLuc>(`/api/bai-ghep-2/${id}/vat-tu-hieu-luc`, token);
-    },
-    setTrangThai(token: string, id: number, trangThai: BaiGhepTrangThai): Promise<BaiGhep2Detail> {
-      return authed<BaiGhep2Detail>(`/api/bai-ghep-2/${id}/trang-thai`, token, {
-        method: "POST", body: JSON.stringify({ trang_thai: trangThai }),
-      });
-    },
-    remove(token: string, id: number): Promise<{ ok: boolean }> {
-      return authed<{ ok: boolean }>(`/api/bai-ghep-2/${id}`, token, { method: "DELETE" });
-    },
-    activity(token: string, id: number): Promise<{ items: BaiGhep2Activity[] }> {
-      return authed<{ items: BaiGhep2Activity[] }>(`/api/bai-ghep-2/${id}/activity`, token);
     },
   },
 
@@ -16352,6 +16163,10 @@ export const api = {
         method: "POST", body: JSON.stringify(body),
       });
     },
+    /** Bước cuối gửi nhập kho (bản cài không dùng KCS) — máy chủ tự tính số chưa gửi. */
+    guiNhapKho(token: string, congViecId: number): Promise<unknown> {
+      return authed<unknown>(`/api/san-xuat/work-items/${congViecId}/gui-nhap-kho`, token, { method: "POST" });
+    },
     /** Tổ gửi MỘT lần đề nghị cấp vật tư cho công đoạn (lần đầu hoặc bổ sung). 400 = vi phạm
      *  nghiệp vụ (câu tiếng Việt trong `detail` — hiện NGUYÊN VĂN); 403 = không phải tổ trưởng
      *  đúng tổ; 404 = không thấy công việc. */
@@ -16820,8 +16635,6 @@ export const api = {
         supplier_group?: string | null;
         /** Chỉ lấy NCC có sao trung bình ≥ mức này. NCC "Chưa đánh giá" rơi ra khỏi kết quả. */
         rating_min?: number | null;
-        /** Chỉ nhà làm khuôn (`true`) hoặc chỉ nhà không làm khuôn (`false`). */
-        lam_khuon?: boolean | null;
         /** `rating` / `-rating` xếp theo sao — NCC chưa đánh giá luôn nằm CUỐI ở cả hai chiều. */
         sort?: string;
         page?: number;
@@ -16835,7 +16648,6 @@ export const api = {
       if (params.status) qs.set("status", params.status);
       if (params.supplier_group) qs.set("supplier_group", params.supplier_group);
       if (params.rating_min != null) qs.set("rating_min", String(params.rating_min));
-      if (params.lam_khuon != null) qs.set("lam_khuon", String(params.lam_khuon));
       if (params.sort) qs.set("sort", params.sort);
       if (params.page) qs.set("page", String(params.page));
       if (params.size) qs.set("size", String(params.size));
@@ -16863,9 +16675,6 @@ export const api = {
       return authed<SupplierRow>(`/api/suppliers/${id}/toggle-active`, token, {
         method: "PATCH",
       });
-    },
-    itemCatalog(token: string): Promise<{ items: SupplierItemCatalogRow[] }> {
-      return authed<{ items: SupplierItemCatalogRow[] }>("/api/supplier-items/catalog", token);
     },
     /** File mẫu bảng giá vật tư (blob URL). */
     itemsTemplateBlobUrl(token: string): Promise<string> {
@@ -17024,6 +16833,10 @@ export const api = {
     get(token: string, id: number): Promise<PurchaseRequestRow> {
       return authed<PurchaseRequestRow>(`/api/purchase-requests/${id}`, token);
     },
+    /** Đơn theo mã — ngăn chỉ xem mở từ phiếu chi, công nợ. */
+    getTheoMa(token: string, code: string): Promise<PurchaseRequestRow> {
+      return authed<PurchaseRequestRow>(`/api/purchase-requests/theo-ma/${encodeURIComponent(code)}`, token);
+    },
     // Badge sidebar "Mua hàng". Rẻ (COUNT ở DB) nên gọi lại được sau mỗi sự kiện SSE.
     notifySummary(token: string): Promise<PurchaseNotifySummary> {
       return authed<PurchaseNotifySummary>("/api/purchase-requests/notify-summary", token);
@@ -17055,6 +16868,10 @@ export const api = {
     remove(token: string, id: number): Promise<void> {
       return authed<void>(`/api/purchase-requests/${id}`, token, { method: "DELETE" });
     },
+    rutVeNhap(token: string, id: number): Promise<PurchaseRequestRow> {
+      return authed<PurchaseRequestRow>(`/api/purchase-requests/${id}/rut-ve-nhap`, token, { method: "POST" });
+    },
+
     /** Gửi duyệt. `deposit_expected` = cọc chốt cùng lần gửi; bỏ trống = giữ cọc đang có. */
     submit(token: string, id: number, input?: { deposit_expected?: number }): Promise<PurchaseRequestRow> {
       return authed<PurchaseRequestRow>(`/api/purchase-requests/${id}/submit`, token, {
@@ -17278,52 +17095,6 @@ export const api = {
     muaHangChoChi(token: string, params: { q?: string; supplier_id?: number | null } = {}) {
       return authed<MuaHangChoChi[]>(`/api/accounting/mua-hang-cho-chi${qs(params)}`, token);
     },
-    inbox(
-      token: string,
-      params: {
-        q?: string;
-        status?: string | null;
-        supplier_id?: number | null;
-        /** Kỳ của thanh lọc chung — `moc`: `tao` (Ngày tạo) | `can` (Ngày cần). */
-        tu_ngay?: string | null;
-        den_ngay?: string | null;
-        moc?: string | null;
-        deposit_status?: string | null;
-        tien?: NhomTien | null;
-        nv_yc_id?: number | null;
-        nv_mua_id?: number | null;
-        nv_duyet_id?: number | null;
-        sort?: string;
-        page?: number;
-        size?: number;
-      } = {},
-    ): Promise<PurchaseRequestListOut> {
-      const qs = new URLSearchParams();
-      if (params.q) qs.set("q", params.q);
-      if (params.status) qs.set("status", params.status);
-      if (params.tien) qs.set("tien", params.tien);
-      if (params.supplier_id != null) qs.set("supplier_id", String(params.supplier_id));
-      if (params.tu_ngay) qs.set("tu_ngay", params.tu_ngay);
-      if (params.den_ngay) qs.set("den_ngay", params.den_ngay);
-      if (params.moc) qs.set("moc", params.moc);
-      if (params.deposit_status) qs.set("deposit_status", params.deposit_status);
-      if (params.nv_yc_id != null) qs.set("nv_yc_id", String(params.nv_yc_id));
-      if (params.nv_mua_id != null) qs.set("nv_mua_id", String(params.nv_mua_id));
-      if (params.nv_duyet_id != null) qs.set("nv_duyet_id", String(params.nv_duyet_id));
-      if (params.sort) qs.set("sort", params.sort);
-      if (params.page) qs.set("page", String(params.page));
-      if (params.size) qs.set("size", String(params.size));
-      const suffix = qs.toString() ? `?${qs.toString()}` : "";
-      return authed<PurchaseRequestListOut>(`/api/accounting/inbox${suffix}`, token);
-    },
-    /** Ô "Nhà cung cấp" của thanh lọc hộp Đơn mua hàng: NCC đang có đơn trong hộp + số đơn. */
-    inboxLocNcc(token: string): Promise<LuaChonLoc[]> {
-      return authed<LuaChonLoc[]>("/api/accounting/inbox/loc-ncc", token);
-    },
-    /** Ô NV yêu cầu / NV mua hàng / NV duyệt của hộp Đơn mua hàng (không tính đơn nháp). */
-    inboxLocNguoi(token: string, vai: VaiNguoiDon): Promise<LuaChonLoc[]> {
-      return authed<LuaChonLoc[]>(`/api/accounting/inbox/loc-nguoi?vai=${vai}`, token);
-    },
     /** Công nợ phải trả gom theo NCC. Không phân trang — cắt trang là ra TỔNG sai.
         `q` lọc ở SERVER: NCC đã trả hết và im lặng lâu thì không có dòng nào để lọc phía màn. */
     payables(token: string, params: LocCongNo = {}): Promise<PayablesSummary> {
@@ -17546,26 +17317,6 @@ export const api = {
       return authed<SalesInvoiceListOut>(
         `/api/accounting/sales-invoices?order_id=${orderId}`,
         token,
-      );
-    },
-    createSalesInvoice(
-      token: string,
-      input: SalesInvoiceInput,
-    ): Promise<SalesInvoiceRow> {
-      return authed<SalesInvoiceRow>("/api/accounting/sales-invoices", token, {
-        method: "POST",
-        body: JSON.stringify(input),
-      });
-    },
-    cancelSalesInvoice(
-      token: string,
-      invoiceId: number,
-      reason: string,
-    ): Promise<SalesInvoiceRow> {
-      return authed<SalesInvoiceRow>(
-        `/api/accounting/sales-invoices/${invoiceId}/cancel`,
-        token,
-        { method: "POST", body: JSON.stringify({ reason }) },
       );
     },
     /** Hoá đơn kèm `order_id` = đúng PHẦN (chứng từ, đơn); chỉ `order_id` = cọc của đơn. */
@@ -18481,23 +18232,6 @@ export const api = {
           method: "DELETE",
         });
       },
-      /** Xuất Excel báo cáo tồn kho chi tiết (kế toán) — fetch as blob (bearer + refresh-aware). */
-      async exportXlsxBlobUrl(token: string, khoId?: number | null, conHang = true): Promise<string> {
-        const qs = new URLSearchParams();
-        if (khoId != null) qs.set("kho_id", String(khoId));
-        qs.set("con_hang", String(conHang));
-        const doFetch = (bearer: string) =>
-          fetch(`${BASE_URL}/api/kho/phieu/lo/export.xlsx?${qs.toString()}`, {
-            credentials: "include", cache: "no-store", headers: authHeader(bearer),
-          });
-        let resp = await doFetch(token);
-        if (resp.status === 401) {
-          const fresh = await refreshAccessToken();
-          if (fresh) resp = await doFetch(fresh);
-        }
-        if (!resp.ok) throw new ApiError(`Xuất tệp thất bại (mã ${resp.status}).`, resp.status);
-        return URL.createObjectURL(await resp.blob());
-      },
     },
 
     /** Điều chuyển kho — thao tác trên CẢ phiếu điều chuyển (vế xuất nguồn + vế nhập đích). */
@@ -18757,8 +18491,9 @@ export const api = {
       return authed<HoaDonBan>(`/api/hoa-don-ban/${id}`, token);
     },
     /** Lượt khách đã nhận còn phần chưa ghi của một khách (bước 1 của màn ghi). */
-    luotChuaGhi(token: string, customerId: number): Promise<HoaDonBanLuot[]> {
-      return authed<HoaDonBanLuot[]>(`/api/hoa-don-ban/luot-chua-ghi${qs({ customer_id: customerId })}`, token);
+    luotChuaGhi(token: string, customerId: number, phieuGiaoHangId?: number): Promise<HoaDonBanLuot[]> {
+      return authed<HoaDonBanLuot[]>(
+        `/api/hoa-don-ban/luot-chua-ghi${qs({ customer_id: customerId, phieu_giao_hang_id: phieuGiaoHangId })}`, token);
     },
     /** Hàng chờ "Đã giao chưa ghi": mỗi khách một dòng. */
     hangCho(token: string): Promise<HoaDonBanHangCho[]> {
@@ -19685,6 +19420,17 @@ export interface DonTienDoYeuCau {
   created_at: string;
   dong: { order_line_id: number; ten: string; qty: number; da_giao: number }[];
   chuyen: DonTienDoChuyen | null;
+  /** Có số là lần xuất của một phiếu giao hàng (bảng phiếu nói thay); null là lần xuất kiểu cũ. */
+  phieu_giao_hang_id?: number | null;
+}
+
+/** Một phiếu giao hàng có hàng của đơn; `dong` chỉ gồm dòng của đơn đó. */
+export interface DonTienDoPhieu {
+  id: number;
+  ma: string;
+  ngay_giao: string;
+  trang_thai_hien: TrangThaiPhieu;
+  dong: { order_line_id: number; so_luong: number; so_giao: number | null }[];
 }
 
 export interface DonTienDo {
@@ -19693,6 +19439,8 @@ export interface DonTienDo {
   ly_do: string[];
   cum: DonTienDoCum[];
   yeu_cau: DonTienDoYeuCau[];
+  /** null = bản cài không có module Phiếu giao hàng. */
+  phieu_giao?: DonTienDoPhieu[] | null;
   noi_nhan: DonNoiNhan;
   /** Đơn đang chờ ai — cùng hàm với cột Sản xuất ngoài danh sách. */
   dang_cho: DangCho[];
@@ -19886,6 +19634,10 @@ export interface HoaDonBanLuot {
   gia_tri: number;
   gia_tri_con: number;
   dong: HoaDonBanDongGoiY[];
+  /** Lượt thuộc phiếu giao hàng nào; `cua_phieu` = đúng phiếu đang mở để lập hóa đơn. */
+  phieu_giao_hang_id?: number | null;
+  phieu_giao_hang_ma?: string | null;
+  cua_phieu?: boolean;
 }
 
 export interface HoaDonBanHangCho {

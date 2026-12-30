@@ -48,8 +48,8 @@ export const REQ_LOC = [
 // Nhãn `ngan` cho màn hẹp (≤640px) — badge bị bóp còn ~100px, câu đủ sẽ bị cắt giữa chừng.
 // `aria-label` của dòng vẫn dùng câu ĐỦ để trình đọc màn hình không mất nghĩa.
 export const REQ_STATUS_CONFIG: Record<string, { label: string; ngan: string; cls: string; icon: IconName }> = {
-  pending: { label: "Chờ HCNS duyệt", ngan: "Chờ", cls: "badge-sem--amber", icon: "clock" },
-  approved: { label: "Đã phê duyệt", ngan: "Đã duyệt", cls: "badge-sem--moss", icon: "check" },
-  rejected: { label: "HCNS từ chối", ngan: "Từ chối", cls: "badge-sem--signal", icon: "alert" },
+  pending: { label: "Chờ duyệt", ngan: "Chờ", cls: "badge-sem--amber", icon: "clock" },
+  approved: { label: "Đã duyệt", ngan: "Đã duyệt", cls: "badge-sem--moss", icon: "check" },
+  rejected: { label: "Từ chối", ngan: "Từ chối", cls: "badge-sem--signal", icon: "alert" },
   cancelled: { label: "Đã rút lại", ngan: "Đã rút", cls: "badge-sem--muted", icon: "ban" },
 };

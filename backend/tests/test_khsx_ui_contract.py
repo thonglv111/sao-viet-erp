@@ -24,6 +24,9 @@ DAG_CANVAS = DRAWER.parents[1] / "components" / "DagRoutingCanvas.tsx"
 DAG_CSS = DRAWER.parent / "dag-routing.css"
 ROUTING = DRAWER.parent / "LsxRoutingTable.tsx"
 DETAIL = DRAWER.parent / "LsxDetailView.tsx"
+# 28/12/2026: trang lệnh một màn, đầu trang và bảng quy cách tách ra hai tệp này.
+DAU_LENH = DRAWER.parent / "lenh-san-xuat" / "lenh" / "DauLenhSx.tsx"
+QUY_CACH_LENH = DRAWER.parent / "lenh-san-xuat" / "lenh" / "QuyCachLenh.tsx"
 
 
 def _nhan(path: Path) -> str:
@@ -121,30 +124,29 @@ def test_drawer_doi_dau_viec_cap_nhat_dinh_muc_va_thoi_gian_live() -> None:
 
 
 def test_so_do_bai_ghep_ve_routing_day_du_va_mot_cua_ghi() -> None:
-    """Sơ đồ bài ghép: routing ĐẦY ĐỦ từng lệnh, bước chung do NGƯỜI khai, mọi cửa ghi đẩy lên cha.
+    """Sơ đồ bài ghép: routing ĐẦY ĐỦ từng lệnh, bước chung do MÁY gộp, mọi cửa ghi nằm ở trang cha.
 
     Máy/giấy/khổ mà đặt thêm form trong sơ đồ là hai form cùng một dữ liệu, mỗi form một dirty
-    state — mầm lệch. Gộp/tách cũng vậy: sơ đồ chỉ gọi callback, cha mới gọi API và `apply()` kết
-    quả, nhờ đó bảng thành viên và sơ đồ cùng nhận số mới trong một nhịp.
+    state — mầm lệch. Sơ đồ chỉ gọi callback mở lệnh, mở bước; trang cha mới gọi API.
     """
     # Màn Bài ghép cũ (`BaiGhepPage`/`BaiGhepDetailView`/`BaiGhepSoDo`) gỡ 18/08/2026 — hợp đồng
-    # chuyển sang cặp `BaiGhep2Page` (cha, giữ mọi cửa ghi) + `BaiGhepDagCanvas` (sơ đồ, chỉ vẽ).
+    # chuyển sang cặp trang cha + `BaiGhepDagCanvas`. Từ 12/2026 trang cha là `bai/BaiDetailView`.
     sd = (DRAWER.parents[1] / "components" / "BaiGhepDagCanvas.tsx").read_text(encoding="utf-8")
-    page = (DRAWER.parent / "BaiGhep2Page.tsx").read_text(encoding="utf-8")
+    page = (DRAWER.parent / "lenh-san-xuat" / "bai" / "BaiDetailView.tsx").read_text(encoding="utf-8")
 
     # KHÔNG tự đúc node in chung: ghép bài chung cả CTP/cán/bế, chọn bước nào là việc của người.
     assert "IN CHUNG TỜ" not in sd
     assert "n.buoc.map" in sd                        # vẽ routing đầy đủ của từng lệnh
-    assert "gop_duoc" in sd                          # bước bị đè vẫn còn, chỉ mang thêm dấu
+    assert "deLen.has(" in sd                         # bước bị đè vẫn còn, chỉ mang thêm dấu
     assert "toa_step_key" in sd                      # điểm toả suy từ bước gộp cuối cùng
     assert "bgsd-node--ngoai" in sd                  # tiền nhiệm ngoài bài → node bóng mờ
     assert "onMoLenh" in sd                          # nhánh chỉ đọc, bấm là điều hướng
-    # Chọn → gộp → tách, và kiểm vòng hỏi TRƯỚC khi cho bấm.
-    assert "onGop" in sd and "onTach" in sd
-    assert "onHoiUngVien" in sd
+    # Máy tự gộp (spec 2026-12-23 mục 6): không còn cửa gộp tay. Từ 28/12/2026 người chỉ tick
+    # "Làm chung" ở bảng công đoạn, tick đó đổi điểm tách trong bản nháp của trang cha.
+    assert "onGop" not in page and "onGop" not in sd and "onTach" not in sd
+    assert page.count("onTach=") == 1 and "tach_sau_cong_doan_id: tachKhiTick(" in page
     # Sơ đồ KHÔNG tự gọi API ghi — chỉ đẩy lên cha, để bảng thành viên và sơ đồ nhận số mới cùng nhịp.
-    for cua_ghi in ("api.baiGhep2.update", "api.baiGhep2.gop", "api.baiGhep2.tach",
-                    "api.baiGhep2.luuBuocChung"):
+    for cua_ghi in ("lsxGhepApi.luuBai", "lsxGhepApi.suaBuoc", "lsxGhepApi.rut"):
         assert cua_ghi not in sd, f"{cua_ghi} phải gọi ở cha, không gọi trong sơ đồ"
         assert cua_ghi in page, f"{cua_ghi} biến mất khỏi màn cha — cửa ghi bị gỡ mất"
     assert "BaiGhepDagCanvas" in page
@@ -273,16 +275,19 @@ def test_lenh_giu_cho_vat_tu_thi_bang_routing_khoa_va_noi_ra() -> None:
     # mở ra trong lúc server đang khoá — đúng cái lỗ này.
     assert "{canUpdate && (" not in source
     assert "canUpdate={canUpdate}" not in source
-    assert "draggable={suaDuoc}" in source
+    # Bước làm chung ở bài ghép (`deLen`) sửa ở trang bài nên hàng đó khoá thêm một lớp.
+    assert "const suaHang = suaDuoc && !deLen;" in source
+    assert "draggable={suaHang}" in source
     # Băng nói lý do + đường lùi, và nó phải là băng RIÊNG (điều kiện `canUpdate && giuCho`), không
     # dựa vào `suaDuoc` — `suaDuoc` đã false nên dùng nó là băng không bao giờ hiện.
     # Có câu khoá của server thì băng đó nói thay, băng giữ chỗ nhường để khỏi nói hai lần.
-    assert "{canUpdate && !khoa && giuCho && (" in source
+    assert "{canUpdate && !khoa && giuCho && !trongBai && (" in source
     assert "khsx-ghep-bang--khoa" in source
-    assert "Nhả chỗ" in source
+    assert "Nhả hàng" in source
 
     # Cha phải THẬT SỰ truyền cờ xuống, không thì bảng luôn nghĩ là không giữ chỗ.
-    assert "giuCho={d.giu_cho_bat}" in DETAIL.read_text(encoding="utf-8")
+    cha = DETAIL.read_text(encoding="utf-8")
+    assert "const giuCho = !!d.giu_cho_bat;" in cha and "giuCho={giuCho}" in cha
 
 
 def test_xem_truoc_chuoi_hong_thi_phai_noi_ra_chu_khong_nuot() -> None:
@@ -305,20 +310,20 @@ def test_giu_cho_vat_tu_khong_con_gi_de_khoa_o_cum_thong_so() -> None:
     Từ 07/09/2026 cụm quy cách ở lệnh CHỈ XEM — ô Giấy, ngoại lệ cuối cùng, đã gỡ — nên `luu()`
     không bao giờ gửi `quy_cach` nữa: giữ chỗ không còn gì để khoá trong cụm này, và băng "ô Giấy
     khoá luôn" phải đi theo, không thì màn đi báo khoá một ô không còn trên màn. Hai chỗ giữ chỗ
-    VẪN khoá là bảng công đoạn (băng riêng, xem test ở trên) và nút Xoá (chip riêng).
+    VẪN khoá là bảng công đoạn (băng riêng, xem test ở trên) và mục Xoá lệnh (lý do ngay dưới mục).
     """
     source = DETAIL.read_text(encoding="utf-8")
 
-    assert "const giuCho = !!d?.giu_cho_bat;" in source
+    assert "const giuCho = !!d.giu_cho_bat;" in source
     # Không còn cờ "được sửa quy cách" nào — còn sót một cái là còn một ô quy cách gõ được ở lệnh.
     assert "suaQc" not in source
     assert "suaGiay" not in source
     # `luu()` không gửi cụm thông số ⇒ không có đường nào ăn 409 vì giữ chỗ.
     assert "body.quy_cach" not in source
-    # Băng khoá của cụm thông số đã gỡ khỏi màn lệnh; chip khoá nút Xoá thì còn nguyên.
-    assert "khsx-ghep-bang--khoa" not in source
-    assert "giuCho ? (" in source
-    assert "khsx-khoa-chip" in source
+    # Băng khoá của cụm thông số đã gỡ khỏi màn lệnh; khoá mục Xoá thì còn nguyên.
+    # Băng khoá duy nhất còn ở đây là của đơn đã hủy.
+    assert source.count("khsx-ghep-bang--khoa") == 1 and "Đơn hàng đã hủy, lệnh chỉ còn để xem." in source
+    assert 'giuCho ? "Đang giữ hàng, chưa xoá được.' in source
 
 
 def test_quy_cach_o_lenh_chi_xem_khong_con_o_nao_sua_duoc() -> None:
@@ -331,9 +336,11 @@ def test_quy_cach_o_lenh_chi_xem_khong_con_o_nao_sua_duoc() -> None:
     """
     source = DETAIL.read_text(encoding="utf-8")
 
-    # Không còn ô gõ số nào trong cụm: `KVNum` (ô nhập) đã thay bằng `KVSo` (chỉ hiện).
-    assert "function KVNum(" not in source
-    assert "function KVSo(" in source
+    # Bảng quy cách không có ô gõ, ô chọn nào: chỉ hiện.
+    bang = QUY_CACH_LENH.read_text(encoding="utf-8")
+    assert "<QuyCachLenh" in source
+    for o_nhap in ("<input", "<select", "<textarea", "onChange", "<Select", "<Combo"):
+        assert o_nhap not in bang, f"bảng quy cách của lệnh có {o_nhap}: đang mở lại cửa sửa quy cách"
     assert "<KVNum" not in source
     # `setQc` GỠ HẲN, không phải "chỉ còn một chỗ gọi" như bản 05/09/2026.
     assert "setQc" not in source
@@ -346,21 +353,19 @@ def test_quy_cach_o_lenh_chi_xem_khong_con_o_nao_sua_duoc() -> None:
     # Ô số dẫn xuất không còn cặp cũ/mới để so — chip "tính lại" đi cùng.
     assert "function KVDeriv(" not in source
     assert "tính lại</span>" not in source
-    # Nhãn khối phải nói đúng cái đang cho phép, không thì màn tự cãi nhau.
-    assert "thông số — chỉ xem" in _nhan(DETAIL)
     assert "đổi được giấy khi thiếu hàng" not in _nhan(DETAIL)
 
 
-def test_lenh_giu_cho_vat_tu_thi_khong_con_nut_xoa() -> None:
-    """`LsxService.xoa` cũng gọi `_chan_dang_giu_cho` — để nút Xoá sáng là mời bấm vào 409."""
+def test_lenh_giu_cho_vat_tu_thi_khong_xoa_duoc_va_noi_ly_do() -> None:
+    """`LsxService.xoa` cũng gọi `_chan_dang_giu_cho` — để mục Xoá sáng là mời bấm vào 409."""
     source = DETAIL.read_text(encoding="utf-8")
+    dau = DAU_LENH.read_text(encoding="utf-8")
 
-    assert "giuCho ? (" in source
-    assert "khsx-khoa-chip" in source
-    assert "chưa xoá được" in source
-    # Chip phải NÓI lý do trên mặt, không phải nút mờ chỉ có tooltip.
-    assert 'className="khsx-khoa-chip"' in source
-    assert ".khsx-khoa-chip {" in (DRAWER.parent / "ke-hoach-sx.css").read_text(encoding="utf-8")
+    assert 'giuCho ? "Đang giữ hàng, chưa xoá được.' in source
+    assert "bấm Nhả hàng" in source
+    # Có lý do thì mục khoá, và lý do phải NÓI trên mặt, không phải mục mờ chỉ có tooltip.
+    assert "disabled={!!m.lyDo}" in dau
+    assert '{m.lyDo && <span className="lenh-them__lydo">{m.lyDo}</span>}' in dau
 
 
 def test_o_giay_o_lenh_da_go_han_khong_con_cua_doi() -> None:
@@ -377,13 +382,16 @@ def test_o_giay_o_lenh_da_go_han_khong_con_cua_doi() -> None:
     source = DETAIL.read_text(encoding="utf-8")
 
     # [19/10/2026] Ô Giấy kể MỌI giấy khai ở các bước (`giays`), vẫn chỉ-xem — không ô chọn.
-    assert 'k="Giấy"' in source and "giays.map(" in source
+    assert "giays={giays}" in source
+    assert "giays.map(" in QUY_CACH_LENH.read_text(encoding="utf-8")
     assert "giayChonDuoc" not in source
     assert "giayNeoId" not in source
     assert "thay_the_ids" not in source
     assert "chưa chọn giấy" not in source
     # Danh mục giấy chỉ có ĐÚNG một cửa ra: prop `giayRefs` của bảng routing (→ drawer bước).
-    assert "vat-lieu-kho/giay" in source and "setGiayRefs" in source
+    # Danh mục nạp chung một chỗ cho trang lệnh và trang bài ghép.
+    danh_muc = (DETAIL.parent / "lenh-san-xuat" / "danhMucBuoc.ts").read_text(encoding="utf-8")
+    assert "vat-lieu-kho/giay" in danh_muc and "giayRefs } = useDanhMucBuoc(token)" in source
     assert "giayRefs={giayRefs}" in source
     assert source.count("giayRefs") == 3, (
         "`giayRefs` chỉ được xuất hiện ĐÚNG ba lần: khai state, tên prop, giá trị prop "

@@ -1,39 +1,39 @@
-// NGĂN một công việc của bàn THỰC HIỆN SẢN XUẤT (`/work-items/{id}` detail) — phương án B
-// (09/10/2026, mockup `ban-to-ngan-B-day-du.html`).
-//
-// Bố cục máy tính: đầu ngăn (lệnh › khách, công đoạn + loại bước + trạng thái có giờ, nút chạy máy,
-// ⋯ Đổi máy, ✕); thân hai cột — trái là tab làm việc (Quy cách, Sản lượng, Giao và nhận,
-// Vật tư, KCS, Lịch sử) cuộn riêng, phải là cột ghim thông tin việc (`ThsxCotPhai`) cuộn riêng.
-// Điện thoại (ngăn hẹp ≤ 640px): một cột, cột phải thành tab đầu "Tổng quan", nút chạy máy xuống
-// chân cố định ở đáy.
+// NGĂN một công việc của màn Việc của tổ (`/work-items/{id}`), bố cục một màn (28/12/2026, mẫu
+// `docs/mockups/viec-cua-to-mot-man.html`): đầu ngăn gọn kèm nút chạy máy; tab Làm việc, Vật tư, KCS,
+// Lịch sử. Tab Làm việc: việc phải làm trước khi bắt đầu, khối Nhận từ | Tổ mình | Giao sang, khối Sản
+// lượng, cột phải Dặn dò, Người và máy, Quy cách, Tệp. Điện thoại xếp một cột, nút chạy máy ở đáy.
 //
 // Component KHÔNG tự gọi API ghi: phát ý định qua callback; controller lo dialog lý do + version lạc quan.
 // Mọi mặt GHI của pha sau (sản lượng · bàn giao · vật tư) đi qua `exec.*`.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+// Màn Kế hoạch của bộ phận (`boPhan`) giữ ngăn cũ ở `thsx/ThsxDrawerBoPhan`.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   SxLichSuViec, SxNhanVienChon, SxTepLenhNhom, SxWorkItemChiTiet, SxHoTroUngVien,
 } from "../api/client";
 import type { MayChon } from "../api/kyThuatMay";
+import { useTat } from "../auth/permissions";
 import { Button } from "../components/Button";
 import { ChipLoaiBuoc } from "../components/ChipBuoc";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icons";
 import { ChipTT } from "../components/LuoiDs";
-import { gioNgan, ngayGio, num } from "./keHoachSxShared";
+import { gioNgan, num } from "./keHoachSxShared";
 import { nhanChangLenh } from "./lsxBuoc";
-import { batTatRongHet, docDoRong, doRongToiDa, DO_RONG_MIN, ghiDoRong } from "./ke-toan/shared/doRongNgan";
 import { MAU_TT, NHAN_TT } from "./ThsxDanhSach";
-import { phutChayText, slText } from "./thsxShared";
 import { ThsxDoiMay } from "./ThsxDoiMay";
-import { ThsxExecPanels, type ThsxExec } from "./ThsxExecPanels";
+import { BatchForm, choBenNhan, GHI_DUOC, ThsxExecPanels, type ThsxExec } from "./ThsxExecPanels";
 import type { SxChoCuaViec } from "./thsxChoXacNhan";
 import { ThsxKetQuaKcs } from "./ThsxKetQuaKcs";
-import { ThsxQuyCachThe } from "./ThsxQuyCach";
-import { ThsxCotPhai } from "./thsx/ThsxCotPhai";
+import { khuonCuaViec, NganCotViec, tachKhach } from "./thsx/NganCotViec";
+import { NganDongChay } from "./thsx/NganDongChay";
+import { ThanhKeoNgan, useCuaSoHep, useDoRongNganChung, useNganHep } from "./thsx/nganKhung";
+import { NganSanLuong } from "./thsx/NganSanLuong";
+import { ThsxDrawerBoPhan } from "./thsx/ThsxDrawerBoPhan";
 import { ThsxTabLichSu } from "./thsx/ThsxTabLichSu";
 import "./thsx/thsx-hop.css";
+import "./thsx/ngan-viec.css";
 
-interface Props {
+export interface Props {
   chiTiet: SxWorkItemChiTiet | null;
   /** Đang nạp — ngăn không cần đọc nữa: chưa có chi tiết mà chưa có lỗi thì luôn là đang tải. */
   loading: boolean;
@@ -66,8 +66,8 @@ interface Props {
   onTamDung: () => void;
   onKetThuc: () => void;
   onClose: () => void;
-  /** Tab mở sẵn — công đoạn đang có việc chờ tổ bấm thì mở thẳng chỗ bấm (Giao và nhận / KCS).
-   *  Chỉ đọc lúc mount. Không truyền ⇒ máy tính mở Quy cách, điện thoại mở Tổng quan. */
+  /** Tab mở sẵn — công đoạn đang có việc chờ tổ bấm thì mở thẳng chỗ bấm (bảng lần nhận / KCS).
+   *  Chỉ đọc lúc mount. Không truyền ⇒ tab Làm việc. */
   tabDau?: ThsxDrawerTab;
   /** Bộ đếm SSE tệp đính kèm theo lệnh (AppShell) — thẻ "Tệp của lệnh" tự nạp lại khi lệnh của nó đổi. */
   dinhKemDem?: Record<number, number>;
@@ -75,8 +75,8 @@ interface Props {
   kcsTick?: number;
   /** Lỗi KCS người đang mở còn phải xem — mở tab KCS là ghi "tổ đã xem" cho các lỗi này. */
   kcsLoiChoXem?: ReadonlySet<number>;
-  /** Việc chờ tổ bấm của CHÍNH công việc đang mở (§11.5) — chấm đỏ trên tab nơi bấm: Giao và nhận
-   *  (bàn giao đến), KCS (lỗi chưa xem). */
+  /** Việc chờ tổ bấm của CHÍNH công việc đang mở (§11.5) — chấm đỏ trên tab nơi bấm: Làm việc (bàn
+   *  giao đến), KCS (lỗi chưa xem). */
   cho?: SxChoCuaViec;
   onXemKcs?: (loiIds: number[]) => void;
   /** Tên tổ của bàn — form Kho mở từ tab Vật tư ghi "Bàn tổ … ›". */
@@ -91,150 +91,75 @@ interface Props {
   };
 }
 
-export type ThsxDrawerTab = "tq" | "qc" | "sl" | "gn" | "vt" | "kcs" | "ls";
+/** "lv" là tab Làm việc của ngăn một màn; "qc" | "sl" | "gn" là tên tab cũ (ngăn của Kế hoạch bộ phận
+ *  còn dùng), ngăn Việc của tổ đưa cả về Làm việc. */
+export type ThsxDrawerTab = "lv" | "tq" | "qc" | "sl" | "gn" | "vt" | "kcs" | "ls";
 
 /** Tên tab cũ (trước ngăn B) → tab mới, cho đường dẫn/thông báo còn ghi tên cũ. */
 export function tabTuCu(t: string): ThsxDrawerTab {
   if (t === "nhan" || t === "ban_giao") return "gn";
   if (t === "kcs") return "kcs";
-  if (["tq", "qc", "sl", "gn", "vt", "ls"].includes(t)) return t as ThsxDrawerTab;
-  return "qc";
+  if (["lv", "tq", "qc", "sl", "gn", "vt", "ls"].includes(t)) return t as ThsxDrawerTab;
+  return "lv";
 }
 
-/** Ngăn hẹp (điện thoại) — đo CHÍNH khung ngăn, không đo cửa sổ: ngăn kéo hẹp trên máy tính cũng
- *  về một cột. Không có ResizeObserver (jsdom) ⇒ coi như máy tính. */
-const NGAN_HEP = 640;
-function useNganHep(ref: RefObject<HTMLElement | null>): boolean {
-  const [hep, setHep] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setHep(e.contentRect.width > 0 && e.contentRect.width <= NGAN_HEP));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return hep;
+export function ThsxDrawer(props: Props) {
+  return props.boPhan ? <ThsxDrawerBoPhan {...props} boPhan={props.boPhan} /> : <NganViecCuaTo {...props} />;
 }
 
-/** Cửa sổ hẹp tới mức ngăn đã kẹp sẵn ở 480px (điện thoại, cửa sổ thu bé) — kéo cũng không đổi được
- *  gì nên mới gỡ thanh kéo. Đo CỬA SỔ chứ không đo ngăn: 10/10/2026 gỡ theo ngăn hẹp thì ai lỡ kéo
- *  ngăn về dưới 640px là kẹt luôn, không còn chỗ nắm để nới ra. */
-function useCuaSoHep(): boolean {
-  const tinh = () => typeof window !== "undefined" && doRongToiDa() <= DO_RONG_MIN;
-  const [hep, setHep] = useState(tinh);
-  useLayoutEffect(() => {
-    const doi = () => setHep(tinh());
-    window.addEventListener("resize", doi);
-    return () => window.removeEventListener("resize", doi);
-  }, []);
-  return hep;
-}
+type TabViec = "lv" | "vt" | "kcs" | "ls";
+const tabViec = (t: ThsxDrawerTab | undefined): TabViec => (t === "vt" || t === "kcs" || t === "ls" ? t : "lv");
 
-/** Đặt độ rộng chung `--kt-ngan-w` lúc mở ngăn và mỗi lần đổi cỡ cửa sổ. Gắn ở NGĂN, không gắn ở
- *  thanh kéo: thanh kéo bị gỡ khi cửa sổ hẹp, mà cửa sổ thu nhỏ rồi nới lại thì lúc đó sẽ không
- *  còn ai nghe — ngăn kẹt ở 480px (gặp khi bấm thử 10/10/2026). */
-function useDoRongNganChung() {
-  useLayoutEffect(() => {
-    const dat = () => document.documentElement.style.setProperty("--kt-ngan-w", `${docDoRong()}px`);
-    dat();
-    window.addEventListener("resize", dat);
-    return () => window.removeEventListener("resize", dat);
-  }, []);
-}
-
-/** Thanh kéo mép trái — dùng CHUNG độ rộng `--kt-ngan-w` với mọi ngăn mở từ bên phải (mặc định
- *  1180px, nhớ trong localStorage). Bấm đúp bật/tắt rộng hết. */
-function ThanhKeoNgan() {
-  const dangKeo = useRef(false);
-  const [keo, setKeo] = useState(false);
-  return (
-    <div
-      className={`thsx-b-keo${keo ? " is-keo" : ""}`}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Kéo để đổi độ rộng"
-      title="Kéo để nới rộng. Bấm đúp để mở rộng hết."
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        dangKeo.current = true;
-        setKeo(true);
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* jsdom */ }
-      }}
-      onPointerMove={(e) => { if (dangKeo.current) ghiDoRong(window.innerWidth - e.clientX); }}
-      onPointerUp={() => { dangKeo.current = false; setKeo(false); }}
-      onPointerCancel={() => { dangKeo.current = false; setKeo(false); }}
-      onDoubleClick={batTatRongHet}
-    />
-  );
-}
-
-export function ThsxDrawer({
+function NganViecCuaTo({
   chiTiet, loi = false, candidates, hoTroUngVien, ungVienHomNay = null, onMoChonNguoi, mayOptions, exec, busy,
   onGiao, onRut, onBatDau, onNhanKhuon, onYeuCauXuatKhuon, onTraKhuon, onTamDung, onKetThuc, onClose, tabDau, dinhKemDem,
-  kcsTick, kcsLoiChoXem, cho, onXemKcs, tenTo, boPhan,
+  kcsTick, kcsLoiChoXem, cho, onXemKcs, tenTo,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   useDoRongNganChung();
   const hep = useNganHep(rootRef);
   const cuaSoHep = useCuaSoHep();
-  const [tabChon, setTabChon] = useState<ThsxDrawerTab | null>(tabDau ?? null);
-  // Máy tính không có tab Tổng quan (cột phải luôn hiện): ngăn kéo từ hẹp ra rộng thì về Quy cách.
-  const activeTab: ThsxDrawerTab = tabChon == null || (tabChon === "tq" && !hep) ? (hep ? "tq" : "qc") : tabChon;
-  // Các tab dùng chung MỘT khung cuộn — đổi tab mà không kéo về đầu thì tab mới mở ra ở vị trí cuộn
-  // của tab cũ (cuộn tới đáy rồi bấm tab khác là thấy ngay đáy tab đó, mất phần đầu).
+  const boKcs = useTat()("kcs");
+  const boKhoan = useTat()("khoan");
+  const [tabChon, setTab] = useState<TabViec>(() => tabViec(tabDau));
+  // Bản cài không dùng KCS: đường dẫn / thông báo cũ còn trỏ tab KCS thì về Làm việc.
+  const tab: TabViec = boKcs && tabChon === "kcs" ? "lv" : tabChon;
   const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = 0;
-  }, [activeTab]);
-  // Điện thoại: 7 tab không vừa bề ngang — tab đang chọn luôn cuộn vào giữa dải, mép nào còn tab
-  // khuất thì mờ dần để biết vuốt được (19/10/2026: dải dừng ở "ng quan … Lịch", không thấy còn gì).
-  const tabsRef = useRef<HTMLDivElement>(null);
-  const [mepKhuat, setMepKhuat] = useState({ trai: false, phai: false });
-  const doMepKhuat = () => {
-    const el = tabsRef.current;
-    if (!el) return;
-    const trai = el.scrollLeft > 2;
-    const phai = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    setMepKhuat((cu) => (cu.trai === trai && cu.phai === phai ? cu : { trai, phai }));
-  };
-  useLayoutEffect(() => {
-    const el = tabsRef.current;
-    const nut = el?.querySelector<HTMLElement>(".thsx-b-tab.is-on");
-    if (el && nut) el.scrollLeft = nut.offsetLeft - (el.clientWidth - nut.offsetWidth) / 2;
-    doMepKhuat();
-  }, [activeTab, hep, chiTiet?.cong_viec?.id]);
-  useEffect(() => {
-    const el = tabsRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(doMepKhuat);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [chiTiet?.cong_viec?.id]);
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [tab]);
+
   const [menuOpen, setMenuOpen] = useState(false);
+  // Menu ⋯ đang mở thì Esc chỉ đóng menu: bắt ở pha capture, trước trình nghe đóng ngăn của trang.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMenuOpen(false); } };
+    document.addEventListener("keydown", esc, true);
+    return () => document.removeEventListener("keydown", esc, true);
+  }, [menuOpen]);
   const [doiMayOpen, setDoiMayOpen] = useState(false);
+  const [giaoOpen, setGiaoOpen] = useState(false);
+  const [ghiOpen, setGhiOpen] = useState(false);
+  const [nhacGiao, setNhacGiao] = useState(false);
+  const dayRef = useRef<HTMLElement>(null);
 
   const cv = chiTiet?.cong_viec ?? null;
+  useEffect(() => { setNhacGiao(false); setGiaoOpen(false); setGhiOpen(false); }, [cv?.id]);
+
   // Quyền TRÊN CHÍNH công việc này (máy chủ tính theo dòng quyền của tổ; mức "Của tôi" chỉ bật khi
   // việc đang giao cho mình). Vận hành = Thực hiện lệnh; KCS = KCS; nhập kho = Kho.
   const canAssign = !!chiTiet?.quyen?.run_order;
   // Nút tắt vì hai lý do khác nhau: không được cấp Thực hiện lệnh, hoặc có nhưng mức "Của tôi" mà
-  // việc chưa giao cho mình. Câu báo phải nói đúng lý do — người đã bật quyền đọc "cần quyền" là
-  // tưởng hệ thống lỗi (16/09/2026).
+  // việc chưa giao cho mình. Câu báo phải nói đúng lý do.
   const chuaGiaoChoToi = !canAssign && chiTiet?.quyen_muc?.run_order === "own";
   const tt = chiTiet?.trang_thai ?? cv?.trang_thai ?? "released";
+  const done = tt === "completed";
   const isMay = cv?.loai_buoc === "may" || cv?.loai_buoc === "thue_ngoai";
   const canDoiMay = canAssign && !busy && (tt === "running" || tt === "paused") && isMay;
-
-  const rosterActive = (chiTiet?.phan_cong ?? []).filter((p) => p.trang_thai === "active");
   const mayHienTai = mayOptions.find((m) => m.id === cv?.may_id);
   const mayNhan = mayHienTai ? `${mayHienTai.ma} ${mayHienTai.ten}` : (cv?.may ?? "—");
   const phuDeViec = cv ? (cv.nguon_ma ? `${cv.ten_cong_doan} của ${cv.nguon_ma}` : cv.ten_cong_doan) : undefined;
-  const phutChay = cv ? phutChayText(cv) : null;
 
   // ≥1 người đang giao — công nhật hay khoán đều được (09/10/2026 gỡ luật "≥1 thợ khoán").
-  const coNguoi = rosterActive.length > 0;
-  const done = tt === "completed";
+  const coNguoi = (chiTiet?.phan_cong ?? []).some((p) => p.trang_thai === "active");
   const khuonChoNhan = (cv?.khuons?.length ?? 0) > 0 && !cv?.khuon_da_nhan;
   // Cổng routing (`dau_vao.kiem_bat_dau`): công đoạn trước chưa giao sang + mình chưa xác nhận nhận.
   const thieuDauVao = chiTiet?.thieu_dau_vao ?? [];
@@ -242,23 +167,21 @@ export function ThsxDrawer({
   const vatTu = chiTiet?.vat_tu_chua_san_sang ?? null;
   // Cổng máy dừng (`thuc_thi.bat_dau`, lỗi #27): báo hỏng ghi "máy dừng" chưa sửa xong.
   const mayDung = chiTiet?.bao_hong_may?.find((b) => b.may_dung)?.ma ?? null;
+  const choLam = tt === "released" || tt === "paused";
   const canBatDau =
-    canAssign && !busy && (tt === "released" || tt === "paused") && coNguoi && !khuonChoNhan &&
-    thieuDauVao.length === 0 && !vatTu && !mayDung;
+    canAssign && !busy && choLam && coNguoi && !khuonChoNhan && thieuDauVao.length === 0 && !vatTu && !mayDung;
   const canTamDung = canAssign && !busy && tt === "running";
   const canKetThuc = canAssign && !busy && (tt === "running" || tt === "paused");
-  // Kết thúc phải giao hết (10/10/2026, chủ xưởng: *"phải đề xuất giao hết thì mới kết thúc được"*):
-  // còn hàng tốt chưa đề xuất sang chặng sau thì bấm Kết thúc chỉ đưa sang tab Giao và nhận kèm lời
-  // nhắc — máy chủ cũng chặn (`thuc_thi._kiem_giao_het`). Bước cuối lệnh không bàn giao, không chặn.
+  // Kết thúc phải giao hết (10/10/2026): còn hàng tốt chưa đề xuất sang chặng sau thì bấm Kết thúc chỉ
+  // đưa tới ô Giao sang kèm lời nhắc — máy chủ cũng chặn (`thuc_thi._kiem_giao_het`).
   const changSau = chiTiet?.ban_giao_chang_sau ?? [];
   const slCv = chiTiet?.san_luong;
   const conChuaGiao = changSau.length > 0 && slCv ? Math.max(0, slCv.tong_tot - slCv.da_giao) : 0;
-  const [nhacGiao, setNhacGiao] = useState(false);
-  useEffect(() => { setNhacGiao(false); }, [cv?.id]);
   const bamKetThuc = () => {
     if (conChuaGiao > 0.0005) {
-      setTabChon("gn");
+      setTab("lv");
       setNhacGiao(true);
+      dayRef.current?.scrollIntoView?.({ block: "nearest" });
       return;
     }
     onKetThuc();
@@ -270,29 +193,28 @@ export function ThsxDrawer({
   const gioChip =
     tt === "running" && phienCuoi ? ` từ ${gioNgan(phienCuoi.bat_dau)}`
       : tt === "paused" && phienCuoi?.ket_thuc ? ` từ ${gioNgan(phienCuoi.ket_thuc)}`
-        : tt === "completed" && phienCuoi?.ket_thuc ? ` ${gioNgan(phienCuoi.ket_thuc)}`
+        : done && phienCuoi?.ket_thuc ? ` ${gioNgan(phienCuoi.ket_thuc)}`
           : "";
 
-  const soMe = chiTiet?.san_luong?.batches?.length ?? 0;
-  const chamGn = !!cho?.nhan;
+  const chamLv = !!cho?.nhan;
   const chamKcs = !!cho?.kcs || (kcsLoiChoXem?.size ?? 0) > 0;
-  const tabs: { k: ThsxDrawerTab; ten: string; phu?: string; cham?: string | null }[] = [
-    ...(hep ? [{ k: "tq" as const, ten: "Tổng quan" }] : []),
-    { k: "qc", ten: "Quy cách" },
-    { k: "sl", ten: "Sản lượng", phu: soMe > 0 ? `${soMe} lần` : undefined },
-    { k: "gn", ten: "Giao và nhận", cham: chamGn ? "Có bàn giao chờ tổ nhận" : null },
+  const tabs: { k: TabViec; ten: string; cham?: string | null }[] = [
+    { k: "lv", ten: "Làm việc", cham: chamLv ? "Có bàn giao chờ tổ nhận" : null },
     { k: "vt", ten: "Vật tư" },
-    ...(boPhan ? [] : [{ k: "kcs" as const, ten: "KCS", cham: chamKcs ? "Có lỗi KCS chờ tổ xem" : null }]),
+    ...(boKcs ? [] : [{ k: "kcs" as const, ten: "KCS", cham: chamKcs ? "Có lỗi KCS chờ tổ xem" : null }]),
     { k: "ls", ten: "Lịch sử" },
   ];
 
-  const nutChay = boPhan ? boPhan.nutDau : cv && !done && (
+  const moGhi = () => { onMoChonNguoi?.(); setGhiOpen(true); };
+  const nutGhiDuoc = !!chiTiet?.quyen?.run_order && GHI_DUOC.has(tt);
+
+  const nutChay = cv && !done && (
     tt === "running" ? (
       <>
         <Button variant="secondary" onClick={onTamDung} disabled={!canTamDung}>
           <Icon name="pause" size={14} /> Tạm dừng
         </Button>
-        <Button variant="accent" onClick={bamKetThuc} disabled={!canKetThuc}>
+        <Button variant="secondary" onClick={bamKetThuc} disabled={!canKetThuc}>
           <Icon name="square" size={13} /> Kết thúc
         </Button>
       </>
@@ -311,45 +233,134 @@ export function ThsxDrawer({
       </Button>
     )
   );
+  // Điện thoại: ghi sản lượng luôn nằm ngay ngón tay.
+  const nutChan = done
+    ? nutGhiDuoc && <Button variant="secondary" onClick={moGhi} disabled={busy}>Ghi bù sản lượng</Button>
+    : tt === "running" && nutGhiDuoc
+      ? <>{nutChay}<Button variant="accent" onClick={moGhi} disabled={busy}>Ghi số</Button></>
+      : nutChay;
 
-  const cotPhai = cv && chiTiet && (
-    <ThsxCotPhai chiTiet={chiTiet} candidates={candidates} ungVienHomNay={ungVienHomNay}
-      onMoChonNguoi={onMoChonNguoi} busy={busy} canAssign={canAssign} chuaGiaoChoToi={chuaGiaoChoToi}
-      vuong={{ coNguoi, khuonChoNhan, thieuDauVao, vatTu, mayDung }}
-      onGiao={onGiao} onRut={onRut} onNhanKhuon={onNhanKhuon} onYeuCauXuatKhuon={onYeuCauXuatKhuon} onTraKhuon={onTraKhuon} dinhKemDem={dinhKemDem} hep={hep}
-      napTep={boPhan?.napTep} anVuong={!!boPhan} />
+  // Việc phải làm trước khi Bắt đầu / Tiếp tục — mỗi lý do một dòng, xử lý được thì có nút trên dòng.
+  const tiep = tt === "paused" ? "Tiếp tục" : "Bắt đầu";
+  const khuon = chiTiet ? khuonCuaViec(chiTiet, canAssign, !!onYeuCauXuatKhuon) : null;
+  const vuong: { key: string; chu: ReactNode; nut?: ReactNode }[] = [];
+  let khuonCoNut = false;
+  if (chiTiet && cv && khuon && choLam) {
+    if (!canAssign) {
+      vuong.push({
+        key: "quyen",
+        chu: chuaGiaoChoToi
+          ? "Việc này chưa giao cho bạn, quyền của bạn ở tổ này chỉ chạy việc của mình."
+          : "Bạn chưa có quyền chạy việc của tổ này.",
+      });
+    }
+    if (thieuDauVao.length > 0) {
+      const cho_ = (chiTiet.ban_giao_den ?? []).filter(choBenNhan);
+      const canXacNhan = !!chiTiet.quyen?.confirm_output;
+      thieuDauVao.forEach((ten, i) => {
+        const khop = cho_.filter((g) => (g.nguon_cong_doan ?? g.doi_tac_ten) === ten);
+        const cua = khop.length > 0 ? khop : thieuDauVao.length === 1 && i === 0 ? cho_ : [];
+        vuong.push({
+          key: `dauvao-${ten}`,
+          chu: (
+            <>
+              Chưa nhận hàng từ {ten}
+              {cua.length === 0 && <small>Tổ trước chưa giao sang</small>}
+              {cua.length > 0 && !canXacNhan && <small>Cần quyền Xác nhận sản lượng của tổ mới nhận được</small>}
+            </>
+          ),
+          nut: canXacNhan && cua.map((g) => (
+            <Button key={g.id} variant="secondary" disabled={busy}
+              onClick={() => void exec.xacNhanBanGiao(g.id, g.version)}>
+              Nhận {num(g.so_luong)}{g.don_vi ? ` ${nhanChangLenh(g.don_vi, cv.don_vi_tinh)}` : ""}
+            </Button>
+          )),
+        });
+      });
+    }
+    if (khuonChoNhan) {
+      const ma = khuon.ma ? ` ${khuon.ma}` : "";
+      if (khuon.choXuat) {
+        vuong.push({ key: "khuon", chu: `Đang chờ kho xuất khuôn${ma} theo yêu cầu ${cv.khuon_yeu_cau?.ma}` });
+      } else if (khuon.duocXinXuat || khuon.duocNhan) {
+        khuonCoNut = true;
+        vuong.push({
+          key: "khuon",
+          chu: khuon.trongKho ? `Khuôn${ma} còn trong kho` : `Chưa nhận khuôn${ma}`,
+          nut: (
+            <Button variant="secondary" disabled={busy} onClick={khuon.duocXinXuat ? onYeuCauXuatKhuon : onNhanKhuon}>
+              {khuon.tenNut}
+            </Button>
+          ),
+        });
+      } else {
+        vuong.push({
+          key: "khuon",
+          chu: (
+            <>
+              {khuon.trongKho ? `Khuôn${ma} còn trong kho` : `Chưa nhận khuôn${ma}`}
+              <small>
+                {khuon.trongKho
+                  ? "Cần quyền Kho ở tổ này mới yêu cầu xuất được"
+                  : chuaGiaoChoToi
+                    ? "Việc chưa giao cho bạn, quyền của bạn ở tổ này là “Của tôi”"
+                    : "Cần quyền Thực hiện lệnh ở tổ này mới xác nhận được"}
+              </small>
+            </>
+          ),
+        });
+      }
+    }
+    if (!coNguoi) {
+      vuong.push({
+        key: "nguoi",
+        chu: "Chưa giao cho thợ nào",
+        nut: canAssign && (
+          <Button variant="secondary" disabled={busy}
+            // Ô chọn đóng khi bấm ngoài nó — chặn mousedown để nút này không tự đóng ô vừa mở.
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => { onMoChonNguoi?.(); setGiaoOpen(true); }}>
+            Giao người
+          </Button>
+        ),
+      });
+    }
+    if (mayDung) vuong.push({ key: "maydung", chu: `Máy đang dừng chờ sửa (${mayDung}), sửa xong hoặc đổi máy rồi mới ${tiep} được` });
+    if (vatTu) vuong.push({ key: "vattu", chu: vatTu });
+  }
+
+  const bang = tab === "vt" && chiTiet && (
+    <ThsxExecPanels phan="vt" chiTiet={chiTiet} busy={busy} hoTroUngVien={hoTroUngVien}
+      ungVienHomNay={ungVienHomNay} onMoChonNguoi={onMoChonNguoi} exec={exec} tenTo={tenTo} />
   );
 
   return (
-    <div className={`thsx-panel__inner thsx-b${hep ? " is-hep" : ""}`} ref={rootRef}>
+    <div className={`thsx-panel__inner thsx-b nv${hep ? " is-hep" : ""}`} ref={rootRef}>
       {!cuaSoHep && <ThanhKeoNgan />}
 
-      <header className="thsx-b-hd">
-        {hep && (
-          <button type="button" className="thsx-b-hd__lui" onClick={onClose} aria-label="Quay lại">
-            <span aria-hidden="true">‹</span>
-          </button>
-        )}
+      <header className="thsx-b-hd nv-hd">
         <div className="thsx-b-hd__chu">
           {cv ? (
             <>
-              <div className="thsx-b-hd__crumb">
-                <span>{cv.nguon_ma}{cv.nguon_ten ? ` ${cv.nguon_ten}` : ""}</span>
-                {cv.khach_hang && !hep && <><i aria-hidden="true">›</i><span>{cv.khach_hang}</span></>}
+              <div className="nv-hd__ma">
+                {/* Tên bài ghép đã chứa mã ("Bài ghép GB…") — mã nói một lần. */}
+                {!cv.nguon_ten?.includes(cv.nguon_ma) && <span>{cv.nguon_ma}</span>}
+                {cv.nguon_ten && <span>{cv.nguon_ten}</span>}
+                {!hep && tachKhach(cv.khach_hang).map((k) => <span key={k}>{k}</span>)}
               </div>
-              <div className="thsx-b-hd__ttl">
+              <div className="nv-hd__ten">
                 <h2>{cv.ten_cong_doan}</h2>
-                {!hep && <ChipLoaiBuoc loai_buoc={cv.loai_buoc} nha_cung_cap={cv.nha_cung_cap} />}
+                {cv.loai_buoc === "thue_ngoai" && <ChipLoaiBuoc loai_buoc={cv.loai_buoc} nha_cung_cap={cv.nha_cung_cap} />}
                 <ChipTT mau={MAU_TT[tt] ?? "xanh"}>{(NHAN_TT[tt] ?? NHAN_TT.released) + gioChip}</ChipTT>
               </div>
             </>
           ) : (
-            <div className="thsx-b-hd__ttl"><h2>Chi tiết công việc</h2></div>
+            <div className="nv-hd__ten"><h2>Chi tiết công việc</h2></div>
           )}
         </div>
         <div className="thsx-b-hd__acts">
           {!hep && nutChay}
-          {cv && isMay && !done && !boPhan && (
+          {cv && isMay && !done && (
             <span className="thsx-b-menu">
               <button type="button" className="thsx-b-ic" aria-label="Thêm thao tác" aria-haspopup="menu"
                 aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
@@ -363,11 +374,9 @@ export function ThsxDrawer({
               )}
             </span>
           )}
-          {!hep && (
-            <button type="button" className="thsx-b-ic" onClick={onClose} aria-label="Đóng">
-              <Icon name="x" size={16} />
-            </button>
-          )}
+          <button type="button" className="thsx-b-ic" onClick={onClose} aria-label="Đóng">
+            <Icon name="x" size={16} />
+          </button>
         </div>
       </header>
 
@@ -377,116 +386,91 @@ export function ThsxDrawer({
           onDoi={exec.doiMay} onClose={() => setDoiMayOpen(false)} />
       )}
 
-      <div className="thsx-b-split">
-        <div className="thsx-b-trai">
-          {cv && (
-            <div ref={tabsRef} onScroll={doMepKhuat} role="tablist"
-              className={`thsx-b-tabs${mepKhuat.trai ? " khuat-trai" : ""}${mepKhuat.phai ? " khuat-phai" : ""}`}>
-              {tabs.map((t) => (
-                <button key={t.k} type="button" role="tab" aria-selected={activeTab === t.k}
-                  className={`thsx-b-tab${activeTab === t.k ? " is-on" : ""}`} onClick={() => setTabChon(t.k)}>
-                  {t.ten}
-                  {t.phu && <span className="thsx-b-tab__phu">{t.phu}</span>}
-                  {t.cham && <span className="thsx-b-tab__cham" title={t.cham} />}
-                </button>
-              ))}
-            </div>
-          )}
+      {cv && (
+        <div role="tablist" className="nv-tabs">
+          {tabs.map((t) => (
+            <button key={t.k} type="button" role="tab" aria-selected={tab === t.k}
+              className={`nv-tab${tab === t.k ? " is-on" : ""}`} onClick={() => setTab(t.k)}>
+              {t.ten}
+              {t.cham && <span className="thsx-b-tab__cham" title={t.cham} />}
+            </button>
+          ))}
+        </div>
+      )}
 
-          <div className="thsx-panel__body thsx-b-body" ref={bodyRef}>
-            {loi && !chiTiet ? (
-              <div className="thsx-panel__empty">Không tải được chi tiết công việc.</div>
-            ) : !chiTiet ? (
-              <EmptyState trangThai="dang-tai" inline />
-            ) : !cv ? (
-              <div className="thsx-panel__empty">Không tải được chi tiết công việc.</div>
-            ) : (
-              <>
-                {activeTab === "tq" && cotPhai}
-
-                {activeTab === "qc" && (
-                  <>
-                    {/* Thẻ quy cách chạy máy — dùng chung với form kiểm của KCS (`ThsxQuyCach`). */}
-                    {cv.quy_cach && <ThsxQuyCachThe qc={cv.quy_cach} trongNgan />}
-                    <section className="thsx-b-sec">
-                      <h3 className="thsx-b-sec__h">Kế hoạch</h3>
-                      <dl className="thsx-b-kv thsx-b-kv--rong">
-                        <dt>Khối lượng</dt><dd>{slText(cv)}</dd>
-                        <dt>Dự kiến</dt>
-                        <dd>
-                          {cv.du_kien_bat_dau ? ngayGio(cv.du_kien_bat_dau) : "—"}
-                          {" đến "}
-                          {cv.du_kien_ket_thuc ? ngayGio(cv.du_kien_ket_thuc) : "—"}
-                        </dd>
-                        {phutChay && <><dt>Chạy máy</dt><dd>{phutChay}</dd></>}
-                        {/* Máy không lặp ở đây — cột phải (tab Tổng quan trên điện thoại) đã ghi. */}
-                      </dl>
-                    </section>
-                    {/* Ghi chú kỹ thuật của quy cách — LUÔN có mục, sau Kế hoạch (mockup B); trống thì nói ra. */}
-                    <section className="thsx-b-sec">
-                      <h3 className="thsx-b-sec__h">Ghi chú kỹ thuật</h3>
-                      {cv.quy_cach?.ghi_chu_ky_thuat?.trim()
-                        ? <p className="thsx-b-dando">{cv.quy_cach.ghi_chu_ky_thuat}</p>
-                        : <p className="thsx-b-trong">Không có</p>}
-                    </section>
-                    {/* Ghi chú kế hoạch bộ phận ghi lúc Giao (12/11/2026): chữ + ai ghi, lúc nào. */}
-                    <section className="thsx-b-sec">
-                      <h3 className="thsx-b-sec__h">Ghi chú kế hoạch</h3>
-                      {chiTiet.ghi_chu_ke_hoach?.noi_dung?.trim() ? (
-                        <>
-                          <p className="thsx-b-dando">{chiTiet.ghi_chu_ke_hoach.noi_dung}</p>
-                          <p className="thsx-b-ghiboi">
-                            {chiTiet.ghi_chu_ke_hoach.nguoi ?? "Không rõ người ghi"}
-                            {chiTiet.ghi_chu_ke_hoach.luc ? ` ghi lúc ${ngayGio(chiTiet.ghi_chu_ke_hoach.luc)}` : ""}
-                          </p>
-                        </>
-                      ) : <p className="thsx-b-trong">Không có</p>}
-                    </section>
-                  </>
+      <div className="thsx-panel__body nv-than" ref={bodyRef}>
+        {loi && !chiTiet ? (
+          <div className="thsx-panel__empty">Không tải được chi tiết công việc.</div>
+        ) : !chiTiet ? (
+          <EmptyState trangThai="dang-tai" inline />
+        ) : !cv ? (
+          <div className="thsx-panel__empty">Không tải được chi tiết công việc.</div>
+        ) : (
+          <>
+            {tab === "lv" && (
+              <div className="nv-khoi">
+                {tt === "paused" && phienCuoi?.ly_do && (
+                  <div className="nv-dung"><span>Lý do tạm dừng</span><span>{phienCuoi.ly_do}</span></div>
                 )}
-
-                {activeTab === "sl" && (
-                  <>
-                    <ThsxExecPanels phan="sl" chiTiet={chiTiet} busy={busy} hoTroUngVien={hoTroUngVien}
-                      ungVienHomNay={ungVienHomNay} onMoChonNguoi={onMoChonNguoi} exec={exec} tenTo={tenTo} />
-                  </>
+                {vuong.length > 0 && (
+                  <section className="nv-vuong" aria-label={`Việc cần làm trước khi ${tiep.toLowerCase()}`}>
+                    <h3>{tt === "paused" ? "Chưa tiếp tục được" : "Làm các việc này rồi mới bắt đầu được"}</h3>
+                    <ul>
+                      {vuong.map((v) => (
+                        <li key={v.key}>
+                          <span>{v.chu}</span>
+                          {v.nut && <span className="nv-nut">{v.nut}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
-
-                {/* Nhận vào | Giao đi, Các lần giao. */}
-                {activeTab === "gn" && nhacGiao && conChuaGiao > 0.0005 && cv && (
-                  <div className="thsx-bao thsx-bao--vang thsx-b-bao" role="alert">
+                {nhacGiao && conChuaGiao > 0.0005 && (
+                  <div className="thsx-bao thsx-bao--vang nv-bao" role="alert">
                     Còn {num(conChuaGiao)} {nhanChangLenh(cv.don_vi_ra || cv.don_vi_vao, cv.don_vi_tinh)} chưa đề xuất giao sang{" "}
                     {[...new Set(changSau.map((c) => c.ten_cong_doan).filter(Boolean))].join(", ") || "công đoạn sau"}.
                     Đề xuất giao hết rồi mới bấm Kết thúc.
                   </div>
                 )}
-                {activeTab === "gn" && (
-                  <ThsxExecPanels phan="gn" chiTiet={chiTiet} busy={busy} hoTroUngVien={hoTroUngVien}
-                    ungVienHomNay={ungVienHomNay} onMoChonNguoi={onMoChonNguoi} exec={exec} tenTo={tenTo} />
-                )}
-
-                {activeTab === "vt" && (
-                  <ThsxExecPanels phan="vt" chiTiet={chiTiet} busy={busy} hoTroUngVien={hoTroUngVien}
-                    ungVienHomNay={ungVienHomNay} onMoChonNguoi={onMoChonNguoi} exec={exec} tenTo={tenTo} />
-                )}
-
-                {/* KCS kiểm công đoạn này (theo lệnh, mg 0306): các lần kiểm, lỗi + ảnh. Mở tab là tổ đã xem. */}
-                {activeTab === "kcs" && !boPhan && (
-                  <ThsxKetQuaKcs congViecId={cv.id} kcsTick={kcsTick} loiChoXem={kcsLoiChoXem} onXem={onXemKcs} donViTinh={cv.don_vi_tinh} />
-                )}
-
-                {activeTab === "ls" && <ThsxTabLichSu congViecId={cv.id} tick={chiTiet} nap={boPhan?.napLichSu} />}
-              </>
+                <div className="nv-luoi">
+                  <div className="nv-trai">
+                    <NganDongChay key={`day-${cv.id}`} chiTiet={chiTiet} busy={busy} exec={exec} tenTo={tenTo}
+                      moSanNhan={tabDau === "gn"} khoiRef={dayRef} />
+                    <NganSanLuong key={`sl-${cv.id}`} chiTiet={chiTiet} busy={busy} exec={exec} onGhi={moGhi}
+                      toKhac={{ ds: hoTroUngVien, homNay: ungVienHomNay, onMo: onMoChonNguoi }}
+                      anNutGhi={hep && (tt === "running" || done)} />
+                  </div>
+                  <NganCotViec key={`cot-${cv.id}`} chiTiet={chiTiet} candidates={candidates} ungVienHomNay={ungVienHomNay}
+                    onMoChonNguoi={onMoChonNguoi} busy={busy} canAssign={canAssign} chuaGiaoChoToi={chuaGiaoChoToi}
+                    giaoOpen={giaoOpen} setGiaoOpen={setGiaoOpen} khuonOVuong={khuonCoNut} onGiao={onGiao} onRut={onRut}
+                    onNhanKhuon={onNhanKhuon} onTraKhuon={onTraKhuon} onYeuCauXuatKhuon={onYeuCauXuatKhuon}
+                    dinhKemDem={dinhKemDem} hep={hep} />
+                </div>
+              </div>
             )}
-          </div>
-        </div>
 
-        {!hep && cotPhai && (
-          <aside className="thsx-b-phai" aria-label="Thông tin việc">{cotPhai}</aside>
+            {bang}
+
+            {/* KCS kiểm công đoạn này (theo lệnh, mg 0306): các lần kiểm, lỗi + ảnh. Mở tab là tổ đã xem. */}
+            {tab === "kcs" && !boKcs && (
+              <ThsxKetQuaKcs congViecId={cv.id} kcsTick={kcsTick} loiChoXem={kcsLoiChoXem} onXem={onXemKcs} donViTinh={cv.don_vi_tinh} />
+            )}
+
+            {tab === "ls" && <ThsxTabLichSu congViecId={cv.id} tick={chiTiet} />}
+          </>
         )}
       </div>
 
-      {hep && nutChay && <div className="thsx-b-chan">{nutChay}</div>}
+      {ghiOpen && chiTiet && cv && (
+        <BatchForm cv={cv} khoan={boKhoan ? null : chiTiet.khoan ?? null} busy={busy}
+          tranGhi={chiTiet.tran_ghi ?? null} nguoiGhi={chiTiet.nguoi_ghi ?? []}
+          toKhac={{ ds: hoTroUngVien, homNay: ungVienHomNay, onMo: onMoChonNguoi }}
+          giaoSang={chiTiet.ban_giao_chang_sau.length === 1 && cv.nguon_loai !== "bai_ghep" ? chiTiet.ban_giao_chang_sau[0].ten_cong_doan : null}
+          onXong={() => setGhiOpen(false)}
+          exec={exec} />
+      )}
+
+      {hep && nutChan && <div className="thsx-b-chan">{nutChan}</div>}
     </div>
   );
 }

@@ -55,6 +55,7 @@ from ...models.san_xuat import (
     SanXuatPhienBan,
 )
 from ...models.san_xuat_thuc_thi import PC_DA_RUT
+from ...phan_he import KCS, tat
 from ...repositories.audit_repo import AuditLogRepository
 from ...repositories.san_xuat_kcs_repo import SanXuatKcsRepository
 from ...repositories.san_xuat_repo import SanXuatRepository
@@ -245,7 +246,11 @@ def _soi_tieu_chi(db: Session, lsx_id: int) -> list[tuple]:
     Khác "Phát hành cập nhật": soi CẢ việc đã bắt đầu. Tiêu chí không phải cam kết với tổ (không
     vào lương, kho, bàn giao) — nó chỉ là thứ bước KCS cuối xét, nên việc đang chạy vẫn lấy bộ mới
     được. Hai chỗ KHÔNG đụng: việc mà tiêu chí đã có KẾT QUẢ ở một lần kiểm (kết quả khoá theo
-    `thu_tu` của bản chụp, chụp lại là kết quả cũ trỏ nhầm câu), và nhóm đã đóng."""
+    `thu_tu` của bản chụp, chụp lại là kết quả cũ trỏ nhầm câu), và nhóm đã đóng.
+
+    Phân hệ `kcs` tắt (In Hà Phương): không có bước KCS nào xét tiêu chí ⇒ băng luôn rỗng."""
+    if tat(KCS):
+        return []
     repo = SanXuatRepository(db)
     goi = repo.goi_hien_tai_cua({lsx_id}, set())
     if goi is None or goi.trang_thai != GOI_DANG_PHAT_HANH:
@@ -309,7 +314,8 @@ def cap_nhat_tieu_chi_kcs(db: Session, *, lsx_id: int, actor) -> int:
     nhận lại gì. Tự commit. Trả số công việc đã cập nhật."""
     soi = _soi_tieu_chi(db, lsx_id)
     if not soi:
-        raise ValueError("Tiêu chí KCS của lệnh đã khớp danh mục, không có gì để cập nhật.")
+        raise ValueError("Không có tiêu chí nào cần cập nhật." if tat(KCS) else
+                         "Tiêu chí KCS của lệnh đã khớp danh mục, không có gì để cập nhật.")
     for cv, moi in soi:
         cv.kcs_tieu_chi_json = moi
     AuditLogRepository(db).create(

@@ -18,6 +18,10 @@ import { useTre } from "../../../../lib/useTre";
 import { ThanhLoc } from "../../../thanh-loc/ThanhLoc";
 import { thamSoKy } from "../../../thanh-loc/ky-danh-sach";
 import { useLocMan } from "../../../thanh-loc/useLocMan";
+import { SU_KIEN_HOP_THU } from "../../../../lib/demHopThu";
+import { useDonMo } from "../../don/donMo";
+import { HopTuChoiPhieu } from "../../don/HopTuChoiPhieu";
+import { NganDonTamUng } from "../../don/NganDonTamUng";
 import { curYm, errText, money, vuongIds } from "../shared/helpers";
 import { LapHangLoatModal } from "../modals/LapHangLoatModal";
 import { LapPhieuChiModal } from "../modals/LapPhieuChiModal";
@@ -33,7 +37,7 @@ import {
   dieuKienTamUng,
   locTamUngLenUrl,
   locTamUngTuUrl,
-  tachLoai,
+  chiaPhieu, tachLoai,
   thamSoLocTamUng,
   type LocManTamUng,
   type LocTamUng,
@@ -50,10 +54,15 @@ export function TamUngTab({
   eventTick,
   canCreateAdvance,
   canApproveAdvance,
+  openDonId,
+  navSeq,
 }: {
   token: string;
   navigate?: NavigateFn;
   eventTick?: number;
+  /** Mở sẵn ngăn của một phiếu (từ Hộp thư, Công việc). */
+  openDonId?: number;
+  navSeq?: number;
   canCreateAdvance: boolean;
   canApproveAdvance: boolean;
 }) {
@@ -83,7 +92,9 @@ export function TamUngTab({
   const [actErr, setActErr] = useState<string | null>(null);
   const [actVuong, setActVuong] = useState<number[]>([]);
   const [busyNhieu, setBusyNhieu] = useState(false);
-  const [xacNhan, setXacNhan] = useState<{ duyet: boolean; advs: SalaryAdvance[] } | null>(null);
+  const [tuChoi, setTuChoi] = useState<{ advs: SalaryAdvance[]; boQua: string } | null>(null);
+  const { don, mo, dong, taiLai } = useDonMo<SalaryAdvance>(token, "luong/advances", openDonId, navSeq);
+  const [xacNhan, setXacNhan] = useState<{ advs: SalaryAdvance[]; boQua: string } | null>(null);
   const [pcNhieuCho, setPcNhieuCho] = useState<SalaryAdvance[] | null>(null);
   const [daDuyetNhieu, setDaDuyetNhieu] = useState<string | null>(null);
   const [year, month] = ym.split("-").map(Number);
@@ -102,12 +113,19 @@ export function TamUngTab({
   useEffect(() => {
     load();
   }, [load, eventTick]);
+  // Việc duyệt đổi (mình hay người khác vừa quyết) thì đọc lại ngay, cả ngăn đang mở.
+  useEffect(() => {
+    const doi = () => { load(); taiLai(); };
+    window.addEventListener(SU_KIEN_HOP_THU, doi);
+    return () => window.removeEventListener(SU_KIEN_HOP_THU, doi);
+  }, [load, taiLai]);
   useEffect(() => {
     setTrang(1);
   }, [khoaLoc]);
 
   const idsTab = useMemo(() => new Set(ds?.ids_tab ?? []), [ds]);
   const idsLoc = useMemo(() => new Set(ds?.ids_loc ?? []), [ds]);
+  const choToi = useMemo(() => new Set(ds?.ids_cho_toi ?? []), [ds]);
   // Danh sách tải lại (người khác vừa duyệt, vừa lập phiếu chi…) ⇒ bỏ khỏi lựa chọn những phiếu đã
   // rời tab, để nút "Duyệt N phiếu" không đếm phiếu không còn thao tác được.
   useEffect(() => {
@@ -132,7 +150,7 @@ export function TamUngTab({
   const tongHien = chiXemChon ? daChon.length : (ds?.total ?? 0);
   const dem = ds?.dem_theo_tab ?? {};
   const coCotChon =
-    (tab === "cho_duyet" && canApproveAdvance) ||
+    (tab === "cho_duyet" && choToi.size > 0) ||
     (tab === "cho_chi" && (canLapPhieuChi || canXuat));
   useEffect(() => {
     const ve = trangHopLe(trang, tongHien, coTrang);
@@ -191,13 +209,13 @@ export function TamUngTab({
     taiFileChuyenKhoan(token, year, month, ids).catch((e) => setActErr(errText(e)));
   }
 
-  async function quyetNhieu(advs: SalaryAdvance[], approve: boolean) {
+  async function quyetNhieu(advs: SalaryAdvance[], approve: boolean, note?: string) {
     setBusyNhieu(true);
     setActErr(null);
     setActVuong([]);
     setDaDuyetNhieu(null);
     try {
-      const r = await api.luong.decideAdvancesBulk(token, { ids: advs.map((a) => a.id), approve });
+      const r = await api.luong.decideAdvancesBulk(token, { ids: advs.map((a) => a.id), approve, note });
       setDaDuyetNhieu(`Đã ${approve ? "duyệt" : "từ chối"} ${r.items.length} phiếu.`);
       setChon(new Map());
       setChiXemChon(false);
@@ -209,6 +227,7 @@ export function TamUngTab({
     } finally {
       setBusyNhieu(false);
       setXacNhan(null);
+      setTuChoi(null);
     }
   }
 
@@ -277,7 +296,7 @@ export function TamUngTab({
         </div>
         <div className="lg-toolbar-actions">
           <span className="lg-approved-badge">
-            Đã duyệt: <b>{money(ds?.tong_da_duyet ?? 0)}đ</b>
+            Đã duyệt: {money(ds?.tong_da_duyet ?? 0)}đ
           </span>
           {canXuat && (
             <button
@@ -332,8 +351,8 @@ export function TamUngTab({
               : null
           }
         >
-          Đã lập phiếu chi <b className="lg-tu-note__code">{pcVuaLap.code}</b>
-          {pcVuaLap.soPhieu > 1 ? ` cho ${pcVuaLap.soPhieu} phiếu — tổng ` : " — "}
+          Đã lập phiếu chi <span className="lg-tu-note__code">{pcVuaLap.code}</span>
+          {pcVuaLap.soPhieu > 1 ? ` cho ${pcVuaLap.soPhieu} phiếu. Tổng ` : ". "}
           {money(pcVuaLap.tong)}đ, tiền đã ra khỏi két.
         </TuNote>
       )}
@@ -388,11 +407,11 @@ export function TamUngTab({
               setTrang(1);
             }}
             busy={busyNhieu}
-            canDuyet={canApproveAdvance}
+            choToi={choToi}
             canLapPhieuChi={canLapPhieuChi}
             canXuat={canXuat}
-            onDuyet={(advs) => setXacNhan({ duyet: true, advs })}
-            onTuChoi={(advs) => setXacNhan({ duyet: false, advs })}
+            onDuyet={(advs) => { const c = chiaPhieu(advs, choToi); setXacNhan({ advs: c.cuaToi, boQua: c.boQua }); }}
+            onTuChoi={(advs) => { const c = chiaPhieu(advs, choToi); setTuChoi({ advs: c.cuaToi, boQua: c.boQua }); }}
             onLapPhieuChi={(advs) => setPcNhieuCho(advs)}
             onXuatExcel={(advs) => xuatExcel(advs.map((a) => a.id))}
           />
@@ -412,6 +431,9 @@ export function TamUngTab({
                 setChon={setChon}
                 navigate={canXemPhieuChi ? navigate : undefined}
                 canApproveAdvance={canApproveAdvance}
+                choToi={choToi}
+                onMo={mo}
+                onTuChoi={(a) => setTuChoi({ advs: [a], boQua: "" })}
                 canLapPhieuChi={canLapPhieuChi}
                 act={act}
                 token={token}
@@ -462,24 +484,33 @@ export function TamUngTab({
 
       <ConfirmDialog
         open={xacNhan != null}
-        title={`${xacNhan?.duyet ? "Duyệt" : "Từ chối"} ${xacNhan?.advs.length ?? 0} phiếu?`}
+        title={`Duyệt ${xacNhan?.advs.length ?? 0} phiếu?`}
         message={
           xacNhan
             ? tachLoai(xacNhan.advs) +
-              (biCheKhiXacNhan > 0
-                ? ` — trong đó ${biCheKhiXacNhan} phiếu đang không hiện vì bộ lọc.`
-                : ".") +
-              (xacNhan.duyet
-                ? ""
-                : " Phiếu bị từ chối không duyệt lại được — muốn ứng tiếp thì lập phiếu mới.")
+              "." +
+              (biCheKhiXacNhan > 0 ? ` Trong đó ${biCheKhiXacNhan} phiếu đang không hiện vì bộ lọc.` : "") +
+              (xacNhan.boQua ? ` ${xacNhan.boQua}` : "")
             : undefined
         }
-        confirmLabel={`${xacNhan?.duyet ? "Duyệt" : "Từ chối"} ${xacNhan?.advs.length ?? 0} phiếu`}
-        danger={!xacNhan?.duyet}
+        confirmLabel={`Duyệt ${xacNhan?.advs.length ?? 0} phiếu`}
         busy={busyNhieu}
-        onConfirm={() => xacNhan && void quyetNhieu(xacNhan.advs, xacNhan.duyet)}
+        onConfirm={() => xacNhan && void quyetNhieu(xacNhan.advs, true)}
         onCancel={() => setXacNhan(null)}
       />
+
+      <HopTuChoiPhieu
+        mo={tuChoi != null}
+        tieuDe={tuChoi?.advs.length === 1 ? `Từ chối phiếu ${tuChoi.advs[0].code ?? ""}?` : `Từ chối ${tuChoi?.advs.length ?? 0} phiếu?`}
+        cau={`Phiếu bị từ chối không duyệt lại được. Muốn ứng tiếp thì lập phiếu mới.${tuChoi?.boQua ? ` ${tuChoi.boQua}` : ""}`}
+        dang={busyNhieu}
+        onDong={() => setTuChoi(null)}
+        onTuChoi={(lyDo) => tuChoi && void quyetNhieu(tuChoi.advs, false, lyDo)}
+      />
+
+      {don && (
+        <NganDonTamUng token={token} don={don} onDong={dong} onThayDoi={() => { load(); taiLai(); }} />
+      )}
 
       {lapPcCho && (
         <LapPhieuChiModal

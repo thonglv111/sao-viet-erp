@@ -22,7 +22,7 @@ from .catalog_base import make_catalog_router
 router = APIRouter(prefix="/api/xe-giao-hang", tags=["xe-giao-hang"],
                    dependencies=[Depends(chan_khi_tat(GIAO_HANG_HP))])
 MODULE = "xe_giao_hang"
-_DOC = require_any_permission((MODULE, "read"), ("don_hang_ban", "read"))
+_DOC = require_any_permission((MODULE, "read"), ("don_hang_ban", "read"), ("phieu_giao_hang", "read"))
 
 
 def get_service(db: Annotated[Session, Depends(get_db)]) -> XeGiaoHangService:

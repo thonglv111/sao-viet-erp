@@ -2,6 +2,7 @@
 // (`KcsKiemForm`): cùng ảnh chụp `quy_cach_json` lúc phát hành, vẽ cùng MỘT hình để thợ làm và KCS
 // đối chiếu nhìn đúng một thứ.
 import type { SxQuyCachThe } from "../api/client";
+import { chuConHoa } from "../lib/chuCon";
 import { Icon } from "../components/Icons";
 import { MucInHang } from "../components/MucIn";
 import { nhanCachIn } from "./keHoachSxShared";
@@ -25,7 +26,7 @@ const QUY_CACH_DONG: [keyof SxQuyCachThe, string, string][] = [
   ["so_mat", "Số mặt", ""],
   ["so_mau", "Số màu", ""],
   ["so_kem", "Số kẽm", " bản"],
-  ["so_con", "Con / tờ", ""],
+  ["so_con", "/ tờ", ""],
   ["so_luong", "SL đặt của đơn", ""],
 ];
 
@@ -40,7 +41,9 @@ export function tenGiays(g: string | string[] | null | undefined): string[] {
 
 export function dongQuyCach(qc: SxQuyCachThe): [string, string, string][] {
   const out: [string, string, string][] = [];
-  for (const [k, nhan, duoi] of QUY_CACH_DONG) {
+  for (const [k, nhanGoc, duoi] of QUY_CACH_DONG) {
+    // Chữ "con" / "bát" theo bản cài, chỉ biết lúc vẽ.
+    const nhan = k === "so_con" ? `${chuConHoa()} ${nhanGoc}` : nhanGoc;
     if (k === "so_mat" && qc.cach_in) continue;
     const v = qc[k];
     if (k === "kho_in" && v == null) {
@@ -52,7 +55,7 @@ export function dongQuyCach(qc: SxQuyCachThe): [string, string, string][] {
     } else if (k === "cach_in" && typeof v === "string") {
       out.push([k, nhan, nhanCachIn(v) ?? v]);
     } else if (v != null) {
-      out.push([k, nhan, `${v}${duoi}`]);
+      out.push([k, nhan, `${typeof v === "number" ? v.toLocaleString("vi-VN") : v}${duoi}`]);
     }
   }
   return out;

@@ -4,10 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, exists, false, func, insert, or_, select
 from sqlalchemy.orm import Session
 
-from ..models.module_notification import ModuleNotification, ModuleNotificationRead
+from ..models.module_notification import ModuleNotification, ModuleNotificationRead, ThongBaoDaDoc
 
 CHANNEL_THU_MUA = "thu_mua"
 CHANNEL_KE_TOAN = "ke_toan"
@@ -56,6 +56,10 @@ class ModuleNotificationRepository:
             self.db.flush()
         return row
 
+    def create_nhieu(self, dong: list[dict]) -> None:
+        """Chèn một lượt nhiều dòng (tên cột của model). Không commit: người gọi giữ giao dịch."""
+        self.db.execute(insert(ModuleNotification), dong)
+
     def da_co(self, *, kenh: str, loai: str, ma: str | None) -> bool:
         return self.db.execute(
             select(ModuleNotification.id).where(
@@ -66,11 +70,12 @@ class ModuleNotificationRepository:
         ).first() is not None
 
     @staticmethod
-    def _dieu_kien_thay(user_id: int, dieu_kien: list[DieuKienKenh]):
+    def _dieu_kien_thay(user_id: int, dieu_kien: list[DieuKienKenh], *, ke_ca_da_xoa: bool = False):
         """MỘT luật "người gọi được thấy dòng nào": đích danh cho mình, hoặc dòng phát rộng khớp
         kênh + ô quyền + phạm vi phòng; không bao giờ thấy dòng chính mình gây ra. Chấm đỏ, số trên
-        chuông và danh sách chuông cùng dùng hàm này — không có luật thứ hai."""
-        N = ModuleNotification
+        chuông và danh sách chuông cùng dùng hàm này — không có luật thứ hai. Dòng người này đã xóa thì
+        coi như không có."""
+        N, D = ModuleNotification, ThongBaoDaDoc
         # Gom kênh cùng (quyền, phạm vi phòng) vào MỘT `channel IN (…)`: mỗi kênh một nhánh AND là
         # ~56 phép so sánh dựng lại mỗi request (~20 ms CPU, đo 30/09/2026) — endpoint này nằm trong
         # chùm badge mọi người gọi giữa ca. Nghĩa y hệt: OR các nhánh cùng điều kiện phụ = IN.
@@ -91,9 +96,22 @@ class ModuleNotificationRepository:
                 )
             ve.append(and_(*c))
         phat_rong = and_(N.recipient_user_id.is_(None), or_(*ve)) if ve else false()
+        con = () if ke_ca_da_xoa else (~exists().where(D.user_id == user_id, D.thong_bao_id == N.id, D.da_xoa),)
         return and_(
+            *con,
             or_(N.actor_user_id.is_(None), N.actor_user_id != user_id),
             or_(N.recipient_user_id == user_id, phat_rong),
+        )
+
+    @staticmethod
+    def chua_doc(user_id: int):
+        """Dòng chưa đọc: mới hơn mốc đã xem của kênh và chưa bấm đọc riêng ở Hộp thư, HOẶC người này tự
+        đánh dấu chưa đọc. Câu gọi phải nối ngoài `ModuleNotificationRead` của chính người này."""
+        N, R, D = ModuleNotification, ModuleNotificationRead, ThongBaoDaDoc
+        cua_toi = (D.user_id == user_id, D.thong_bao_id == N.id)
+        return or_(
+            exists().where(*cua_toi, D.chua_doc),
+            and_(N.id > func.coalesce(R.last_read_notification_id, 0), ~exists().where(*cua_toi)),
         )
 
     def moi_nhat(self, user_id: int, dieu_kien: list[DieuKienKenh]) -> dict[str, dict]:
@@ -127,7 +145,7 @@ class ModuleNotificationRepository:
             .select_from(N)
             .outerjoin(R, and_(R.user_id == user_id, R.channel == N.channel))
             .where(
-                N.id > func.coalesce(R.last_read_notification_id, 0),
+                self.chua_doc(user_id),
                 self._dieu_kien_thay(user_id, dieu_kien),
             )
         ).scalar_one())
@@ -140,7 +158,7 @@ class ModuleNotificationRepository:
         rows = self.db.execute(
             select(
                 N.id, N.channel, N.event_type, N.source_code, N.actor_user_id, N.created_at,
-                (N.id > func.coalesce(R.last_read_notification_id, 0)).label("chua_xem"),
+                self.chua_doc(user_id).label("chua_xem"),
             )
             .select_from(N)
             .outerjoin(R, and_(R.user_id == user_id, R.channel == N.channel))
@@ -158,7 +176,7 @@ class ModuleNotificationRepository:
             .select_from(N)
             .outerjoin(R, and_(R.user_id == user_id, R.channel == N.channel))
             .where(
-                N.id > func.coalesce(R.last_read_notification_id, 0),
+                self.chua_doc(user_id),
                 self._dieu_kien_thay(user_id, dieu_kien),
             )
             .distinct()

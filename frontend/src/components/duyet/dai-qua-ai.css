@@ -1,0 +1,58 @@
+.dy-dai {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--r-5);
+  background: var(--canvas);
+}
+.dy-dai__o {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-right: 1px solid var(--rule-soft);
+}
+.dy-dai__o:last-child { border-right: 0; }
+.dy-dai__o.is-current { background: var(--paper); }
+.dy-dai__dau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-size: var(--fs-xs);
+}
+.dy-dai__nhan { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ash-2); text-overflow: ellipsis; white-space: nowrap; }
+.dy-dai__chu { flex: 0 0 auto; color: var(--ash-2); }
+.is-done .dy-dai__chu { color: var(--tt-la-fg); }
+.is-current .dy-dai__chu { color: var(--tt-vang-fg); }
+.is-rejected .dy-dai__chu { color: var(--tt-do-fg); }
+.dy-dai__nguoi { display: flex; min-width: 0; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.dy-dai__ten { min-width: 0; overflow-wrap: break-word; }
+.dy-dai__them { margin-left: 6px; color: var(--ash-2); font-size: var(--fs-xs); }
+.dy-dai__thanh { display: block; height: 5px; margin-top: auto; overflow: hidden; border-radius: var(--r-pill); background: var(--rule-hair); }
+.dy-dai__thanh > span { display: block; width: 0; height: 100%; border-radius: var(--r-pill); }
+.is-done .dy-dai__thanh > span { width: 100%; background: var(--tt-la-dot); }
+.is-current .dy-dai__thanh > span { width: 50%; background: var(--tt-vang-dot); }
+.is-rejected .dy-dai__thanh > span { width: 100%; background: var(--tt-do-dot); }
+
+@media (max-width: 640px) {
+  .dy-dai { display: flex; flex-direction: column; }
+  .dy-dai__o {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .dy-dai__o:last-child { border-bottom: 0; }
+  .dy-dai__nguoi { order: 1; flex: 1 1 auto; }
+  .dy-dai__dau { order: 2; flex: 0 0 auto; flex-direction: column; align-items: flex-end; }
+  .dy-dai__thanh { display: none; }
+}

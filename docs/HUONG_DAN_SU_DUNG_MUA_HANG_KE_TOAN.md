@@ -44,8 +44,8 @@ Toàn bộ quy trình đi theo một chiều, mỗi bước tạo ra một loạ
 **Giải thích bằng lời thường:**
 - **YCMH (Yêu cầu mua hàng):** phòng ban báo "tôi cần mua vật tư này" — chưa có giá.
 - **PMH (Phiếu mua hàng):** bộ phận Thu mua gom một hoặc nhiều YCMH lại, điền nhà cung cấp,
-  đơn giá, VAT → gửi Kế toán duyệt.
-- **Phiếu chi (PC) / Ủy nhiệm chi (UNC):** Kế toán duyệt PMH rồi xuất tiền — **PC** là chi
+  đơn giá, VAT → gửi duyệt theo *Quy trình duyệt* của công ty.
+- **Phiếu chi (PC) / Ủy nhiệm chi (UNC):** PMH được duyệt thì Kế toán xuất tiền — **PC** là chi
   tiền mặt, **UNC** là chuyển khoản ngân hàng.
 - **Phiếu thu (PT):** khi tiền chi ra tiêu không hết (ví dụ tạm ứng 10 triệu, mua hết 8,5
   triệu), phần thừa 1,5 triệu nhân viên nộp lại → lập Phiếu thu để ghi nhận tiền về.

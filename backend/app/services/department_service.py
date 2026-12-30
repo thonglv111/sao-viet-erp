@@ -555,6 +555,12 @@ class DepartmentService:
                 for (nhan, cu), moi in zip(co_cu.items(), (bool(dept.la_to_in), bool(dept.la_giao_hang)))
                 if cu != moi),
         )
+        # Đổi trưởng đơn vị hay cấp trên thì đơn đang kẹt vì không có người duyệt được mở lượt ngay.
+        if (o_cu[1], o_cu[3]) != (head_user_id, parent_id):
+            from .duyet.may import mo_luot_ton_dong
+
+            self.departments.db.commit()
+            mo_luot_ton_dong(self.departments.db, tu_di_tiep=False, bao_tin=True)
         return dept
 
     def _chu_sua(self, cu: tuple, moi: tuple) -> str:

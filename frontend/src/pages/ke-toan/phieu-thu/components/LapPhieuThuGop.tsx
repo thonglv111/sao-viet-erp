@@ -19,6 +19,7 @@ import {
   type PhieuThuGopInput,
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
+import { useCan } from "../../../../auth/permissions";
 import { OGoDinhDang } from "../../../../components/OGoDinhDang";
 import { homNayVN } from "../../../../utils/ky";
 import { BanXemPhieu } from "../../shared/BanXemPhieu";
@@ -83,6 +84,8 @@ export function LapPhieuThuGop({
   onMoTaiKhoan?: () => void;
 }) {
   const { token } = useAuth();
+  // Danh bạ khách cần quyền xem Khách hàng; không có thì đừng gọi (máy chủ trả 403).
+  const xemKhach = useCan()("khach_hang", "read");
   // Cùng hình dạng với form phiếu thu để dùng lại khối "Nhận bằng"; `amount`/`content` chỉ đủ kiểu.
   const [form, setForm] = useState<PaymentReceiptInput>(() => ({
     payer_name: customerName,
@@ -111,7 +114,7 @@ export function LapPhieuThuGop({
   const [daLap, setDaLap] = useState<PaymentReceiptRow | null>(null);
 
   useEffect(() => {
-    if (!token || customerId == null) return;
+    if (!token || !xemKhach || customerId == null) return;
     let song = true;
     api.customers
       .contacts(token, customerId)
@@ -120,7 +123,7 @@ export function LapPhieuThuGop({
     return () => {
       song = false;
     };
-  }, [token, customerId]);
+  }, [token, xemKhach, customerId]);
 
   const set: DatOThu = (key, value) => {
     setForm((cu) => ({ ...cu, [key]: value }));

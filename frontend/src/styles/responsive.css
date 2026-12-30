@@ -534,9 +534,6 @@
   .shell__content .act-tl-id,
   .shell__content .act-tl-time,
   /* Bài ghép 2: thẻ loại giấy / định lượng — 10,5-11,5px */
-  .shell__content .bg2-cell-lsx__sub,
-  .shell__content .bg2-gsm-tag,
-  .shell__content .bg2-paper-tag,
   /* Chấm công — 10,5-11px */
   .shell__content .cc-today-shift-tag,
   .shell__content .cc-today-summary-title,
@@ -590,7 +587,6 @@
   .shell__content .thsx-lrow__may,
   .shell__content .thsx-lsec__label,
   /* Thẻ "Live Sync" ở đầu ba màn kế hoạch/bài ghép — 11px */
-  .shell__content .bg2-sync-badge,
   .shell__content .khsx-sync-badge,
   .shell__content .khvt-header__sync {
     font-size: 12px !important;
@@ -743,7 +739,6 @@
      §22 đã nâng chính lớp bọc, nhưng chữ nằm ở <span> con nên phải neo thêm. */
   .khvt-header__sync span,
   .khvt-po-note span,
-  .bg2-sync-badge span,
   .khsx-sync-badge span {
     font-size: 12px !important;
   }
@@ -931,11 +926,8 @@
   .act-modal-grid,
   .ar-receipt-form__grid,
   .ar-receipt-form__grid--bank,
-  .bg2-form-grid,
-  .bg2-drawer__body .bgsd-form-grid-4,
   .bg__form-grid,
   .bg__form-main-columns,
-  .bgsd-form-grid-4,
   .depts__form-grid,
   .dhb__invoice-form-grid,
   .kh__form-grid,
@@ -1133,46 +1125,6 @@
   }
   .thsx-list {
     min-height: 260px;
-  }
-}
-
-/* ===== §37. ĐƠN HÀNG BÁN: NGĂN KÉO RỘNG 580px TRÊN MÀN 375px ==============
-   Thao tác thật: mở một đơn ở 375px thì ngăn kéo che kín màn KỂ CẢ nút mở menu, và không có
-   cách nào đóng — nút × nằm ngoài màn, Escape thì màn này không nghe.
-   Đo/đọc CSS: `.dhb__drawer-content` khai `width: 50vw; min-width: 580px; max-width: 95vw`.
-   Theo CSS, `min-width` THẮNG `max-width`, nên ở 375px ngăn kéo vẫn 580px — 205px thò ra ngoài,
-   mà nút × lại là phần tử CUỐI trên hàng header nên rơi đúng vào phần thò ra.
-   `min-width: 580px` sinh ra để laptop 13" không bị bóp (ghi chú tại chỗ) — chỉ gỡ ở màn hẹp.
-   Kèm `flex-wrap` cho hàng header: 375px không đủ cho tiêu đề + "Xem bản in" + "Sửa" + "Hủy" + ×
-   trên một hàng; cho xuống dòng để nút nào cũng chạm được. */
-@media screen and (max-width: 768px) {
-  .dhb__drawer-content {
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-  }
-  /* Hàng header: tiêu đề + "Xem bản in" + "Sửa" + "Hủy" + × không thể cùng một hàng ở 375px.
-     Cho xuống dòng, VÀ ép khối tiêu đề chiếm trọn hàng đầu. Nếu chỉ `flex-wrap` không thôi thì
-     `.dhb__drawer-headmain { flex: 1; min-width: 0 }` co xuống ~35px trong khi 4 nút giữ
-     nguyên bề ngang — đã chụp thấy tên "Công ty TNHH An Phát" rơi dọc mỗi dòng một chữ.
-     Bộ chọn có tiền tố `.dhb__drawer-header`: don-hang-ban.css nạp SAU file này (theo trang), cùng
-     độ đặc hiệu thì `flex: 1` của nó thắng — 05/10/2026 lại thấy tên khách rơi dọc vì thế. */
-  .dhb__drawer-content .dhb__drawer-header {
-    flex-wrap: wrap;
-    row-gap: 8px;
-    padding: var(--sp-4);
-  }
-  .dhb__drawer-header .dhb__drawer-headmain {
-    flex: 1 1 100%;
-  }
-  .dhb__drawer-header .dhb__drawer-cust {
-    min-width: 0;
-    align-items: flex-start;
-    overflow-wrap: break-word;
-  }
-  /* Nút × về mép phải hàng nút, các nút còn lại dồn trái. */
-  .dhb__drawer-header > .btn--ghost:last-child {
-    margin-left: auto;
   }
 }
 
@@ -1385,30 +1337,6 @@
   }
   .purchase__form-section-head > .md-page__muted {
     flex: 1 1 100%;
-  }
-}
-
-/* ===== §44. BÀI GHÉP — HÀNG TÌM KIẾM + SỐ ĐẾM ===============================
-   `.bg2-toolbar` là flex `space-between`: ô tìm (`flex: 1`) và cụm đếm. Ô `input` mang bề ngang
-   mặc định của trình duyệt (~170px) làm sàn co, nên ở 375px cụm "Tổng chờ: 0 lệnh" bị đẩy
-   lòi khỏi mép phải và chữ "lệnh" bị cắt (đã chụp ở tab "Lệnh chờ ghép").
-   Cho ô tìm chiếm trọn một hàng, cụm đếm xuống hàng dưới. */
-@media screen and (max-width: 768px) {
-  .bg2-toolbar {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  .bg2-search {
-    flex: 1 1 100%;
-    max-width: 100%;
-  }
-  .bg2-search input {
-    min-width: 0;
-    width: 100%;
-  }
-  .bg2-toolbar__stats {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
   }
 }
 
@@ -2245,7 +2173,6 @@
    (i) SÀN CHẠM NGÓN: `.khsx-preset-btn` ("+15′" ở tab Tiến độ & Thời gian) đo 41×44px — hụt 3px
    chiều ngang, cùng lỗ hổng như (g). Cho `min-width: 44px`. */
 @media screen and (max-width: 768px) {
-  /* (a) */
   .shell__content .khsx-rt {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2312,17 +2239,6 @@
    tab của ngăn kéo → gõ ô tìm để ép bảng về rỗng → tích 2 dòng để lộ thanh nổi. Ảnh tiền tố `t6`.
    Nền đã có §61 (Task 5) vì ngăn kéo bước của Bài ghép dùng CHUNG lớp `khsx-drawer--buoc`.
 
-   (a) KHUÔN 1 — THANH NỔI CHỌN LỆNH: CÂU CẢNH BÁO RỘNG ĐÚNG 0px.
-   Ảnh `t6n-dock-00.png`: tích 2 lệnh khác loại giấy, thanh nổi chỉ đọc được "Đã ch" rồi tới
-   "Bỏ chọn". Câu "Chú ý: Các lệnh đã chọn đang khác loại giấy!" KHÔNG hiện một chữ nào — đo
-   `.bg2-dock__compat` được `width: 0` (scrollWidth 282px), `.bg2-dock__info` `cw34/sw113` với
-   `overflow: hidden`. Đây là câu duy nhất ngăn người dùng ghép nhầm hai loại giấy vào một tờ.
-   Nguồn: `.bg2-dock__inner { display:flex; justify-content:space-between }` (bai-ghep-2.css:479)
-   — cụm nút `.bg2-dock__actions` khai `flex-shrink: 0` (:532, rộng 240px) nên không nhường, cụm
-   chữ `.bg2-dock__info` (:492) chỉ có `min-width: 0` nên co tới 0. Đúng khuôn 1: cho thanh xuống
-   dòng, cụm chữ `flex: 1 1 200px` (KHÔNG `1 1 100%` — ở tablet cụm nút vẫn nên đứng cạnh), và
-   gỡ `nowrap + ellipsis` của riêng câu cảnh báo để nó xuống dòng thay vì bị nuốt.
-
    (b) KHUÔN 1 — CHÂN NGĂN KÉO BƯỚC CHUNG (lỗi Task 5 bàn giao, đo lại đúng như khai).
    Ảnh `t6j-drawer-00.png`: nút "Lưu kế hoạch lượt chung" đo 70×98px, chữ vỡ 5 dòng mỗi dòng
    một chữ; nút "Đóng" 64×98px.
@@ -2387,29 +2303,6 @@
    vì thanh là lớp NỔI đè lên sơ đồ: xuống dòng làm nó cao gấp đôi (~102px) và ăn mất phần đầu
    sơ đồ, trong khi `.bgsd-canvas` chỉ chừa `padding-top: 64px` (bai-ghep.css:365).
 
-   (g) KHUÔN 4 — TÊN SẢN PHẨM/KHÁCH BỊ ELLIPSIS NUỐT.
-   Ảnh `t6c-ct-03.png` (tab Thông tin chung › Thành viên): "Sản phẩm 1 (bản sao) · Công ty TNHH…"
-   — đo `.bg2-member__sub` `sw295/cw252`. Ảnh `t6d-qc-06.png` / `t6d-qc-07.png` (tab Quy cách ›
-   Các lệnh trên tờ): ba dòng phụ của mỗi lệnh đều cụt ở 135px — đo `sw206/cw135`, `sw253/cw135`,
-   `sw266/cw135`, mất hẳn phần "khổ TP 86×54 · 1/0 (K)".
-   Nguồn: `.bg2-member__sub` (bai-ghep-2.css:646) và `.bg2-spec-row__id span` (:707), cả hai khai
-   `white-space:nowrap; overflow:hidden; text-overflow:ellipsis`. Chữa đúng bài khuôn 4 (§45): ở
-   màn hẹp cho xuống dòng. Nhắm `> div > span` chứ không nhắm `.bg2-spec-row__id span` chung —
-   cùng khối còn có viên trạng thái và chip GẤP, chúng phải giữ nguyên một dòng.
-
-   (h) Ô RỖNG `<td colspan>` — CÂU "KHÔNG CÓ LỆNH CHỜ GHÉP" NẰM NGOÀI TẦM NHÌN.
-   Ảnh `t6n-tim-00.png`: gõ "The nhan vien" vào ô tìm cho bảng về 0 dòng, chỉ đọc được "Khôn…" và
-   "Các lệnh đủ đi…". Bảng `sw855/cw326`, khối chữ canh giữa 855px.
-   §56 đã có luật cho đúng bệnh này nhưng nhắm `.empty-state__cell > .empty-state`, còn
-   `BaiGhep2Page.tsx:401` và `:508` TỰ viết `<td colSpan={7}>` / `<td colSpan={5}>` chứ không dùng
-   `EmptyRow`, nên ô không mang lớp `empty-state__cell` và luật kia trượt. Thêm nữa: `EmptyState`
-   mà `BaiGhep2Page` dùng KHÔNG phải component `components/EmptyState.tsx` (lớp `.empty-state`) mà
-   là bản của `pages/keHoachSxShared.tsx:414` — vẽ ra `<div class="khsx-empty">` (ke-hoach-sx.css:717).
-   Đã soi cây DOM thật tại chỗ mới ra: `TD > DIV.khsx-empty` rộng 760px, `text-align: center`.
-   Áp đúng cách chữa của §56 cho riêng bảng này. Nhắm `td > .khsx-empty` trong `.bg2-tablewrap`
-   (KHÔNG nhắm `td[colspan]` chung): grep cả `BaiGhep2Page.tsx` chỉ có hai `colSpan` và cả hai đều
-   là ô rỗng, bảng không có dòng cộng/tổng phụ.
-
    (i) SÀN CHẠM NGÓN — CHIP MỰC C/M/Y/K MÉO THÀNH BẦU DỤC (tab Quy cách).
    Ảnh `t6d-qc-02.png` / `t6d-qc-03.png`: bốn chip mực vẽ thành hình trứng đứng. Đo 28×44px.
    `.tg-muc__proc` (MucIn.css:55) khai `width/height: 28px; border-radius: 50%`; §9
@@ -2422,21 +2315,6 @@
    (Tính giá) dùng; đo tại cả hai — LSX26-0031 › Quy cách và PTG-2026-0016 › Sản phẩm 1 — chip
    cũng đang 28×44px bầu dục, sau luật thành 44×44px tròn. Lan sang là chữa luôn cả ba màn. */
 @media screen and (max-width: 768px) {
-  /* (a) */
-  .shell__content .bg2-dock__inner {
-    flex-wrap: wrap;
-  }
-  .shell__content .bg2-dock__info {
-    flex: 1 1 200px;
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-  .shell__content .bg2-dock__compat {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-  }
-
   /* (b) */
   .khsx-drawer--buoc .khsx-drawer__foot {
     flex-wrap: wrap;
@@ -2484,22 +2362,6 @@
   }
   .shell__content .bgsd-canvas__toolbar > * {
     flex: 0 0 auto;
-  }
-
-  /* (g) */
-  .shell__content .bg2-member__sub,
-  .shell__content .bg2-spec-row__id > div > span {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    overflow-wrap: anywhere;
-  }
-
-  /* (h) */
-  .shell__content .bg2-tablewrap td > .khsx-empty {
-    position: sticky;
-    left: 0;
-    max-width: calc(100vw - 56px);
   }
 
   /* (i) */
@@ -2864,10 +2726,7 @@
        ô "Duplex 300 / Từ YCMH-260831-DR1P" cao 142px (7 dòng), riêng
        `.purchase__line-src` (`:158`) 52×74 = 4 dòng. Thân ngăn kéo đã tự cuộn
        ngang (sw556/cw318) nên chỉ cần trả lại bề ngang tối thiểu cho cột tên.
-       Ảnh `t10c-vt-00.png`. Phải neo `.acct-mh-drawer` vì
-       `pages/ke-toan/don-mua-hang/components/InboxDrawer.tsx:218` dùng CHUNG lớp
-       `.purchase__lines-table` (4 cột, thuộc module Kế toán đã chốt) — không neo
-       là rò sang mục đã đóng.
+       Ảnh `t10c-vt-00.png`.
    (c) Bảng giá vật tư của NCC — `.supplier__item-labels/.supplier__item-row`
        (`pages/purchase.css:595`) khai `min-width: 720px`, trong khi
        `SupplierItemsTab.tsx` đã gắn lưới 4 cột bằng style inline
@@ -3039,47 +2898,7 @@
    `.acct-toolbar`/`.acct-toolbar__filters` một cột và cho `.acct-toolbar__date`
    `flex: 1 1 120px`; đo lại 336×44 mỗi ô, không tràn. Các lưới của hộp lập
    phiếu (`.acct-form-grid--2/3`, `.acct-summary-strip`) cũng đã về một cột ở
-   cùng khối đó — đo `.acct-summary-strip > div` 300×67, không đụng thêm.
-   KHÔNG nới neo `.acct-mh-drawer` của §66.2b: bảng `.purchase__lines-table`
-   bên Kế toán là bảng KHÁC (4 cột) nên có luật riêng ở 67.1. */
-
-/* --- 67.1 · Khuôn 2b: bảng dòng hàng KHÔNG có khung cuộn nào ---------------
-   `pages/ke-toan/don-mua-hang/components/InboxDrawer.tsx:218` đặt
-   `<table class="md-page__table purchase__lines-table">` THẲNG vào thân ngăn
-   kéo, không có wrapper cuộn. Ba cột số mang `white-space: nowrap`
-   (`pages/purchase.css:153` `.purchase__lines-table .num`) nên bảng đòi 341px
-   trong khi lòng thân ngăn kéo chỉ 268px.
-   Hậu quả đo được: `.rc-drawer__body.acct-dmh__body` sw381/cw308 — thân ngăn
-   kéo tự cuộn ngang, tức là kéo để đọc nốt cột "Thành tiền" thì TOÀN BỘ nội
-   dung khác trượt theo. Ảnh `t11-dr-02.png` (tiêu đề cụt còn "THÀNH", số tiền
-   cụt còn "2.618.") và `t11-than-ng1.png` (kéo ngang một nấc: nhãn bên trái bị
-   xén thành ".352 đ", "RÒNG", "ợ", "AO HÀNG", "TỪ CHI / UNC").
-   Chữa theo đúng khuôn §51/§53: cho CHÍNH bảng thành khối cuộn ngang; chỉ
-   `display: block` là chưa đủ (hộp bảng ẩn vẫn co vừa khung) nên kèm `nowrap`
-   cho ô — tiện thể ô "Vật tư" thôi vỡ 4 dòng trong 78px.
-   Neo `.acct-dmh-drawer` (lớp riêng của InboxDrawer, `:45`) để KHÔNG chạm bảng
-   cùng tên bên Thu mua mà §66.2b đã chốt.
-   `flex: 0 0 auto` là BẮT BUỘC, không phải thừa — khác §51/§53 ở đúng điểm này:
-   thân ngăn kéo `.rc-drawer__body` là FLEX CỘT (`pages/rebuild-catalog.css:1310`)
-   nên bảng ở đây là flex item. `overflow: auto` đưa "kích thước tối thiểu tự
-   động" của item về 0, `flex-shrink` mặc định 1 lại đang co để nhét đủ nội dung
-   dài hơn khung ⇒ bảng bị BÓP CÒN CAO 0 và biến mất hẳn khỏi ngăn kéo (đã đo:
-   `height: 0px`, `scrollHeight: 84`, ảnh `t11s-dr-02.png` — giữa "Nội dung /
-   mục đích" và "Tổng đơn" không còn bảng nào). Khoá co lại thì bảng cao đúng
-   nội dung. */
-@media screen and (max-width: 768px) {
-  .acct-dmh-drawer .purchase__lines-table {
-    display: block;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    max-width: 100%;
-    flex: 0 0 auto;
-  }
-  .acct-dmh-drawer .purchase__lines-table th,
-  .acct-dmh-drawer .purchase__lines-table td {
-    white-space: nowrap;
-  }
-}
+   cùng khối đó — đo `.acct-summary-strip > div` 300×67, không đụng thêm. */
 
 /* --- 67.2 · Khuôn 1 + Khuôn 4: đầu khối "Điều kiện thanh toán" -------------
    `.acct-terms__head` (`pages/accounting.css:1231`) là hàng flex
@@ -3128,27 +2947,6 @@
   }
 }
 
-/* --- 67.4 · Khuôn 4: tên nhà cung cấp bị "…" nuốt ở bảng danh sách ---------
-   `.acct-list td.acct-supplier-cell` (`pages/accounting.css:140`):
-   `max-width: 200px` + `nowrap` + `ellipsis`. Đo được sw213/cw200 ⇒
-   "Hoá chất & Vật tư in Đại Phát" hiện thành "Hoá chất & Vật tư in Đại …" —
-   cắt đúng chỗ phân biệt nhà cung cấp này với nhà cung cấp kia.
-   Bảng đã nằm trong khung cuộn `.acct-dmh__frame` (sw1061/cw334) nên cho xuống
-   dòng là đọc đủ mà không phá lưới; hàng vốn đã cao 92px vì ô mã 5 dòng, thêm
-   một dòng ở ô này không làm hàng cao thêm. Ảnh `t11-dmh-02.png`.
-   Neo `.acct-dmh` (main của AccountingPurchaseInboxPage, `:312`) vì lớp
-   `.acct-supplier-cell` còn được `phieu-thu/components/ReceiptsTable.tsx:96`
-   dùng — màn Phiếu thu thuộc Task khác, không rò sang.
-   `break-word` chứ không `anywhere`, cùng lý do đã ghi ở 67.2. */
-@media screen and (max-width: 768px) {
-  .acct-dmh .acct-list td.acct-supplier-cell {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    overflow-wrap: break-word;
-  }
-}
-
 /* --- 67.5 · Khuôn 1: dải phụ đề của hộp "+ Tạo phiếu chi" ------------------
    `.purchase__hero-meta` (`pages/purchase.css:1036`) là flex một hàng KHÔNG
    wrap, ba con `<span>` không khai `flex`. Trong hộp Tạo phiếu chi ở 375px
@@ -3161,14 +2959,7 @@
    chiếm hàng trên, nhãn tụt xuống hàng dưới nguyên vẹn.
    Neo `.acct-pc` (main của PaymentVouchersPage, `:299`): `.purchase__hero-meta`
    là lớp dùng chung 10 màn, sửa trần là rò sang Thu mua và các màn Kế toán
-   thuộc Task khác.
-   `don-mua-hang/modals/RejectModal.tsx:59` dùng CÙNG lớp này nhưng KHÔNG cần vá,
-   và đây là số đo chứ không phải suy đoán: 02/09 đã lập đơn DMH-260902-1XV3, gửi
-   duyệt, mở hộp Từ chối ở 375px — dải rộng 308px, chỉ MỘT `<span>` (tên NCC)
-   80x20, một dòng, `sw==cw` (ảnh `t11y-01-hop-tuchoi.png`). Khuôn 1 cần từ hai
-   con trở lên chia nhau một hàng mới vỡ được; một con thì nó xuống dòng như văn
-   xuôi bình thường. Nới neo sang `.acct-dmh` ở đây là thêm luật cho một chỗ
-   không hỏng. */
+   thuộc Task khác. */
 @media screen and (max-width: 768px) {
   .acct-pc .purchase__hero-meta {
     flex-wrap: wrap;
@@ -4624,14 +4415,14 @@
   }
 }
 
-/* ===== §77. LƯỢT 20C — VÙNG CHẠM NÚT TRÊN HAI SƠ ĐỒ DAG BỊ `scale()` CO LẠI =====
-   Hai canvas sơ đồ (Bài ghép: `.bgsd-canvas__viewport`; Quy trình công đoạn: `.dag-canvas`) đều
+/* ===== §77. LƯỢT 20C — VÙNG CHẠM NÚT TRÊN SƠ ĐỒ QUY TRÌNH BỊ `scale()` CO LẠI =====
+   Sơ đồ Quy trình công đoạn (`.dag-canvas`)
    phóng to/thu nhỏ bằng `transform: scale(zoom)` đặt thẳng trên hộp bọc. `scale()` co MỌI thứ
    bên trong, kể cả vùng chạm — nên một nút khai 44×44 trong CSS chỉ còn 44×zoom trên màn thật.
    Ở 375px, khung sơ đồ tự căn-vừa TRƯỚC lượt 20C hạ zoom xuống tận 0,35 nên `.dag-node__btn` đo
    được đúng 15,4×15,4px: dưới sàn chạm 44px, và dưới cả mức AA 24px của WCAG 2.5.8. Cùng lượt
-   20C đã nâng SÀN của phép tự-căn-vừa ở màn hẹp lên 0,55 (`BaiGhepDagCanvas.tsx`
-   `SAN_CAN_VUA_HEP`, `DagRoutingCanvas.tsx` `SAN_TU_CAN_HEP`) nên số hiện hành là 24,2px —
+   20C đã nâng SÀN của phép tự-căn-vừa ở màn hẹp lên 0,55 (`DagRoutingCanvas.tsx`
+   `SAN_TU_CAN_HEP`) nên số hiện hành là 24,2px —
    mọi con số dưới đây đã tính lại theo 0,55; số 0,35 chỉ còn để hiểu vì sao có `clamp`.
 
    Đo lại tại chỗ (Bài ghép GB26-0006, tab "Công đoạn", 375×812), KHÁC hai điều brief nói:
@@ -4647,13 +4438,13 @@
    (`pages/dag-routing.css` dòng 642-646) cách nhau đúng `gap: 3px`. Tâm-tới-tâm = (44+3) × 0,55
    = 25,85px trên màn. Muốn cả hai cùng có vùng chạm 44px mà KHÔNG chồng nhau thì tâm phải cách
    nhau ít nhất 44px — tức 125px trong hệ toạ độ CSS. Không cách nào đạt được nếu không xé bố cục
-   thanh đầu thẻ. Nới quá nửa khoảng cách là vùng chạm của nút phải (Tách lượt chung / Xóa công
-   đoạn — hai nút GHI, `tachNgay` không hỏi lại) nuốt mất nút trái. Nên luật này nới HẾT MỨC CÒN
+   thanh đầu thẻ. Nới quá nửa khoảng cách là vùng chạm của nút phải (Xóa công
+   đoạn) nuốt mất nút trái. Nên luật này nới HẾT MỨC CÒN
    AN TOÀN rồi dừng. Con số đạt được ở sàn 0,55: ngang 24,2 + 2×1,5×0,55 = 25,85px, dọc
    24,2 + 2×7×0,55 = 31,9px — qua mức AA 24×24px của WCAG 2.5.8 ở cả hai chiều, tuy vẫn dưới sàn
    44px. (Báo cáo task-20c ghi 16,45 × 20,3px vì tính theo sàn 0,35 cũ.)
 
-   Cách nới: `--dag-zoom` do hai canvas bơm ra (`BaiGhepDagCanvas.tsx`, `DagRoutingCanvas.tsx`,
+   Cách nới: `--dag-zoom` do `DagRoutingCanvas.tsx` bơm ra (
    ngay trên chính lớp mang `transform: scale()`) cho CSS biết đang co bao nhiêu. `--dag-noi` là
    phần cần bù MỖI PHÍA để vùng chạm tròn 44px trên màn; ở sàn 0,55 nó ra (44/0,55 − 44)/2 = 18px
    trong hệ CSS, tức CẢ HAI trần `clamp` dưới đây đều đang chạm trần (luật đang nới hết cỡ).
@@ -4678,27 +4469,6 @@
     bottom: calc(-1 * clamp(0px, var(--dag-noi), 7px));
     left: calc(-1 * clamp(0px, var(--dag-noi), 1.5px));
     right: calc(-1 * clamp(0px, var(--dag-noi), 1.5px));
-  }
-}
-
-/* --- 77.1 · Sơ đồ BÀI GHÉP: bỏ hẳn hai nút trên thẻ ở màn hẹp -----------------
-   Phán quyết vòng vá 1, theo vai NGƯỜI DÙNG ĐIỆN THOẠI. Trên thẻ gộp, hai nút của
-   `.dag-node__actions` là ĐƯỜNG THỪA: chạm vào chính thẻ đã mở ngăn kéo rồi
-   (`BaiGhepDagCanvas.tsx` onClick thẻ gộp → `BaiGhep2Page.tsx:956` `setDrawer`), mà ngăn kéo có
-   sẵn CẢ HAI thao tác — sửa bước và nút Tách (`BaiGhep2Page.tsx:997`). Trong khi đó nút phải là
-   "Tách lượt chung" gọi `tachNgay` (`BaiGhepDagCanvas.tsx:552-559`): bước CHƯA lập kế hoạch thì
-   nó gọi thẳng `onTach`, KHÔNG hỏi lại câu nào. Hai vùng chạm cách nhau ~1,6px trên màn ở zoom
-   thấp mà một trong hai ghi dữ liệu không hoàn tác — đổi lấy một lối tắt đã có đường khác thì
-   không đáng.
-   PHẠM VI: neo vào `.bgsd-canvas` nên CHỈ sơ đồ Bài ghép. TUYỆT ĐỐI không viết
-   `.dag-node__actions` trần: ở `DagRoutingCanvas` thẻ KHÔNG có `onClick` mở ngăn kéo (chỉ
-   `onMouseDown` để kéo), nên hai nút ở `DagNodeCard.tsx:130-153` là CỬA DUY NHẤT để mở chi tiết
-   và xoá bước — giấu đi là chặn đường người dùng. Canvas đó chữa bằng 77.2 (nâng sàn zoom).
-   Thắng `dag-routing.css:642` (`display: flex`, 0-1-0) bằng độ đặc hiệu 0-3-0, không cần
-   `!important`. */
-@media screen and (max-width: 768px) {
-  .shell__content .bgsd-canvas .dag-node__actions {
-    display: none;
   }
 }
 

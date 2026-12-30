@@ -38,6 +38,12 @@ describe("napTruocNganDon", () => {
     expect(layNhatKyNapTruoc(3)).not.toBeNull();
   });
 
+  it("không có quyền xem lệnh thì không gọi lệnh", () => {
+    napTruocNganDon("t", 5, { status: "ordered", san_xuat_released_at: "2026-10-12T08:00:00Z" }, false);
+    expect(lsxList).not.toHaveBeenCalled();
+    expect(layLenhNapTruoc(5)).toBeNull();
+  });
+
   it("quá 15 giây thì bỏ, ngăn tự hỏi lại", () => {
     vi.useFakeTimers();
     napTruocNganDon("t", 4);

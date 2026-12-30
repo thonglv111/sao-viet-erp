@@ -1,4 +1,5 @@
 // Tab Đi muộn / về sớm / nghỉ nửa buổi (tách từ pages/ChamCongPage.tsx).
+import { NutChoDuyet } from "../../don/NutChoDuyet";
 import {
   useCallback,
   useEffect,
@@ -20,20 +21,27 @@ import {
   AlertTriangle,
   Coffee,
   Plus,
-  Info,
   LogIn,
   LogOut,
 } from "lucide-react";
-import { statusText, statusBadge } from "../components/badges";
-import { fmtDateTime, isoToday, getInitials, elErr } from "../shared/helpers";
+import { statusText } from "../components/badges";
+import { fmtDateTime, isoToday, elErr } from "../shared/helpers";
+import { useDonMo } from "../../don/donMo";
+import { hoiRutLai, useHoiTruoc } from "../../don/hoiHuy";
+import { DaiGuiDuyet, useXemTruoc } from "../../../../components/duyet/DaiGuiDuyet";
+import { chuNutKhaiHo } from "../../../../components/duyet/duongDi";
+import { NganDonDiMuon } from "../../don/NganDonDiMuon";
 import { ChonGio, ChonNgay } from "../../../../components/ChonNgay";
 import { EmptyState } from "../../../../components/EmptyState";
 import { PhanTrangDayDu } from "../../../../components/PhanTrangDayDu";
-import { StatusTabs } from "../../../../components/StatusTabs";
-import { fmtDate } from "../../../../utils/format";
+import { Button } from "../../../../components/Button";
+import { RowActionButton } from "../../../../components/RowActionButton";
+import { ChipTT, ChonCot, CuonLuoi, LocNhanhTrangThai, rongLuoi, useCauHinhLuoi, type CauHinhLuoi, type CotLuoi, type MauTT } from "../../../../components/LuoiDs";
+import "../../don/don.css";
+import { fmtDateISO, fmtNgayVN } from "../../../../utils/format";
 import { ThanhLoc } from "../../../thanh-loc/ThanhLoc";
 import { thamSoKy } from "../../../thanh-loc/ky-danh-sach";
-import { dkTabDon, tabTrangThai, useLocTab } from "../../dieu-kien-don";
+import { dkTabDon, mucLocNhanh, tabTrangThai, useLocTab } from "../../dieu-kien-don";
 import {
   LOC_DM_TRONG,
   MAN_CHAM_CONG,
@@ -44,6 +52,7 @@ import {
   useDieuKienDiMuon,
   type LocDiMuon,
 } from "../dieu-kien-cham-cong";
+import { cauSauGuiPhieu } from "./cauSauGuiPhieu";
 
 // --- Tab: Đi muộn / về sớm / nghỉ nửa buổi (module `di_muon`) ----------------
 // Phiếu CHẤM CÔNG ngoại lệ — KHÔNG phải đơn nghỉ phép. 1 phiếu/ngày, khai khoảng VẮNG MẶT,
@@ -191,15 +200,6 @@ function elDurLong(m: number): string {
   return `${mi} phút`;
 }
 
-/** "1h30" / "45'" — chip trung tính khi KHÔNG biết ca. */
-function elDurShort(m: number): string {
-  const h = Math.floor(m / 60);
-  const mi = m % 60;
-  if (h && mi) return `${h}h${String(mi).padStart(2, "0")}`;
-  if (h) return `${h}h`;
-  return `${mi}'`;
-}
-
 /** 0.5 → "0,5" (dấu phẩy thập phân kiểu Việt). */
 function elNum(n: number): string {
   return n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -223,256 +223,124 @@ function elDayMonth(ymd: string): string {
   return d && m ? `${d}/${m}` : ymd;
 }
 
-/** Mã 1 (icon + CHỮ) + Mã 2 (mini-bar đặt đúng vị trí trong ca). */
-function ElKindCell({
-  r,
-  shift,
-}: {
-  r: LateEarlyRequest;
-  shift: ElShift | null;
-}) {
-  const kind = elKindOf(r.from_minute, r.to_minute, shift);
-  if (kind === null || shift === null) {
-    return (
-      <div className="el-kindcell">
-        <span
-          className="el-kind el-kind--mid"
-          title="Chưa biết khung ca của nhân viên nên không suy được kiểu vắng."
-        >
-          <Clock size={12} /> Vắng {elDurShort(r.minutes)}
-        </span>
-      </div>
-    );
-  }
-  const meta = EL_KIND_META[kind];
-  const span = shift.endMin - shift.startMin;
-  const from = elOnAxis(r.from_minute, shift);
-  const to = elOnAxis(r.to_minute, shift);
-  const left = Math.max(
-    0,
-    Math.min(100, ((from - shift.startMin) / span) * 100),
-  );
-  const right = Math.max(
-    0,
-    Math.min(100, ((to - shift.startMin) / span) * 100),
-  );
-  const width = Math.max(5, Math.min(right - left, 100 - left));
-  return (
-    <div className="el-kindcell">
-      <span className={`el-kind ${meta.cls}`}>
-        <meta.Icon size={12} /> {meta.label}
-      </span>
-      <div
-        className="el-bar"
-        aria-hidden="true"
-        title={`Ca ${elMinToHhmm(shift.startMin)}–${elMinToHhmm(shift.endMin)} · vắng ${elDurLong(r.minutes)}`}
-      >
-        <span
-          className={`el-bar__seg el-bar__seg--${kind}`}
-          style={{ left: `${left}%`, width: `${width}%` }}
-        />
-      </div>
-    </div>
-  );
+const EL_TT: Record<string, [string, MauTT]> = {
+  pending: ["Chờ duyệt", "vang"], approved: ["Đã duyệt", "la"],
+  rejected: ["Từ chối", "do"], cancelled: ["Đã hủy", "xam"],
+};
+
+function cotDiMuon(showEmployee: boolean, coNut = false): (CotLuoi & { w?: number })[] {
+  return [
+    ...(showEmployee ? [{ key: "nv", label: "Nhân viên", coDinh: true, w: 148 }] : []),
+    { key: "ngay", label: "Ngày công", w: 116 },
+    { key: "kieu", label: "Kiểu vắng", w: 120 },
+    { key: "vang", label: "Vắng mặt", w: 132 },
+    { key: "phut", label: "Thời lượng", w: 132 },
+    { key: "phep", label: "Phép năm", w: 100 },
+    { key: "tt", label: "Trạng thái", w: 112 },
+    { key: "duyet", label: "Người duyệt", w: 114 },
+    { key: "ly_do", label: "Lý do" },
+    { key: "tao", label: "Ngày tạo", w: 116 },
+    ...(coNut ? [{ key: "nut", label: "Thao tác", coDinh: true, w: 96 }] : []),
+  ];
 }
 
-/** Cột "Phép năm" — nhánh TIỀN tách riêng, không nhét vào màu chip kiểu. */
-function ElLeaveCell({ r }: { r: LateEarlyRequest }) {
-  if (r.leave_type_id != null) {
-    return (
-      <span
-        className="el-leave"
-        title={r.leave_type_name ?? "Trừ vào phép năm"}
-      >
-        −{elNum(r.leave_cong)} ngày
-      </span>
-    );
-  }
-  return (
-    <span
-      className="el-noleave"
-      title="Không đụng quỹ phép — mất công phần vắng, nhưng không bị phạt."
-    >
-      Không lương
-    </span>
-  );
-}
-
-/** Bảng phiếu dùng chung cho cả 2 tab con. */
+/** Bảng phiếu dùng chung cho cả 2 tab con — cùng khuôn lưới với bảng đơn nghỉ. */
 function ElTable({
   rows,
   shiftFor,
   showEmployee,
-  selectable,
-  showDecision,
-  selected,
-  onToggle,
+  onRowClick,
   actions,
+  chan,
+  luoi,
 }: {
   rows: LateEarlyRequest[];
+  luoi?: CauHinhLuoi;
+  /** Chân phân trang, nằm trong cùng khung với bảng. */
+  chan?: ReactNode;
   shiftFor: (r: LateEarlyRequest) => ElShift | null;
   showEmployee: boolean;
-  selectable: boolean;
-  showDecision: boolean;
-  selected: Set<number>;
-  onToggle: (id: number) => void;
-  actions: (r: LateEarlyRequest) => ReactNode;
+  onRowClick: (r: LateEarlyRequest) => void;
+  actions?: (r: LateEarlyRequest) => ReactNode;
 }) {
+  const goc = cotDiMuon(showEmployee, !!actions);
+  const cot = luoi ? luoi.rongHien(luoi.xep(goc).filter((c) => !luoi.an.has(c.key))) : goc;
+  const o = (key: string, r: LateEarlyRequest) => {
+    const kind = elKindOf(r.from_minute, r.to_minute, shiftFor(r));
+    const [nhan, mau] = EL_TT[r.status] ?? [r.status, "xam" as MauTT];
+    switch (key) {
+      case "nv":
+        return <td key={key} title={r.employee_name ?? undefined}>{r.employee_name ?? `NV#${r.employee_id}`}</td>;
+      case "ngay":
+        return <td key={key} title={elWeekday(r.work_date)}>{fmtDateISO(r.work_date)}</td>;
+      case "kieu":
+        return <td key={key}>{kind ? EL_KIND_META[kind].label : "Vắng"}</td>;
+      case "vang":
+        return <td key={key}>{elMinToHhmm(r.from_minute)} – {elMinToHhmm(r.to_minute)}</td>;
+      case "phut":
+        return <td key={key}>{elDurLong(r.minutes)}</td>;
+      case "phep":
+        return (
+          <td key={key} title={r.leave_type_id != null ? r.leave_type_name ?? "Trừ vào phép năm"
+            : "Không đụng quỹ phép, mất công phần vắng nhưng không bị phạt."}>
+            {r.leave_type_id != null ? `−${elNum(r.leave_cong)} ngày` : "Không lương"}
+          </td>
+        );
+      case "tt":
+        return <td key={key} className="dm-g__tt"><ChipTT mau={mau}>{nhan}</ChipTT></td>;
+      case "duyet":
+        return (
+          <td key={key} title={r.decided_at ? `${r.status === "rejected" ? "Từ chối" : "Duyệt"} lúc ${fmtDateTime(r.decided_at)}` : undefined}>
+            {r.decided_by_name ?? <span className="lds-mu3">—</span>}
+          </td>
+        );
+      case "ly_do":
+        return (
+          <td key={key} title={[r.reason, r.decision_note && `Ghi chú duyệt: ${r.decision_note}`].filter(Boolean).join("\n") || undefined}>
+            {r.reason || <span className="lds-mu3">—</span>}
+            {r.decision_note && <span className="dm-g__ghi-chu">{r.decision_note}</span>}
+          </td>
+        );
+      case "tao":
+        return <td key={key} className="lds-mu" title={fmtDateTime(r.created_at)}>{fmtNgayVN(r.created_at)}</td>;
+      default:
+        return (
+          <td key={key} className="lds-nut" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <div className="dm-g__nut">{actions?.(r)}</div>
+          </td>
+        );
+    }
+  };
   return (
-    <div className="cc-timesheet-scroll-container">
-      <table className="cc-timesheet-table">
-        <thead>
-          <tr>
-            {selectable && <th style={{ width: "40px" }} aria-label="Chọn" />}
-            {showEmployee && <th style={{ textAlign: "left" }}>Nhân viên</th>}
-            <th style={{ textAlign: "left" }}>Ngày tạo</th>
-            <th style={{ textAlign: "left" }}>Ngày công</th>
-            <th style={{ textAlign: "left" }}>Kiểu</th>
-            <th style={{ textAlign: "left" }}>Vắng mặt</th>
-            <th style={{ textAlign: "center" }}>Phép năm</th>
-            <th style={{ textAlign: "left" }}>Lý do</th>
-            <th style={{ textAlign: "center" }}>Trạng thái</th>
-            {showDecision && (
-              <th style={{ textAlign: "left" }}>Kết quả duyệt</th>
-            )}
-            <th style={{ textAlign: "right" }} aria-label="Thao tác" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              {selectable && (
-                <td style={{ textAlign: "center" }}>
-                  {r.status === "pending" && (
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.id)}
-                      onChange={() => onToggle(r.id)}
-                      aria-label={`Chọn phiếu của ${r.employee_name ?? `NV#${r.employee_id}`}`}
-                    />
-                  )}
-                </td>
-              )}
-              {showEmployee && (
-                <td>
-                  <div className="cc-name-cell-wrapper">
-                    <span className="cc-name-avatar">
-                      {getInitials(r.employee_name)}
-                    </span>
-                    <span
-                      className="cc-name-text-plain"
-                      title={r.employee_name ?? `NV#${r.employee_id}`}
-                    >
-                      {r.employee_name ?? `NV#${r.employee_id}`}
-                    </span>
-                  </div>
-                </td>
-              )}
-              <td title={fmtDateTime(r.created_at)}>{fmtDate(r.created_at)}</td>
-              <td>
-                <span className="el-cell-main">{elDayMonth(r.work_date)}</span>
-                <span className="el-cell-sub">{elWeekday(r.work_date)}</span>
-              </td>
-              <td>
-                <ElKindCell r={r} shift={shiftFor(r)} />
-              </td>
-              <td>
-                <span className="el-cell-mono">
-                  {elMinToHhmm(r.from_minute)} → {elMinToHhmm(r.to_minute)}
-                </span>
-                <span className="el-cell-sub">{elDurLong(r.minutes)}</span>
-              </td>
-              <td style={{ textAlign: "center" }}>
-                <ElLeaveCell r={r} />
-              </td>
-              <td>
-                <div className="cc-reason-wrapper">
-                  <span className="cc-reason-text">{r.reason || "—"}</span>
-                </div>
-              </td>
-              <td style={{ textAlign: "center" }}>{statusBadge(r.status)}</td>
-              {showDecision && (
-                <td>
-                  {r.decided_by_name || r.decided_at || r.decision_note ? (
-                    <div className="cc-reason-wrapper">
-                      <span className="cc-reason-text">
-                        {r.decided_by_name ?? "—"}
-                      </span>
-                      {r.decided_at && (
-                        <span className="el-cell-sub">
-                          {fmtDateTime(r.decided_at)}
-                        </span>
-                      )}
-                      {r.decision_note && (
-                        <div className="cc-decision-note-sub">
-                          💬 {r.decision_note}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              )}
-              <td style={{ textAlign: "right" }}>
-                <div className="cc-rowact">{actions(r)}</div>
-              </td>
+    <div className="lds-sheet">
+      <CuonLuoi ghim={luoi?.soGhim(cot)}>
+        <table className="lds-g dm-g" style={{ minWidth: rongLuoi(cot, 100) }}>
+          <colgroup>
+            {cot.map((c) => <col key={c.key} style={c.w ? { width: c.w } : undefined} />)}
+          </colgroup>
+          <thead>
+            <tr>
+              {cot.map((c) => (
+                <th key={c.key} aria-label={c.key === "nut" ? "Thao tác" : undefined}>{c.key === "nut" ? null : c.label}{luoi?.keo(c.key)}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Từ chối phải ghi lý do — ô bắt buộc trong modal (KHÔNG dùng window.prompt). */
-function ElRejectModal({
-  count,
-  onClose,
-  onConfirm,
-}: {
-  count: number;
-  onClose: () => void;
-  onConfirm: (note: string) => void;
-}) {
-  const [note, setNote] = useState("");
-  return (
-    <div className="ns-modal" role="dialog" aria-modal="true">
-      <div className="ns-modal__box cc-day-detail-modal-box">
-        <header className="ns-modal__head">
-          <h2>{count > 1 ? `Từ chối ${count} phiếu` : "Từ chối phiếu"}</h2>
-          <button className="ns-modal__x" onClick={onClose}>
-            ×
-          </button>
-        </header>
-        <div className="ns-modal__body">
-          <label className="ns-field">
-            <span className="ns-field__label">Lý do từ chối *</span>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="vd: hôm đó xưởng chạy đơn gấp, không bố trí được"
-              autoFocus
-            />
-          </label>
-          <p className="np-hint">
-            Lý do này hiện ở cột <b>Kết quả duyệt</b> để thợ biết vì sao bị từ
-            chối.
-          </p>
-        </div>
-        <footer className="ns-modal__foot">
-          <button className="btn btn--ghost" onClick={onClose}>
-            Hủy
-          </button>
-          <button
-            className="btn btn--primary"
-            disabled={!note.trim()}
-            onClick={() => onConfirm(note.trim())}
-          >
-            Từ chối
-          </button>
-        </footer>
-      </div>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="lds-dong" tabIndex={0} onClick={() => onRowClick(r)}
+                onKeyDown={(e) => {
+                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                    e.preventDefault();
+                    onRowClick(r);
+                  }
+                }}>
+                {cot.map((c) => o(c.key, r))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CuonLuoi>
+      {chan}
     </div>
   );
 }
@@ -661,17 +529,18 @@ function ElFormModal({
     setBusy(true);
     try {
       if (editing) {
-        await api.lateEarly.updateMine(token, editing.id, input);
-        onSaved("Đã lưu phiếu — chờ tổ trưởng duyệt.");
+        const r = await api.lateEarly.updateMine(token, editing.id, input);
+        onSaved(cauSauGuiPhieu(r.status, { sua: true }));
       } else if (forEmployee) {
-        await api.lateEarly.createFor(token, {
+        const r = await api.lateEarly.createFor(token, {
           ...input,
           employee_id: employeeId as number,
         });
-        onSaved(`Đã tạo & duyệt phiếu cho ${pickedEmp?.full_name ?? "thợ"}.`);
+        const ten = pickedEmp?.full_name ?? "thợ";
+        onSaved(cauSauGuiPhieu(r.status, { sua: false, hoCho: ten }));
       } else {
-        await api.lateEarly.createMine(token, input);
-        onSaved("Đã gửi phiếu — chờ tổ trưởng duyệt.");
+        const r = await api.lateEarly.createMine(token, input);
+        onSaved(cauSauGuiPhieu(r.status, { sua: false }));
       }
     } catch (e) {
       setErr(elErr(e)); // NGUYÊN VĂN `detail` của backend — đã tiếng Việt và khớp nhãn UI.
@@ -679,6 +548,14 @@ function ElFormModal({
       setBusy(false);
     }
   }
+
+  // Cho thấy trước phiếu sẽ đi qua ai. Khai hộ thì hỏi theo người được khai.
+  const xemTruoc = useXemTruoc(token, "di_muon", {
+    id: editing?.id,
+    bat: !forEmployee || employeeId != null,
+    ho: forEmployee ? employeeId : null,
+    giaTri: { so_phut: minutes, tru_phep: canDeduct && deduct && leaveTypeId != null },
+  });
 
   return (
     <div className="ns-modal" role="dialog" aria-modal="true">
@@ -688,7 +565,7 @@ function ElFormModal({
             {editing
               ? "Sửa phiếu đi muộn / về sớm"
               : forEmployee
-                ? "Khai hộ thợ — đi muộn / về sớm"
+                ? "Khai hộ — đi muộn / về sớm"
                 : "Xin đi muộn / về sớm"}
           </h2>
           <button className="ns-modal__x" onClick={onClose}>
@@ -751,7 +628,7 @@ function ElFormModal({
             <div className="banner banner--warn el-stack">
               <span>
                 Ngày {elDayMonth(clash.work_date)} đã có phiếu{" "}
-                <b>{statusText(clash.status)}</b>. Mỗi ngày chỉ được một phiếu —
+                {statusText(clash.status)}. Mỗi ngày chỉ được một phiếu —
                 sửa hoặc hủy phiếu cũ trước.
               </span>
               <button
@@ -783,8 +660,7 @@ function ElFormModal({
             <div className="el-shiftline">
               <Clock size={13} />
               <span>
-                Ca của {forEmployee ? "thợ" : "bạn"}: <b>{activeShift.name}</b>{" "}
-                ·{" "}
+                Ca của {forEmployee ? "thợ" : "bạn"}: {activeShift.name},{" "}
                 <span className="el-shiftline__time">
                   {elMinToHhmm(activeShift.startMin)}–
                   {elMinToHhmm(activeShift.endMin)}
@@ -823,11 +699,11 @@ function ElFormModal({
           </div>
 
           <p className="np-hint">
-            Khai đúng khoảng anh/chị <b>KHÔNG có mặt</b> ở xưởng. Ví dụ ca
-            07:30–16:30:
-            <br />• Đi muộn 1 tiếng → vắng từ <b>07:30</b> đến <b>08:30</b>
-            <br />• Về sớm 2 tiếng → vắng từ <b>14:30</b> đến <b>16:30</b>
-            <br />• Nghỉ nửa buổi chiều → vắng từ <b>12:30</b> đến <b>16:30</b>
+            Khai đúng khoảng không có mặt ở xưởng, ví dụ ca 07:30–16:30: {kind === "late"
+              ? "đến muộn 1 tiếng thì vắng từ 07:30 đến 08:30."
+              : kind === "early"
+                ? "về sớm 2 tiếng thì vắng từ 14:30 đến 16:30."
+                : "nghỉ buổi chiều thì vắng từ 12:30 đến 16:30."}
           </p>
           {timeErr ? (
             <p className="np-hint np-hint--warn">{timeErr}</p>
@@ -910,33 +786,46 @@ function ElFormModal({
               placeholder="vd: con ốm, đưa đi khám"
             />
           </label>
+          <DaiGuiDuyet xemTruoc={xemTruoc} />
         </div>
         <footer className="ns-modal__foot">
           <button className="btn btn--ghost" onClick={onClose} disabled={busy}>
             Hủy
           </button>
-          <button className="btn btn--primary" onClick={save} disabled={busy}>
+          <Button variant="accent" onClick={save} disabled={busy}>
             {busy
               ? "Đang lưu…"
               : forEmployee
-                ? "Tạo & duyệt luôn"
+                ? chuNutKhaiHo(xemTruoc)
                 : "Gửi phiếu"}
-          </button>
+          </Button>
         </footer>
       </div>
     </div>
   );
 }
 
+const LOAI_CHO = ["di_muon"];
+
 export function LateEarlyTab({
   token,
   canApprove,
+  coQuyenGhi = true,
   onChanged,
+  openDonId,
+  navSeq,
+  onMoCongViec,
   eventTick,
 }: {
   token: string;
   canApprove: boolean;
+  /** Được tự gửi phiếu (máy chủ gác ở POST /me). */
+  coQuyenGhi?: boolean;
   onChanged?: () => void;
+  /** Mở sẵn ngăn của phiếu này (từ Hộp thư, Công việc). */
+  openDonId?: number;
+  navSeq?: number;
+  onMoCongViec?: () => void;
   eventTick?: number;
 }) {
   const [sub, setSub] = useState<"mine" | "queue">(
@@ -946,22 +835,22 @@ export function LateEarlyTab({
   const [mine, setMine] = useState<LateEarlyRequest[] | null>(null);
   const [queue, setQueue] = useState<LateEarlyRequest[] | null>(null);
   const [hasEmployee, setHasEmployee] = useState(true);
-  // Hàng duyệt: kỳ (Ngày tạo / Ngày công) + trạng thái (thanh tab có số) + Kiểu vắng, Nhân viên,
+  // Tra cứu mọi phiếu: kỳ (Ngày tạo / Ngày công) + trạng thái (thanh tab có số) + Kiểu vắng, Nhân viên,
   // Phòng ban — lọc, đếm, phân trang ở MÁY CHỦ (06/10/2026). Kiểu vắng trước đây lọc trên trình
   // duyệt trong 200 phiếu đã tải và chỉ khi suy được ca; nay máy chủ suy theo ca mặc định.
   const [locTab, setLocTabGoc] = useLocTab<LocDiMuon>({
-    man: MAN_CHAM_CONG, tienToUrl: "dm", moc: MOC_DM, mocMacDinh: "tao", ttMacDinh: "pending",
+    man: MAN_CHAM_CONG, tienToUrl: "dm", moc: MOC_DM, mocMacDinh: "tao", ttMacDinh: "",
     locTrong: LOC_DM_TRONG, locTuUrl: locDiMuonTuUrl, locLenUrl: locDiMuonLenUrl,
   });
   const [qPage, setQPage] = useState(1);
-  const [qSize, setQSize] = useState(50);
+  const [qSize, setQSize] = useState(25);
+  const luoi = useCauHinhLuoi("di-muon-duyet");
   const [qTotal, setQTotal] = useState(0);
   const [qDem, setQDem] = useState<Record<string, number> | null>(null);
   const [qDangTai, setQDangTai] = useState(true);
   const setLocTab = (t: typeof locTab) => {
     setLocTabGoc(t);
     setQPage(1);
-    setSelected(new Set());
   };
   const dieuKien = useDieuKienDiMuon(canApprove);
   const statusFilter = locTab.tt;
@@ -971,11 +860,8 @@ export function LateEarlyTab({
     status_filter: statusFilter || undefined,
   });
   const luotTai = useRef(0);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [creating, setCreating] = useState<null | "mine" | "for">(null);
   const [editing, setEditing] = useState<LateEarlyRequest | null>(null);
-  const [rejecting, setRejecting] = useState<null | number[]>(null);
   // 2 state lỗi RIÊNG — dùng chung một `err` thì lỗi tab này hiện ở tab kia.
   const [errMine, setErrMine] = useState<string | null>(null);
   const [errQueue, setErrQueue] = useState<string | null>(null);
@@ -994,7 +880,7 @@ export function LateEarlyTab({
   }, [token]);
 
   // Roster của chính module `di_muon` (gác bằng `di_muon:approve`, backend đã lọc theo scope,
-  // bỏ NV đã nghỉ và sắp theo tên). MỘT lời gọi nuôi cả dropdown "Khai hộ thợ" LẪN khung ca dùng
+  // bỏ NV đã nghỉ và sắp theo tên). MỘT lời gọi nuôi cả dropdown "Khai hộ" LẪN khung ca dùng
   // để suy kiểu vắng / vẽ mini-bar / tự điền giờ — khỏi phải mượn quyền `nhan_su:read`.
   useEffect(() => {
     if (!canApprove) return;
@@ -1048,10 +934,6 @@ export function LateEarlyTab({
         .finally(() => {
           if (luot === luotTai.current) setQDangTai(false);
         });
-      api.lateEarly
-        .summary(token)
-        .then((s) => setPendingCount(s.pending_in_scope ?? 0))
-        .catch(() => undefined);
     }
     // Hạ badge sidebar + chuông NGAY sau mỗi lần load (không bắt người dùng đổi màn).
     api.lateEarly.markSeen(token).catch(() => undefined);
@@ -1080,26 +962,20 @@ export function LateEarlyTab({
   // Máy chủ đã lọc sẵn (kể cả Kiểu vắng) — bảng hiện đúng trang máy chủ trả.
   const queueRows = queue;
 
-  const selectable = useMemo(
-    () =>
-      new Set(
-        (queueRows ?? [])
-          .filter((r) => r.status === "pending")
-          .map((r) => r.id),
-      ),
-    [queueRows],
-  );
-  const picked = useMemo(
-    () => [...selected].filter((id) => selectable.has(id)),
-    [selected, selectable],
-  );
+  const { hoi, hop: hopHoi } = useHoiTruoc();
+  const { don, mo, dong, taiLai } = useDonMo<LateEarlyRequest>(token, "late-early", openDonId, navSeq);
+  useEffect(() => { taiLai(); }, [eventTick, taiLai]);
+  useEffect(() => {
+    if (openDonId) setSub(canApprove ? "queue" : "mine");
+  }, [openDonId, navSeq, canApprove]);
 
-  function toggle(id: number) {
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  function hoiHuyPhieu(r: LateEarlyRequest) {
+    const lam = () => run(() => api.lateEarly.cancel(token, r.id), "mine");
+    hoi(r.status === "pending" ? hoiRutLai("phiếu", lam) : {
+      tieuDe: "Hủy phiếu đã duyệt?",
+      cau: "Phiếu chuyển sang Đã hủy, phần vắng không còn được chấp nhận. Không lấy lại được.",
+      nut: "Hủy phiếu đã duyệt",
+      lam,
     });
   }
 
@@ -1109,17 +985,16 @@ export function LateEarlyTab({
     setOkMsg(null);
     try {
       await fn();
-      setSelected(new Set());
       load();
+      taiLai();
     } catch (e) {
       setErr(elErr(e));
     }
   }
 
-  const showDecision = statusFilter !== "pending";
-
   return (
     <div>
+      {canApprove && <div className="dm-tren">
       <div className="np-seg np-seg--tabs" role="tablist">
         <button
           type="button"
@@ -1130,48 +1005,47 @@ export function LateEarlyTab({
         >
           Phiếu của tôi
         </button>
-        {canApprove && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sub === "queue"}
-            className={`np-seg__btn ${sub === "queue" ? "is-active" : ""}`}
-            onClick={() => setSub("queue")}
-          >
-            Duyệt phiếu{pendingCount ? ` (${pendingCount})` : ""}
-          </button>
-        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sub === "queue"}
+          className={`np-seg__btn ${sub === "queue" ? "is-active" : ""}`}
+          onClick={() => setSub("queue")}
+        >
+          Tất cả phiếu
+        </button>
       </div>
+        {sub === "queue" && (
+          <div className="dm-tren__nut">
+            {onMoCongViec && (
+              <NutChoDuyet token={token} loai={LOAI_CHO} onMo={onMoCongViec} tick={qDem} />
+            )}
+            <Button variant="accent" onClick={() => setCreating("for")}>
+              <Plus size={14} /> Khai hộ
+            </Button>
+          </div>
+        )}
+      </div>}
 
       {okMsg && <div className="banner banner--success el-stack">{okMsg}</div>}
 
       {sub === "mine" && (
         <>
-          <div className="cc-ts-toolbar">
-            <div
-              className="cc-info-card-note el-toolbar-grow"
-              style={{ margin: 0, padding: "8px 12px" }}
-            >
-              <Info size={14} className="cc-note-icon" />
-              <span>
-                Khai đúng khoảng <b>không có mặt</b> ở xưởng. Phiếu được duyệt ={" "}
-                <b>không bị phạt</b> đi muộn / về sớm đúng số phút đã xin.
-              </span>
-            </div>
-            {hasEmployee && (
-              <button
-                className="btn btn--primary"
-                onClick={() => setCreating("mine")}
-              >
-                <Plus size={14} /> Xin đi muộn / về sớm
-              </button>
+          <div className="dm-dau">
+            <p className="dm-dau__chu">
+              Khai đúng khoảng không có mặt ở xưởng. Phiếu được duyệt thì không bị phạt đi muộn, về sớm đúng số phút đã xin.
+            </p>
+            {/* Chưa có phiếu thì nút nằm ở khối trống bên dưới, không lặp. */}
+            {coQuyenGhi && hasEmployee && !!mine?.length && (
+              <Button variant="accent" onClick={() => setCreating("mine")}>
+                <Plus size={14} /> Xin đi muộn, về sớm
+              </Button>
             )}
           </div>
 
           {!hasEmployee && (
             <div className="banner banner--warn el-stack">
-              Tài khoản của bạn <b>chưa gắn hồ sơ nhân viên</b> nên chưa gửi
-              phiếu được. Liên hệ HCNS.
+              <span>Tài khoản của bạn chưa gắn hồ sơ nhân viên nên chưa gửi phiếu được. Liên hệ HCNS.</span>
             </div>
           )}
           {errMine && (
@@ -1185,18 +1059,11 @@ export function LateEarlyTab({
               <p className="el-empty__title">
                 Bạn chưa có phiếu đi muộn / về sớm nào.
               </p>
-              <p className="el-empty__hint">
-                Hôm nào đến muộn hoặc về sớm thì khai ở đây —{" "}
-                <b>có phiếu được duyệt mới không bị phạt tiền</b>.
-              </p>
-              {hasEmployee && (
+              {coQuyenGhi && hasEmployee && (
                 <div className="el-empty__cta">
-                  <button
-                    className="btn btn--primary"
-                    onClick={() => setCreating("mine")}
-                  >
-                    <Plus size={14} /> Xin đi muộn / về sớm
-                  </button>
+                  <Button variant="accent" onClick={() => setCreating("mine")}>
+                    <Plus size={14} /> Xin đi muộn, về sớm
+                  </Button>
                 </div>
               )}
             </div>
@@ -1205,29 +1072,15 @@ export function LateEarlyTab({
               rows={mine}
               shiftFor={shiftForMine}
               showEmployee={false}
-              selectable={false}
-              showDecision
-              selected={selected}
-              onToggle={toggle}
+              onRowClick={mo}
               actions={(r) =>
                 r.status === "pending" || r.status === "approved" ? (
                   <>
                     {r.status === "pending" && (
-                      <button
-                        className="btn btn--ghost"
-                        onClick={() => setEditing(r)}
-                      >
-                        Sửa
-                      </button>
+                      <RowActionButton dense label="Sửa phiếu" icon="pencil" onClick={() => setEditing(r)} />
                     )}
-                    <button
-                      className="btn btn--ghost cc-btn-reject"
-                      onClick={() =>
-                        run(() => api.lateEarly.cancel(token, r.id), "mine")
-                      }
-                    >
-                      Hủy
-                    </button>
+                    <RowActionButton dense danger label={r.status === "pending" ? "Rút lại phiếu" : "Hủy phiếu đã duyệt"} icon="x"
+                      onClick={() => hoiHuyPhieu(r)} />
                   </>
                 ) : null
               }
@@ -1238,63 +1091,23 @@ export function LateEarlyTab({
 
       {sub === "queue" && canApprove && (
         <>
-          <div className="cc-ts-toolbar tl-thanh">
-            <ThanhLoc
-              ky={locTab.ky}
-              moc={MOC_DM}
-              onKy={(ky) => setLocTab({ ...locTab, ky })}
-              dieuKien={dkTabDon(dieuKien, tabTrangThai(qDem))}
-              loc={locTab}
-              onLoc={setLocTab}
-            />
-            <span className="el-toolbar-grow" />
-            <button
-              className="btn btn--primary"
-              onClick={() => setCreating("for")}
-            >
-              <Plus size={14} /> Khai hộ thợ
-            </button>
-          </div>
-          <div className="el-stack">
-            <StatusTabs
-              tabs={tabTrangThai(qDem)}
-              active={locTab.tt}
-              onChange={(tt) => setLocTab({ ...locTab, tt })}
-            />
-          </div>
+          <section className="lds-loc">
+            <LocNhanhTrangThai dang={locTab.tt} onChon={(tt) => setLocTab({ ...locTab, tt })} muc={mucLocNhanh(qDem)} />
+            <div className="lds-loc__thanh tl-thanh">
+              <ThanhLoc
+                ky={locTab.ky}
+                moc={MOC_DM}
+                onKy={(ky) => setLocTab({ ...locTab, ky })}
+                dieuKien={dkTabDon(dieuKien, tabTrangThai(qDem))}
+                loc={locTab}
+                onLoc={setLocTab}
+              />
+              <ChonCot cot={cotDiMuon(true)} {...luoi.chonCot} />
+            </div>
+          </section>
 
           {errQueue && (
             <div className="banner banner--error el-stack">{errQueue}</div>
-          )}
-
-          {picked.length > 0 && (
-            <div className="cc-bulk-actions-floating">
-              <span className="cc-bulk-label">
-                Đã chọn {picked.length} phiếu
-              </span>
-              <div className="cc-bulk-btn-group">
-                <button
-                  className="btn btn--primary cc-btn-approve"
-                  onClick={() =>
-                    run(() => api.lateEarly.bulkApprove(token, picked), "queue")
-                  }
-                >
-                  ✓ Duyệt {picked.length}
-                </button>
-                <button
-                  className="btn btn--ghost cc-btn-reject"
-                  onClick={() => setRejecting(picked)}
-                >
-                  ✕ Từ chối {picked.length}
-                </button>
-                <button
-                  className="btn btn--ghost"
-                  onClick={() => setSelected(new Set())}
-                >
-                  Bỏ chọn
-                </button>
-              </div>
-            </div>
           )}
 
           {queueRows === null ? (
@@ -1302,62 +1115,32 @@ export function LateEarlyTab({
           ) : queueRows.length === 0 ? (
             <div className="el-empty">
               <p className="el-empty__title">
-                {statusFilter === "pending"
-                  ? "Không có phiếu nào chờ bạn duyệt."
-                  : "Không có phiếu nào khớp bộ lọc."}
+                {statusFilter ? "Không có phiếu nào khớp bộ lọc." : "Chưa có phiếu nào trong phạm vi của bạn."}
               </p>
-              {statusFilter === "pending" ? (
-                <p className="el-empty__hint">
-                  Chọn tab <b>Tất cả</b> để xem phiếu đã xử lý.
-                </p>
-              ) : null}
             </div>
           ) : (
             <ElTable
               rows={queueRows}
               shiftFor={shiftFor}
               showEmployee
-              selectable
-              showDecision={showDecision}
-              selected={selected}
-              onToggle={toggle}
-              actions={(r) =>
-                r.status === "pending" ? (
-                  <div className="cc-approve-actions-cell">
-                    <button
-                      className="btn btn--primary cc-btn-approve"
-                      onClick={() =>
-                        run(() => api.lateEarly.approve(token, r.id), "queue")
-                      }
-                    >
-                      Duyệt
-                    </button>
-                    <button
-                      className="btn btn--ghost cc-btn-reject"
-                      onClick={() => setRejecting([r.id])}
-                    >
-                      Từ chối
-                    </button>
-                  </div>
-                ) : null
-              }
-            />
-          )}
-          {!errQueue && qTotal > 0 && (
-            <PhanTrangDayDu
-              trang={qPage}
-              size={qSize}
-              tong={qTotal}
-              soDong={queueRows?.length ?? 0}
-              loading={qDangTai}
-              donVi="phiếu"
-              onTrang={setQPage}
-              onSize={(n) => {
-                setQSize(n);
-                setQPage(1);
-              }}
-              ghiChu={qTotal > qSize ? "duyệt hàng loạt chỉ áp cho trang đang xem" : undefined}
-              ariaLabel="Phân trang phiếu đi muộn về sớm cần duyệt"
+              luoi={luoi}
+              onRowClick={mo}
+              chan={!errQueue && qTotal > 0 && (
+                <PhanTrangDayDu
+                trang={qPage}
+                size={qSize}
+                tong={qTotal}
+                soDong={queueRows?.length ?? 0}
+                loading={qDangTai}
+                donVi="phiếu"
+                onTrang={setQPage}
+                onSize={(n) => {
+                  setQSize(n);
+                  setQPage(1);
+                }}
+                ariaLabel="Phân trang phiếu đi muộn về sớm"
+              />
+              )}
             />
           )}
         </>
@@ -1381,6 +1164,7 @@ export function LateEarlyTab({
             setEditing(null);
             setOkMsg(msg);
             load();
+            taiLai();
           }}
           onOpenExisting={(r) => {
             setCreating(null);
@@ -1390,21 +1174,27 @@ export function LateEarlyTab({
         />
       )}
 
-      {rejecting && (
-        <ElRejectModal
-          count={rejecting.length}
-          onClose={() => setRejecting(null)}
-          onConfirm={(note) => {
-            const ids = rejecting;
-            setRejecting(null);
-            run(
-              () =>
-                ids.length > 1
-                  ? api.lateEarly.bulkReject(token, ids, note)
-                  : api.lateEarly.reject(token, ids[0], note),
-              "queue",
-            );
-          }}
+      {hopHoi}
+      {don && (
+        <NganDonDiMuon
+          token={token}
+          don={don}
+          onDong={dong}
+          onThayDoi={() => { load(); taiLai(); }}
+          nut={(rutDuoc) => sub === "mine" && don.cua_toi !== false ? (
+            <>
+              {don.status === "pending" && (
+                <button type="button" className="btn btn--secondary" onClick={() => setEditing(don)}>Sửa phiếu</button>
+              )}
+              {/* Đầu ngăn đã có Rút lại thì không nhắc thêm nút hủy. */}
+              {(don.status === "approved" || (don.status === "pending" && !rutDuoc)) && (
+                <button type="button" className="btn btn--secondary"
+                  onClick={() => hoiHuyPhieu(don)}>
+                  {don.status === "pending" ? "Rút lại phiếu" : "Hủy phiếu đã duyệt"}
+                </button>
+              )}
+            </>
+          ) : null}
         />
       )}
     </div>

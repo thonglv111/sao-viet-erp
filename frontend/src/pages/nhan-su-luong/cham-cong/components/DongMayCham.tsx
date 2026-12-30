@@ -12,15 +12,19 @@ export function DongMayCham({
   token,
   may,
   onDoi,
+  onMo,
 }: {
   token: string;
   may: MayChamStatus;
   /** Gọi sau khi huỷ thành công → nạp lại trạng thái chấm công. */
   onDoi: () => void;
+  onMo?: (id: number) => void;
 }) {
   const [dangGui, setDangGui] = useState(false);
   const [hoiHuy, setHoiHuy] = useState(false);
   const dong = dongMayCham(may);
+  // Chỉ mở máy của chính mình: máy đang đứng tên người khác thì không.
+  const idMay = may.trang_thai_may_nay === "cua_nguoi_khac" ? undefined : may.may_nay?.id ?? may.may_dang_dung?.id;
   const tat = useTat();
 
   async function chay(viec: () => Promise<unknown>, thanhCong: string) {
@@ -46,7 +50,14 @@ export function DongMayCham({
     <>
       <div className={`cc-may-cham${dong.mo ? " cc-may-cham--mo" : ""}`}>
         <Smartphone size={14} className="cc-may-cham__ic" aria-hidden="true" />
-        <span className="cc-may-cham__cau" title={dong.cau}>{dong.cau}</span>
+        {onMo && idMay ? (
+          <button type="button" className="cc-may-cham__cau cc-may-cham__cau--mo" title={dong.cau}
+            onClick={() => onMo(idMay)}>
+            {dong.cau}
+          </button>
+        ) : (
+          <span className="cc-may-cham__cau" title={dong.cau}>{dong.cau}</span>
+        )}
         {dong.nut && (
           <button type="button" className="btn btn--ghost cc-may-cham__nut" onClick={bamNut} disabled={dangGui}>
             {dong.nut.nhan}

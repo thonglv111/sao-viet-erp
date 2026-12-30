@@ -253,7 +253,7 @@ def test_invoice_receipt_reduces_debt_and_invoice_still_cancellable(client):
 
     # Khách đã trả vẫn huỷ được hoá đơn (17/10/2026): phiếu thu giữ nguyên, tiền về quỹ của đơn.
     cancelled_invoice = client.post(
-        f"/api/accounting/sales-invoices/{invoice['id']}/cancel",
+        f"/api/hoa-don-ban/{invoice['id']}/huy",
         json={"reason": "Incorrect invoice"},
         headers=headers,
     )

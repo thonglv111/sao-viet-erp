@@ -68,8 +68,11 @@ class PhuongThucGiaoHp(Base):
     __tablename__ = "phuong_thuc_giao_hp"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    order_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("orders.id", ondelete="CASCADE"), index=True, nullable=False)
+    #: Trống khi cước ghi một lần cho cả phiếu giao hàng (nhiều đơn).
+    order_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("orders.id", ondelete="CASCADE"), index=True, nullable=True)
+    # Phiếu giao hàng (mg 0544), soft ref.
+    phieu_giao_hang_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     #: Đơn sản xuất: yêu cầu XUẤT kho của lần xuất (soft ref).
     stock_request_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     #: Đơn thương mại: lượt xuất (soft ref).

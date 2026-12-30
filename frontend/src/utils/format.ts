@@ -106,6 +106,17 @@ export function fmtDateTimePhut(value?: string | null): string {
     });
 }
 
+/** NGÀY theo giờ Việt Nam của một mốc giờ máy chủ. `fmtDate` đọc mốc không múi giờ là giờ máy, nên đơn gửi
+ *  từ 0 đến 7 giờ sáng bị ghi lùi một ngày. */
+export function fmtNgayVN(value?: string | null): string {
+  if (!value) return "—";
+  const hasTz = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(value);
+  const d = new Date(!hasTz && value.includes("T") ? `${value}Z` : value);
+  return Number.isNaN(d.getTime())
+    ? value
+    : d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
 /** Escape chuỗi trước khi nhúng vào HTML in phiếu (window.open + document.write). */
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")

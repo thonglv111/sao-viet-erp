@@ -29,7 +29,7 @@ const goGio = (ten: string, gio: string) => {
   fireEvent.change(o, { target: { value: gio } });
   fireEvent.blur(o);
 };
-const bamGui = () => fireEvent.click(chon("Gửi nhân sự duyệt"));
+const bamGui = () => fireEvent.click(chon("Gửi duyệt"));
 
 beforeEach(() => {
   gui.mockReset();
@@ -91,11 +91,11 @@ describe("Xin chỉnh công", () => {
 
   it("hết lượt của tháng thì khoá nút gửi", () => {
     mo(undefined, han({ used: 5, remaining: 0 }));
-    expect((chon("Gửi nhân sự duyệt") as HTMLButtonElement).disabled).toBe(true);
+    expect((chon("Gửi duyệt") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("hạn mức của tháng khác không khoá nút", () => {
     mo(undefined, han({ month: 11, used: 5, remaining: 0 }));
-    expect((chon("Gửi nhân sự duyệt") as HTMLButtonElement).disabled).toBe(false);
+    expect((chon("Gửi duyệt") as HTMLButtonElement).disabled).toBe(false);
   });
 });

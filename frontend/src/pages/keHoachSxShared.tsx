@@ -88,7 +88,7 @@ export const NHOM_CONG_DOAN: Record<string, string> = {
 };
 
 /** Nhãn CÁCH IN. Ba màn cùng hiện chữ này (lệnh · hồ sơ lệnh · bài ghép) và trước đây mỗi màn giữ
- *  một bản chép tay — chú thích ở `BaiGhep2Page` còn tự dặn "đừng đẻ bộ thứ hai" mà vẫn có ba bộ.
+ *  một bản chép tay.
  *  Khoá lạ (ảnh chụp của lệnh cũ, hoặc danh mục thêm cách in mới) trả về NGUYÊN VĂN: thà hiện một
  *  chữ khó đọc còn hơn nuốt mất thông số. */
 export const CACH_IN_NHAN: Record<string, string> = {
@@ -118,16 +118,12 @@ const PILL: Record<LsxTrangThai, { label: string; cls: string }> = {
 };
 
 /** Nhãn chữ của trạng thái lệnh — lưới danh sách (ChipTT) dùng chung bộ nhãn với pill, không chép lại. */
-export function nhanTrangThaiLsx(tt: LsxTrangThai, choKhuon = false): string {
-  if (choKhuon && (tt === "nhap" || tt === "cho_bo_sung")) return "Chờ khuôn";
+export function nhanTrangThaiLsx(tt: LsxTrangThai): string {
   return (PILL[tt] ?? PILL.nhap).label;
 }
 
-export function TrangThaiPill({ tt, lg = false, choKhuon = false }: { tt: LsxTrangThai; lg?: boolean; choKhuon?: boolean }) {
-  // Khuôn đã yêu cầu mua mà chưa về kho: lệnh mang nhãn "Chờ khuôn" (12/12/2026).
-  const meta = choKhuon && (tt === "nhap" || tt === "cho_bo_sung")
-    ? { label: "Chờ khuôn", cls: "khsx-pill--nhap" }
-    : (PILL[tt] ?? PILL.nhap);
+export function TrangThaiPill({ tt, lg = false }: { tt: LsxTrangThai; lg?: boolean }) {
+  const meta = PILL[tt] ?? PILL.nhap;
   return (
     <span className={`khsx-pill ${meta.cls} ${lg ? "khsx-pill--lg" : ""}`}>
       <span className="khsx-pill__dot" aria-hidden="true" />
@@ -422,6 +418,16 @@ export function Skeleton({ rows = 5, cols = 6 }: { rows?: number; cols?: number 
         </tr>
       ))}
     </tbody>
+  );
+}
+
+/** Khung chờ cho chỗ KHÔNG nằm trong bảng. `Skeleton` render `<tbody>`, đặt ngoài `<table>` thì React báo
+ *  `<tbody>` không được nằm trong `<main>`/`<div>`. */
+export function SkeletonKhoi({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="khsx-skel-khoi">
+      {Array.from({ length: rows }).map((_, r) => (<span key={r} className="khsx-skel__bar" />))}
+    </div>
   );
 }
 

@@ -17,6 +17,7 @@ from app.db import Base, SessionLocal, engine
 from app.db_migrations import _INDEX_0344, MIGRATIONS
 from app.models.accounting import PAYMENT_RECEIPT_RECEIVED, RECEIPT_SOURCE_ORDER, PaymentReceipt
 from app.models.customer import Customer, CustomerCareTask
+from app.models.lsx import Lsx
 from app.models.order import Order, OrderLine
 from app.models.role import SCOPE_ALL, SCOPE_OWN
 from app.models.user import User
@@ -211,10 +212,11 @@ def test_lich_hen_so_khop_danh_sach(client):
     assert lay(h, "nhom")["so"] == 3
 
 
-# ------------------------------------------------------------------ (d) lsx hang-cho --
+# ------------------------------------------------------------------ (d) lsx chấm tab --
 
 
-def test_lsx_hang_cho_chi_dem(client):
+def test_lsx_cham_nhe_hon_mo_ca_hang_cho(client):
+    """Chấm trên thanh bên gọi ở mọi lượt tải: chỉ hỏi có hay không, không dựng danh sách."""
     h = _admin(client)
     db = SessionLocal()
     try:
@@ -231,14 +233,21 @@ def test_lsx_hang_cho_chi_dem(client):
     finally:
         db.close()
 
-    day = client.get("/api/lsx/hang-cho", headers=h).json()
-    (dem, n_dem, _) = _dem(lambda: client.get("/api/lsx/hang-cho?chi_dem=true", headers=h).json())
-    (_, n_day, _) = _dem(lambda: client.get("/api/lsx/hang-cho", headers=h).json())
-    assert day["total"] == 3 and len(day["items"]) == 3
-    # Ba trường giao đơn (08/11/2026) về mặc định ở đường đếm — không thêm câu nào.
-    assert {k: dem[k] for k in ("items", "total", "page", "size")} == {"items": [], "total": 3, "page": 1, "size": 50}
-    assert dem["facets"] == {} and dem["cham"] is False
-    print(f"\n[lsx hang-cho] đầy đủ {n_day} câu, chi_dem {n_dem} câu")
+    duong = "/api/lsx/danh-sach?tab=cho"
+    assert client.get("/api/lsx/cham", headers=h).json() == {"cho": False, "lenh": False}
+    db = SessionLocal()
+    try:
+        for ln in db.query(OrderLine).join(Order).filter(Order.order_no.like("HC-%")).all():
+            db.add(Lsx(ma=f"LSX-HC-{ln.id}", ten="Tem", order_id=ln.order_id, order_line_id=ln.id,
+                       so_luong_dat=10))
+        db.commit()
+    finally:
+        db.close()
+    day = client.get(duong, headers=h).json()
+    (dem, n_dem, _) = _dem(lambda: client.get("/api/lsx/cham", headers=h).json())
+    (_, n_day, _) = _dem(lambda: client.get(duong, headers=h).json())
+    assert day["tong"] == 3 and len(day["dong"]) == 3
+    assert dem == {"cho": True, "lenh": False}
     assert n_dem < n_day
 
 

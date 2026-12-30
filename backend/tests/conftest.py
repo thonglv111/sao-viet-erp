@@ -36,8 +36,10 @@ os.environ["CARE_REMINDER_SECONDS"] = "0"
 os.environ["REDIS_URL"] = ""
 os.environ["MINIO_ENDPOINT"] = ""
 # Bộ test giả định bật đủ phân hệ; bản cài tắt bớt (Hà Phương) có PHAN_HE_TAT trong .env.
-# Test nào cần tắt thì tự monkeypatch `settings.phan_he_tat`.
+# Test nào cần tắt thì tự monkeypatch `settings.phan_he_tat`. Phân hệ chỉ bật khi khai (`PHAN_HE_BAT`) cũng vậy:
+# để lọt cờ của .env vào thì vd. `san_xuat_tai_xuong` đổi hẳn cổng quyền xưởng, hàng chục test đỏ oan.
 os.environ["PHAN_HE_TAT"] = ""
+os.environ["PHAN_HE_BAT"] = ""
 # Hạ bcrypt về số vòng tối thiểu — CHỈ trong test. Mỗi test seed admin (1 lượt băm) rồi đăng nhập
 # (1 lượt kiểm), ở 12 vòng là ~0,9s/test tiêu vào việc băm một mật khẩu ai cũng biết là "admin123".
 # Production KHÔNG hạ được: `assert_secure_config` chặn khởi động nếu BCRYPT_ROUNDS < 12.
@@ -53,7 +55,7 @@ from app.main import app  # noqa: E402
 
 
 @pytest.fixture
-def client():
+def client(luong_don_nhan_su):
     # The in-memory SQLite DB is shared across the whole session (StaticPool keeps the
     # single connection alive). Wipe the schema before each test so mutating tests (e.g.
     # change-password, lock user) can't leak seeded state into later tests.
@@ -63,7 +65,23 @@ def client():
     _anh_da_seed().backup(_sqlite_that())
     # `with TestClient` triggers the lifespan (init_db + seed_all).
     with TestClient(app) as c:
+        # Đơn nhân sự đi qua quy trình duyệt: không có luồng thì gửi là xong ngay, nên test dựng luồng
+        # như bản đang chạy sẽ có (tests/duyet/luong_nhan_su.py).
+        if luong_don_nhan_su:
+            from tests.duyet.luong_nhan_su import dung_luong_nhan_su
+
+            dung_luong_nhan_su()
+            # Báo giá, đơn mua: DB test dựng trước khi có vai nên luồng của migration chưa có người duyệt.
+            from tests.che_do_cu import dung_lai_luong
+
+            dung_lai_luong()
         yield c
+
+
+@pytest.fixture
+def luong_don_nhan_su() -> bool:
+    """Dựng sẵn luồng duyệt đơn nhân sự; `tests/duyet` tắt vì tự dựng luồng cho từng ca."""
+    return True
 
 
 @pytest.fixture(autouse=True)
@@ -104,13 +122,17 @@ def _sqlite_that() -> sqlite3.Connection:
 
 def _anh_da_seed() -> sqlite3.Connection:
     if "da_seed" not in _ANH:
-        Base.metadata.drop_all(bind=engine)
+        # Dán một DB rỗng đè lên, KHÔNG `drop_all`: nó chỉ xoá bảng của model, còn sổ
+        # `schema_migrations` (raw SQL) thì ở lại. Test chạy trước đã gọi `run_migrations` trên engine
+        # chung ⇒ migrations bị bỏ qua lúc chụp, ảnh nền của cả tiến trình thiếu kho KHO-TP…
+        rong = sqlite3.connect(":memory:")
+        rong.backup(_sqlite_that())
+        rong.close()
         Base.metadata.create_all(bind=engine)
         s = SessionLocal()
         try:
-            # `schema_migrations` do raw SQL tạo nên `drop_all` không đụng tới — trước đây nghĩa là
-            # từ test thứ HAI trở đi migrations bị bỏ qua. Ảnh chụp giữ luôn cả bảng đó, nên mọi
-            # test giờ đều đứng trên cùng một lượt migrations đã chạy thật.
+            # Ảnh chụp giữ luôn `schema_migrations`, nên mọi test đứng trên cùng một lượt migrations
+            # đã chạy thật.
             run_migrations(s)
             # Bộ NỀN tối thiểu cho test (phòng ban · vai · admin · máy · đơn vị…). Gọi thẳng vì
             # khởi động app với SEED_DEMO=false KHÔNG seed gì — xem `app.seed.seed_all`.

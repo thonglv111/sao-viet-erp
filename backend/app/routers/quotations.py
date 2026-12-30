@@ -27,7 +27,11 @@ from sqlalchemy.orm import Session
 from ..cong_dong_thoi import chay_ngoai_cong
 from ..doi_tuong_nhan import nap_quyen_nhan
 from ..db import SessionLocal, get_db
+from ..models.order import EXC_THIEU_GIAY
+from ..models.role import SCOPE_ALL
 from ..deps import (
+    da_dinh_duyet,
+    giu_viec_duyet,
     O_QUYEN_DUOC_GAC,
     CurrentUser,
     get_authorization_service,
@@ -83,10 +87,9 @@ from ..services.quotation_service import (
     QuotationNotFound,
     QuotationService,
     QuotationValidationError,
-    markup_binh_quan,
+    markup_binh_quan, thieu_gia_von,
 )
 from ..services.quotation_state import TRANSITIONS
-from ..services.thong_bao_man import bao
 from ..schemas.customer import SaleOption
 from ..schemas.loc_danh_sach import LuaChonLoc
 from ..repositories.quotation_repo import LocBaoGia
@@ -154,8 +157,11 @@ def _cong_loai(action: str):
 
 def _xem_von(authz: AuthorizationService, user: User, q) -> bool:
     """Giá vốn và lãi của báo giá THƯƠNG MẠI chỉ người có ô Xem giá vốn của Báo giá thương mại mới
-    nhận (giá nhập bình quân là tiền mua hàng). Báo giá in ấn giữ như cũ: Sale tự gõ markup nên thấy vốn."""
-    return getattr(q, "loai", None) != "thuong_mai" or authz.can(user, BAO_GIA_THUONG_MAI, "view_cost")
+    nhận (giá nhập bình quân là tiền mua hàng). Báo giá in ấn: ai có ô Xem màn thì thấy như cũ (Sale tự gõ
+    markup); người chỉ giữ việc duyệt, không có ô Xem, thì không nhận."""
+    if getattr(q, "loai", None) == "thuong_mai":
+        return authz.can(user, BAO_GIA_THUONG_MAI, "view_cost")
+    return authz.can(user, module_cua_bao_gia(q), "read")
 
 
 def _ra(svc: QuotationService, q: Quote, scope: str, authz: AuthorizationService,
@@ -171,8 +177,10 @@ def _ra(svc: QuotationService, q: Quote, scope: str, authz: AuthorizationService
 _REQUOTE_FROM = {"rejected"}
 
 
-def _allowed_transitions(current_status: str, phai_duyet: bool = False) -> list[str]:
+def _allowed_transitions(current_status: str, phai_duyet: bool = False, ket: bool = False) -> list[str]:
     trans = [to for (frm, to) in TRANSITIONS if frm == current_status]
+    if ket:
+        trans.append("draft")  # kẹt Chờ duyệt, không lượt nào chạy: rút về nháp
     if phai_duyet and current_status == "draft":
         # Công tắc "mọi báo giá phải duyệt": Nháp chỉ còn đường Trình duyệt (và Huỷ); gửi khách / khách
         # chốt phải đi qua Đã duyệt. KHỚP với svc.transition.
@@ -189,6 +197,8 @@ def _row(
     duyet: dict | None = None,
     don_hang: tuple[int, str, str] | None = None,
     xem_von: bool = True,
+    bi_tra: bool = False,
+    tu_choi: bool = False,
 ) -> QuotationRow:
     active_version = None
     for v in q.versions:
@@ -231,6 +241,7 @@ def _row(
         version_count=len(q.versions),
         sent_at=active_version.sent_at if active_version else None,
         margin_percent=markup_binh_quan(items, q.status) if xem_von else None,
+        thieu_gia_von=thieu_gia_von(items, q.status) if xem_von else False,
         product_summary=product_summary,
         updated_at=q.updated_at,
         salesperson_name=(user_names or {}).get(q.salesperson_id),
@@ -244,6 +255,8 @@ def _row(
         don_hang_ma=don_hang[1] if don_hang else None,
         don_hang_trang_thai=don_hang[2] if don_hang else None,
         loai=q.loai or "in_an",
+        bi_tra_lai=bi_tra,
+        bi_tu_choi=tu_choi,
     )
 
 
@@ -324,7 +337,8 @@ def _detail(
             VersionRow(
                 id=v.id,
                 version=v.version_number,
-                status=v.status,
+                # Bản ĐANG DÙNG đi theo trạng thái báo giá: bản ghi phiên bản không có "Chờ duyệt".
+                status=q.status if v.id == q.current_version_id else v.status,
                 total=round(v.final_amount),   # làm tròn như thẻ giá bán — int() cắt cụt lệch 1 đ
                 total_cost=(round(v.total_cost_snapshot)
                             if v.total_cost_snapshot is not None and xem_von else None),
@@ -351,6 +365,8 @@ def _detail(
     _contact = svc.effective_contact(q)
     return QuotationDetailOut(
         id=q.id,
+        bi_tra_lai=q.id in svc.bi_tra_lai([q]),
+        bi_tu_choi=q.id in svc.bi_tu_choi([q]),
         code=q.quote_number,
         version=active_version.version_number if active_version else 1,
         salesperson_id=q.salesperson_id,
@@ -381,28 +397,33 @@ def _detail(
         total=total,
         versions=versions_out,
         items=items_out,
-        allowed_transitions=_allowed_transitions(q.status, svc.phai_duyet_moi(q)),
+        allowed_transitions=_allowed_transitions(q.status, svc.phai_duyet_moi(q), svc.ket_duyet(q)),
         order_id=linked_order.id if linked_order else None,
         order_no=linked_order.order_no if linked_order else None,
-        **_gate_fields(svc, q, can_approve_exception),
+        **_gate_fields(svc, q, xem_von),
     )
 
 
-def _gate_fields(svc: QuotationService, q: Quote, can_see_numbers: bool = True) -> dict:
-    """Khối 'báo giá đặc thù' cho detail. Số markup (`markup_pct`, % trên GIÁ VỐN) HIỆN cho mọi vai
-    đọc được báo giá: NV Sales tự gõ markup khi soạn nên không còn giấu con số (redesign-bao-gia §10,
-    cập nhật sau P7). Giữ tham số cũ để không phải sửa toàn bộ call-site."""
-    del can_see_numbers  # không còn strip theo vai
-    return svc.quote_gate(q)
+def _gate_fields(svc: QuotationService, q: Quote, xem_von: bool = True) -> dict:
+    """Khối 'báo giá đặc thù' cho detail. `markup_pct` (% trên GIÁ VỐN) và nhãn lý do (có thể nêu số lãi)
+    đi cùng giá vốn: người không được xem vốn thì không nhận. Riêng "chưa có tiền giấy" không nói số tiền nào nên vẫn
+    hiện: người lập cần biết vì sao phải trình duyệt."""
+    ra = svc.quote_gate(q)
+    if xem_von:
+        return ra
+    return {**ra, "markup_pct": None, "exceptions": [e for e in ra["exceptions"] if e["key"] == EXC_THIEU_GIAY]}
 
 
 # --- enums + Tính giá picker (SEAM-13) ----------------------------------------
 
 @router.get("/enums", response_model=QuotationEnumsOut)
 def quotation_enums(
-    _: Annotated[User, Depends(require_any_permission((BAO_GIA_SAN_XUAT, "read"),
-                                                       (BAO_GIA_THUONG_MAI, "read")))],
+    user: CurrentUser, authz: Authz, db: Annotated[Session, Depends(get_db)],
 ) -> QuotationEnumsOut:
+    # Chỉ là nhãn trạng thái: người giữ việc duyệt một báo giá cũng cần để mở đúng báo giá đó.
+    if not (any(authz.can(user, m, "read") for m in (BAO_GIA_SAN_XUAT, BAO_GIA_THUONG_MAI))
+            or da_dinh_duyet(db, user, "bao_gia")):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")
     return QuotationEnumsOut(
         statuses=[
             EnumOption(value=v, label=STATUS_LABELS.get(v, v))
@@ -460,10 +481,13 @@ def list_quotations(
     user_names = svc.user_names(user_ids)
     duyet = svc.tom_tat_duyet(rows)
     don_hang = svc.don_hang_cua(rows)
+    bi_tra = svc.bi_tra_lai(rows)
+    tu_choi = svc.bi_tu_choi(rows)
 
     return QuotationListOut(
         items=[_row(r, names.get(r.id), user_names, duyet.get(r.id), don_hang.get(r.id),
-                    xem_von=_xem_von(authz, user, r)) for r in rows],
+                    xem_von=_xem_von(authz, user, r), bi_tra=r.id in bi_tra,
+                    tu_choi=r.id in tu_choi) for r in rows],
         total=total,
         tong_gia_ban=tong_gia_ban,
         page=page,
@@ -528,14 +552,10 @@ def list_nguoi_phu_trach(
 @router.get("/pending-approval-count")
 def pending_approval_count(
     svc: Service,
-    authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
 ) -> dict:
-    """Badge nav 'Báo giá in ấn' = số báo giá 'Chờ duyệt' trong phạm vi — CHỈ ai có quyền duyệt
-    đặc thù mới có số (người khác = 0). Sidebar gọi để hiển thị con số 'chờ tôi duyệt'."""
-    scope = _scope_for(authz, user)
-    can_approve = authz.can(user, MODULE, "approve_exception")
-    return {"count": svc.pending_approval_count(scope=scope, actor=user, can_approve=can_approve)}
+    """Số 'chờ tôi duyệt' của báo giá: theo việc duyệt đang giữ, không giữ việc nào thì 0."""
+    return {"count": svc.pending_approval_count(actor=user)}
 
 
 # --- Real-time luồng gửi duyệt (SSE) — CLAUDE.md "gửi nội bộ = real-time" ------
@@ -543,15 +563,12 @@ def pending_approval_count(
 @router.get("/notify-summary")
 def notify_summary(
     svc: Service,
-    authz: Authz,
     user: Annotated[User, Depends(require_permission(MODULE, "read"))],
 ) -> dict:
     """Số nuôi badge/toast real-time (SSE snapshot khi connect + REST fallback khi có event):
     `pending_approval_count` (chờ TÔI duyệt) + `my_decided_unseen` (quyết định cho báo giá của TÔI
     chưa xem)."""
-    scope = _scope_for(authz, user)
-    can_approve = authz.can(user, MODULE, "approve_exception")
-    return svc.notify_summary(scope=scope, actor=user, can_approve=can_approve)
+    return svc.notify_summary(actor=user)
 
 
 @router.post("/decisions/seen")
@@ -747,9 +764,12 @@ def get_quotation(
     quotation_id: int,
     svc: Service,
     authz: Authz,
-    user: Annotated[User, Depends(require_quyen_bao_gia("read"))],
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_quyen_bao_gia("read", hoac_nguoi_duyet=True))],
 ) -> QuotationDetailOut:
-    scope = _scope_bg(authz, user, svc, quotation_id)
+    # Người giữ việc duyệt đọc được báo giá ngoài phạm vi của mình; các cửa ghi vẫn gác như cũ.
+    scope = SCOPE_ALL if giu_viec_duyet(db, user, "bao_gia", quotation_id) \
+        else _scope_bg(authz, user, svc, quotation_id)
     try:
         q = svc.get_quotation(quotation_id=quotation_id, scope=scope, actor=user)
     except QuotationNotFound:
@@ -836,12 +856,6 @@ def transition_quotation(
     # `ban_hang` ngay — badge 'chờ tôi duyệt' tự refetch, màn chi tiết đang mở của người khác nạp lại
     # (lỗi #60: trước chỉ trình duyệt/huỷ mới phát nên Gửi khách đứng yên ở màn người khác).
     hub.gui({"type": "quote_pending_changed", "code": q.quote_number}, quyen=MAN_BAN_HANG)
-    if payload.to_status == "pending_approval":
-        # Chấm đỏ Báo giá cho người duyệt đặc thù trong phạm vi phòng của Sale đứng tên.
-        sale = db.get(User, q.salesperson_id) if q.salesperson_id else None
-        bao(db, kenh="bao_gia", loai="bao_gia_cho_duyet", actor_id=user.id,
-            quyen="approve_exception", phong_id=sale.department_id if sale else None,
-            ma=q.quote_number)
     return _ra(svc, q, scope, authz, user)
 
 
@@ -854,9 +868,9 @@ def record_quote_approval(
     svc: Service,
     authz: Authz,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_quyen_bao_gia("approve_exception"))],
+    user: Annotated[User, Depends(require_quyen_bao_gia("read"))],
 ) -> QuotationDetailOut:
-    """GĐ DUYỆT / TỪ CHỐI báo giá đặc thù (perm `approve_exception` — CHỈ Giám đốc). Duyệt 'bao phủ' →
+    """DUYỆT / TỪ CHỐI báo giá theo việc đang giữ (service kiểm). Duyệt 'bao phủ' →
     cho 'gửi khách'. Trả về báo giá kèm khối gate cập nhật (người duyệt có quyền → thấy số biên)."""
     scope = _scope_bg(authz, user, svc, quotation_id)
     try:
@@ -869,16 +883,6 @@ def record_quote_approval(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy báo giá.") from None
     except QuotationValidationError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from None
-    # Real-time: báo NGƯỜI SOẠN kết quả duyệt/từ chối NGAY (toast + badge); và báo người duyệt danh
-    # sách 'chờ tôi duyệt' đã đổi (báo giá vừa rời khỏi hàng chờ).
-    if q.salesperson_id:
-        hub.publish(q.salesperson_id, {
-            "type": "quote_decision", "quote_id": q.id,
-            "code": q.quote_number, "decision": payload.decision,
-        })
-        bao(db, kenh="bao_gia", loai="bao_gia_quyet_dinh", actor_id=user.id,
-            nguoi_nhan=q.salesperson_id, ma=q.quote_number)
-    hub.gui({"type": "quote_pending_changed", "code": q.quote_number}, quyen=MAN_BAN_HANG)
     return _ra(svc, q, scope, authz, user)
 
 
@@ -887,7 +891,7 @@ def list_quote_approvals(
     quotation_id: int,
     svc: Service,
     authz: Authz,
-    user: Annotated[User, Depends(require_quyen_bao_gia("approve_exception"))],
+    user: Annotated[User, Depends(require_quyen_bao_gia("read"))],
 ) -> QuoteApprovalListOut:
     """Lịch sử duyệt/từ chối báo giá đặc thù — chứa số biên/giá vốn nên CHỈ người có quyền duyệt (GĐ)."""
     scope = _scope_bg(authz, user, svc, quotation_id)

@@ -353,9 +353,9 @@ def kiem_cong_doan(
     if cv is None:
         raise ValueError("Không tìm thấy công đoạn.")
     if cv.tgc_viec_id is not None:
-        from ..thue_gia_cong import CHAN_XUONG
+        from ..thue_gia_cong import cau_chan_xuong
 
-        raise ValueError(CHAN_XUONG)
+        raise ValueError(cau_chan_xuong())
     from .dong_lenh import chan_neu_da_dong
 
     chan_neu_da_dong(db, cv)

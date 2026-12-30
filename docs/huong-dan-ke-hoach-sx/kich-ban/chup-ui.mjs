@@ -18,6 +18,8 @@ const BASE = process.env.CHUP_BASE || "http://localhost:5173"; // frontend Hà P
 const browser = await chromium.launch({ channel: "chrome" });
 const ctx = await browser.newContext({ viewport: { width: +(process.env.CHUP_RONG || 1440), height: +(process.env.CHUP_CAO || 950) }, deviceScaleFactor: 1.5, locale: "vi-VN", colorScheme: "light" });
 const page = await ctx.newPage();
+// API=http://localhost:8011: giao diện vẫn là BASE nhưng gọi máy chủ khác (bản sao DB khi kịch bản có ghi dữ liệu).
+if (process.env.API) await page.route("http://localhost:8000/**", (r) => r.continue({ url: r.request().url().replace("http://localhost:8000", process.env.API) }));
 await page.goto(BASE);
 await page.waitForLoadState("domcontentloaded");
 const mk = page.locator('input[type="password"]').first();
@@ -31,6 +33,7 @@ if (await mk.waitFor({ timeout: 10000 }).then(() => true, () => false)) {
 }
 
 // Khoanh đỏ: list [{ loc, so, pad }] — loc là Locator của Playwright.
+// `ngoai: true` đặt số hẳn bên trái khung, dùng khi khung ôm sát chữ để số không đè chữ đầu dòng.
 async function khoanh(ds) {
   const hop = [];
   for (const [i, k] of ds.entries()) {
@@ -68,7 +71,7 @@ async function khoanh(ds) {
       b = await loc.first().boundingBox();
     }
     if (!b) { console.error("KHÔNG THẤY", k.ten ?? i); continue; }
-    hop.push({ ...b, so: "so" in k ? k.so : i + 1, pad: k.pad ?? 4 });
+    hop.push({ ...b, so: "so" in k ? k.so : i + 1, pad: k.pad ?? 4, tren: k.tren, ngoai: k.ngoai });
   }
   await page.evaluate((hop) => {
     for (const h of hop) {
@@ -80,7 +83,7 @@ async function khoanh(ds) {
       if (h.so !== null) {
         const n = document.createElement("div");
         n.textContent = h.so;
-        Object.assign(n.style, { position: "absolute", left: "-14px", top: "-14px", width: "24px", height: "24px",
+        Object.assign(n.style, { position: "absolute", left: h.ngoai ? "-29px" : h.tren ? "-2px" : "-14px", top: h.ngoai ? "calc(50% - 12px)" : h.tren ? "-27px" : "-14px", width: "24px", height: "24px",
           borderRadius: "50%", background: "#e11d1d", color: "#fff", font: "bold 14px/24px Arial", textAlign: "center" });
         d.appendChild(n);
       }

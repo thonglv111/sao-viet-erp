@@ -13,6 +13,7 @@ from app.repositories.attendance_repo import AttendanceRepository
 from app.repositories.leave_repo import LeaveRepository
 from app.repositories.rbac_repo import DepartmentRepository
 from app.services.attendance_service import VN_TZ
+from tests.duyet.luong_nhan_su import gui_don
 
 ADMIN = {"username": "admin", "password": "admin123"}
 NAM, THANG = 2026, 6          # tháng 6/2026: T2–T7 = 26 ngày làm việc ⇒ công chuẩn 26 (số tròn)
@@ -87,6 +88,7 @@ def _phep_co_luong(client, h, eid: int, ngay: int) -> None:
         rid = r.id
     finally:
         db.close()
+    gui_don("nghi_phep", rid)
     assert client.post(f"/api/leaves/{rid}/approve", json={}, headers=h).status_code == 200
 
 

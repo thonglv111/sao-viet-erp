@@ -62,6 +62,15 @@ beforeEach(() => {
 });
 
 describe("Khoán theo tổ", () => {
+  it("khổ con của hộp hiện đủ dài × rộng × cao", async () => {
+    const quy_cach = { giay: "Ivory", dinh_luong: 300, to_nguyen: null, to_in: { dai: 790, rong: 540 },
+      con: { dai: 120, rong: 90, cao: 35 } };
+    data = { ...goc, so: [{ ...goc.so[0], quy_cach }] };
+    render(<KhoanTheoToTab token="t" />);
+    expect(await screen.findByText("12 × 9 × 3,5")).toBeTruthy();
+    expect(screen.getByText("79 × 54")).toBeTruthy();
+  });
+
   it("bảng chia dùng tên Phân bổ lương bù lỗ, không có chữ lương ca máy", async () => {
     const { container } = render(<KhoanTheoToTab token="t" />);
     await screen.findByText("Chia cho người");

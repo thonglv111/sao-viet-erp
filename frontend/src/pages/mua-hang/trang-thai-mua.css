@@ -218,3 +218,18 @@
   .mh-ngan__phai { border-left: 0; border-top: 1px solid var(--rule-soft); padding-left: 0; position: static; }
   .mh-tim { width: 100%; }
 }
+
+/* Bảng lịch sử của tab Quy trình trong ngăn đơn mua: chữ thường như bảng Mặt hàng, không theo đầu bảng in hoa của ke-toan.css. */
+.mh-ngan__trai .dy-su th { font-size: var(--fs-sm); font-weight: var(--fw-regular); text-transform: none; letter-spacing: 0; }
+
+/* Các dải ở đầu ngăn đơn mua cách nhau và cách hàng thông tin đều 12px; không có dải nào thì không chừa chỗ. */
+.mh-dai-duyet { display: grid; gap: 12px; margin-top: 12px; }
+.mh-dai-duyet:empty { display: none; }
+.mh-dai-duyet .mh-tiep { margin-top: 0; }
+
+/* Ngăn đơn mua ở điện thoại: bảng thành thẻ (`mobile/the.css`) tô đậm tên hàng và tiền, ngăn này để chữ thường. */
+@media screen and (max-width: 768px) {
+  :root:root:root .dm-bang table[data-the][data-the] > :is(tbody, tfoot) > tr,
+  :root:root:root .dm-bang table[data-the][data-the] > :is(tbody, tfoot) > tr > td[data-vai],
+  :root:root:root .dm-bang table[data-the][data-the] > :is(tbody, tfoot) > tr > td[data-vai] * { font-weight: 400; }
+}

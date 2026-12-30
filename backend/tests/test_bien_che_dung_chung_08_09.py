@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.repositories.leave_repo import LeaveRepository
 from tests.test_cua_tu_ky_08_09 import _vai_rieng
 from tests.test_lo_quyen_tang_ca import _noi_ho_so
+from tests.duyet.luong_nhan_su import gui_don
 from tests.test_ra_soat_nhan_su_luong_07_09 import (
     NAM, THANG, _bam_du_thang, _ca, _dept_id, _gen, _h, _khai_luong, _line, _nv,
 )
@@ -143,6 +144,7 @@ def test_cham_bu_don_phep_phieu_tang_ca_sau_ngay_nghi_viec_bi_chan(client):
             days=1, reason="test", status="pending", created_by=None).id
     finally:
         db.close()
+    gui_don("nghi_phep", treo)
     assert _chuyen(client, h, e, "resign", f"{NAM}-06-10", resign_reason="x").status_code == 200
     # Chấm bù ngày 20/06 → 400 (trước: 200, thêm 1 công = 416.000).
     r = client.post("/api/attendance/adjust", json={"employee_id": e, "date": f"{NAM}-06-20",

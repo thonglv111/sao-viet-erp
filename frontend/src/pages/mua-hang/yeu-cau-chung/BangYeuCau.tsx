@@ -5,7 +5,7 @@
 // thanh lọc của màn; mỗi màn một khoá nhớ.
 import { useEffect, useRef } from "react";
 import type { DepartmentPurchaseRequestRow, MuaChoLenh } from "../../../api/client";
-import { CuonLuoi, ngayVN, soCotGhim, rongLuoi } from "../../../components/LuoiDs";
+import { CuonLuoi, ngayVN, soCotGhim, rongLuoi, OXuong } from "../../../components/LuoiDs";
 import { PhanTrangDayDu } from "../../../components/PhanTrangDayDu";
 import { fmtDateTime } from "../../../utils/format";
 import { OMuaCho } from "../mua-cho/OMuaCho";
@@ -18,7 +18,7 @@ import "../trang-thai-mua.css";
 /** Cột của lưới Yêu cầu. `chon` (ô tick ba trạng thái) chỉ hiện ở Mua hàng khi có yêu cầu tick được. */
 export const COT_YEU_CAU: CotMH[] = [
   { key: "chon", label: "Chọn", coDinh: true, w: 40 },
-  { key: "ma", label: "Mã yêu cầu", coDinh: true, w: 150 },
+  { key: "ma", label: "Mã yêu cầu", coDinh: true, w: 172 },
   { key: "nguoi", label: "NV yêu cầu", w: 140 },
   { key: "ngay", label: "Ngày tạo", w: 104 },
   { key: "can", label: "Cần hàng", w: 200 },
@@ -192,15 +192,15 @@ export function BangYeuCau({
                           return <td key={c.key}><OCanHang ngay={row.needed_date} xong={XONG.has(row.workflow_status)} /></td>;
                         case "bo_phan":
                           return (
-                            <td key={c.key} title={row.requesting_department_name ?? undefined}>
+                            <OXuong key={c.key} title={row.requesting_department_name ?? undefined}>
                               {row.requesting_department_name || <span className="lds-mu3">Nội bộ</span>}
-                            </td>
+                            </OXuong>
                           );
                         case "nd":
                           return (
-                            <td key={c.key} title={nd || undefined}>
+                            <OXuong key={c.key} title={nd || undefined}>
                               {nd || <span className="lds-mu3">Chưa ghi nội dung</span>}
-                            </td>
+                            </OXuong>
                           );
                         case "mua_cho":
                           return (
@@ -224,9 +224,9 @@ export function BangYeuCau({
                           return <td key={c.key}><ChipNhan nhan={TT_YEU_CAU[row.workflow_status]} /></td>;
                         case "nguoi":
                           return (
-                            <td key={c.key} title={row.requested_by_name || SOURCE_TYPE_LABELS[row.source_type]}>
+                            <OXuong key={c.key} title={row.requested_by_name || SOURCE_TYPE_LABELS[row.source_type]}>
                               {row.requested_by_name || SOURCE_TYPE_LABELS[row.source_type]}
-                            </td>
+                            </OXuong>
                           );
                         default:
                           return <td key={c.key} />;

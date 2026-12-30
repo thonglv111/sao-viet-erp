@@ -12,7 +12,7 @@
  *  ⚠️ TIỀN THẬT: lập phiếu chi = tiền đã rời két, không sửa được — sai thì hủy (có lý do) rồi lập lại.
  */
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ApiError, api, type CkKeChoChi, type DichVuChoChi, type MuaHangChoChi, type PaymentVoucherRow, type TraLaiKhachChoChi,
@@ -20,6 +20,8 @@ import {
 import { useAuth } from "../../../auth/useAuth";
 import { useCan, useTat } from "../../../auth/permissions";
 import type { NavigateFn } from "../../../components/AppShell";
+import { DaiViec, NutTraViec, useViecTrenPhieu } from "../../../components/phan-viec/DaiViec";
+import { nhacHopThu } from "../../../lib/demHopThu";
 import { Button } from "../../../components/Button";
 import {
   ChonCot, LocNhanhTrangThai, OTim, useCauHinhLuoi, type MucLocNhanh,
@@ -28,9 +30,10 @@ import { VOUCHER_PAGE_LABEL } from "../../../constants/features";
 import { GoiYPhim } from "../shared/BangPhieu";
 import { soPhieuCong } from "../shared/PhieuGon";
 import { useTrangPhieu, type CauHinhTrangPhieu } from "../shared/trangPhieu";
+import { ViecTrongForm } from "../shared/KhungFormPhieu";
 import { COT_GIA_CONG, HangChoGiaCong } from "./components/HangChoGiaCong";
 import { tgcApi, type TgcChoTraTien } from "../../../api/thueGiaCong";
-import { COT_MUA_HANG, dongMuaHang, HangChoMuaHang, type KhoanChi } from "./components/HangChoMuaHang";
+import { COT_MUA_HANG, dongMuaHang, HangChoMuaHang, khoanCua, khoanGop, type KhoanChi } from "./components/HangChoMuaHang";
 import { COT_TRA_LAI, HangChoTraLai } from "./components/HangChoTraLai";
 import { cotCkKe, HangChoCkKe } from "./components/HangChoCkKe";
 import { COT_CUOC_GIAO, HangChoCuocGiao } from "./components/HangChoCuocGiao";
@@ -60,6 +63,7 @@ import {
 import { dieuKienPhieu, dkTrangThaiPhieu } from "../shared/locPhieu";
 import { useMucThuChi } from "../shared/OChonMuc";
 import { ThanhLoc } from "../../thanh-loc/ThanhLoc";
+import { XemDonMuaTheoMa } from "../../mua-hang/don-mua-chung/XemDonMuaTheoMa";
 import "../ke-toan.css";
 
 /** Mã màn — khoá nhớ kỳ và dấu `man` trên URL (đặc tả A.18). */
@@ -70,6 +74,7 @@ export function PaymentVouchersPage({
   eventTick = 0,
   focusQuery = null,
   focusChoChi = null,
+  viecId = null,
 }: {
   navigate: NavigateFn;
   eventTick?: number;
@@ -77,8 +82,10 @@ export function PaymentVouchersPage({
   focusQuery?: string | null;
   /** Liên thông từ ngăn Đơn mua hàng: mở tab "Mua hàng chờ chi", bung sẵn đơn mã này. */
   focusChoChi?: string | null;
+  /** Mở từ việc được giao "Lập phiếu chi": bung sẵn form của đúng đơn mua. */
+  viecId?: number | null;
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const can = useCan();
   const coKe = !useTat()("ke_gia");
   // Cước chờ chi: chỉ bản cài bật giao hàng kiểu Hà Phương (`giao_hang_hp`).
@@ -90,7 +97,8 @@ export function PaymentVouchersPage({
   const coHuy = can("phieu_chi", "cancel");
   const coIn = can("phieu_chi", "export");
   // Mở đơn mua / đọc số đợt giao cần ô Xem của màn Đơn mua hàng (Kế toán) — không mượn khoá khác.
-  const coXemDonMua = can("ke_toan", "read");
+  const coXemDonMua = can("phieu_chi", "read");
+  const [donXem, setDonXem] = useState<string | null>(null);
   const coXemHoaDon = can("hoa_don_mua", "read");
   const coXemTaiKhoan = can("tk_ngan_hang", "read");
   // Link mã yêu cầu mua nguồn trong ngăn — theo ô Xem của CHÍNH màn Yêu cầu mua hàng.
@@ -205,6 +213,41 @@ export function PaymentVouchersPage({
     taiMh();
   }, [taiMh]);
 
+  const viec = useViecTrenPhieu(token, MAN, viecId);
+  const [lapViec, setLapViec] = useState(false); // form đang mở là của việc
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec.du;
+  useEffect(() => {
+    if (!duViec || mh == null || daLapViec.current === duViec.item.id) return;
+    const { item, actions } = duViec;
+    if (item.source.type !== "don_mua_hang" || item.status !== "assigned" || !actions.create) return;
+    const row = mh.find((r) => r.don.id === item.source.id);
+    if (!row) return;
+    daLapViec.current = item.id;
+    setLapViec(true);
+    const dong = dongMuaHang([row], []).filter((x) => x.loai !== "dv");
+    if (dong.length === 1) setLapMh({ row, khoan: khoanCua(dong[0]!) });
+    else setLapGop({ ncc: { id: row.don.supplier_id, ten: row.don.supplier_name ?? "" }, khoan: dong.map(khoanGop) });
+  }, [duViec, mh]);
+  const daiViec = <DaiViec viec={viec} toiId={user?.id ?? null} onMo={navigate} />;
+  const roiViec = () => {
+    setLapMh(null);
+    setLapGop(null);
+    setLapViec(false);
+    viec.bo();
+    navigate("cong-viec");
+  };
+  const trongForm = lapViec && token
+    ? { dau: daiViec, nut: <NutTraViec token={token} viec={viec} onXong={roiViec} /> }
+    : null;
+  /** Đóng form chưa lập = rời việc; lập rồi thì giữ dải để thấy việc đã xong chưa. */
+  const hetForm = (daLap = false) => {
+    if (!lapViec) return;
+    setLapViec(false);
+    if (daLap) nhacHopThu();
+    else viec.bo();
+  };
+
   // Nối dây trang sổ (kỳ, thẻ, lọc, URL, tải + cùng kỳ, SSE, liên thông, ngăn): khuôn chung. Sự kiện
   // đẩy nạp lại thêm hàng gia công chờ chi.
   const cauHinh: CauHinhTrangPhieu<PaymentVoucherRow, TheLocPC, LocPC> = {
@@ -229,7 +272,7 @@ export function PaymentVouchersPage({
     },
   };
   const sp = useTrangPhieu(cauHinh, token, eventTick, focusQuery);
-  const moDonMua = coXemDonMua ? (code: string) => navigate("ke-toan-don-mua-hang", { focusRequestCode: code }) : undefined;
+  const moDonMua = coXemDonMua ? setDonXem : undefined;
   const moHoaDon = coXemHoaDon ? (ma: string) => navigate("ke-toan-hoa-don-mua", { moHoaDonMuaMa: ma }) : undefined;
   const { the, setThe, loc, rows, mo, setMo, load } = sp;
   // Link "Chi tiền ở Phiếu chi" từ ngăn Đơn mua hàng ⇒ đứng ngay ở tab Mua hàng chờ chi, ô tìm điền sẵn
@@ -300,6 +343,7 @@ export function PaymentVouchersPage({
           )}
         </div>
       </header>
+      {!lapViec && (viec.du || viec.loi) && daiViec}
 
       <section className="lds-loc">
         <LocNhanhTrangThai muc={muc} dang={the} onChon={(k) => setThe(k as TheLocPC)} />
@@ -345,7 +389,9 @@ export function PaymentVouchersPage({
         <HangChoCkKe key={lanCk} rows={ck} loi={ckLoi} onLap={coLap ? setLapCk : undefined} onMoDon={moDon} luoi={luoiCk} />
       ) : the === "cuoc" ? (
         <HangChoCuocGiao key={lanCuoc} rows={cuoc} loi={cuocLoi} onLap={coLap ? setLapCuoc : undefined}
-          onMoDon={moDon} luoi={luoiCuoc} />
+          onMoDon={moDon} luoi={luoiCuoc}
+          onMoPhieu={can("phieu_giao_hang", "read")
+            ? (id) => navigate("phieu-giao-hang", { openPhieuGiaoId: id }) : undefined} />
       ) : the === "mh" ? (
         <HangChoMuaHang
           key={lanGop}
@@ -408,6 +454,14 @@ export function PaymentVouchersPage({
           onMoYeuCau={coXemYeuCau ? (code) => navigate("yeu-cau-mua-hang", { focusRequestCode: code }) : undefined}
         />
       )}
+      {donXem && (
+        <XemDonMuaTheoMa code={donXem} navigate={navigate} tang={1} onDong={() => setDonXem(null)}
+          onMoChoChi={(code) => {
+            setMo(null);
+            setThe("mh");
+            setTimMh(code);
+          }} />
+      )}
       {lapRoi && (
         <StandaloneVoucherDialog
           onClose={() => setLapRoi(false)}
@@ -419,15 +473,20 @@ export function PaymentVouchersPage({
           }}
         />
       )}
+      <ViecTrongForm.Provider value={trongForm}>
       {lapMh && (
         <PaymentVoucherDialog
           purchase={lapMh.row.don}
           coc={lapMh.khoan.coc}
           dotId={lapMh.khoan.coc ? null : lapMh.khoan.dotId}
-          onClose={() => setLapMh(null)}
+          onClose={() => {
+            setLapMh(null);
+            hetForm();
+          }}
           onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
           onSaved={(saved) => {
             setLapMh(null);
+            hetForm(true);
             setMo(saved);
             load();
             taiMh();
@@ -439,10 +498,14 @@ export function PaymentVouchersPage({
           supplierId={lapGop.ncc.id ?? undefined}
           supplierName={lapGop.ncc.ten}
           khoan={lapGop.khoan}
-          onClose={() => setLapGop(null)}
+          onClose={() => {
+            setLapGop(null);
+            hetForm();
+          }}
           onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
           onSaved={(saved) => {
             setLapGop(null);
+            hetForm(true);
             setLanGop((n) => n + 1);
             setMo(saved);
             load();
@@ -450,6 +513,7 @@ export function PaymentVouchersPage({
           }}
         />
       )}
+      </ViecTrongForm.Provider>
       {lapGc && lapGc.length > 0 && (
         <LapPhieuChiGiaCongModal
           rows={lapGc}

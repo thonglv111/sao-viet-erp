@@ -14,6 +14,8 @@ const createSalesInvoiceReceipt = vi.fn();
 const receivablesDetail = vi.fn();
 const contacts = vi.fn();
 
+const thieuQuyen = vi.hoisted(() => new Set<string>());
+vi.mock("../../../../auth/permissions", () => ({ useCan: () => (module: string) => !thieuQuyen.has(module) }));
 vi.mock("../../../../auth/useAuth", () => ({ useAuth: () => ({ token: "token-test", user: { name: "Lê Thông" } }) }));
 vi.mock("../../../../api/client", async (g) => ({
   ...(await g<typeof import("../../../../api/client")>()),
@@ -67,6 +69,7 @@ function ve() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  thieuQuyen.clear();
   companyAccounts.mockResolvedValue([
     { id: 4, bank_name: "MB", account_number: "933134668", currency: "VND", is_active: true, account_holder: "SAO VIỆT NHẬT" },
     { id: 5, bank_name: "VCB", account_number: "0281", currency: "USD", is_active: true },
@@ -262,5 +265,17 @@ describe("ThuTienHoaDon — không có tài khoản VND", () => {
     expect(await screen.findByText(/Chưa có tài khoản công ty nhận tiền VND/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Thêm tài khoản" }));
     expect(onMoTaiKhoan).toHaveBeenCalled();
+  });
+});
+
+describe("ThuTienHoaDon — thiếu quyền", () => {
+  it("không có quyền công nợ và khách hàng thì không gọi, không báo đọc hỏng, form vẫn lập được", async () => {
+    thieuQuyen.add("cong_no_phai_thu");
+    thieuQuyen.add("khach_hang");
+    render(ve());
+    await waitFor(() => expect(companyAccounts).toHaveBeenCalled());
+    expect(receivablesDetail).not.toHaveBeenCalled();
+    expect(contacts).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Chưa đọc được/)).toBeNull();
   });
 });

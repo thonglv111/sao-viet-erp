@@ -102,8 +102,9 @@ export function oRayCongNo({
               hm > 0 ? (
                 <>
                   {tien(hm)}
+                  {/* Cách bằng dấu cách, không bằng lề: xuống dòng trong cột hẹp thì vẫn thẳng lề trái. */}{" "}
                   {tong.total_due > 0 && (
-                    <span className={`kt-ncn-ben ${lopPt}`} title={tong.vuot_han_muc ? chuCanh : undefined}>
+                    <span className={lopPt} title={tong.vuot_han_muc ? chuCanh : undefined}>
                       {`đã dùng ${vietSo(pt)}%`}
                     </span>
                   )}
@@ -123,9 +124,9 @@ export function oRayCongNo({
             nhan: "Hạn mức và cho nợ",
             giaTri: (
               <>
-                chưa đặt
+                chưa đặt{" "}
                 {onDatHoSo && (
-                  <button type="button" className="kt-lk kt-ncn-ben" onClick={onDatHoSo}>
+                  <button type="button" className="kt-lk" onClick={onDatHoSo}>
                     Đặt trong hồ sơ
                   </button>
                 )}
@@ -137,8 +138,8 @@ export function oRayCongNo({
       nhan: "Người liên hệ",
       giaTri: (tong.lien_he_ten || sdt) && (
         <>
-          {tong.lien_he_ten}
-          {sdt && <span className={tong.lien_he_ten ? "kt-ncn-ben kt-mo" : "kt-mo"}>{sdt}</span>}
+          {tong.lien_he_ten}{" "}
+          {sdt && <span className="kt-mo">{sdt}</span>}
         </>
       ),
     },
@@ -216,7 +217,7 @@ export function NganCongNo({
   chuThieu: string;
   onTaiLai: () => void;
   children: ReactNode;
-} & Pick<ComponentProps<typeof NganPhai>, "tabs" | "tab" | "onTab" | "len" | "xuong" | "onDong" | "chan" | "chanToi" | "chanDong" | "cot">) {
+} & Pick<ComponentProps<typeof NganPhai>, "tabs" | "tab" | "onTab" | "len" | "xuong" | "onDong" | "chan" | "chanToi" | "chanDong" | "cot" | "lop" | "rong">) {
   return (
     <NganPhai
       {...vo}

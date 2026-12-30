@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 import { ApiError, api } from "../api/client";
 import type { LenhSxNganOut, LenhSxRoutingNode, LenhSxSuCo, LenhSxTimeline } from "../api/client";
-import { useCan } from "../auth/permissions";
+import { useCan, useTat } from "../auth/permissions";
 import { useAuth } from "../auth/useAuth";
 import { ngayVN, soVN } from "../components/LuoiDs";
 import { NganPhai } from "./ke-toan/shared/NganPhai";
@@ -127,6 +127,7 @@ export function LenhSxNgan({
   xuong,
   eventTick,
   onMoDon,
+  onMoBaiGhep,
 }: {
   lsxId: number;
   /** Phiên bản in trên tờ giấy đã quét (deep link `#lsx=&pv=`). Nhỏ hơn phiên bản hiện tại ⇒ băng. */
@@ -137,9 +138,12 @@ export function LenhSxNgan({
   /** Nhịp SSE ĐÃ GỘP của màn. */
   eventTick?: number;
   onMoDon?: (orderId: number) => void;
+  /** Mở thẳng một bài ghép. Chỉ có chữ (không liên kết) khi người dùng không có quyền xem Bài ghép. */
+  onMoBaiGhep?: (baiGhepId: number) => void;
 }) {
   const { token } = useAuth();
   const can = useCan();
+  const boKcs = useTat()("kcs");
   const [d, setD] = useState<LenhSxNganOut | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [tab, setTab] = useState("quy_cach");
@@ -272,8 +276,15 @@ export function LenhSxNgan({
         phu: [
           ...(ngoai ? ["Thuê ngoài"] : []),
           ...(ai ? [ai] : []),
-          ...(n.la_buoc_ghep ? [n.bai_ghep_ma ? `in ghép bài ${n.bai_ghep_ma}` : "in ghép"] : []),
+          ...(n.la_buoc_ghep && !n.bai_ghep_ma ? ["in ghép"] : []),
         ],
+        bai: n.la_buoc_ghep && n.bai_ghep_ma
+          ? {
+            ma: n.bai_ghep_ma,
+            mo: onMoBaiGhep && n.bai_ghep_id != null && can("san_xuat", "read")
+              ? () => onMoBaiGhep(n.bai_ghep_id as number) : undefined,
+          }
+          : undefined,
         trangThai: n.trang_thai,
         thueNgoai: ngoai,
       };
@@ -372,7 +383,15 @@ export function LenhSxNgan({
           </div>
           <div>
             <div className="lsa-so__l">Làm ra</div>
-            {d.tron_goi || !cuoi ? (
+            {d.tron_goi?.da_nhan ? (
+              <>
+                <div className="lsa-so__v">
+                  {so(d.tron_goi.da_nhan)}
+                  {d.tron_goi.don_vi_ten && <small>{d.tron_goi.don_vi_ten}</small>}
+                </div>
+                <div className="lsa-so__p">nhận về từ nhà gia công</div>
+              </>
+            ) : d.tron_goi || !cuoi ? (
               <div className="lsa-so__v lsa-mu">—</div>
             ) : (
               <>
@@ -384,7 +403,7 @@ export function LenhSxNgan({
               </>
             )}
           </div>
-          <div>
+          {!boKcs && <div>
             <div className="lsa-so__l">Đạt KCS cuối</div>
             {!kcsCuoi || kcsCuoi.so_lan === 0 ? (
               <div className="lsa-so__v lsa-mu">Chưa kiểm</div>
@@ -394,7 +413,7 @@ export function LenhSxNgan({
                 {kcsCuoi.khong_dat > 0 && <div className="lsa-so__p lsa-do">{so(kcsCuoi.khong_dat)} không đạt</div>}
               </>
             )}
-          </div>
+          </div>}
           <div>
             <div className="lsa-so__l">Nhập kho</div>
             <div className="lsa-so__v">{so(khoNhan)}</div>
@@ -438,12 +457,14 @@ export function LenhSxNgan({
                       <div className="lsn-ai"><ToVaMay n={n} /></div>
                       {b.trang_thai === "chay" && <small className="lsa-phu lsa-la">Đang chạy</small>}
                       {b.trang_thai === "dung" && <small className="lsa-phu lsa-do">Tạm dừng</small>}
-                      {(n.kcs_khong_dat ?? 0) > 0 && <small className="lsa-phu lsa-do">KCS không đạt {so(n.kcs_khong_dat)}</small>}
+                      {!boKcs && (n.kcs_khong_dat ?? 0) > 0 && <small className="lsa-phu lsa-do">KCS không đạt {so(n.kcs_khong_dat)}</small>}
                     </td>
                     <td className="n lsn-so">
                       <span className={thieu ? "lsa-cam" : undefined}>{so(n.lam_ra)}</span>
                       <span className="lsa-mu" title={so(n.so_luong_ra)}> / {soGon(n.so_luong_ra)}</span>
-                      {n.don_vi_ra_ten && <small className="lsa-phu">{n.don_vi_ra_ten}</small>}
+                      {(n.don_vi_ra_ten || n.bai_ghep_ma) && (
+                        <small className="lsa-phu">{[n.don_vi_ra_ten, n.bai_ghep_ma ? "cả bài" : null].filter(Boolean).join(" ")}</small>
+                      )}
                     </td>
                     <td className="n lsn-so">
                       {gioNgan(n.hoan_thanh_luc) || <span className="lsa-mu">Chưa xong</span>}
@@ -540,7 +561,7 @@ export function LenhSxNgan({
         tt ? (
           <span className="lsn-phu">
             {tt.order_no &&
-              (tt.order_id != null && onMoDon ? (
+              (tt.order_id != null && onMoDon && can("don_hang_ban", "read") ? (
                 <button type="button" className="lds-lk" onClick={() => onMoDon(tt.order_id as number)}>
                   Đơn {tt.order_no}
                 </button>

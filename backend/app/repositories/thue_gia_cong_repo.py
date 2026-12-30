@@ -1,6 +1,8 @@
 """Truy vấn của module THUÊ GIA CÔNG — spec 2026-11-13. Mọi SELECT của module nằm ở đây."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -198,12 +200,98 @@ class ThueGiaCongRepository:
             .outerjoin(BaiGhep, BaiGhep.id == TgcViec.bai_ghep_id)
             .order_by(TgcViec.id))]
 
-    def viec_chua_dat(self) -> list[TgcViec]:
-        """Mọi việc CHƯA nằm trong dòng đơn sống — nguồn của Hàng chờ."""
-        return list(self.db.scalars(
-            select(TgcViec).where(TgcViec.id.not_in(
-                select(TgcDonDong.viec_id).where(TgcDonDong.huy_luc.is_(None))))
-            .order_by(TgcViec.id)))
+    @staticmethod
+    def _phieu_da_chi():
+        """Subquery id phiếu nhận đã có phiếu chi còn hiệu lực."""
+        from ..models.accounting import PAYMENT_VOUCHER_CANCELLED, PaymentVoucher
+
+        return (select(TgcPhieuChiNhan.phieu_nhan_id)
+                .join(PaymentVoucher, PaymentVoucher.id == TgcPhieuChiNhan.payment_voucher_id)
+                .where(PaymentVoucher.status != PAYMENT_VOUCHER_CANCELLED))
+
+    def _dong_cho_tra(self):
+        """`(don_dong_id, phieu_nhan_id)` của lần nhận còn hiệu lực, có số đạt, chưa có phiếu chi."""
+        return (select(TgcPhieuNhanDong.don_dong_id, TgcPhieuNhanDong.phieu_id)
+                .join(TgcPhieuNhan, TgcPhieuNhan.id == TgcPhieuNhanDong.phieu_id)
+                .where(TgcPhieuNhan.huy_luc.is_(None), TgcPhieuNhanDong.sl_dat > 0,
+                       TgcPhieuNhan.id.not_in(self._phieu_da_chi())))
+
+    def phieu_nhan_cho_tra_cua_dong(self, don_dong_ids) -> dict[int, list[int]]:
+        """`{don_dong_id: [phiếu nhận còn chờ phiếu chi]}`."""
+        ids = sorted({int(i) for i in don_dong_ids if i})
+        out: dict[int, list[int]] = {}
+        if ids:
+            for dd, pn in self.db.execute(self._dong_cho_tra().where(TgcPhieuNhanDong.don_dong_id.in_(ids))
+                                          .order_by(TgcPhieuNhanDong.id)):
+                out.setdefault(int(dd), []).append(int(pn))
+        return out
+
+    def _loc_viec(self, stmt, nhom: str, q: str, tu_ngay, den_ngay):
+        """Việc `xong` (đã kết thúc, không còn gì phải trả, trong kỳ theo ngày xong) hay `chua_xong`,
+        khớp ô tìm: việc, lệnh, khách, đơn hàng, mặt hàng, bài ghép, nhà gia công, mã chứng từ."""
+        from .loc_danh_sach import _dau_ngay
+
+        het = select(TgcDonDong.viec_id).where(
+            TgcDonDong.huy_luc.is_(None), TgcDonDong.hoan_tat_luc.is_not(None),
+            TgcDonDong.id.not_in(select(self._dong_cho_tra().subquery().c.don_dong_id)))
+        if nhom == "xong":
+            if tu_ngay:
+                het = het.where(TgcDonDong.hoan_tat_luc >= _dau_ngay(tu_ngay))
+            if den_ngay:
+                het = het.where(TgcDonDong.hoan_tat_luc < _dau_ngay(den_ngay + timedelta(days=1)))
+            stmt = stmt.where(TgcViec.id.in_(het))
+        else:
+            stmt = stmt.where(TgcViec.id.not_in(het))
+        if q:
+            mau = f"%{q}%"
+            lenh = (select(Lsx.id).outerjoin(Order, Order.id == Lsx.order_id)
+                    .outerjoin(Customer, Customer.id == Order.customer_id)
+                    .where(Lsx.ma.ilike(mau) | Lsx.ten.ilike(mau) | Order.order_no.ilike(mau)
+                           | Customer.name.ilike(mau)))
+            bai = select(BaiGhep.id).where(BaiGhep.ma.ilike(mau) | BaiGhep.id.in_(
+                select(BaiGhepThanhVien.bai_ghep_id).where(BaiGhepThanhVien.lsx_id.in_(lenh))))
+            don = select(TgcDon.id).where(
+                TgcDon.ma.ilike(mau) | TgcDon.nha_cung_cap_ten.ilike(mau)
+                | TgcDon.id.in_(select(TgcPhieuGiao.don_id).where(TgcPhieuGiao.ma.ilike(mau)))
+                | TgcDon.id.in_(select(TgcPhieuNhan.don_id).where(TgcPhieuNhan.ma.ilike(mau))))
+            stmt = stmt.where(
+                TgcViec.ten_viec.ilike(mau) | TgcViec.lsx_id.in_(lenh) | TgcViec.bai_ghep_id.in_(bai)
+                | TgcViec.id.in_(select(TgcDonDong.viec_id).join(TgcDon, TgcDon.id == TgcDonDong.don_id)
+                                 .where(TgcDonDong.huy_luc.is_(None), TgcDon.dat_luc.is_not(None),
+                                        TgcDonDong.don_id.in_(don))))
+        return stmt
+
+    def viec_theo_nhom(self, nhom: str, *, q: str = "", tu_ngay=None, den_ngay=None, limit: int | None = None,
+                       offset: int = 0) -> list[TgcViec]:
+        """Việc `chua_xong` (mọi việc còn phải làm gì đó) hoặc `xong` (mới xong trước)."""
+        stmt = self._loc_viec(select(TgcViec), nhom, q, tu_ngay, den_ngay)
+        if nhom == "xong":
+            stmt = (stmt.join(TgcDonDong, (TgcDonDong.viec_id == TgcViec.id) & TgcDonDong.huy_luc.is_(None))
+                    .order_by(TgcDonDong.hoan_tat_luc.desc(), TgcViec.id.desc()))
+        else:
+            stmt = stmt.order_by(TgcViec.id)
+        if limit is not None:
+            stmt = stmt.limit(limit).offset(offset)
+        return list(self.db.scalars(stmt))
+
+    def dem_viec_xong(self, *, q: str = "", tu_ngay=None, den_ngay=None) -> int:
+        return int(self.db.scalar(self._loc_viec(select(func.count(TgcViec.id)), "xong", q, tu_ngay, den_ngay)) or 0)
+
+    def ten_to(self, department_ids) -> dict[int, str]:
+        from ..models.department import Department
+
+        ids = {int(i) for i in department_ids if i}
+        if not ids:
+            return {}
+        return {int(i): t for i, t in self.db.execute(
+            select(Department.id, Department.name).where(Department.id.in_(ids)))}
+
+    def ten_cong_viec(self, cv_ids) -> dict[int, str]:
+        ids = {int(i) for i in cv_ids if i}
+        if not ids:
+            return {}
+        return {int(i): t for i, t in self.db.execute(
+            select(SanXuatCongViec.id, SanXuatCongViec.ten_cong_doan).where(SanXuatCongViec.id.in_(ids)))}
 
     def ban_giao_cho_nhan_nhieu(self, cv_ids) -> dict[int, list[SanXuatBanGiao]]:
         """`{cv_id: [bàn giao ĐỀ XUẤT chưa ai nhận]}` — MỘT câu cho cả trang Hàng chờ."""
@@ -287,40 +375,8 @@ class ThueGiaCongRepository:
         return list(self.db.scalars(select(TgcPhieuNhan).where(TgcPhieuNhan.don_id == don_id)
                                     .order_by(TgcPhieuNhan.nhan_luc, TgcPhieuNhan.id)))
 
-    def don_trong_ky(self, *, tu_ngay=None, den_ngay=None, moc: str = "dat", q: str | None = None,
-                     nha_cung_cap_id: int | None = None) -> list[TgcDon]:
-        """Đơn theo kỳ (mốc `dat` = ngày đặt, `tao` = ngày lập, `hen` = hẹn về) + ô tìm (mã đơn,
-        nhà gia công, tên việc, mã lệnh) + nhà gia công. Lọc trạng thái (dẫn xuất) ở service."""
-        from datetime import datetime, time
-
-        stmt = select(TgcDon)
-        if nha_cung_cap_id:
-            stmt = stmt.where(TgcDon.nha_cung_cap_id == int(nha_cung_cap_id))
-        if moc == "tao":
-            if tu_ngay:
-                stmt = stmt.where(TgcDon.created_at >= datetime.combine(tu_ngay, time.min))
-            if den_ngay:
-                stmt = stmt.where(TgcDon.created_at <= datetime.combine(den_ngay, time.max))
-        else:
-            cot = TgcDon.ngay_hen_ve if moc == "hen" else TgcDon.ngay_dat
-            if tu_ngay:
-                stmt = stmt.where(cot >= tu_ngay)
-            if den_ngay:
-                stmt = stmt.where(cot <= den_ngay)
-        q = (q or "").strip()
-        if q:
-            mau = f"%{q}%"
-            khop_dong = (select(TgcDonDong.don_id)
-                         .join(TgcViec, TgcViec.id == TgcDonDong.viec_id)
-                         .outerjoin(Lsx, Lsx.id == TgcViec.lsx_id)
-                         .where((TgcViec.ten_viec.ilike(mau)) | (Lsx.ma.ilike(mau))))
-            stmt = stmt.where(TgcDon.ma.ilike(mau) | TgcDon.nha_cung_cap_ten.ilike(mau)
-                              | TgcDon.id.in_(khop_dong))
-        return list(self.db.scalars(stmt.order_by(TgcDon.created_at.desc(), TgcDon.id.desc())))
-
-    def don_gia_lan_truoc(self, nha_cung_cap_id: int, ten_viec: str,
-                          bo_don_id: int | None = None) -> float | None:
-        """Đơn giá dòng gần nhất cùng nhà gia công + cùng tên việc (đơn chưa huỷ), trừ đơn đang sửa."""
+    def don_gia_lan_truoc(self, nha_cung_cap_id: int, ten_viec: str) -> float | None:
+        """Đơn giá lần gần nhất cùng nhà gia công + cùng tên việc (lần đặt chưa huỷ)."""
         if not nha_cung_cap_id or not (ten_viec or "").strip():
             return None
         gia = self.db.execute(
@@ -329,7 +385,7 @@ class ThueGiaCongRepository:
             .join(TgcViec, TgcViec.id == TgcDonDong.viec_id)
             .where(TgcDon.nha_cung_cap_id == int(nha_cung_cap_id), TgcDon.huy_luc.is_(None),
                    func.lower(TgcViec.ten_viec) == ten_viec.strip().lower(), TgcDonDong.don_gia > 0,
-                   TgcDon.id != int(bo_don_id or 0))
+                   TgcDonDong.huy_luc.is_(None))
             .order_by(TgcDon.ngay_dat.desc(), TgcDon.id.desc(), TgcDonDong.id.desc())
             .limit(1)).scalar_one_or_none()
         return float(gia) if gia is not None else None
@@ -385,26 +441,14 @@ class ThueGiaCongRepository:
             return {}
         return {b.id: b for b in self.db.scalars(select(SanXuatBanGiao).where(SanXuatBanGiao.id.in_(ids)))}
 
-    def phieu_giao_trong_ky(self, *, tu_ngay=None, den_ngay=None, q: str | None = None,
-                            nha_cung_cap_id: int | None = None) -> list[TgcPhieuGiao]:
-        from datetime import datetime, time
-
-        stmt = select(TgcPhieuGiao).join(TgcDon, TgcDon.id == TgcPhieuGiao.don_id)
-        if nha_cung_cap_id:
-            stmt = stmt.where(TgcDon.nha_cung_cap_id == int(nha_cung_cap_id))
-        if tu_ngay:
-            stmt = stmt.where(TgcPhieuGiao.giao_luc >= datetime.combine(tu_ngay, time.min))
-        if den_ngay:
-            stmt = stmt.where(TgcPhieuGiao.giao_luc <= datetime.combine(den_ngay, time.max))
-        q = (q or "").strip()
-        if q:
-            mau = f"%{q}%"
-            khop = (select(TgcDonDong.don_id).join(TgcViec, TgcViec.id == TgcDonDong.viec_id)
-                    .outerjoin(Lsx, Lsx.id == TgcViec.lsx_id)
-                    .where(TgcViec.ten_viec.ilike(mau) | Lsx.ma.ilike(mau)))
-            stmt = stmt.where(TgcPhieuGiao.ma.ilike(mau) | TgcDon.ma.ilike(mau)
-                              | TgcDon.nha_cung_cap_ten.ilike(mau) | TgcDon.id.in_(khop))
-        return list(self.db.scalars(stmt.order_by(TgcPhieuGiao.giao_luc.desc(), TgcPhieuGiao.id.desc())))
+    def phieu_giao_song_cua_ban_giao(self, ban_giao_id: int) -> list[tuple[str, float]]:
+        """`[(mã phiếu giao, số)]` — các phiếu giao gia công CÒN HIỆU LỰC đã mang lần bàn giao này đi."""
+        return [(ma, float(so or 0)) for ma, so in self.db.execute(
+            select(TgcPhieuGiao.ma, TgcPhieuGiaoDong.so_luong)
+            .join(TgcPhieuGiao, TgcPhieuGiao.id == TgcPhieuGiaoDong.phieu_id)
+            .where(TgcPhieuGiaoDong.ban_giao_id == ban_giao_id, TgcPhieuGiao.huy_luc.is_(None))
+            .order_by(TgcPhieuGiao.id)
+        )]
 
     def nhieu_don(self, don_ids) -> dict[int, TgcDon]:
         ids = sorted({int(i) for i in don_ids if i})
@@ -555,17 +599,16 @@ class ThueGiaCongRepository:
             out[int(x.phieu_id)].append(x)
         return out
 
-    def phieu_nhan_trong_ky(self, *, tu_ngay=None, den_ngay=None, q: str | None = None,
-                            nha_cung_cap_id: int | None = None) -> list[TgcPhieuNhan]:
-        from datetime import datetime, time
-
-        stmt = select(TgcPhieuNhan).join(TgcDon, TgcDon.id == TgcPhieuNhan.don_id)
+    def phieu_nhan_cho_tra(self, *, q: str | None = None,
+                           nha_cung_cap_id: int | None = None) -> list[TgcPhieuNhan]:
+        """CHỜ TRẢ TIỀN (spec 2026-11-13 §4.6): phiếu nhận còn hiệu lực, có số đạt, chưa có phiếu
+        chi còn hiệu lực. Xếp theo nhà gia công rồi phiếu nhận cũ trước — kế toán gom theo nhà."""
+        co_dat = select(TgcPhieuNhanDong.phieu_id).where(TgcPhieuNhanDong.sl_dat > 0)
+        stmt = (select(TgcPhieuNhan).join(TgcDon, TgcDon.id == TgcPhieuNhan.don_id)
+                .where(TgcPhieuNhan.huy_luc.is_(None), TgcPhieuNhan.id.in_(co_dat),
+                       TgcPhieuNhan.id.not_in(self._phieu_da_chi())))
         if nha_cung_cap_id:
             stmt = stmt.where(TgcDon.nha_cung_cap_id == int(nha_cung_cap_id))
-        if tu_ngay:
-            stmt = stmt.where(TgcPhieuNhan.nhan_luc >= datetime.combine(tu_ngay, time.min))
-        if den_ngay:
-            stmt = stmt.where(TgcPhieuNhan.nhan_luc <= datetime.combine(den_ngay, time.max))
         q = (q or "").strip()
         if q:
             mau = f"%{q}%"
@@ -574,40 +617,13 @@ class ThueGiaCongRepository:
                     .where(TgcViec.ten_viec.ilike(mau) | Lsx.ma.ilike(mau)))
             stmt = stmt.where(TgcPhieuNhan.ma.ilike(mau) | TgcDon.ma.ilike(mau)
                               | TgcDon.nha_cung_cap_ten.ilike(mau) | TgcDon.id.in_(khop))
-        return list(self.db.scalars(stmt.order_by(TgcPhieuNhan.nhan_luc.desc(), TgcPhieuNhan.id.desc())))
-
-    def phieu_nhan_cho_tra(self, *, q: str | None = None,
-                           nha_cung_cap_id: int | None = None) -> list[TgcPhieuNhan]:
-        """CHỜ TRẢ TIỀN (spec 2026-11-13 §4.6): phiếu nhận còn hiệu lực, chưa có phiếu chi còn hiệu
-        lực. Xếp theo nhà gia công rồi phiếu nhận cũ trước — kế toán gom theo nhà."""
-        from ..models.accounting import PAYMENT_VOUCHER_CANCELLED, PaymentVoucher
-
-        da_chi = (select(TgcPhieuChiNhan.phieu_nhan_id)
-                  .join(PaymentVoucher, PaymentVoucher.id == TgcPhieuChiNhan.payment_voucher_id)
-                  .where(PaymentVoucher.status != PAYMENT_VOUCHER_CANCELLED))
-        ds = [p for p in self.phieu_nhan_trong_ky(q=q, nha_cung_cap_id=nha_cung_cap_id)
-              if p.huy_luc is None]
-        if not ds:
-            return []
-        con = {int(i) for (i,) in self.db.execute(
-            select(TgcPhieuNhan.id).where(TgcPhieuNhan.id.in_([p.id for p in ds]),
-                                          TgcPhieuNhan.id.not_in(da_chi)))}
-        dons = self.nhieu_don({p.don_id for p in ds})
-        ds = [p for p in ds if p.id in con]
-        ds.sort(key=lambda p: ((dons[p.don_id].nha_cung_cap_ten or "").lower() if p.don_id in dons else "",
-                               p.nhan_luc, p.id))
-        return ds
+        return list(self.db.scalars(stmt.order_by(func.lower(TgcDon.nha_cung_cap_ten), TgcPhieuNhan.nhan_luc,
+                                                  TgcPhieuNhan.id)))
 
     def them_dong_chi(self, voucher, phieu_nhan_id: int, so_tien: int) -> TgcPhieuChiNhan:
         r = TgcPhieuChiNhan(voucher=voucher, phieu_nhan_id=int(phieu_nhan_id), amount_vnd=int(so_tien))
         self.db.add(r)
         return r
-
-    def nguoi_giao_cua_don(self, don_id: int) -> set[int]:
-        """Người đã lập phiếu giao CÒN SỐNG của đơn — tách vai giao / nhận (Q2)."""
-        return {int(u) for (u,) in self.db.execute(
-            select(TgcPhieuGiao.nguoi_giao_id).where(TgcPhieuGiao.don_id == int(don_id),
-                                                     TgcPhieuGiao.huy_luc.is_(None))) if u}
 
     def de_nghi_cua_phieu_nhan(self, phieu_ids) -> dict[int, list[StockRequest]]:
         ids = sorted({int(i) for i in phieu_ids if i})
@@ -637,6 +653,22 @@ class ThueGiaCongRepository:
             .join(PaymentVoucher, PaymentVoucher.id == TgcPhieuChiNhan.payment_voucher_id)
             .where(TgcPhieuChiNhan.phieu_nhan_id.in_(ids),
                    PaymentVoucher.status != PAYMENT_VOUCHER_CANCELLED))}
+
+    def phieu_chi_cua_phieu_nhan(self, phieu_ids) -> list[tuple]:
+        """`[(phiếu chi còn hiệu lực, số tiền chia về các phiếu nhận này)]`."""
+        from ..models.accounting import PAYMENT_VOUCHER_CANCELLED, PaymentVoucher
+
+        ids = sorted({int(i) for i in phieu_ids if i})
+        if not ids:
+            return []
+        tien: dict[int, list] = {}
+        for pc, so in self.db.execute(
+                select(PaymentVoucher, TgcPhieuChiNhan.amount_vnd)
+                .join(TgcPhieuChiNhan, TgcPhieuChiNhan.payment_voucher_id == PaymentVoucher.id)
+                .where(TgcPhieuChiNhan.phieu_nhan_id.in_(ids), PaymentVoucher.status != PAYMENT_VOUCHER_CANCELLED)
+                .order_by(PaymentVoucher.id)):
+            tien.setdefault(pc.id, [pc, 0])[1] += int(so)
+        return [(pc, so) for pc, so in tien.values()]
 
     def don_vi_ra_buoc_bi_phu(self, bai_ghep_cong_doan_id: int | None) -> dict[int, str | None]:
         """`{lsx_id: đơn vị ra}` của bước LỆNH mà một bước chung phủ — đơn vị phần của từng lệnh."""
@@ -673,15 +705,6 @@ class ThueGiaCongRepository:
     def khoa_dong_don(self, don_dong_id: int) -> TgcDonDong | None:
         return self.db.execute(select(TgcDonDong).where(TgcDonDong.id == don_dong_id)
                                .with_for_update()).scalar_one_or_none()
-
-    def dong_don_dang_mo(self, *, nha_cung_cap_id: int | None = None) -> list[tuple[TgcDonDong, TgcDon]]:
-        """Dòng đơn SỐNG của đơn đã đặt, chưa huỷ — nguồn sổ "Hàng đang ở ngoài"."""
-        stmt = (select(TgcDonDong, TgcDon).join(TgcDon, TgcDon.id == TgcDonDong.don_id)
-                .where(TgcDonDong.huy_luc.is_(None), TgcDon.huy_luc.is_(None), TgcDon.dat_luc.isnot(None)))
-        if nha_cung_cap_id:
-            stmt = stmt.where(TgcDon.nha_cung_cap_id == int(nha_cung_cap_id))
-        return [(d, don) for d, don in self.db.execute(stmt.order_by(TgcDon.nha_cung_cap_ten, TgcDon.id,
-                                                                     TgcDonDong.thu_tu, TgcDonDong.id))]
 
     # --- Nguồn đề nghị kho ------------------------------------------------------------------
     def nguon_yeu_cau_kho(self, reqs) -> dict[int, tuple[str, int | None]]:

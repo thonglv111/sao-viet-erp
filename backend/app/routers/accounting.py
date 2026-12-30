@@ -22,7 +22,6 @@ from ..deps import (
 from ..doi_tuong_nhan import MAN_BAN_HANG, MAN_MUA_KE_TOAN, MAN_NHAN_SU, MAN_THEO_LENH, hop
 from ..models.accounting import VOUCHER_SOURCE_GIA_CONG
 from ..models.order import SOURCE_THUONG_MAI
-from ..models.purchase import PR_DRAFT
 from ..realtime import hub
 from ..repositories.org_scope import chu_cua
 from ..services.chi_ck_ke import bao_ck_ke
@@ -46,9 +45,9 @@ from ..schemas.accounting import (
     CongNoKyRow,
     DonHangChoThuOut,
     TraLaiKhachChoChiOut,
-    CancelSalesInvoiceIn,
     CancelPaymentReceiptIn,
     CancelPaymentVoucherIn,
+    CompanyBankAccountChonOut,
     CompanyBankAccountIn,
     CompanyBankAccountOut,
     MarkPaymentReceiptReceivedIn,
@@ -79,13 +78,11 @@ from ..schemas.accounting import (
     LienHeLocCongNo,
     SalesInvoiceIn,
     SalesInvoiceListOut,
-    SalesInvoiceOut,
     SupplierBankAccountIn,
     SupplierBankAccountOut,
     TaiKhoanThongKeOut,
 )
-from ..schemas.loc_danh_sach import LuaChonLoc
-from ..schemas.purchase import MuaHangChoChiOut, PurchaseRequestListOut
+from ..schemas.purchase import MuaHangChoChiOut
 from ..services import bao_cao_cong_no, bao_cao_cong_no_excel
 from ..services import ban_hang_cho_thu_chi
 from ..services.accounting_service import (
@@ -107,13 +104,12 @@ router = APIRouter(tags=["accounting"])
 # bật `read` là mở luôn 6 màn, còn `approve` bị dùng làm cờ vạn năng cho "lập phiếu chi", "lập
 # phiếu thu" và "gán chứng từ" — bật một ô là tiền ra được. Đúng bệnh tester ghi.
 #
-# `MODULE` giữ khoá `ke_toan` (đổi khoá là mọi hàng `role_permissions` cũ trỏ vào hư không) nhưng
-# nay chỉ còn nghĩa MÀN ĐƠN MUA HÀNG. Năm màn kia có khoá riêng.
+# Khoá `ke_toan` không còn màn nào ở router này (màn Đơn mua hàng gỡ 25/12/2026); năm màn dưới có
+# khoá riêng.
 #
 # ĐỘNG TỪ cũng được gọi đúng tên: LẬP phiếu nay là `create` chứ không phải `approve`.
 # Migration 0178 ánh xạ `create = create OR approve` khi sao chép, nếu không kế toán đang lập
 # phiếu bằng ô `approve` sẽ mất quyền ngay khi bản này lên.
-MODULE = "ke_toan"                    # màn Đơn mua hàng (hộp thư kế toán)
 MODULE_PC = "phieu_chi"               # màn Phiếu chi / UNC
 MODULE_PT = "phieu_thu"               # màn Phiếu thu
 MODULE_CN_TRA = "cong_no_phai_tra"    # màn Công nợ phải trả
@@ -185,80 +181,6 @@ def _map_error(exc: Exception) -> HTTPException:
     if isinstance(exc, AccountingConflict):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-
-
-@router.get("/api/accounting/inbox", response_model=PurchaseRequestListOut)
-def accounting_inbox(
-    purchases: Annotated[PurchaseService, Depends(get_purchase_service)],
-    user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    q: str | None = Query(default=None),
-    status_: str | None = Query(default=None, alias="status"),
-    supplier_id: int | None = Query(default=None),
-    # Kỳ của thanh lọc chung (06/10/2026): `moc` = tao (Ngày tạo) | can (Ngày cần hàng).
-    tu_ngay: date | None = Query(default=None),
-    den_ngay: date | None = Query(default=None),
-    moc: str = Query(default="tao", pattern="^(tao|can)$"),
-    deposit_status: str | None = Query(default=None),
-    tien: str | None = Query(default=None, pattern="^(chua_tra|mot_phan|qua_han|da_tra)$"),
-    # Ba vai người trên đơn (10/10/2026): NV yêu cầu / NV mua hàng (người lập) / NV duyệt.
-    nv_yc_id: int | None = Query(default=None),
-    nv_mua_id: int | None = Query(default=None),
-    nv_duyet_id: int | None = Query(default=None),
-    sort: str = Query(default="-created_at"),
-    page: int = Query(default=1, ge=1),
-    size: int = Query(default=20, ge=1, le=200),
-) -> PurchaseRequestListOut:
-    # Kế toán có `ke_toan` scope `all` ⇒ `_purchase_scope` trả `all` ⇒ thấy HẾT đơn mua, đúng như
-    # họ cần để lập phiếu chi. Truyền `actor` để chính lối này không thành lỗ nhìn xuyên phạm vi.
-    if tu_ngay and den_ngay:
-        _khoang_ngay(tu_ngay, den_ngay)
-    loc = dict(
-        q=q,
-        supplier_id=supplier_id,
-        tu_ngay=tu_ngay,
-        den_ngay=den_ngay,
-        moc=moc,
-        deposit_status=deposit_status,
-        nv_yc_id=nv_yc_id,
-        nv_mua_id=nv_mua_id,
-        nv_duyet_id=nv_duyet_id,
-        # Đơn NHÁP là thu mua còn đang sửa, CHƯA gửi duyệt — không thuộc hộp thư kế toán (chủ
-        # 04/08/2026). Chặn ở API chứ không chỉ giấu ở giao diện.
-        exclude_statuses=[PR_DRAFT],
-    )
-    # Cùng một hàm với màn Mua hàng: hai nhóm lọc Hàng (`status`) và Tiền (`tien`), số trên mỗi
-    # nhóm đếm trước khi lọc cả hai nhóm.
-    rows, total, dem, dem_tien = purchases.danh_sach_don(
-        status=status_, tien=tien, sort=sort, page=page, size=size, actor=user, **loc
-    )
-    return PurchaseRequestListOut(
-        items=rows, total=total, page=page, size=size, dem_theo_tab=dem, dem_theo_tien=dem_tien
-    )
-
-
-@router.get("/api/accounting/inbox/loc-ncc", response_model=list[LuaChonLoc])
-def accounting_inbox_loc_ncc(
-    purchases: Annotated[PurchaseService, Depends(get_purchase_service)],
-    user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-) -> list[LuaChonLoc]:
-    """Ô "Nhà cung cấp" của thanh lọc hộp Đơn mua hàng: NCC đang có đơn trong hộp, kèm số đơn."""
-    return [
-        LuaChonLoc(id=i, ten=t, so=n)
-        for i, t, n in purchases.dem_theo_ncc(actor=user, exclude_statuses=[PR_DRAFT])
-    ]
-
-
-@router.get("/api/accounting/inbox/loc-nguoi", response_model=list[LuaChonLoc])
-def accounting_inbox_loc_nguoi(
-    purchases: Annotated[PurchaseService, Depends(get_purchase_service)],
-    user: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    vai: str = Query(pattern="^(yc|mua|duyet)$"),
-) -> list[LuaChonLoc]:
-    """Ô NV yêu cầu / NV mua hàng / NV duyệt của hộp Đơn mua hàng (không tính đơn nháp)."""
-    return [
-        LuaChonLoc(id=i, ten=t, so=n)
-        for i, t, n in purchases.dem_theo_nguoi(vai, actor=user, exclude_statuses=[PR_DRAFT])
-    ]
 
 
 @router.get("/api/accounting/payables", response_model=PayablesSummaryOut)
@@ -868,37 +790,19 @@ def create_sales_invoice() -> None:
     raise HTTPException(status_code=status.HTTP_410_GONE, detail="Ghi hóa đơn ở mục Hóa đơn bán.")
 
 
-@router.post(
-    "/api/accounting/sales-invoices/{invoice_id}/cancel",
-    response_model=SalesInvoiceOut,
-)
-def cancel_sales_invoice(
-    invoice_id: int,
-    payload: CancelSalesInvoiceIn,
-    svc: Annotated[AccountingService, Depends(get_accounting_service)],
-    user: Annotated[User, Depends(require_permission(MODULE_PT, "cancel"))],
-) -> SalesInvoiceOut:
-    try:
-        row = svc.cancel_sales_invoice(invoice_id, actor=user, reason=payload.reason)
-    except (AccountingValidationError, AccountingConflict, AccountingNotFound) as exc:
-        raise _map_error(exc) from None
-    _notify_accounting_changed(
-        row.get("order_code"),
-        event_type="sales_invoice_cancelled",
-        invoice_id=row.get("id"),
-        invoice_number=row.get("invoice_number"),
-    )
-    ban_hang_cho_thu_chi.bao_hang_cho(
-        svc.repo.db, svc.repo, actor_id=user.id, order_id=row.get("order_id"),
-        order_code=row.get("order_code"),
-    )
-    return SalesInvoiceOut(**row)
+def _dong_chon_tai_khoan(row) -> CompanyBankAccountChonOut:
+    return CompanyBankAccountChonOut.model_validate(row)
 
 
-@router.get("/api/accounting/company-bank-accounts", response_model=list[CompanyBankAccountOut])
+@router.get("/api/accounting/company-bank-accounts",
+            response_model=list[CompanyBankAccountOut] | list[CompanyBankAccountChonOut])
 def list_company_bank_accounts(
     svc: Annotated[AccountingService, Depends(get_accounting_service)],
-    _: Annotated[User, Depends(require_permission(MODULE_TKNH, "read"))],
+    # Form lập phiếu chi / phiếu thu chuyển khoản chọn tài khoản công ty từ đây (24/12/2026): thiếu ô
+    # Tài khoản ngân hàng thì chỉ nhận các trường của ô chọn, xem `_dong_chon_tai_khoan`.
+    user: Annotated[User, Depends(require_any_permission(
+        (MODULE_TKNH, "read"), (MODULE_PC, "read"), (MODULE_PT, "read")))],
+    authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
     active_only: bool = Query(default=False),
     usage: str | None = Query(default=None),
     # Thanh lọc màn Tài khoản ngân hàng (06/10/2026): tên ngân hàng (khớp đúng) + trạng thái.
@@ -906,9 +810,10 @@ def list_company_bank_accounts(
     trang_thai: str | None = Query(default=None, pattern="^(dang_dung|ngung)$"),
 ):
     try:
-        return svc.list_company_accounts(
+        rows = svc.list_company_accounts(
             active_only=active_only, usage=usage, ngan_hang=ngan_hang, trang_thai=trang_thai,
         )
+        return rows if authz.can(user, MODULE_TKNH, "read") else [_dong_chon_tai_khoan(r) for r in rows]
     except (AccountingValidationError, AccountingConflict, AccountingNotFound) as exc:
         raise _map_error(exc) from None
 

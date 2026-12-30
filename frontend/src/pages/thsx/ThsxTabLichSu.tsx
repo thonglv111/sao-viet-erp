@@ -8,6 +8,7 @@
 // Chip nhóm lọc TẠI CHỖ: đây là một công việc, vài chục dòng, không phải danh sách bản ghi có trang.
 // Nạp lại mỗi khi `tick` đổi (ngăn truyền đúng object chi tiết vừa nạp — SSE hay cú bấm của chính
 // mình đều nạp lại chi tiết), nên lịch sử tự thêm dòng mà không cần F5.
+import { useTat } from "../../auth/permissions";
 import { useEffect, useState } from "react";
 
 import { api, ApiError, type SxLichSuViec } from "../../api/client";
@@ -46,6 +47,7 @@ export function ThsxTabLichSu({ congViecId, tick, nap }: {
   const [loi, setLoi] = useState<string | null>(null);
   const [nhom, setNhom] = useState<string | null>(null);
   const [lan, setLan] = useState(0);
+  const boKcs = useTat()("kcs");
 
   // Đổi việc thì bỏ dữ liệu cũ và về "Tất cả"; nạp lại cùng việc thì giữ dòng đang có cho khỏi nháy.
   useEffect(() => { setDs(null); setNhom(null); }, [congViecId]);
@@ -76,7 +78,7 @@ export function ThsxTabLichSu({ congViecId, tick, nap }: {
         {ds && tong > 0 && (
           <span className="thsx-b-sec__phai">
             <span className="thsx-ls__chips" role="group" aria-label="Lọc theo nhóm">
-              {NHOM.map((n) => {
+              {NHOM.filter((n) => n.ma !== "kcs" || !boKcs || (ds.dem.kcs ?? 0) > 0).map((n) => {
                 const so = n.ma == null ? tong : (ds.dem[n.ma] ?? 0);
                 return (
                   <button key={n.ten} type="button" aria-pressed={nhom === n.ma}
@@ -106,7 +108,7 @@ export function ThsxTabLichSu({ congViecId, tick, nap }: {
             items={dong.map((x) => ({
               title: x.cau,
               tags: x.ly_do ? [...x.ct, `Lý do: ${x.ly_do}`] : x.ct,
-              meta: `${x.nguoi || "—"} lúc ${ngayGio(x.luc)}`,
+              meta: x.nguoi ? `${x.nguoi} lúc ${ngayGio(x.luc)}` : ngayGio(x.luc),
               tone: TONE[x.mau as keyof typeof TONE],
             }))}
           />

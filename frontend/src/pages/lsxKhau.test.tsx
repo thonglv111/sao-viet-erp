@@ -12,6 +12,12 @@ describe("lsxKhau", () => {
     expect(nhanKhau("khau_moi", null)).toBe("khau_moi");
   });
 
+  it("bản cài không dùng KCS: khoá dang_kcs đọc là Chờ gửi nhập kho", () => {
+    expect(nhanKhau("sau_sx", "dang_kcs")).toBe("Đang KCS");
+    expect(nhanKhau("sau_sx", "dang_kcs", true)).toBe("Chờ gửi nhập kho");
+    expect(nhanKhau("sau_sx", "cho_nhap_kho", true)).toBe("Chờ nhập kho");
+  });
+
   it("pill khâu mang màu theo chi tiết khâu", () => {
     const { container } = render(<PillKhau khau="sau_sx" ct="san_sang_giao" />);
     expect(screen.getByText("Sẵn sàng giao")).toBeInTheDocument();

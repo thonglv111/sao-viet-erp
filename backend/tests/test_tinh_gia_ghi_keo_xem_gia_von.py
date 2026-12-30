@@ -1,7 +1,5 @@
-"""Ma trận quyền: dòng Tính giá có quyền ghi thì "Xem chi tiết giá vốn" bật kèm ở MÁY CHỦ.
-
-Giao diện đã khoá ô này (`FINE_THEO_WRITE`); test này chốt đường gọi API thẳng — thiếu nó thì vai
-có Thao tác mà không có ô xem chi tiết sẽ ăn 403 lúc lưu phiếu (`RuotGia`).
+"""Ma trận quyền dòng Tính giá: Thao tác KHÔNG kéo theo ô tiền nào (29/12/2026), "Xem chi tiết giá vốn" kéo theo
+"Xem tổng giá vốn". Luật nằm ở MÁY CHỦ, giao diện bật kèm chỉ để người cấp quyền thấy ngay.
 """
 from __future__ import annotations
 
@@ -20,7 +18,7 @@ def _quyen_tinh_gia(rid: int):
         db.close()
 
 
-def test_luu_thao_tac_tinh_gia_khong_xem_chi_tiet_thi_tu_bat(client):
+def test_thao_tac_khong_keo_theo_o_gia_von(client):
     admin = _admin(client)
     rid = _vai_moi("Vai sửa phiếu tính giá")
     r = client.put(f"/api/roles/{rid}/permissions", headers=admin, json={"permissions": [
@@ -28,7 +26,18 @@ def test_luu_thao_tac_tinh_gia_khong_xem_chi_tiet_thi_tu_bat(client):
          "can_delete": True, "can_view_cost": False, "scope": "own"}]})
     assert r.status_code in (200, 204), r.text
     p = _quyen_tinh_gia(rid)
-    assert p.can_update and p.can_view_cost
+    assert p.can_update and not p.can_view_cost and not p.can_view_cost_total
+
+
+def test_xem_chi_tiet_keo_theo_xem_tong(client):
+    admin = _admin(client)
+    rid = _vai_moi("Vai xem chi tiết giá vốn")
+    r = client.put(f"/api/roles/{rid}/permissions", headers=admin, json={"permissions": [
+        {"module_key": "tinh_gia_thanh", "can_read": True, "can_view_cost": True,
+         "can_view_cost_total": False, "scope": "own"}]})
+    assert r.status_code in (200, 204), r.text
+    p = _quyen_tinh_gia(rid)
+    assert p.can_view_cost and p.can_view_cost_total and not p.can_update
 
 
 def test_chi_xem_tinh_gia_thi_khong_tu_bat(client):
@@ -38,4 +47,4 @@ def test_chi_xem_tinh_gia_thi_khong_tu_bat(client):
         {"module_key": "tinh_gia_thanh", "can_read": True, "scope": "own"}]})
     assert r.status_code in (200, 204), r.text
     p = _quyen_tinh_gia(rid)
-    assert p.can_read and not p.can_view_cost
+    assert p.can_read and not p.can_view_cost and not p.can_view_cost_total

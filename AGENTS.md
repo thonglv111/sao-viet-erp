@@ -32,7 +32,7 @@ Code xong một luồng nghiệp vụ có UI thì phải thao tác lại đúng 
 
 ## Tài liệu PDF đi kèm code
 
-Đây là luật cứng. Sửa logic hoặc UI mà tài liệu có mô tả thì sửa luôn tài liệu trong cùng lượt việc, chưa sửa doc thì chưa được báo xong; thay đổi không đụng tài liệu thì nói rõ một câu "không ảnh hưởng tài liệu" trong báo cáo. Bốn cuốn, cách biên dịch và kiểm liên kết: [.agents/rules/pdf-docs.md](.agents/rules/pdf-docs.md).
+Đây là luật cứng. Sửa logic hoặc UI mà tài liệu có mô tả thì sửa luôn tài liệu trong cùng lượt việc, chưa sửa doc thì chưa được báo xong; thay đổi không đụng tài liệu thì nói rõ một câu "không ảnh hưởng tài liệu" trong báo cáo. Năm cuốn, cách biên dịch và kiểm liên kết: [.agents/rules/pdf-docs.md](.agents/rules/pdf-docs.md).
 
 ## Luật dễ phạm
 

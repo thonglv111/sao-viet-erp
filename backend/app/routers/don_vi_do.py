@@ -18,6 +18,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from ..phan_he import chu_he_thong
 from ..db import get_db
 from ..deps import require_quyen_to
 from ..models.user import User
@@ -88,8 +89,10 @@ def _dung_cap_rows(_svc, caps: list) -> list[CapRowOut]:
 _doc_don_vi = require_quyen_to("read", 
     (MODULE, "read"), ("kho", "read"), ("thu_mua", "read"),
     ("tinh_gia_thanh", "read"), ("san_xuat", "read"),
-    # Kế toán > Đơn mua hàng đọc tên đơn vị cho cột Đặt — thiếu ô này thì hiện mã trần `to`.
-    ("ke_toan", "read"),
+    # Ngăn đơn mua mở từ Kế toán đọc tên đơn vị cho cột Đặt — thiếu ô này thì hiện mã trần `to`.
+    ("phieu_chi", "read"), ("cong_no_phai_tra", "read"),
+    # Hóa đơn mua: ô ĐVT của dòng hàng trong form ghi (24/12/2026).
+    ("hoa_don_mua", "read"),
     # Các màn danh mục có ô ĐVT trong form: Giấy · Vật tư khác · Công đoạn (đơn vị năng suất) ·
     # Máy (ô "Đơn vị tốc độ" nay đọc động từ danh mục này thay danh sách viết cứng).
     ("dm_giay", "read"), ("dm_vat_tu", "read"), ("dm_cong_doan", "read"), ("dm_thiet_bi", "read"))
@@ -106,7 +109,7 @@ def list_ho(svc: Service, _: Annotated[User, Depends(_doc_don_vi)]) -> HoListOut
 @router.get("/bien", response_model=BienListOut)
 def list_bien(_: Annotated[User, Depends(_doc_don_vi)]) -> BienListOut:
     """Biến dùng được trong công thức quy đổi — màn khai phải LIỆT KÊ, không bắt người ta đoán tên."""
-    return BienListOut(items=[{"ma": k, "nhan": v} for k, v in BIEN.items()])
+    return BienListOut(items=[{"ma": k, "nhan": chu_he_thong(v)} for k, v in BIEN.items()])
 
 
 @router.get("/tram", response_model=TramListOut)
@@ -121,7 +124,7 @@ def list_tram(_: Annotated[User, Depends(_doc_don_vi)]) -> TramListOut:
     sửa code, không phải khai danh mục.
     """
     return TramListOut(items=[
-        TramRow(ma=ma, nhan=TRAM_NHAN[ma], nhan_ngan=TRAM_NHAN_NGAN[ma])
+        TramRow(ma=ma, nhan=chu_he_thong(TRAM_NHAN[ma]), nhan_ngan=chu_he_thong(TRAM_NHAN_NGAN[ma]))
         for ma in TRAM_DONG_GIAY
     ])
 

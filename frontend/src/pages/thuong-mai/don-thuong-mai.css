@@ -80,3 +80,11 @@ ul.dtm__goi-y small { display: flex; gap: 12px; color: var(--text-muted, #667085
   .ck2__o { height: 44px; }
   .ck2__tab button { min-height: 38px; }
 }
+/* Thẻ Xuất hàng ở điện thoại: chữ thường như bảng máy lớn, cách giao đứng cùng lề phải với các dòng trên. */
+@media (max-width: 639px) {
+  :root:root table.dtm__luot.dtm__luot[data-the] > tbody > tr > td[data-vai] { font-weight: 400; }
+  .dtm__luot .bcg__o { margin-left: auto; text-align: right; }
+  /* Ô nhiều dòng vẫn giữ nhãn bên trái cùng hàng, không đẩy giá trị xuống dưới nhãn. */
+  :root:root table.dtm__luot.dtm__luot[data-the] > tbody > tr > td:has(> .bcg__o) { flex-wrap: nowrap; align-items: flex-start; }
+  :root:root table.dtm__luot.dtm__luot[data-the] > tbody > tr > td:has(> .bcg__o)::before { flex-basis: auto; }
+}

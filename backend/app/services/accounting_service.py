@@ -34,7 +34,6 @@ from ..models.accounting import (
     LOAI_CT_DIEU_CHINH,
     LOAI_KE,
     NGUON_CK_KE,
-    SALES_INVOICE_CANCELLED,
     SALES_INVOICE_ISSUED,
     TRANG_THAI_SINH_NO,
     VOUCHER_SOURCE_CHI_CK,
@@ -1124,8 +1123,9 @@ class AccountingService:
         chi_tong: bool = False,
         sap_xep: str | None = None,
         chieu: str | None = None,
+        supplier_id: int | None = None,
     ) -> dict:
-        """Công nợ phải trả gom theo nhà cung cấp.
+        """Công nợ phải trả gom theo nhà cung cấp. `supplier_id` = chỉ tính đúng một nhà cung cấp.
 
         Dựng dòng khi **còn nợ > 0 HOẶC đã trả trong kỳ > 0**. Chỉ lấy "còn nợ > 0" là NCC vừa trả
         hết biến mất khỏi bảng ngay — mà đó đúng là lúc cần thấy nhất: câu hỏi *"làm sao biết mình
@@ -1212,7 +1212,7 @@ class AccountingService:
 
         # Nạp MỘT lần cả lịch sử phiếu mua đã duyệt: vòng ảnh chụp dưới đây và sổ 331 (khối
         # `if co_ky`) dùng chung, không nạp lại.
-        don_ds = self.purchases.list_for_payables()
+        don_ds = self.purchases.list_for_payables(supplier_id=supplier_id)
         # Lần TRẢ gần nhất của từng NCC — cả lịch sử, đọc từ phiếu chi đã nạp sẵn (không thêm truy
         # vấn). Tính trước vòng dưới vì vòng đó bỏ qua đơn đã trả hết từ lâu.
         tra_cuoi: dict[int | None, tuple] = {}
@@ -1229,7 +1229,7 @@ class AccountingService:
         # Nợ DỊCH VỤ của hóa đơn mua (04/12/2026): mỗi hóa đơn còn hiệu lực có dòng dịch vụ là một khoản
         # nợ, hạn = `purchase_invoices.due_date`, đã chi = dòng phiếu chi trỏ hóa đơn. Đọc MỘT lượt cho
         # cả bảng; cộng vào cùng ô NCC với nợ hàng bên dưới.
-        dv_ds = khoan_dich_vu(self.repo.db)
+        dv_ds = khoan_dich_vu(self.repo.db, supplier_id=supplier_id)
         chi_dv: dict[int, list] = {}
         for dong in dong_chi_dich_vu(self.repo.db, [k.id for k in dv_ds]):
             chi_dv.setdefault(dong.purchase_invoice_id, []).append(dong)
@@ -1314,7 +1314,7 @@ class AccountingService:
         if so_chup:
             # NCC hoàn tiền không gắn đơn ⇒ mình nợ thêm, cộng vào đợt hạn muộn nhất (#36). Kỳ đã qua
             # thì sổ 331 ghi đè còn nợ ngay dưới — sổ vốn đã tính phiếu hoàn.
-            hoan_ncc = self.repo.ncc_hoan_khong_don()
+            hoan_ncc = self.repo.ncc_hoan_khong_don(None if supplier_id is None else [supplier_id])
             for sid, row, d, tien in self._hoan_ncc_theo_dot(don_ds, hoan_ncc) if hoan_ncc else []:
                 muc = _muc(row)
                 muc["total_due"] += tien
@@ -2452,31 +2452,6 @@ class AccountingService:
             out["luot_xuat_tm_id"] if _la_don_thuong_mai(order) else out["delivery_trip_id"])
         return out
 
-    def cancel_sales_invoice(self, invoice_id: int, *, actor, reason: str) -> dict:
-        invoice = self.repo.get_sales_invoice(invoice_id)
-        if invoice is None:
-            raise AccountingNotFound("Không tìm thấy hóa đơn bán.")
-        if invoice.status == SALES_INVOICE_CANCELLED:
-            raise AccountingConflict("Hóa đơn đã hủy rồi.")
-        # Khách đã trả vẫn hủy được (17/10/2026): phiếu thu giữ nguyên, tiền về quỹ của đơn
-        # (`quy_tien_don`) để trừ vào hóa đơn ghi lại; đơn hết chỗ ghi thì thành việc trả lại khách.
-        if any(self.repo.da_chi_ck_ke([invoice.id]).values()):
-            raise AccountingConflict("Hóa đơn đã có phiếu chi chiết khấu/kê — huỷ phiếu chi trước.")
-        cleaned = _text(reason, label="Lý do hủy", required=True, max_length=2000)
-        invoice.status = SALES_INVOICE_CANCELLED
-        invoice.cancel_reason = cleaned
-        invoice.cancelled_by_user_id = actor.id
-        invoice.cancelled_at = _now()
-        self._chan_ky_khoa(invoice)
-        saved = self.repo.save_sales_invoice(invoice)
-        self.audit.create(
-            actor_user_id=actor.id,
-            action="cancel_sales_invoice",
-            target=f"sales_invoice:{saved.id}",
-            detail=f"{ten_hoa_don(saved.ma, saved.invoice_number)}: {cleaned}",
-        )
-        return self._sales_invoice_out(saved)
-
     def _receipts_for_receivable_rows(
         self, rows: list[dict], *, since: date | None = None, until: date | None = None
     ) -> list[dict]:
@@ -3382,6 +3357,21 @@ class AccountingService:
         )
         return self._receipt_out(saved)
 
+    def _chan_thu_qua_don(self, dong: list[dict], con_no: dict[tuple[int, int], int]) -> None:
+        """Cọc thu chung phiếu với hoá đơn của CÙNG đơn: cộng lại không quá phần đơn còn phải thu (nợ hoá
+        đơn, hoặc giá trị đơn chưa thu nếu lớn hơn). Từng dòng hoá đơn đã có trần riêng ở trên."""
+        from .ban_hang_cho_thu_chi import thu_theo_don
+
+        don = {d["order"].id: d["order"] for d in dong if d["invoice"] is None
+               and any(x["invoice"] is not None and x["order"].id == d["order"].id for x in dong)}
+        if not don:
+            return
+        theo_don = thu_theo_don(self.repo, sorted(don))
+        for oid, order in don.items():
+            tran = max(sum(v for (_hd, i), v in con_no.items() if i == oid), theo_don[oid][1])
+            if sum(d["amount"] for d in dong if d["order"].id == oid) > tran:
+                raise AccountingValidationError(f"Đơn {order.order_no} chỉ còn thu được {so_vn(tran)} đ.")
+
     def create_receipt_gop(self, *, actor, lines: list[dict], shared: dict) -> dict:
         """MỘT phiếu thu cho NHIỀU khoản (hoá đơn, cọc, nhiều đơn) của CÙNG một khách (17/10/2026).
 
@@ -3452,6 +3442,7 @@ class AccountingService:
                     )
             dong.append({"invoice": invoice, "order": order, "amount": so})
 
+        self._chan_thu_qua_don(dong, con_no or {})
         nhan = [
             f"HĐ {d['invoice'].invoice_number or d['invoice'].ma}" if d["invoice"] is not None else f"cọc đơn {d['order'].order_no}"
             for d in dong

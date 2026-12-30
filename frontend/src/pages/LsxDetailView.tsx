@@ -1,6 +1,5 @@
-// Chi tiết 1 LỆNH SẢN XUẤT — nơi kế hoạch hoàn thiện lệnh trước khi lập kế hoạch.
-// 6 tab: Thông tin chung · Quy cách · Công đoạn (routing) · Vật tư · Tệp đính kèm · Nhật ký.
-// Cột phải: checklist "còn thiếu gì" + nút "Sẵn sàng lập kế hoạch" (CTA duy nhất của màn).
+// Chi tiết 1 LỆNH SẢN XUẤT, cùng khuôn trang bài ghép (spec 2026-12-28): tab "Lệnh in" bày quy cách, vật
+// liệu đầu vào, công đoạn và tờ in trên một trang; một nút Lưu gửi cả trang.
 //
 // Trạng thái `nhap ↔ cho_bo_sung` do SERVER lật sau mỗi lần lưu — client luôn lấy lại từ response,
 // không tự đoán. `san_sang` là hành động của NGƯỜI (server trả 409 nếu còn thiếu).
@@ -12,151 +11,81 @@ import {
   api,
   type DanhMucDoiBuoc,
   type DanhMucDoiVatTu,
+  type KhuonChonDuoc,
+  type KhuonMoiInput,
   type LsxActivity,
-  type LsxCongDoanBody,
   type LsxDetail,
   type LsxDinhKem,
-  type LsxQuyCachBody,
-  type LsxTongQuanOut,
+  type LsxPhuThuocOption,
+  type LsxDen, type LsxTongQuanOut,
   type LsxUpdateBody,
+  type LsxXemTruocRoutingRow,
 } from "../api/client";
-import { crud } from "../api/rebuildCatalog";
 import { useAuth } from "../auth/useAuth";
+import { chuCon } from "../lib/chuCon";
 import { useCan, useTat } from "../auth/permissions";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DinhKemTep } from "../components/DinhKemTep";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icons";
-import { MucInHang } from "../components/MucIn";
 import { Timeline } from "../components/Timeline";
 import { tgcApi, type TgcTrangThaiViec } from "../api/thueGiaCong";
 import { TronGoiDialog } from "./thue-gia-cong/TronGoiDialog";
 import { KhoiThueGiaCong } from "./thue-gia-cong/TrangThaiBuocNgoai";
-import { ImpositionDiagram } from "./ImpositionDiagram";
-import { LsxRoutingTable, type RefRow } from "./LsxRoutingTable";
-import { LsxVatTuPanel } from "./LsxVatTuPanel";
+import { LsxRoutingTable, type NhapCongDoan } from "./LsxRoutingTable";
 import { KhoiVatLieu } from "./KhoiVatLieu";
-import { donViChuoi, nhanDonVi, tickConLaCuaNguoiKhac } from "./lsxBuoc";
-import { bangKeVatTu, giayVaVatTuQuyCach } from "./lsxVatTu";
+import { donViChuoi, nhanPhanThieu, themKhuonVaoLenh } from "./lsxBuoc";
+import { bangKeVatTu, buocRiengCuaLenh, giayVaVatTuQuyCach } from "./lsxVatTu";
 import { useNapTenDonVi } from "./tenDonVi";
-import {
-  BangLoi,
-  ChipGap,
-  DenTienDo,
-  TrangThaiPill,
-  classHan,
-  ngay,
-  ngayGio,
-  nhanCachIn,
-  num,
-} from "./keHoachSxShared";
+import { useDanhMucBuoc } from "./lenh-san-xuat/danhMucBuoc";
+import { useThayDoiMoi } from "./lenh-san-xuat/bai/useThayDoiMoi";
+import { DauLenhSx, type MucThem, type Tab } from "./lenh-san-xuat/lenh/DauLenhSx";
+import { QuyCachLenh } from "./lenh-san-xuat/lenh/QuyCachLenh";
+import { ToInLenh, coCotToIn, soToIn } from "./lenh-san-xuat/lenh/ToInLenh";
+import { CuoiLenh, type NhapThongTin } from "./lenh-san-xuat/lenh/CuoiLenh";
+import { VatTuLenh } from "./lenh-san-xuat/lenh/VatTuLenh";
+import { BangLoi, ngayGio, num } from "./keHoachSxShared";
+import "./lenh-san-xuat/bai/bai-in.css";
+import "./lenh-san-xuat/lenh/lenh-in.css";
 
-// Tab "Số lượng & bù hao" ĐÃ BỎ: mọi số ở đó nay là dẫn xuất của chuỗi ngược (số tờ in, tờ
-// nguyên, bù hao) và đã hiện ở thanh bên. Ô duy nhất còn gõ được là SL ra của bước CUỐI, nằm
-// trong drawer bước; con/tờ chuyển sang tab Quy cách.
-type TabKey = "chung" | "quycach" | "routing" | "vattu" | "dinhkem" | "nhatky";
+/** Khớp `MAX_BYTES` của `services/lsx_dinh_kem.py` — máy chủ vẫn là nơi chặn thật. */
+export const DINH_KEM_MAX_BYTES = 50 * 1024 * 1024;
+
+const cau = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
 /** Việc thuê gia công TRỌN GÓI của lệnh (huỷ trọn gói xoá luôn việc nên có là còn sống). */
 function timTronGoi(ds: TgcTrangThaiViec[]): TgcTrangThaiViec | null {
   return ds.find((x) => x.kieu === "tron_goi") ?? null;
 }
 
-// "Vật tư" đứng ngay SAU Công đoạn: bốn tab cũ đi theo mạch lệnh-gì → làm-ra-sao → qua-những-bước
-// -nào → ai-đã-đụng-vào. Câu "ăn những gì" thuộc về chỗ sau chuỗi bước, trước sổ nhật ký.
-// "Tệp đính kèm" (maket, ảnh mẫu, file khách gửi) là tư liệu của cả lệnh — đứng cuối phần nội dung,
-// ngay trước sổ nhật ký.
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "chung", label: "Thông tin chung" },
-  { key: "quycach", label: "Quy cách" },
-  { key: "routing", label: "Công đoạn" },
-  { key: "vattu", label: "Vật tư" },
-  { key: "dinhkem", label: "Tệp đính kèm" },
-  { key: "nhatky", label: "Nhật ký" },
-];
-
-/** Khớp `MAX_BYTES` của `services/lsx_dinh_kem.py` — máy chủ vẫn là nơi chặn thật. */
-const DINH_KEM_MAX_BYTES = 50 * 1024 * 1024;
-
-/** Một dòng gọn cho băng vàng: bước này lệch những gì. Bảng cũ → mới đầy đủ nằm trong dialog —
- *  băng chỉ cần đủ để người lập kế hoạch quyết CÓ MỞ RA XEM hay không. */
-function tomTatBuoc(b: DanhMucDoiBuoc): string {
+/** Bước này lệch những gì. Bảng cũ → mới đầy đủ nằm trong hộp thoại — băng chỉ cần đủ để người lập
+ *  kế hoạch quyết CÓ MỞ RA XEM hay không. */
+function tomTatBuoc(b: DanhMucDoiBuoc): string[] {
   const y: string[] = [];
   if (b.vat_tu_them.length) y.push(`thêm ${b.vat_tu_them.length} vật tư`);
   if (b.vat_tu_lech.length) y.push(`${b.vat_tu_lech.length} vật tư lệch số`);
   if (b.vat_tu_bo.length) y.push(`${b.vat_tu_bo.length} vật tư danh mục không còn bung`);
   if (b.may_canh_bao) y.push(b.may_canh_bao);
-  return y.join(" · ");
+  return y;
 }
 
-interface FormState {
-  ten: string;
-  is_rush: boolean;
-  may_id: string;
-  ghi_chu: string;
-  so_luong_dat: string;
-  so_to_ke_hoach: string;
-  so_to_nguyen: string;
-  so_con: string;
-  /** THÔNG SỐ của ảnh chụp — kế hoạch sửa được tại chỗ. Số dẫn xuất (kẽm · lượt · mảnh xả · tờ)
-   *  KHÔNG nằm ở đây: server tính lại từ bộ này, màn chỉ hiện. */
-  qc: LsxQuyCachBody;
-}
+const nhapTuLenh = (d: LsxDetail): NhapThongTin => ({
+  ten: d.ten,
+  is_rush: d.is_rush,
+  ghi_chu: d.ghi_chu ?? "",
+  so_luong_dat: Number(d.so_luong_dat),
+});
 
-/** Đọc cụm THÔNG SỐ ra khỏi ảnh chụp. Chỉ lấy đúng những khoá server cho sửa — bê cả
- *  `quy_cach_json` vào form là gửi ngược cả số dẫn xuất lên rồi tưởng mình sửa được chúng. */
-function toQc(d: LsxDetail): LsxQuyCachBody {
-  const q = (d.quy_cach_json ?? {}) as Record<string, unknown>;
-  const n = (k: string): number => Number(q[k] ?? 0) || 0;
-  const ml = (k: string): string[] => (Array.isArray(q[k]) ? (q[k] as string[]).map(String) : []);
-  return {
-    giay_id: q.giay_id == null ? null : Number(q.giay_id),
-    nguon_giay: String(q.nguon_giay ?? "cong_ty"),
-    kho_nguyen_dai: n("kho_nguyen_dai"), kho_nguyen_rong: n("kho_nguyen_rong"),
-    kho_in_dai: n("kho_in_dai"), kho_in_rong: n("kho_in_rong"),
-    dai_thanh_pham: n("dai_thanh_pham"), rong_thanh_pham: n("rong_thanh_pham"),
-    cao_thanh_pham: n("cao_thanh_pham"),
-    quy_cach_in: String(q.quy_cach_in ?? "mot_mat"),
-    muc_a: ml("muc_a"), muc_b: ml("muc_b"),
-    so_trang: Math.max(n("so_trang"), 1), trang_moi_tay: Math.max(n("trang_moi_tay"), 1),
-    con_auto: q.con_auto !== false,
-  };
-}
-
-// `soBaiIn` đã bỏ cùng tab "Số lượng & bù hao": số bài in nay chỉ còn được dùng trong chuỗi
-// ngược ở server (`_ap_chuoi_nguoc`), frontend không tự tính số tờ nữa.
-
-function toForm(d: LsxDetail): FormState {
-  return {
-    ten: d.ten,
-    is_rush: d.is_rush,
-    may_id: d.may_id != null ? String(d.may_id) : "",
-    ghi_chu: d.ghi_chu ?? "",
-    so_luong_dat: String(d.so_luong_dat),
-    so_to_ke_hoach: String(d.so_to_ke_hoach),
-    so_to_nguyen: String(d.so_to_nguyen),
-    so_con: String(d.so_con),
-    qc: toQc(d),
-  };
-}
-
-function getInitials(name?: string | null): string {
-  if (!name) return "—";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function demNgayConLai(hanGiaoStr?: string | null): string {
-  if (!hanGiaoStr) return "";
-  const dg = new Date(hanGiaoStr);
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  dg.setHours(0, 0, 0, 0);
-  const diff = Math.round((dg.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  if (diff < 0) return `Quá hạn ${Math.abs(diff)} ngày`;
-  if (diff === 0) return `Hôm nay giao`;
-  return `Còn ${diff} ngày`;
+/** Chỉ những ô đã sửa. `null` = chưa sửa gì. */
+function bodySua(d: LsxDetail, n: NhapThongTin): LsxUpdateBody | null {
+  const cu = nhapTuLenh(d);
+  const body: LsxUpdateBody = {};
+  if (n.ten !== cu.ten) body.ten = n.ten;
+  if (n.is_rush !== cu.is_rush) body.is_rush = n.is_rush;
+  if (n.ghi_chu !== cu.ghi_chu) body.ghi_chu = n.ghi_chu || null;
+  if (n.so_luong_dat !== cu.so_luong_dat) body.so_luong_dat = n.so_luong_dat;
+  return Object.keys(body).length ? body : null;
 }
 
 export function LsxDetailView({
@@ -164,46 +93,53 @@ export function LsxDetailView({
   onBack,
   onChanged: onChangedNgoai,
   navigate,
-  eventTick,
+  onMoBai,
+  moBuoc,
+  eventTick = 0,
   dinhKemTick,
 }: {
   lsxId: number;
   onBack: () => void;
   onChanged: () => void;
   navigate?: (id: string, params?: Record<string, unknown>) => void;
-  /** Tick SSE của `AppShell` — nhảy mỗi sự kiện real-time. Màn DANH SÁCH tự refetch theo nó; màn
-   *  này thì KHÔNG được tự refetch (xem nút "Làm mới"), chỉ dùng để biết có gì mới. */
+  /** Mở bài ghép chứa lệnh này, ngay trong màn Lệnh sản xuất. */
+  onMoBai?: (baiId: number) => void;
+  /** `step_key` của bước cần mở ngay khi vào (trang bài bấm từ mục còn thiếu hoặc từ bảng công đoạn). */
+  moBuoc?: string;
+  /** Tick SSE của `AppShell`. Màn này KHÔNG tự nạp lại theo nó (bản đang sửa sẽ mất), chỉ báo có mới. */
   eventTick?: number;
   /** Số lần tệp đính kèm của RIÊNG lệnh này đổi (SSE). Danh sách tệp không có ô nhập dở dang nên tự
-   *  nạp lại ngay, khác phần còn lại của màn phải chờ bấm "Làm mới". */
+   *  nạp lại ngay. */
   dinhKemTick?: number;
 }) {
   const { token } = useAuth();
   const can = useCan();
   const canUpdate = can("san_xuat", "update");
   const canDelete = can("san_xuat", "delete");
-  // Nhãn đơn vị đọc từ DANH MỤC (không bảng nhãn cứng) — cùng nguồn với bảng routing và Tính giá.
-  // Gọi (không giữ version): hook tự `setState` khi danh mục về ⇒ màn vẽ lại ⇒ bảng kê vật tư
-  // tính lại nhãn đơn vị. Nó là hàm thuần gọi thẳng trong render, không cache.
+  // Nhãn đơn vị đọc từ DANH MỤC; hook tự vẽ lại khi danh mục về.
   useNapTenDonVi();
+  // Bản cài tắt Thuê gia công (In Hà Phương): không có mục thuê trọn gói.
+  const coTgc = !useTat()("thue_gia_cong");
+  const boKcs = useTat()("kcs");
+
   const [d, setD] = useState<LsxDetail | null>(null);
+  const [n, setN] = useState<NhapThongTin | null>(null);
+  const [nhapCd, setNhapCd] = useState<NhapCongDoan | null>(null);
+  /** Đổi số này là bảng công đoạn dựng lại từ bản đã lưu (Hoàn tác). */
+  const [lanVe, setLanVe] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>("chung");
-  // Bấm tên bước ở băng "Còn thiếu" → sang tab Công đoạn và mở ngăn bước đó.
+  const [loi, setLoi] = useState<string | null>(null);
+  const [dangLuu, setDangLuu] = useState(false);
+  const [dangDoi, setDangDoi] = useState(false);
+  const [tab, setTab] = useState<Tab>("lenh");
+  const [soDo, setSoDo] = useState(false);
   const [moBuocReq, setMoBuocReq] = useState<{ id: number; lan: number } | null>(null);
-  const [form, setForm] = useState<FormState | null>(null);
-  const [copiedOrder, setCopiedOrder] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savingRouting, setSavingRouting] = useState(false);
-  const [routingDirty, setRoutingDirty] = useState(false);
-  const [readyErr, setReadyErr] = useState<string | null>(null);
+  const [tieuDiem, setTieuDiem] = useState<{ id: string } | null>(null);
+  /** Việc đang chờ người dùng đồng ý bỏ thay đổi. */
+  const [hoi, setHoi] = useState<{ lam: () => void } | null>(null);
   const [askDelete, setAskDelete] = useState(false);
   const [moTronGoi, setMoTronGoi] = useState(false);
-  // Bản cài tắt Thuê gia công (In Hà Phương): không có nút thuê trọn gói.
-  const coTgc = !useTat()("thue_gia_cong");
-  // Việc thuê gia công của lệnh (trạng thái CHỈ ĐỌC, spec 2026-11-13). Có việc trọn gói thì lệnh
-  // không xuống xưởng: băng số liệu bỏ các ô của dây chuyền (vào máy, số công đoạn).
+  // Việc thuê gia công của lệnh (chỉ đọc). Có việc trọn gói thì lệnh không xuống xưởng.
   const [tgcDs, setTgcDs] = useState<TgcTrangThaiViec[]>([]);
   const tronGoi = timTronGoi(tgcDs);
   const trangThaiNgoai = useMemo(() => {
@@ -211,78 +147,82 @@ export function LsxDetailView({
     for (const v of tgcDs) for (const k of v.step_keys) m[k] = v;
     return m;
   }, [tgcDs]);
-  /** Bảng cũ → mới của nút "Cập nhật theo danh mục". KHÔNG ghi thẳng khi bấm: số khoán và định
-   *  mức là thời lượng của bước, đổi lén một phát cả lệnh thì người lập kế hoạch không có cách nào
-   *  biết cái gì vừa đổi. Mở bảng ra, đọc, rồi mới đồng ý. */
   const [xemDmDoi, setXemDmDoi] = useState(false);
   const [dongBo, setDongBo] = useState(false);
   const [dongBoErr, setDongBoErr] = useState<string | null>(null);
+  const [xemTcDoi, setXemTcDoi] = useState(false);
+  const [capNhatTc, setCapNhatTc] = useState(false);
+  const [capNhatTcErr, setCapNhatTcErr] = useState<string | null>(null);
   const [acts, setActs] = useState<LsxActivity[] | null>(null);
   const [tepDk, setTepDk] = useState<LsxDinhKem[] | null>(null);
   const [loiTepDk, setLoiTepDk] = useState<string | null>(null);
-  // Hai lượt nạp chồng nhau (SSE của chính mình về trong lúc đang nạp) — chỉ lượt MỚI NHẤT được ghi.
   const napTepSeq = useRef(0);
-  /* GỠ 07/09/2026 cùng ô Giấy: hai ô `xemTruoc` / `xemTruocLoi`. Chúng chỉ có việc khi quy cách ở
-     lệnh còn sửa được — nay cụm thông số là ảnh chụp CHỈ XEM của phiếu tính giá nên không còn gì
-     để tính lại trước lúc bấm Lưu, và `api.lsx.xemTruocQuyCach` không còn ai gọi. */
-  /** Ba đèn "vướng gì" — CÙNG nguồn với bảng lệnh, ở đây hiện đủ chữ. Chưa về = `null` ⇒ chưa
-   *  vẽ gì, đừng hiện "không vướng gì" khi thật ra chưa hỏi xong. */
+  /** Ba đèn "vướng gì". Chưa về = `null` ⇒ chưa vẽ gì. */
   const [den, setDen] = useState<LsxTongQuanOut["items"][number] | null>(null);
 
-  // Danh mục cho dropdown — nạp MỘT LẦN ở đây rồi truyền xuống bảng routing.
-  const [congDoanRefs, setCongDoanRefs] = useState<RefRow[] | null>(null);
-  const [toRefs, setToRefs] = useState<RefRow[] | null>(null);
-  const [mayRefs, setMayRefs] = useState<RefRow[] | null>(null);
-  // Dao chọn được của LỆNH này — server đã lọc theo khách của lệnh. Nạp MỘT lần cho cả routing;
-  // lọc tiếp theo loại của từng bước làm trong drawer (danh sách tới đó chỉ còn vài dòng).
-  const [khuonRefs, setKhuonRefs] = useState<
-    import("../api/client").KhuonChonDuoc[] | null
-  >(null);
-  const [vatTuRefs, setVatTuRefs] = useState<RefRow[] | null>(null);
-  // DANH MỤC GIẤY — nguồn NVL chính của bước (08/09/2026). Nạp riêng chứ không gộp vào `vatTuRefs`:
-  // hai danh mục đánh số ĐỘC LẬP, gộp phẳng là Giấy #7 đè Vật tư #7 ngay ở dropdown.
-  const [giayRefs, setGiayRefs] = useState<RefRow[] | null>(null);
-  const [phuThuocRefs, setPhuThuocRefs] = useState<import("../api/client").LsxPhuThuocOption[]>([]);
+  // Danh mục cho dropdown — nạp MỘT LẦN ở đây rồi truyền xuống bảng công đoạn.
+  const { congDoanRefs, toRefs, mayRefs, vatTuRefs, giayRefs } = useDanhMucBuoc(token);
+  const [khuonRefs, setKhuonRefs] = useState<KhuonChonDuoc[] | null>(null);
+  const [phuThuocRefs, setPhuThuocRefs] = useState<LsxPhuThuocOption[]>([]);
 
-  // Ba lượt gọi của một lần nạp chạy SONG SONG, đừng nối đuôi: lệnh + lần gia công ngoài + đèn.
-  // Trước đây khối Gia công chỉ gắn vào sau skeleton còn đèn chờ `d` ⇒ màn vẽ xong rồi ~1s sau mới
-  // nhảy (băng số bỏ ô dây chuyền, khối trọn gói chen vào, băng đèn đẩy cả màn xuống).
-  //  - Lệnh + gia công: CHỜ cả hai rồi mới vẽ — lần trọn gói quyết định bố cục băng số.
-  //  - Đèn: không chờ (endpoint chạy engine cân đối), chỉ phát cùng lúc để về sớm nhất có thể.
+  const { coMoi, danhDauXem, tuLam } = useThayDoiMoi(eventTick);
+  const coMoiRef = useRef(coMoi);
+  coMoiRef.current = coMoi;
+  const daLam = useCallback(() => {
+    tuLam();
+    onChangedNgoai();
+  }, [tuLam, onChangedNgoai]);
+
+  /** Nhận bản của máy chủ, bỏ mọi chỗ đang sửa. */
+  const nhan = useCallback((r: LsxDetail) => {
+    danhDauXem();
+    setD(r);
+    setN(nhapTuLenh(r));
+    setNhapCd(null);
+  }, [danhDauXem]);
+
+  // Lệnh + lần gia công ngoài: CHỜ cả hai rồi mới vẽ (trọn gói quyết bố cục). Đèn: không chờ.
   /** `d` mà đèn đã được hỏi cho nó — effect đèn bên dưới bỏ qua, khỏi gọi lần hai. */
   const denChoD = useRef<LsxDetail | null>(null);
-
   const load = useCallback(() => {
     if (!token) return;
     setLoading(true);
-    setErr(null);
-    const den = api.lsx.tongQuan(token, [lsxId]).then((r) => r.items[0] ?? null, () => null);
+    setLoi(null);
+    const hoiDen = api.lsx.tongQuan(token, [lsxId]).then((r) => r.items[0] ?? null, () => null);
     Promise.all([
       api.lsx.get(token, lsxId),
       // Khối thuê gia công hỏng thì lệnh vẫn mở được — khối tự nạp lại theo tick SSE sau.
-      tgcApi.cuaLenh(token, lsxId).catch(() => null),
+      coTgc ? tgcApi.cuaLenh(token, lsxId).catch(() => null) : null,
     ])
       .then(([r, ds]) => {
         denChoD.current = r;
-        setD(r);
-        setForm(toForm(r));
+        tuLam();   // mở trang: máy chủ tắt chấm rồi báo lại cho chính mình
+        nhan(r);
         setTgcDs(ds ?? []);
-        den.then((x) => { if (denChoD.current === r) setDen(x); });
+        hoiDen.then((x) => { if (denChoD.current === r) setDen(x); });
       })
-      .catch((e: unknown) => setErr(e instanceof ApiError ? e.message : String(e)))
+      .catch((e: unknown) => setLoi(cau(e)))
       .finally(() => setLoading(false));
-  }, [token, lsxId]);
+  }, [token, lsxId, coTgc, nhan, tuLam]);
 
   useEffect(() => load(), [load]);
 
-  // Khối thuê gia công CHỈ ĐỌC nên tự nạp theo tick SSE (không có ô nhập nào để mất) — khác phần
-  // còn lại của màn chờ nút "Làm mới".
+  // Khối thuê gia công CHỈ ĐỌC nên tự nạp theo tick SSE.
   useEffect(() => {
-    if (!token || !eventTick) return;
+    if (!token || !eventTick || !coTgc) return;
     let song = true;
     tgcApi.cuaLenh(token, lsxId).then((ds) => { if (song) setTgcDs(ds); }).catch(() => {});
     return () => { song = false; };
-  }, [token, lsxId, eventTick]);
+  }, [token, lsxId, eventTick, coTgc]);
+
+  // Vào thẳng một bước: mở ngăn của bước đó, đúng một lần.
+  const canMoBuoc = useRef(moBuoc);
+  useEffect(() => {
+    const buoc = canMoBuoc.current && d?.cong_doans.find((c) => c.step_key === canMoBuoc.current);
+    if (!buoc) return;
+    canMoBuoc.current = undefined;
+    setMoBuocReq({ id: buoc.id, lan: Date.now() });
+  }, [d]);
 
   const napKhuon = useCallback(() => {
     if (!token) return;
@@ -290,177 +230,31 @@ export function LsxDetailView({
   }, [token, lsxId]);
   useEffect(() => napKhuon(), [napKhuon]);
 
-  // Ba đèn "vướng gì" — GỌI RỜI khỏi `GET /api/lsx/{id}` vì endpoint tổng quan chạy engine cân đối
-  // vật tư + bộ dò xếp lịch; màn chi tiết phải mở ngay, đèn về sau. Nạp lại theo `d` để sau mỗi
-  // lần lưu đèn nói chuyện mới — `d` do `load()` đặt thì đèn đã được hỏi song song ở đó rồi.
+  // Đèn gọi RỜI khỏi lệnh vì endpoint tổng quan chạy engine cân đối; nạp lại sau mỗi lần lưu.
   useEffect(() => {
     if (!token || !d || denChoD.current === d) return;
     denChoD.current = d;
     let huy = false;
     api.lsx
       .tongQuan(token, [lsxId])
-      .then((r) => {
-        if (!huy) setDen(r.items[0] ?? null);
-      })
-      .catch(() => {
-        if (!huy) setDen(null);   // đèn hỏng thì màn vẫn dùng được
-      });
-    return () => {
-      huy = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .then((r) => { if (!huy) setDen(r.items[0] ?? null); })
+      .catch(() => { if (!huy) setDen(null); });   // đèn hỏng thì màn vẫn dùng được
+    return () => { huy = true; };
   }, [token, lsxId, d]);
 
-  // --- "Có thay đổi mới" ---------------------------------------------------------------------
-  // Mốc tick tại lần nạp gần nhất. Tick nhảy quá mốc ⇒ có ai đó vừa sửa lệnh này (hoặc bài ghép /
-  // xếp lịch liên quan) SAU khi ta cầm dữ liệu.
-  //
-  // Nhận cả sự kiện do CHÍNH TA gây ra (lưu xong là server broadcast). Ta đồng bộ mốc ở mỗi lần
-  // `load()` xong nên phần lớn tự tắt; sự kiện về trễ hơn `load()` vài chục ms thì nút sáng OAN
-  // một lúc. Chấp nhận: bấm vào chỉ tốn một lần nạp lại, còn BỎ SÓT thay đổi thật thì người kế
-  // hoạch sửa trên dữ liệu cũ rồi ghi đè việc của người khác.
-  const tickDaXem = useRef(eventTick ?? 0);
-  // #65: thao tác thành công của CHÍNH MÌNH (lưu, đổi trạng thái…) cũng làm server broadcast, mà tick
-  // về sau dữ liệu trả về (gộp nhịp 400 ms) ⇒ banner sáng oan. Ghi mốc để bỏ qua tick trong cửa sổ
-  // ngắn sau đó; người KHÁC đổi (ngoài cửa sổ) vẫn báo như cũ.
-  const tuLamLuc = useRef(0);
-  const onChanged = useCallback(() => {
-    tuLamLuc.current = Date.now();
-    onChangedNgoai();
-  }, [onChangedNgoai]);
-  const coDuLieuMoi = tickConLaCuaNguoiKhac(eventTick ?? 0, tickDaXem.current, tuLamLuc.current, Date.now());
-  useEffect(() => {
-    // Tick về trong cửa sổ sau thao tác của mình ⇒ coi như đã xem (không ghi đè tick người khác).
-    if (!tickConLaCuaNguoiKhac(eventTick ?? 0, tickDaXem.current, tuLamLuc.current, Date.now())) {
-      tickDaXem.current = Math.max(tickDaXem.current, eventTick ?? 0);
-    }
-  }, [eventTick]);
-  const lamMoi = useCallback(() => {
-    tickDaXem.current = eventTick ?? 0;
-    load();
-    napKhuon();
-  }, [eventTick, load, napKhuon]);
-  useEffect(() => {
-    // Mỗi lần dữ liệu về (kể cả lần đầu và sau khi tự lưu) thì coi như đã xem tới tick hiện tại.
-    if (d) tickDaXem.current = eventTick ?? 0;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d]);
-
-  /** Thẻ việc của lệnh lấy bộ tiêu chí KCS mới của danh mục — đúng các công đoạn bảng cũ → mới
-   *  vừa liệt kê. Không đụng lịch hay phân công. */
-  const [xemTcDoi, setXemTcDoi] = useState(false);
-  const [capNhatTc, setCapNhatTc] = useState(false);
-  const [capNhatTcErr, setCapNhatTcErr] = useState<string | null>(null);
-  const capNhatTieuChi = useCallback(async () => {
-    if (!token) return;
-    setCapNhatTc(true);
-    setCapNhatTcErr(null);
-    try {
-      const r = await api.lsx.capNhatTieuChiKcs(token, lsxId);
-      setD(r);
-      setForm(toForm(r));
-      setXemTcDoi(false);
-      onChanged();
-    } catch (e: unknown) {
-      setCapNhatTcErr(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setCapNhatTc(false);
-    }
-  }, [token, lsxId, onChanged]);
-
-  /** Lấy số mới nhất của danh mục cho CẢ lệnh. Server không xoá dòng vật tư nào và không đụng số
-   *  nhân công đã sắp — bảng cũ → mới người dùng vừa đọc là ĐÚNG những gì sẽ ghi. */
-  const capNhatTheoDanhMuc = useCallback(async () => {
-    if (!token) return;
-    setDongBo(true);
-    setDongBoErr(null);
-    try {
-      const r = await api.lsx.dongBoDanhMuc(token, lsxId);
-      setD(r);
-      setForm(toForm(r));
-      setXemDmDoi(false);
-      // Bảng lệnh có đèn "Danh mục" cùng nguồn ⇒ báo cho màn cha nạp lại, không thì chấm vàng
-      // còn nằm đó tới lần lọc sau.
-      onChanged();
-    } catch (e: unknown) {
-      setDongBoErr(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setDongBo(false);
-    }
-  }, [token, lsxId, onChanged]);
-
-  /** Đổi vật liệu đầu vào ⇒ máy chủ đã dựng lại bước chuẩn bị; nhận lệnh mới để bảng công đoạn có bước mới. */
-  const doiVatLieu = useCallback((r: LsxDetail) => {
-    setD(r);
-    setForm(toForm(r));
-    onChanged();
-  }, [onChanged]);
-
-  /** Tạo dao mới cho một bước → dòng mới trong danh mục Khuôn.
-   *
-   *  Khách + loại lấy từ chính lệnh và bước, không hỏi lại: người cấu hình lệnh không nên phải gõ
-   *  lại thứ hệ thống đã biết. Nạp lại danh sách ngay để dao vừa tạo có mặt cho các bước khác. */
-  const taoKhuon = useCallback(
-    async (input: {
-      buoc_id: number; ngay_can: string; ten: string; loai: string;
-      dai_cm?: number | null; rong_cm?: number | null;
-    }) => {
-      if (!token) throw new Error("Chưa đăng nhập.");
-      const ra = await api.lsx.yeuCauMuaKhuon(token, lsxId, {
-        ngay_can: input.ngay_can,
-        khuons: [{
-          buoc_id: input.buoc_id, loai: input.loai, ten: input.ten,
-          dai_cm: input.dai_cm ?? null, rong_cm: input.rong_cm ?? null,
-        }],
-      });
-      const row = ra.khuons[0];
-      // Nhét NGAY dòng vừa tạo vào danh sách để chip của bước có tên ngay, rồi nạp lại.
-      setKhuonRefs((prev) => [...(prev ?? []), row]);
-      napKhuon();
-      return { khuon: row, ma: ra.ma };
-    },
-    [token, lsxId, napKhuon],
-  );
-
   useEffect(() => {
     if (!token) return;
-    // Không có quyền đọc danh mục → để null, ô hiện read-only thay vì select rỗng (select rỗng
-    // + lưu = xoá trắng dữ liệu).
-    // `may_lam_duoc` = bảng "Máy chạy được công đoạn này" ở danh mục Công đoạn. Giữ lại id để
-    // drawer bước lọc dropdown MÁY đúng như bài ghép và engine xếp lịch đang chặn (`RefRow`).
-    api.congDoan.list(token).then((r) => setCongDoanRefs(r.items.map((c) => ({
-      // `ma` chỉ để GÕ TÌM trong drawer bước (không hiện ra) — người khai quen gõ "CD-0003".
-      id: c.id, ten: c.ten, ma: c.ma,
-      mayChoPhep: (c.may_lam_duoc ?? []).map((m) => m.may_id),
-      toChoPhep: c.department_ids ?? [],
-      coRangBuocTo: (c.department_ids ?? []).length > 0,
-    })))).catch(() => setCongDoanRefs(null));
-    crud("/api/cong-doan/phong-ban").list(token).then((r) => setToRefs(r.items.map((t) => ({ id: t.id, ten: t.ten })))).catch(() => setToRefs(null));
-    // Tốc độ và chuẩn bị của máy KHÔNG nạp nữa (08/11/2026): bước máy thôi tính giờ theo máy.
-    crud("/api/may-thiet-bi").list(token).then((r) => setMayRefs(r.items.map((m) => ({
-      id: m.id, ten: m.ten, nhom: m.loai_may ? String(m.loai_may) : null,
-      active: m.active !== false,
-      toIds: Array.isArray(m.to_ids) ? (m.to_ids as unknown[]).map(Number) : [],
-    })))).catch(() => setMayRefs(null));
-    crud("/api/vat-lieu-kho/vat-tu-in-an").list(token, { active: true }).then((r) =>
-      setVatTuRefs(r.items.map((v) => ({ id: v.id, ten: v.ten, ma: String(v.ma), donVi: String(v.don_vi_gia ?? "") })))
-    ).catch(() => setVatTuRefs(null));
-    crud("/api/vat-lieu-kho/giay").list(token, { active: true }).then((r) =>
-      setGiayRefs(r.items.map((v) => ({ id: v.id, ten: v.ten, ma: String(v.ma), donVi: String(v.don_vi_gia ?? "") })))
-    ).catch(() => setGiayRefs(null));
     api.lsx.phuThuocOptions(token, lsxId).then(setPhuThuocRefs).catch(() => setPhuThuocRefs([]));
   }, [token, lsxId]);
 
-  // Nạp NGAY khi mở lệnh (không đợi mở tab) để nhãn tab có số tệp; nạp lại khi SSE báo đổi.
+  // Nạp NGAY khi mở lệnh để nhãn tab có số tệp; nạp lại khi SSE báo đổi.
   const napTepDk = useCallback(() => {
     if (!token) return;
     const luot = ++napTepSeq.current;
     setLoiTepDk(null);
     api.lsx
       .dinhKem(token, lsxId)
-      .then((r) => {
-        if (luot === napTepSeq.current) setTepDk(r.items);
-      })
+      .then((r) => { if (luot === napTepSeq.current) setTepDk(r.items); })
       .catch((e: unknown) => {
         if (luot === napTepSeq.current) {
           setLoiTepDk(e instanceof ApiError ? e.message : "Không tải được danh sách tệp");
@@ -469,15 +263,13 @@ export function LsxDetailView({
   }, [token, lsxId]);
   useEffect(() => {
     napTepDk();
-    // Có thêm/xoá tệp thì sổ nhật ký đã cũ — lần mở tab Nhật ký kế tiếp nạp lại.
-    setActs(null);
+    setActs(null);   // thêm/xoá tệp thì sổ nhật ký đã cũ
   }, [napTepDk, dinhKemTick]);
 
   const taiDinhKem = useCallback(
     async (file: File) => {
       if (!token) throw new ApiError("Phiên đăng nhập đã hết", 401);
       const tep = await api.lsx.taiDinhKem(token, lsxId, file);
-      // Chèn ngay tệp vừa lưu; lượt nạp do SSE về sau sẽ đồng bộ lại thứ tự và tệp của người khác.
       setTepDk((ds) => [tep, ...(ds ?? []).filter((x) => x.id !== tep.id)]);
       setActs(null);
     },
@@ -499,95 +291,86 @@ export function LsxDetailView({
     api.lsx.activity(token, lsxId).then((r) => setActs(r.items)).catch(() => setActs([]));
   }, [tab, token, lsxId, acts]);
 
-  const dirty = useMemo(() => {
-    if (!d || !form) return false;
-    return JSON.stringify(form) !== JSON.stringify(toForm(d));
-  }, [d, form]);
+  useEffect(() => {
+    if (!tieuDiem) return;
+    const el = document.getElementById(tieuDiem.id);
+    el?.scrollIntoView?.({ block: "center" });
+    el?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+  }, [tieuDiem]);
 
-  function set<K extends keyof FormState>(k: K, v: FormState[K]) {
-    setForm((prev) => (prev ? { ...prev, [k]: v } : prev));
-  }
-  // Lệnh đang GIỮ CHỖ vật tư. Server (`_chan_dang_giu_cho`) chặn ba đường: đổi `so_luong_dat`,
-  // gửi `quy_cach`, và xoá lệnh — cùng luật với routing. Tách ra thành cờ riêng để màn NÓI TRƯỚC
-  // thay vì để người ta gõ xong cả bảng thông số rồi mới ăn 409 lúc bấm Lưu.
-  const giuCho = !!d?.giu_cho_bat;
-  // Lệnh đã qua cửa Xếp lịch / phát hành: nút "Sẵn sàng lập kế hoạch" và "Xoá lệnh" đều bị máy chủ
-  // từ chối (`set_trang_thai`, `xoa`) — ẩn hẳn thay vì để một CTA sáng mà bấm là báo lỗi.
-  const daQuaKeHoach = d?.trang_thai === "da_lap_ke_hoach" || d?.trang_thai === "da_phat_hanh" || d?.trang_thai === "da_dong";
-  // Danh mục đã đổi sau lúc lệnh chụp ảnh. `null` = còn khớp hết ⇒ KHÔNG băng, không chỗ trống.
-  const dmDoi = d?.danh_muc_doi ?? null;
-  // Tiêu chí KCS đổi sau lúc phát hành — bấm "Cập nhật tiêu chí" mở bảng cũ → mới, đồng ý mới ghi.
-  const tcDoi = d?.tieu_chi_kcs_doi ?? null;
-  // QUY CÁCH Ở LỆNH = CHỈ XEM, không chừa ô nào (07/09/2026). Cụm này là thứ đã chốt với khách ở
-  // phiếu tính giá — giấy, khổ, cách in, số trang, bình bài đều là số đã tính ra
-  // giá và đã báo. Phiếu tính ra sao thì lệnh chạy y như vậy; gõ lại ở lệnh là lệnh chạy một đằng,
-  // khách mua một nẻo, mà không ai đối chiếu. Muốn đổi thật thì sửa ở phiếu rồi TẠO LẠI lệnh.
-  //
-  // Ô Giấy từng là ngoại lệ "chữa cháy khi giấy hết hàng" (05/09/2026) — GỠ 07/09/2026. Nó là ô
-  // cuối cùng sửa được `form.qc`, nên gỡ xong kéo theo cả đường xem-trước-trước-khi-lưu: `luu()`
-  // không bao giờ gửi `quy_cach` nữa, khối "Máy tự tính" chỉ còn hiện số đã lưu.
-
-  async function luu() {
-    if (!token || !form || !d) return;
-    setSaving(true);
-    setErr(null);
-    const body: LsxUpdateBody = {
-      ten: form.ten,
-      is_rush: form.is_rush,
-      ghi_chu: form.ghi_chu || null,
-      so_luong_dat: Number(form.so_luong_dat || 0),
-      // `so_to_ke_hoach` / `so_to_nguyen` KHÔNG gửi nữa — server đọc ra từ chuỗi ngược tại hai
-      // ranh giới đơn vị (tờ nguyên → tờ in). Gửi lên chỉ tổ có nguồn sự thật thứ hai.
-      so_con: Number(form.so_con || 1),
-    };
-    // KHÔNG gửi `quy_cach` (07/09/2026): màn này không còn ô nào sửa thông số. Gửi kèm chỉ mở
-    // đường cho một cú Lưu vô tình kích bình bài lại + chạy lại chuỗi ngược, đè số người khác chỉnh.
-    // KHÔNG gửi `may_id`: ô đó đã bỏ khỏi màn (11/08/2026). Không gửi = server giữ nguyên giá trị
-    // nó đang có (máy dự kiến suy từ phiếu tính giá lúc tạo lệnh). Khuôn thì không còn cột nào để
-    // gửi — đã xoá hẳn 16/08/2026 (mg `0203`).
+  /** Thẻ việc lấy bộ tiêu chí KCS mới của danh mục. Không đụng lịch hay phân công. */
+  async function capNhatTieuChi() {
+    if (!token) return;
+    setCapNhatTc(true);
+    setCapNhatTcErr(null);
     try {
-      const r = await api.lsx.update(token, d.id, body);
-      setD(r);
-      setForm(toForm(r));
-      setActs(null);
-      onChanged();
+      nhanGiuSua(await api.lsx.capNhatTieuChiKcs(token, lsxId));
+      setXemTcDoi(false);
+      daLam();
     } catch (e: unknown) {
-      setErr(e instanceof ApiError ? e.message : String(e));
+      setCapNhatTcErr(cau(e));
     } finally {
-      setSaving(false);
+      setCapNhatTc(false);
     }
   }
 
-  /** Sửa cấp LỆNH từ drawer bước cuối: SL thành phẩm cần giao + hao thêm.
-   *
-   *  Hai số này là ĐẦU VÀO DUY NHẤT của chuỗi ngược — server nhận xong tính lại vào/ra + hao của
-   *  mọi bước rồi trả lệnh mới, nên phải nạp lại `d` chứ không patch cục bộ. */
-  const patchLsx = useCallback(
-    async (p: { so_luong_dat?: number }) => {
-      if (!token || !d) return;
-      try {
-        const r = await api.lsx.update(token, d.id, p as LsxUpdateBody);
-        setD(r);
-        setForm(toForm(r));
-        onChanged();
-      } catch (e: unknown) {
-        setErr(e instanceof ApiError ? e.message : String(e));
-      }
+  /** Lấy số mới nhất của danh mục cho CẢ lệnh. Server không xoá dòng vật tư nào. */
+  async function capNhatTheoDanhMuc() {
+    if (!token) return;
+    setDongBo(true);
+    setDongBoErr(null);
+    try {
+      nhanGiuSua(await api.lsx.dongBoDanhMuc(token, lsxId));
+      setXemDmDoi(false);
+      daLam();
+    } catch (e: unknown) {
+      setDongBoErr(cau(e));
+    } finally {
+      setDongBo(false);
+    }
+  }
+
+  /** Nhận bản mới của máy chủ nhưng giữ các ô thông tin đang gõ dở. */
+  function nhanGiuSua(r: LsxDetail) {
+    const cu = d && nhapTuLenh(d);
+    const khac = Object.fromEntries(
+      Object.entries(n ?? {}).filter(([k, v]) => cu && v !== cu[k as keyof NhapThongTin]),
+    ) as Partial<NhapThongTin>;
+    nhan(r);
+    setN({ ...nhapTuLenh(r), ...khac });
+  }
+  const nhanGiuSuaRef = useRef(nhanGiuSua);
+  nhanGiuSuaRef.current = nhanGiuSua;
+  /** Đổi vật liệu đầu vào ⇒ máy chủ đã dựng lại bước chuẩn bị. */
+  const doiVatLieu = useCallback((r: LsxDetail) => {
+    nhanGiuSuaRef.current(r);
+    daLam();
+  }, [daLam]);
+
+  /** Tạo dao mới cho một bước. Khách + loại lấy từ lệnh và bước, không hỏi lại. */
+  const taoKhuon = useCallback(
+    async (input: KhuonMoiInput) => {
+      if (!token) throw new Error("Chưa đăng nhập.");
+      const row = await api.lsx.khuonMoi(token, lsxId, input);
+      // Đang báo có thay đổi của người khác thì giữ mốc cũ, để lúc lưu vẫn chặn.
+      const giuMoc = coMoiRef.current;
+      setKhuonRefs((prev) => [...(prev ?? []), row]);
+      napKhuon();
+      daLam();
+      setD((prev) => prev && themKhuonVaoLenh(prev, input.buoc_id, row));
+      // Chỉ lấy phần "còn thiếu" và mốc sửa, không thay công đoạn: bảng có thể đang sửa dở.
+      api.lsx.get(token, lsxId).then((r) => setD((prev) => prev && {
+        ...nhanPhanThieu(prev, r), updated_at: giuMoc ? prev.updated_at : r.updated_at,
+      })).catch(() => {});
+      return row;
     },
-    [token, d, onChanged],
+    [token, lsxId, napKhuon, daLam],
   );
 
-  /** Bộ mặc định của công đoạn mới khi kế hoạch đổi 1 bước — luật ở backend, client chỉ áp. */
-  /** Ngăn bước mở ⇒ hỏi lượng gợi ý của từng món cho bước đó. Phụ thuộc `d` để lưu xong (số vào–ra
-   *  đổi) thì ngăn đang mở hỏi lại. */
   const napGoiY = useCallback(
-    async (buocId: number) => {
-      if (!token || !d) return [];
-      return api.lsx.goiYVatTuBuoc(token, d.id, buocId);
-    },
+    async (buocId: number) => (token && d ? api.lsx.goiYVatTuBuoc(token, d.id, buocId) : []),
     [token, d],
   );
-
   const macDinhBuoc = useCallback(
     async (congDoanId: number) => {
       if (!token || !d) throw new Error("chưa sẵn sàng");
@@ -595,65 +378,90 @@ export function LsxDetailView({
     },
     [token, d],
   );
-
-  /** Sửa gì trên drawer → hỏi server luôn: SL vào quy đổi sang đơn vị ĐÍCH của bộ số MỚI ra bao
-   *  nhiêu. Tốc độ/chuẩn bị thì form tự tính từ `mayRefs`; riêng phép quy đổi chỉ backend
-   *  làm được. */
   const xemTruocBuoc = useCallback(
-    async (
-      stepKey: string,
-      dang: { mayId?: number | null; loaiBuoc?: string | null;
-              soLuotChay?: number | null; soGioKeHoach?: number | null;
-              soLuongVao?: number | null; soLuongRa?: number | null;
-              congDoanId?: number | null; donViVao?: string | null },
-    ) => {
+    async (stepKey: string, dang: Parameters<typeof api.lsx.xemTruocBuoc>[3]) => {
       if (!token || !d) throw new Error("chưa sẵn sàng");
       return api.lsx.xemTruocBuoc(token, d.id, stepKey, dang);
     },
     [token, d],
   );
-
-  /** Đổi/chèn công đoạn → hỏi server số VÀO–RA + đơn vị của CẢ CHUỖI (chỉ backend chạy được
-   *  chuỗi ngược + bảng cầu quy đổi). Cùng lẽ với `xemTruocBuoc`: số nhảy ngay, khỏi bấm Lưu. */
   const xemTruocRouting = useCallback(
-    async (rows: import("../api/client").LsxXemTruocRoutingRow[]) => {
+    async (rows: LsxXemTruocRoutingRow[]) => {
       if (!token || !d) throw new Error("chưa sẵn sàng");
-      const r = await api.lsx.xemTruocRouting(token, d.id, rows);
-      return r.cong_doans;
+      return (await api.lsx.xemTruocRouting(token, d.id, rows)).cong_doans;
     },
     [token, d],
   );
 
-  async function luuRouting(body: LsxCongDoanBody[], lyDo?: string) {
-    if (!token || !d) return;
-    setSavingRouting(true);
-    setErr(null);
+  const thongTin = d && n ? bodySua(d, n) : null;
+  const coDoi = !!thongTin || !!nhapCd;
+
+  /** Rời chỗ đang đứng: còn thay đổi chưa lưu thì hỏi trước. */
+  const roi = (lam: () => void) => (coDoi ? setHoi({ lam }) : lam());
+
+  function lamMoi() {
+    load();
+    napKhuon();
+  }
+
+  async function luu() {
+    if (!token || !d || !coDoi) return;
+    setDangLuu(true);
+    setLoi(null);
+    let daGhi = false;
     try {
-      const r = await api.lsx.saveRouting(token, d.id, body, lyDo);
-      setD(r);
-      setForm(toForm(r));
+      // Soát mốc trước khi ghi thứ đầu tiên: người lưu sau phải tải lại.
+      if ((await api.lsx.get(token, d.id)).updated_at !== d.updated_at) {
+        setLoi(`${d.ma} vừa được người khác sửa. Bấm Tải lại để lấy bản mới rồi sửa lại phần của bạn.`);
+        return;
+      }
+      if (thongTin) {
+        const r = await api.lsx.update(token, d.id, thongTin);
+        daGhi = true;
+        // Còn công đoạn chờ ghi: giữ nguyên bảng đang sửa, chỉ nhận phần thông tin đã lưu.
+        danhDauXem();
+        setD((cu) => (nhapCd && cu ? { ...r, cong_doans: cu.cong_doans } : r));
+        setN(nhapTuLenh(r));
+      }
+      if (nhapCd) {
+        nhan(await api.lsx.saveRouting(token, d.id, nhapCd.body, nhapCd.lyDo));
+        api.lsx.phuThuocOptions(token, d.id).then(setPhuThuocRefs).catch(() => {});
+      }
       setActs(null);
-      setRoutingDirty(false);
-      api.lsx.phuThuocOptions(token, d.id).then(setPhuThuocRefs).catch(() => {});
-      onChanged();
+      daLam();
     } catch (e: unknown) {
-      setErr(e instanceof ApiError ? e.message : String(e));
+      if (daGhi) {
+        setActs(null);
+        daLam();
+        setLoi(`Đã lưu thông tin lệnh. Chưa lưu được công đoạn: ${cau(e)}`);
+      } else {
+        setLoi(cau(e));
+      }
     } finally {
-      setSavingRouting(false);
+      setDangLuu(false);
     }
   }
 
+  function hoanTac() {
+    if (!d) return;
+    setN(nhapTuLenh(d));
+    setNhapCd(null);
+    setLanVe((v) => v + 1);
+    setLoi(null);
+  }
+
   async function doiTrangThai(tt: "nhap" | "san_sang") {
-    if (!token || !d) return;
-    setReadyErr(null);
+    if (!token || !d || dangDoi) return;
+    setDangDoi(true);
+    setLoi(null);
     try {
-      const r = await api.lsx.setTrangThai(token, d.id, tt);
-      setD(r);
-      setForm(toForm(r));
+      nhanGiuSua(await api.lsx.setTrangThai(token, d.id, tt));
       setActs(null);
-      onChanged();
+      daLam();
     } catch (e: unknown) {
-      setReadyErr(e instanceof ApiError ? e.message : String(e));
+      setLoi(cau(e));
+    } finally {
+      setDangDoi(false);
     }
   }
 
@@ -661,16 +469,15 @@ export function LsxDetailView({
     if (!token || !d) return;
     try {
       await api.lsx.remove(token, d.id);
-      onChanged();
+      daLam();
       onBack();
     } catch (e: unknown) {
-      setErr(e instanceof ApiError ? e.message : String(e));
+      setLoi(cau(e));
       setAskDelete(false);
     }
   }
 
   if (loading) {
-    // Skeleton GIỮ ĐÚNG layout (head + 2 cột) để nội dung thật không làm nhảy trang.
     return (
       <div className="khsx-detail" role="status" aria-live="polite">
         <span className="sr-only">Đang tải lệnh sản xuất…</span>
@@ -678,205 +485,175 @@ export function LsxDetailView({
           <span className="khsx-skel__bar khsx-skel__bar--title" />
           <span className="khsx-skel__bar khsx-skel__bar--sub" />
         </header>
-        <div className="khsx-detail__grid">
-          <div className="khsx-detail__main">
-            <span className="khsx-skel__bar" />
-            <span className="khsx-skel__bar" />
-            <span className="khsx-skel__bar" />
-          </div>
-          <aside className="khsx-aside">
-            <span className="khsx-skel__bar khsx-skel__bar--card" />
-          </aside>
-        </div>
+        <span className="khsx-skel__bar khsx-skel__bar--card" />
       </div>
     );
   }
-  if (!d || !form) {
+  if (!d || !n) {
     return (
       <div className="khsx-detail__gone">
-        <BangLoi text={err ?? "Lệnh không còn tồn tại (có thể đã bị xoá)."} />
-        <Button variant="secondary" onClick={onBack}>
-          ‹ Về danh sách lệnh
-        </Button>
+        <BangLoi text={loi ?? "Lệnh không còn tồn tại (có thể đã bị xoá)."} />
+        <Button variant="secondary" onClick={onBack}>‹ Về danh sách lệnh</Button>
       </div>
     );
   }
 
-  // Đơn đã hủy → khóa hẳn routing: ẩn tab (không chỉ khóa sửa), khớp server đã chặn PUT
-  // /routing khi order.status = cancelled (lsx_service.replace_routing).
-  const orderCancelled = d.order_status === "cancelled";
-  const visibleTabs = orderCancelled ? TABS.filter((t) => t.key !== "routing") : TABS;
+  // Đơn đã hủy → không vẽ công đoạn và vật liệu đầu vào (server cũng chặn ghi), còn lại chỉ xem.
+  const donHuy = d.order_status === "cancelled";
+  const canSua = canUpdate && !donHuy && !dangLuu;
+  const sanSang = d.trang_thai === "san_sang";
+  const daQuaKeHoach = d.trang_thai === "da_lap_ke_hoach" || d.trang_thai === "da_phat_hanh" || d.trang_thai === "da_dong";
+  const giuCho = !!d.giu_cho_bat;
+  // Danh mục đã đổi sau lúc lệnh chụp ảnh. `null` = còn khớp hết ⇒ không băng.
+  const dmDoi = d.danh_muc_doi ?? null;
+  const tcDoi = boKcs ? null : d.tieu_chi_kcs_doi ?? null;
 
   const qc = (d.quy_cach_json ?? {}) as Record<string, unknown>;
-  const n = (k: string): number => Number(qc[k] ?? 0);
-  const s = (k: string): string => (qc[k] == null || qc[k] === "" ? "—" : String(qc[k]));
-  const coBinhBai = n("kho_in_dai") > 0 && n("kho_in_rong") > 0 && n("dai_thanh_pham") > 0 && n("rong_thanh_pham") > 0;
-  // Nhãn cách in nay nằm trong chính ô <select> của khối thông số — không dựng thêm biến nhãn
-  // thứ hai. Khổ tờ in 0 × 0 (in thẳng khổ giấy nguyên) được nói bằng dòng hint dưới hai ô nhập.
+  const so = (k: string) => Number(qc[k]) || 0;
+  const dv = donViChuoi(d, d.don_vi_tinh);
+  const ke = bangKeVatTu({ congDoans: d.cong_doans });
   const vatTus = (Array.isArray(qc.vat_tus) ? qc.vat_tus : []) as { ten?: string; so_luong?: number }[];
-  // ĐƠN VỊ CỦA CHÍNH LỆNH NÀY (12/08/2026) — trước đó thanh KPI và khối "Máy tự tính" gọi cứng
-  // "Tờ in" · "Tờ nguyên" · "con/tờ", trong khi xưởng khai đơn vị riêng trong danh mục: lệnh chạy
-  // `to_chay` ("TỜ CHẠY MÁY") mà màn vẫn ghi "TỜ IN". Luật đọc-từ-routing nằm ở `donViChuoi`
-  // (lsxBuoc.ts) — dùng chung với bảng routing, đừng chép lại ở đây.
-  const dvChuoi = donViChuoi(d, d.don_vi_tinh);
-  const { to: dvTo, tp: dvTp, tay: dvTay, toNguyen: dvToNguyen } = dvChuoi;
-  // Bảng kê vật tư — tính MỘT lần cho cả ô tóm tắt trên đầu màn lẫn tab "Vật tư". Hàm thuần chạy
-  // trên ≤ vài chục bước nên gọi thẳng trong render, không cần memo.
-  const keVatTu = bangKeVatTu({ congDoans: d.cong_doans });
-  // Giấy là NVL chính: ô "Giấy" kể MỌI giấy khai ở các bước (hộp bồi couche lên sóng có hai),
-  // khối "Vật tư khác" chỉ còn mực/màng/keo.
-  const { giays, songs, vatTuKhac } = giayVaVatTuQuyCach(keVatTu, qc.giay_ten as string | null, vatTus);
+  const { giays, songs, vatTuKhac } = giayVaVatTuQuyCach(ke, qc.giay_ten as string | null, vatTus);
+  const theoPhieu = vatTuKhac.filter((v) => !ke.tong.some((m) => m.ten === v.ten));
 
-  // SÁCH GẤP TAY vs CẮT RỜI — cùng tiêu chí backend dùng để chọn nhánh hệ số (`la_gap_tay`).
-  // Sách: tờ in gấp NGUYÊN VẸN thành một tay, một cuốn cần `soTay` TỜ → giấy nhân lên theo số tay,
-  // và `con/tờ` KHÔNG vào công thức giấy (nó chỉ để bình bài + kiểm khổ có vừa tờ).
-  const trangMoiTay = Math.max(n("trang_moi_tay") || 1, 1);
-  const laSach = trangMoiTay > 1;
-  const soTay = laSach ? Math.max(Math.ceil(Math.max(n("so_trang"), 1) / trangMoiTay), 1) : 1;
-  const giaiThichSach = laSach
-    ? `Sách gấp tay — ${dvTp}/${dvTo} chỉ để bình bài và kiểm khổ, KHÔNG chi phối số giấy. `
-      + `Giấy tính theo ${num(soTay)} ${dvTo} = 1 ${d.don_vi_tinh || "cuốn"}.`
-    : undefined;
-  // Tờ rời nhiều trang: một sản phẩm gồm nhiều tờ, giấy tính theo số tờ mỗi sản phẩm.
-  const soToMoiSp = Math.max(n("so_to_per_sp") || 1, 1);
-  const giaiThichNhieuTo = !laSach && soToMoiSp > 1
-    ? `Tờ rời nhiều trang — 1 ${d.don_vi_tinh || "sản phẩm"} gồm ${num(soToMoiSp)} ${dvTo}, `
-      + `giấy tính theo ${num(soToMoiSp)} ${dvTo} mỗi ${d.don_vi_tinh || "sản phẩm"}.`
-    : undefined;
-  const giaiThichGiay = giaiThichSach ?? giaiThichNhieuTo;
-  // Số tờ in / tờ nguyên KHÔNG còn tính ở đây: chúng là hai mốc ĐỌC RA từ chuỗi ngược bên server
-  // (`_ap_chuoi_nguoc`). Giữ bản tính thứ hai ở frontend là mở đường cho hai số lệch nhau.
-  // Thanh KPI và khối "Máy tự tính" đọc THẲNG số đã lưu (`d.*`) từ 07/09/2026: không còn ô nào
-  // sửa thông số ở màn này nên không còn cảnh "số đang gõ" khác "số trong DB" để phải phân biệt.
+  // Sách gấp tay / tờ rời nhiều trang: giấy không tính theo số con, nói ra để khỏi đọc nhầm.
+  const trangMoiTay = Math.max(so("trang_moi_tay") || 1, 1);
+  const soTay = trangMoiTay > 1 ? Math.max(Math.ceil(Math.max(so("so_trang"), 1) / trangMoiTay), 1) : 1;
+  const soToMoiSp = Math.max(so("so_to_per_sp") || 1, 1);
+  const sp = d.don_vi_tinh || "sản phẩm";
+  const giaiThich = trangMoiTay > 1
+    ? `Sách gấp tay: giấy tính theo ${num(soTay)} ${dv.to} cho 1 ${d.don_vi_tinh || "cuốn"}, số ${chuCon()} chỉ để kiểm khổ.`
+    : soToMoiSp > 1
+      ? `Tờ rời nhiều trang: 1 ${sp} gồm ${num(soToMoiSp)} ${dv.to}.`
+      : undefined;
+
+  const soIn = soToIn(d, tronGoi);
+  const coToIn = coCotToIn(soIn);
+  const xemSoDo = soDo && !donHuy;
+  // Đèn "vướng gì": mỗi đèn đứng ở đầu thẻ của việc đó, chữ thường. Đèn giữ hàng luôn nói (đã giữ
+  // hay chưa); các đèn khác chỉ nói khi vướng.
+  const denChu = (k: keyof LsxDen) => {
+    const x = den?.den?.[k];
+    if (!x?.chu || (k !== "vat_tu" && x.muc === "ok")) return null;
+    const nhay = x.nhay;
+    return (
+      <span className={`lenh-den lenh-den--${x.muc}`}>
+        {nhay && navigate
+          ? <button type="button" className="bi-link" onClick={() => roi(() => navigate(nhay.man, { focusLsxMa: d.ma }))}>{x.chu}</button>
+          : x.chu}
+      </span>
+    );
+  };
+
+  // Mục thiếu cấp bước đếm theo từng bước; mục còn lại là một ô.
+  const hoiThieu = !donHuy && !sanSang && !daQuaKeHoach;
+  const thuTuBuoc = (id: number) => d.cong_doans.findIndex((c) => c.id === id);
+  const muc = hoiThieu ? d.thieu.flatMap((code) => {
+    const ids = (d.thieu_buoc?.[code] ?? []).filter((id) => thuTuBuoc(id) >= 0);
+    return ids.length ? ids.map((id) => ({ code, id: id as number | null })) : [{ code, id: null as number | null }];
+  }) : [];
+  const cauThieu = muc.filter((m) => m.id == null);
+
+  function moBuocSo(id: number) {
+    setTab("lenh");
+    setMoBuocReq({ id, lan: Date.now() });
+  }
+  function toiThieu() {
+    const buoc = muc.filter((m): m is { code: string; id: number } => m.id != null)
+      .sort((a, b) => thuTuBuoc(a.id) - thuTuBuoc(b.id))[0];
+    if (buoc) return moBuocSo(buoc.id);
+    setTab("lenh");
+    setSoDo(false);
+    setTieuDiem({ id: muc.some((m) => m.code === "thieu_routing") ? "lenh-cong-doan" : "lenh-quy-cach" });
+  }
+
+  const moBai = d.bai_ghep && onMoBai ? () => roi(() => onMoBai(d.bai_ghep!.id)) : null;
+  const moDon = can("don_hang_ban", "read") && navigate
+    ? () => roi(() => navigate("don-hang-ban", { openOrderId: d.order_id })) : null;
+
+  const them: MucThem[] = [];
+  if (coTgc && canUpdate && !donHuy && ["nhap", "cho_bo_sung", "san_sang", "da_lap_ke_hoach"].includes(d.trang_thai)) {
+    them.push({
+      chu: "Thuê gia công trọn gói",
+      icon: "truck",
+      lyDo: d.tron_goi_chan ?? undefined,
+      loiRa: d.tron_goi_chan && d.bai_ghep && moBai ? { chu: `Mở bài ghép ${d.bai_ghep.ma}`, lam: moBai } : undefined,
+      lam: () => roi(() => setMoTronGoi(true)),
+    });
+  }
+  if (canDelete) {
+    them.push({
+      chu: "Xoá lệnh",
+      icon: "trash",
+      danger: true,
+      lyDo: d.bai_ghep ? `Lệnh đang nằm trong bài ghép ${d.bai_ghep.ma}, rút khỏi bài rồi mới xoá được.`
+        : sanSang ? "Mở lại để sửa rồi mới xoá được."
+          : daQuaKeHoach ? "Lệnh đã lập kế hoạch hoặc đã phát hành, không xoá được."
+            : giuCho ? "Đang giữ hàng, chưa xoá được. Mở Kế hoạch vật tư, xem theo Lệnh, bấm Nhả hàng ở dòng lệnh này."
+              : undefined,
+      lam: () => setAskDelete(true),
+    });
+  }
+
+  const doiSang = canUpdate && !donHuy && !d.bai_ghep && !daQuaKeHoach;
 
   return (
-    <div className="khsx-detail">
-      <header className="khsx-detail__head">
-        <button type="button" className="khsx-back" onClick={onBack}>
-          <Icon name="chevron" size={13} style={{ transform: "rotate(90deg)" }} /> Quay lại danh sách lệnh
-        </button>
+    <div className="khsx-detail bi lenh">
+      <DauLenhSx
+        ma={d.ma}
+        trangThai={d.trang_thai}
+        gap={n.is_rush}
+        coMoi={coMoi}
+        onQuayLai={() => roi(onBack)}
+        onLamMoi={() => roi(lamMoi)}
+        them={them}
+        con={!hoiThieu || (muc.length === 0 && d.bai_ghep) ? null : muc.length}
+        onToiThieu={toiThieu}
+        dangLuu={dangLuu}
+        dangDoi={dangDoi}
+        coDoi={canUpdate && coDoi}
+        chanLuu={!!nhapCd?.chan}
+        onHoanTac={hoanTac}
+        onLuu={() => void luu()}
+        nutBai={d.bai_ghep && moBai ? { ma: d.bai_ghep.ma, mo: moBai } : null}
+        sanSang={doiSang && !sanSang ? { tat: d.thieu.length > 0 } : null}
+        onSanSang={() => void doiTrangThai("san_sang")}
+        onMoLai={doiSang && sanSang ? () => void doiTrangThai("nhap") : null}
+        tab={tab}
+        onTab={setTab}
+        chuaLuu={coDoi}
+        soTep={tepDk?.length ?? 0}
+      />
 
-        <div className="khsx-detail__titlebox">
-          <div className="khsx-detail__titlerow">
-            <span className="eyebrow">SẢN XUẤT · LỆNH SẢN XUẤT</span>
-            <div className="khsx-detail__mabox">
-              <h1 className="khsx-detail__ma">{d.ma}</h1>
-              <TrangThaiPill tt={d.trang_thai} lg choKhuon={!!d.cho_khuon} />
-              {d.is_rush && <ChipGap />}
-            </div>
-            {d.ten && <p className="khsx-detail__name">{d.ten}</p>}
-          </div>
-
-          <div className="khsx-detail__headnut">
-            {/* Nút LÀM MỚI — sáng lên khi lệnh này bị người/màn khác sửa (tín hiệu SSE `lsx_changed`).
-                CỐ Ý không tự nạp lại: bảng công đoạn giữ sửa CHƯA LƯU ("Sửa ở đây chưa ghi vào DB
-                — bấm Lưu công đoạn"), tự nạp là im lặng xoá việc người ta đang làm dở. Máy báo có
-                cái mới, người quyết lúc nào lấy. */}
-            <button
-              type="button"
-              className={`khsx-lammoi${coDuLieuMoi ? " is-moi" : ""}`}
-              onClick={lamMoi}
-              title={coDuLieuMoi
-                ? "Lệnh này vừa bị sửa ở nơi khác — bấm để nạp lại"
-                : "Nạp lại lệnh và danh sách khuôn"}
-            >
-              <Icon name="refresh" size={13} />
-              {coDuLieuMoi ? "Có thay đổi mới — làm mới" : "Làm mới"}
-            </button>
-            {/* Gia công trọn gói thay cho phát hành (spec gia công ngoài §4) — chỉ lệnh CHƯA phát
-                hành. Lệnh đi chung lệnh khác / bài ghép thì máy chủ báo sẵn `tron_goi_chan`: thay nút
-                bằng chip nêu đích danh lệnh đang dính (cùng lý do với chip Xoá lệnh bên dưới), khỏi
-                để người kế hoạch điền xong hộp thoại mới bị trả về. */}
-            {coTgc && canUpdate && ["nhap", "cho_bo_sung", "san_sang", "da_lap_ke_hoach"].includes(d.trang_thai) && (
-              d.tron_goi_chan ? (
-                <span className="khsx-khoa-chip" title={d.tron_goi_chan}>
-                  <Icon name="lock" size={13} /> {d.tron_goi_chan_ngan ?? "Chưa giao trọn gói được"}
-                </span>
-              ) : (
-                <Button variant="ghost" onClick={() => setMoTronGoi(true)}>
-                  <Icon name="truck" size={14} /> Thuê gia công trọn gói
-                </Button>
-              )
-            )}
-            {/* Đang giữ chỗ thì server xoá không nổi (`_chan_dang_giu_cho`). Thay nút bằng CHIP nói
-                thẳng lý do chứ không để nút mờ đi im lặng: nút disabled chỉ có tooltip, người dùng
-                bấm không ăn rồi tự đoán là hết quyền. Chip hiện ở MỌI tab nên đây cũng là chỗ báo
-                cái khoá cho ai đang đứng ở tab khác tab Thông số. */}
-            {/* Lệnh đã lập kế hoạch / đã phát hành: máy chủ từ chối xoá (xưởng đang giữ gói việc,
-                có thể có lần gia công ngoài) — không bày nút chắc chắn bị trả về. */}
-            {canDelete && d.trang_thai !== "san_sang" && !daQuaKeHoach && (
-              giuCho ? (
-                <span
-                  className="khsx-khoa-chip"
-                  title="Nhả chỗ ở Kế hoạch vật tư › Theo lệnh sản xuất rồi mới xoá được lệnh."
-                >
-                  <Icon name="lock" size={13} /> Giữ chỗ vật tư — chưa xoá được
-                </span>
-              ) : (
-                <Button variant="ghost" className="khsx-btn--danger" onClick={() => setAskDelete(true)}>
-                  <Icon name="trash" size={14} /> Xoá lệnh
-                </Button>
-              )
-            )}
-          </div>
+      {donHuy && (
+        <div className="khsx-ghep-bang khsx-ghep-bang--khoa" role="status">
+          <Icon name="lock" size={14} />
+          <span>Đơn hàng đã hủy, lệnh chỉ còn để xem.</span>
         </div>
+      )}
+      {cauThieu.length > 0 && (
+        <ul className="bi-thieu-cau">
+          {cauThieu.map((m) => <li key={m.code}>{nhanMa(LSX_THIEU_LABELS, m.code, dv)}</li>)}
+        </ul>
+      )}
+      {nhapCd?.chan && <p className="bi-loi" role="alert">{nhapCd.chan}</p>}
+      {loi && <BangLoi text={loi} onRetry={() => roi(load)} />}
 
-        <div className="khsx-detail__chips">
-          {d.order_no && (
-            <button
-              type="button"
-              className="khsx-chip-btn"
-              onClick={() => navigate?.("don-hang-ban", { openOrderId: d.order_id })}
-            >
-              <Icon name="cart" size={13} /> Đơn {d.order_no}
-            </button>
-          )}
-          {d.customer_name && (
-            <span className="khsx-chip-tag">
-              <Icon name="users" size={13} /> {d.customer_name}
-            </span>
-          )}
-          {d.customer_po_no && (
-            <span className="khsx-chip-tag">
-              <Icon name="fileText" size={13} /> PO: {d.customer_po_no}
-            </span>
-          )}
-          {d.quote_number && (
-            <span className="khsx-chip-tag">
-              <Icon name="calculator" size={13} /> Báo giá {d.quote_number}
-              {d.quote_version_number ? ` v${d.quote_version_number}` : ""}
-            </span>
-          )}
-          {d.ptg_ma && (
-            <button
-              type="button"
-              className="khsx-chip-btn khsx-chip-btn--accent"
-              onClick={() => navigate?.("tinh-gia", { focusPhieuId: d.ptg_id })}
-            >
-              <Icon name="clipboard" size={13} /> {d.ptg_ma}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* BĂNG "danh mục đã đổi" — đứng ngay dưới đầu trang, TRÊN cả hàng đèn: nó nói rằng những
-          con số người ta sắp đọc ở dưới là số CŨ. Hiện cả khi lệnh đã lập kế hoạch (chỉ khoá nút),
-          vì lúc đó biết mà không sửa được vẫn hơn không biết. */}
+      {/* Danh mục đã đổi: các con số sắp đọc ở dưới là số CŨ. */}
       {dmDoi && (
         <div className="khsx-luuy khsx-dmdoi" role="status">
           <p className="khsx-luuy__title">
             <Icon name="refresh" size={15} />
-            Danh mục đã đổi sau lần lệnh này lấy số — {dmDoi.so_buoc} công đoạn đang giữ số cũ
+            Danh mục đã đổi sau lần lệnh này lấy số, {dmDoi.so_buoc} công đoạn đang giữ số cũ
             <span className="khsx-dmdoi__nut">
-              {dmDoi.co_the_cap_nhat && canUpdate ? (
+              {dmDoi.co_the_cap_nhat && canUpdate && !donHuy ? (
                 <button type="button" className="khsx-dmdoi__btn" onClick={() => setXemDmDoi(true)}>
                   Cập nhật theo danh mục
                 </button>
               ) : (
-                /* Nút mờ chỉ có tooltip — người dùng bấm không ăn rồi tự đoán là hết quyền. Nói
-                   thẳng lý do bằng chữ, cùng luật với chip "Giữ chỗ vật tư" ở đầu trang. */
                 <span className="khsx-dmdoi__khoa">
-                  <Icon name="lock" size={12} /> {!canUpdate ? "Bạn không có quyền sửa lệnh" : dmDoi.ly_do_khoa || "Chưa cập nhật được"}
+                  <Icon name="lock" size={12} />{" "}
+                  {!canUpdate ? "Bạn không có quyền sửa lệnh" : donHuy ? "Đơn đã hủy" : dmDoi.ly_do_khoa || "Chưa cập nhật được"}
                 </span>
               )}
             </span>
@@ -884,26 +661,24 @@ export function LsxDetailView({
           <ul className="khsx-luuy__list">
             {dmDoi.buocs.map((b) => (
               <li key={b.buoc_id}>
-                <strong>Bước {b.thu_tu} · {b.ten}:</strong> {tomTatBuoc(b)}
+                <span>Bước {b.thu_tu} {b.ten}</span>
+                {tomTatBuoc(b).map((y) => <span key={y} className="khsx-tcdoi__the">{y}</span>)}
               </li>
             ))}
           </ul>
           <p className="khsx-luuy__foot">
-            Giữ số cũ KHÔNG chặn gì cả — lệnh vẫn xếp lịch và chạy được. Chỉ là định
-            mức đang tính theo bản danh mục lúc bung lệnh.
+            Giữ số cũ không chặn gì, lệnh vẫn xếp lịch và chạy được. Chỉ là định mức đang tính theo bản
+            danh mục lúc bung lệnh.
           </p>
         </div>
       )}
 
-      {/* BĂNG "tiêu chí KCS đã đổi" (09/10/2026) — lệnh ĐÃ phát hành: tiêu chí chép vào thẻ việc lúc
-          phát hành nên khai thêm ở danh mục Tiêu chí KCS thì thẻ việc vẫn giữ bộ cũ. Cùng khuôn băng
-          "Danh mục đã đổi": nút chỉ MỞ bảng cũ → mới, đồng ý trong bảng mới ghi (server soi cùng luật). */}
       {tcDoi && (
         <div className="khsx-luuy khsx-dmdoi khsx-tcdoi" role="status">
           <p className="khsx-luuy__title">
             <Icon name="listChecks" size={15} />
             Tiêu chí KCS đã đổi sau lúc phát hành, {tcDoi.so_cong_doan} công đoạn đang giữ bộ cũ
-            {canUpdate && (
+            {canUpdate && !donHuy && (
               <span className="khsx-dmdoi__nut">
                 <button type="button" className="khsx-dmdoi__btn" onClick={() => { setCapNhatTcErr(null); setXemTcDoi(true); }}>
                   Cập nhật tiêu chí
@@ -927,692 +702,91 @@ export function LsxDetailView({
         </div>
       )}
 
-      {/* Bốn thứ có thể chặn lệnh chạy: vật tư đã có chủ chưa · lịch đứng được chưa · có ai
-          làm không · số còn khớp danh mục không. Khối "Còn thiếu N mục" ngay dưới chỉ nói về sự
-          đầy đủ của CHÍNH lệnh — hai câu khác nhau, cố ý không trộn. Đủ chữ ở đây (bảng lệnh chỉ
-          đủ chỗ cho nhãn ngắn). */}
-      {den?.den && (
-        <div className="khsx-denrow">
-          <DenTienDo
-            den={den.den}
-            lg
-            onNhay={navigate ? (nhay) => navigate(nhay.man, { focusLsxMa: d.ma }) : undefined}
-          />
-        </div>
-      )}
-
-      {/* Top Summary Bar - Top Bar ngang (Option 1) */}
-      {/* Top Summary Bar - Hero Readiness Card 2 Tầng */}
-      <div className="khsx-topbar">
-        {/* Tầng 1: Trạng thái kiểm tra & Nút Hành động CTA chính */}
-        <div className="khsx-topbar__header">
-          <div className="khsx-topbar__status">
-            {d.trang_thai === "san_sang" ? (
-              <span className="khsx-topbar__tag khsx-topbar__tag--ok">
-                <Icon name="check" size={14} /> Sẵn sàng lập kế hoạch
-              </span>
-            ) : daQuaKeHoach ? null : d.thieu.length > 0 ? (
-              <span className="khsx-topbar__tag khsx-topbar__tag--warn">
-                <Icon name="alert" size={14} /> Còn thiếu {d.thieu.length} mục
-              </span>
-            ) : (
-              <span className="khsx-topbar__tag khsx-topbar__tag--ok">
-                <Icon name="check" size={14} /> Đủ dữ liệu
-              </span>
-            )}
-          </div>
-
-          {/* Nút hành động CTA & Nút Lưu khi Form thay đổi */}
-          <div className="khsx-topbar__action">
-            {canUpdate && dirty && (
-              <div style={{ display: "flex", gap: 6, marginRight: 8 }}>
-                <Button variant="ghost" onClick={() => setForm(toForm(d))}>
-                  Hoàn tác
-                </Button>
-                <Button variant="primary" loading={saving} onClick={luu}>
-                  Lưu thay đổi
-                </Button>
-              </div>
-            )}
-
-            {daQuaKeHoach || !canUpdate ? null : d.trang_thai === "san_sang" ? (
-              <Button variant="ghost" onClick={() => doiTrangThai("nhap")}>
-                Mở lại để sửa
-              </Button>
-            ) : (
-              <Button variant="accent" disabled={d.thieu.length > 0} onClick={() => doiTrangThai("san_sang")}>
-                Sẵn sàng lập kế hoạch
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Lý do nút Sẵn sàng bị khoá — HIỆN SẴN, không giấu sau rê chuột (07/10/2026: người dùng
-            nhìn nhãn "Còn thiếu 1 mục" mà không biết thiếu gì). Mục cấp bước gọi đích danh bước,
-            bấm tên bước là mở thẳng ngăn bước đó. */}
-        {/* Lệnh đã qua cửa (lập kế hoạch / phát hành / đóng) thì "còn thiếu" vừa sai vừa vô dụng —
-            lỗi #16: lệnh trọn gói đã phát hành vẫn đeo "Còn thiếu 1 mục — khuôn". */}
-        {d.trang_thai !== "san_sang" && !daQuaKeHoach && d.thieu.length > 0 && (
-          <ul className="khsx-thieu">
-            {d.thieu.map((code) => {
-              const buocs = (d.thieu_buoc?.[code] ?? [])
-                .map((id) => d.cong_doans.find((c) => c.id === id))
-                .filter((c): c is NonNullable<typeof c> => c != null);
-              return (
-                <li key={code} className="khsx-thieu__dong">
-                  <span>{nhanMa(LSX_THIEU_LABELS, code, dvChuoi)}</span>
-                  {buocs.map((b) => (
-                    orderCancelled ? (
-                      <span key={b.id} className="khsx-thieu__buoc">{b.ten}</span>
-                    ) : (
-                      <button
-                        key={b.id}
-                        type="button"
-                        className="khsx-thieu__buoc"
-                        onClick={() => {
-                          setTab("routing");
-                          setMoBuocReq({ id: b.id, lan: Date.now() });
-                        }}
-                      >
-                        {b.ten} →
-                      </button>
-                    )
-                  ))}
-                  {code === "thieu_routing" && (
-                    <button type="button" className="khsx-xlink" onClick={() => setTab("routing")}>Sửa →</button>
-                  )}
-                  {(code === "thieu_giay" || code === "thieu_kho") && (
-                    <button type="button" className="khsx-xlink" onClick={() => setTab("quycach")}>Xem →</button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {/* Tầng 2: Dải thẻ KPI chỉ số (KPI Grid Tiles) */}
-        <div className="khsx-topbar__metrics-grid">
-          <div className="khsx-kpi-tile">
-            <span className="khsx-kpi-tile__label">SL Đặt</span>
-            <span className="khsx-kpi-tile__val">
-              {num(d.so_luong_dat)} <small>{nhanDonVi(d.don_vi_tinh)}</small>
-            </span>
-          </div>
-
-
-          {/* NHÃN nói CHẶNG, ĐƠN VỊ đi với con số (12/08/2026) — cùng luật với bảng danh sách lệnh
-              và bảng lệnh dự kiến. Bản trước lấy tên đơn vị làm nhãn thẻ, nên chặng nào routing
-              không nói tới là phải bịa một chữ ("TỜ NGUYÊN") rồi bày cạnh chữ đọc thật.
-              Ngoại lệ có chủ ý: các ô KÍCH THƯỚC ("Khổ … dài") vẫn mang tên đơn vị trong nhãn —
-              giá trị ở đó là mm, không có cặp số+đơn vị nào để tách. */}
-          {/* GỠ 15/08/2026: ô KPI "Bù hao" — nó đọc `lsx.bu_hao_to`, cột chỉ đổi được bằng ô
-              "Hao hụt thêm" (nay đã bỏ) nên luôn hiện 0 trên mọi lệnh. Hao thật của từng bước xem
-              ở chip "Hao hụt định mức" trong drawer bước — đo đúng đơn vị của bước đó. */}
-
-          {!tronGoi && (
-          <div className="khsx-kpi-tile khsx-kpi-tile--hero">
-            <span className="khsx-kpi-tile__label">Vào máy</span>
-            <span className="khsx-kpi-tile__val">
-              {num(d.so_to_ke_hoach)} <small>{dvTo}</small>
-            </span>
-          </div>
-          )}
-
-          {(!tronGoi || tronGoi.xuong_cap_giay) && (
-          <div className="khsx-kpi-tile">
-            <span className="khsx-kpi-tile__label">Giấy nguyên</span>
-            <span className="khsx-kpi-tile__val">
-              {num(d.so_to_nguyen)} <small>{dvToNguyen}</small>
-            </span>
-          </div>
-          )}
-
-          {tronGoi ? null : laSach ? (
-            <div className="khsx-kpi-tile" title={giaiThichSach}>
-              <span className="khsx-kpi-tile__label">Gấp tay</span>
-              <span className="khsx-kpi-tile__val">
-                {num(soTay)} <small>{dvTay || dvTo}{d.don_vi_tinh ? ` / ${d.don_vi_tinh}` : ""}</small>
-              </span>
-            </div>
-          ) : (
-            <div
-              className="khsx-kpi-tile"
-              title={dvTo ? `${num(d.so_con)} con trên 1 ${dvTo}` : undefined}
-            >
-              {/* Nhãn "Con / tờ in", KHÔNG "Bình bài" (14/09/2026): chữ nghề của bên tính giá đọc như lệnh
-                  đã có bài ghép, trong khi đây chỉ là số sản phẩm trên một tờ in chép từ phiếu. */}
-              <span className="khsx-kpi-tile__label">Con / tờ in</span>
-              <span className="khsx-kpi-tile__val">
-                {num(d.so_con)}
-              </span>
-            </div>
-          )}
-
-          {!tronGoi && (
-            <div className="khsx-kpi-tile">
-              <span className="khsx-kpi-tile__label">Công đoạn</span>
-              <span className="khsx-kpi-tile__val">{num(d.cong_doans.length)}</span>
-            </div>
-          )}
-
-          {/* Ô này hiện ở MỌI tab — đó là lý do nó tồn tại. Đứng ở tab Công đoạn vẫn liếc thấy
-              lệnh đã khai vật tư chưa, khỏi phải nhớ bấm sang tab khác để kiểm trước khi phát hành.
-              Chưa khai gì thì để "—" nhạt, KHÔNG hiện số 0: 0 trông như một số đã tính. */}
-          <div
-            className="khsx-kpi-tile"
-            title={
-              keVatTu.so_mon > 0
-                ? `${keVatTu.so_mon} món · ${keVatTu.so_buoc_trong}/${d.cong_doans.length} bước chưa khai`
-                : "Lệnh chưa khai vật tư nào"
-            }
-          >
-            <span className="khsx-kpi-tile__label">Vật tư</span>
-            <span className="khsx-kpi-tile__val">
-              {keVatTu.so_mon > 0 ? (
-                <>
-                  {num(keVatTu.so_mon)} <small>món</small>
-                </>
-              ) : (
-                <span className="khsx-muted">—</span>
-              )}
-            </span>
-          </div>
-
-          <div className="khsx-kpi-tile">
-            <span className="khsx-kpi-tile__label">Hạn giao</span>
-            <span className={`khsx-kpi-tile__val ${classHan(d.han_giao_khach)}`}>
-              {ngay(d.han_giao_khach)}
-            </span>
-          </div>
-
-          {/* Ô "Công thợ dự kiến" GỠ 11/09/2026: kế hoạch chọn ĐẦU VIỆC, không chốt TIỀN. */}
-        </div>
-      </div>
-
-      {readyErr && <BangLoi text={readyErr} onRetry={load} />}
-      {err && <BangLoi text={err} onRetry={load} />}
-
-      {/* Khối Thuê gia công CHỈ ĐỌC (spec 2026-11-13 §5.3) — không có việc nào thì không vẽ gì. */}
+      {/* Khối Thuê gia công chỉ đọc — không có việc nào thì không vẽ gì. */}
       <KhoiThueGiaCong
         ds={tgcDs}
         canHuyTronGoi={canUpdate}
-        onMoDon={navigate && can("thue_gia_cong", "read")
-          ? (id) => navigate("thue-gia-cong", { openTgcDonId: id }) : undefined}
-        onMoHangCho={navigate && can("thue_gia_cong", "read")
-          ? () => navigate("thue-gia-cong") : undefined}
-        onChanged={() => { load(); onChanged(); }}
+        onMoViec={navigate && can("thue_gia_cong", "read")
+          ? (id) => roi(() => navigate("thue-gia-cong", { openTgcViecId: id })) : undefined}
+        onChanged={() => { load(); daLam(); }}
       />
 
-      {/* Lưu ý "gỡ đầu việc mồ côi" GỠ 18/09/2026 (mg `0320`) — bước thôi ghim đầu việc. */}
-
-      <div className="khsx-detail__grid">
-        <div className="khsx-detail__main">
-          <div className="khsx-tabs" role="tablist" aria-label="Nội dung lệnh sản xuất">
-            {visibleTabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                id={`khsx-tab-${t.key}`}
-                aria-selected={tab === t.key}
-                aria-controls={`khsx-panel-${t.key}`}
-                className={`khsx-tabs__btn ${tab === t.key ? "is-active" : ""}`}
-                onClick={() => setTab(t.key)}
-              >
-                {t.label}
-                {t.key === "dinhkem" && tepDk !== null && tepDk.length > 0 && (
-                  <span className="khsx-tabs__count" aria-label={`${tepDk.length} tệp`}>
-                    {tepDk.length}
-                  </span>
-                )}
-                {((t.key === "routing" && routingDirty) ||
-                  ((t.key === "chung" || t.key === "quycach") && dirty)) && (
-                  <span className="khsx-tabs__dot" aria-label="có thay đổi chưa lưu" />
-                )}
-              </button>
-            ))}
+      {/* Luôn dựng sẵn, chỉ ẩn: đổi tab không làm mất bước đang sửa dở. */}
+      <div className="bi-trang" role="tabpanel" id="khsx-panel-lenh" aria-labelledby="khsx-tab-lenh" hidden={tab !== "lenh"}>
+        {d.luu_y_gui_xuong && (
+          <div className="khsx-spec__note">
+            <Icon name="bell" size={16} />
+            <div>
+              <span className="khsx-spec__note-title">Lưu ý sản xuất</span>
+              <span className="khsx-spec__note-content">{d.luu_y_gui_xuong}</span>
+            </div>
           </div>
+        )}
 
-          {tab === "chung" && (
-            <section className="khsx-panel" role="tabpanel" id="khsx-panel-chung" aria-labelledby="khsx-tab-chung" tabIndex={0}>
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head khsx-spec__card-head--flex">
-                  <h4 className="khsx-spec__title">Thông tin kế hoạch</h4>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={form.is_rush}
-                    className={`khsx-rush-toggle ${form.is_rush ? "is-rush" : ""}`}
-                    disabled={!canUpdate}
-                    onClick={() => set("is_rush", !form.is_rush)}
-                    title={form.is_rush ? "Đang bật ưu tiên hàng gấp ở xưởng" : "Bấm để đánh dấu hàng gấp"}
-                  >
-                    <span className="khsx-rush-toggle__indicator">
-                      {form.is_rush && <span className="khsx-rush-toggle__pulse" />}
-                    </span>
-                    <span className="khsx-rush-toggle__label">
-                      {form.is_rush ? "Ưu tiên: Hàng GẤP" : "Hàng thường"}
-                    </span>
-                  </button>
-                </div>
-                <div className="khsx-spec__card-body">
-                  <div className="khsx-plan-form">
-                    <div className="khsx-plan-form__row">
-                      <label className="khsx-field khsx-field--flex2">
-                        <span className="khsx-field__label">Tên lệnh sản xuất</span>
-                        <input
-                          value={form.ten}
-                          placeholder="Nhập tên lệnh..."
-                          readOnly={!canUpdate}
-                          onChange={(e) => set("ten", e.target.value)}
-                        />
-                      </label>
-                    </div>
+        <div className="bi-the" id="lenh-quy-cach">
+          <div className="bi-tieu"><h2>Quy cách</h2></div>
+          <QuyCachLenh
+            d={d}
+            soLuong={n.so_luong_dat}
+            giays={giays}
+            songs={songs}
+            giaiThich={giaiThich}
+            onMoDon={moDon}
+          />
+        </div>
 
-                    <label className="khsx-field khsx-field--wide">
-                      <span className="khsx-field__label">Ghi chú kế hoạch</span>
-                      <textarea
-                        rows={3}
-                        placeholder="Ghi chú điều phối sản xuất, dặn dò xưởng..."
-                        value={form.ghi_chu}
-                        readOnly={!canUpdate}
-                        onChange={(e) => set("ghi_chu", e.target.value)}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
+        {!donHuy && !!qc.giay_id && (
+          <div className={`bi-the lenh-vl${d.bai_ghep ? " is-trong-bai" : ""}`}>
+            <KhoiVatLieu
+              lsxId={d.id}
+              token={token}
+              phienBan={d.cong_doans.map((c) => `${c.id}:${c.so_luong_vao}`).join(",")}
+              khoaNgoai={!canUpdate ? "Bạn không có quyền sửa lệnh"
+                : nhapCd ? "Đang sửa công đoạn chưa lưu: lưu xong mới đổi vật liệu đầu vào được"
+                  : null}
+              onDoi={doiVatLieu}
+            />
+          </div>
+        )}
 
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head khsx-spec__card-head--flex">
-                  <h4 className="khsx-spec__title">Đơn hàng &amp; Nhân sự phụ trách</h4>
-                  {d.order_no && (
-                    <div className="khsx-order-badge" title="Mã đơn hàng">
-                      <span className="khsx-order-badge__code">{d.order_no}</span>
+        {(!donHuy || coToIn) && (
+          <div className={`bi-doi lenh-doi${xemSoDo ? " is-so-do" : ""}${donHuy || !coToIn ? " is-mot-cot" : ""}`}>
+            {!donHuy && (
+              <div className="bi-the bi-cot" id="lenh-cong-doan">
+                <div className="bi-tieu">
+                  <h2>Công đoạn</h2>
+                  {denChu("may_gio")}
+                  {denChu("nguoi")}
+                  {!dmDoi && denChu("danh_muc")}
+                  <span className="bi-dau__cach" />
+                  <div className="dag-view-switch">
+                    {([[false, "table", "Bảng"], [true, "workflow", "Sơ đồ"]] as const).map(([v, icon, chu]) => (
                       <button
+                        key={chu}
                         type="button"
-                        className="khsx-order-badge__copy"
-                        onClick={() => {
-                          if (navigator.clipboard) {
-                            navigator.clipboard.writeText(d.order_no || "");
-                          }
-                          setCopiedOrder(true);
-                          setTimeout(() => setCopiedOrder(false), 2000);
-                        }}
-                        title="Copy mã đơn hàng"
+                        aria-pressed={soDo === v}
+                        className={`dag-view-switch__btn ${soDo === v ? "dag-view-switch__btn--active" : ""}`}
+                        onClick={() => setSoDo(v)}
                       >
-                        {copiedOrder ? "Đã chép" : "Chép mã"}
+                        <Icon name={icon} size={14} /> {chu}
                       </button>
-                    </div>
-                  )}
-                </div>
-                <div className="khsx-spec__card-body">
-                  <div className="khsx-split-grid">
-                    {/* Cột trái: Thông tin đơn hàng & Khách hàng */}
-                    <div className="khsx-split-col">
-                      <div className="khsx-entity-row">
-                        <span className="khsx-entity-row__label">Khách hàng</span>
-                        <div className="khsx-entity-row__val-main">{d.customer_name || "—"}</div>
-                      </div>
-                      <div className="khsx-entity-row">
-                        <span className="khsx-entity-row__label">Hạn giao khách</span>
-                        <div className="khsx-entity-row__val-date">
-                          <span className="khsx-val-date__main">{ngay(d.han_giao_khach)}</span>
-                          {d.han_giao_khach && (
-                            <span className={`khsx-val-date__badge ${classHan(d.han_giao_khach)}`}>
-                              {demNgayConLai(d.han_giao_khach)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Cột phải: Đội ngũ phụ trách */}
-                    <div className="khsx-split-col">
-                      <div className="khsx-team-item">
-                        <div className="khsx-team-item__avatar">
-                          {getInitials(d.sale_name)}
-                        </div>
-                        <div className="khsx-team-item__info">
-                          <span className="khsx-team-item__role">Kinh doanh phụ trách</span>
-                          <span className="khsx-team-item__name">{d.sale_name || "—"}</span>
-                        </div>
-                      </div>
-
-                      <div className="khsx-team-item">
-                        <div className="khsx-team-item__avatar khsx-team-item__avatar--blue">
-                          {getInitials(d.nguoi_phu_trach_ten || "Kế hoạch")}
-                        </div>
-                        <div className="khsx-team-item__info">
-                          <span className="khsx-team-item__role">Điều phối kế hoạch</span>
-                          <span className="khsx-team-item__name">{d.nguoi_phu_trach_ten || "Kế hoạch sản xuất"}</span>
-                        </div>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
-
-                <div className="khsx-spec__card-foot">
-                  <div className="khsx-audit-trail">
-                    <span>Bàn giao: <strong>{ngayGio(d.ban_giao_at) || "—"}</strong></span>
-                    <span className="khsx-audit-trail__dot">•</span>
-                    <span>Tạo lúc: <strong>{ngayGio(d.created_at) || "—"}</strong></span>
-                    <span className="khsx-audit-trail__dot">•</span>
-                    <span>Sửa lúc: <strong>{ngayGio(d.updated_at) || "—"}</strong></span>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {tab === "quycach" && (
-            <section className="khsx-panel" role="tabpanel" id="khsx-panel-quycach" aria-labelledby="khsx-tab-quycach" tabIndex={0}>
-              {d.luu_y_gui_xuong ? (
-                <div className="khsx-spec__note">
-                  <Icon name="bell" size={16} />
-                  <div>
-                    <strong className="khsx-spec__note-title">LƯU Ý SẢN XUẤT (GỬI XƯỞNG)</strong>
-                    <span className="khsx-spec__note-content">{d.luu_y_gui_xuong}</span>
-                  </div>
-                </div>
-              ) : null}
-              {/* GỠ 07/09/2026: băng "đang giữ chỗ vật tư nên ô Giấy khoá luôn". Ô Giấy đã bỏ
-                  hẳn nên băng đi báo khoá một ô không còn trên màn. Giữ chỗ vẫn khoá bảng công
-                  đoạn và nút Xoá — hai chỗ đó có băng/chip riêng. */}
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="box" size={16} />
-                  </div>
-                  <h4 className="khsx-spec__title">Thành phẩm</h4>
-                </div>
-                <div className="khsx-spec__card-body">
-                  <div className="khsx-kvgrid">
-                    {/* Khối này giữ đúng phần NHẬN DIỆN sản phẩm. Hai ô đã gỡ (12/08/2026):
-                        · "Dài × rộng (mm)" — trùng cặp ô nhập "Khổ thành phẩm dài/rộng" ở khối
-                          Giấy, mà tệ hơn là LỆCH ĐƯỢC: ô này đọc ảnh chụp đã lưu còn ô kia đọc
-                          form đang gõ, nên sửa khổ xong hai chỗ hiện hai số cho tới lúc bấm Lưu.
-                        · "Số bài in" — trùng ô cùng tên ở khối "Máy tự tính". Với hàng cắt rời nó
-                          chỉ hiện "1" (không nói gì), còn với sách thì câu diễn giải đầy đủ
-                          ("5 TỜ CHẠY MÁY = 1 cuốn") đã nằm sẵn dưới ô Con / tờ in — xem `giaiThichSach`. */}
-                    <KV k="Tên sản phẩm" v={s("ten")} />
-                    <KV k="Đơn vị tính" v={s("don_vi_tinh")} />
-                    {/* Hai số PHÂN BIỆT sách với hàng cắt rời. Có sẵn trong ảnh chụp quy cách nhưng
-                        trước đây không màn nào render → nhìn lệnh không biết đây là loại gì. */}
-                    {n("so_trang") > 1 && <KV k="Số trang" v={num(n("so_trang"))} mono />}
-                    {laSach && <KV k="Trang mỗi tay" v={num(trangMoiTay)} mono />}
-                    {/* Ưu tiên nhãn ĐỌC SỐNG từ dòng đơn; ảnh chụp quy cách chỉ là dự phòng cho
-                        lệnh tạo trước khi có tính năng nhóm. */}
-                    <KV k="Thuộc sản phẩm" v={d.nhom || s("nhom_bao_gia")} />
-                  </div>
-                </div>
-              </div>
-
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="printer" size={16} />
-                  </div>
-                  {/* "Khổ giấy nguyên" là kích thước TỜ GIẤY MUA VỀ — thuộc tính của giấy trong
-                      danh mục, không phải đơn vị đếm của routing, nên giữ nguyên chữ. Còn "tờ in"
-                      chính là đơn vị bước in đang đếm ⇒ lấy tên từ danh mục. */}
-                  <h4 className="khsx-spec__title">Giấy &amp; {dvTo}</h4>
-                  {/* Ảnh chụp từ phiếu tính giá và GIỮ NGUYÊN như ảnh chụp: cụm này là thứ đã tính
-                      ra giá và đã báo cho khách. Nhãn nói thẳng "chỉ xem" — vì ngay khối dưới là số
-                      máy tự tính cũng không sửa được; hai khối cùng "chỉ xem" mà không nói lý do
-                      thì trông như màn hỏng. */}
-                  <span className="khsx-spec__hint">thông số — chỉ xem</span>
-                </div>
-                <div className="khsx-spec__card-body">
-                  <div className="khsx-kvgrid">
-                    {/* ĐƯỜNG ĐI TIẾP phải nằm ngay trong khối, không chỉ ở nhãn góc: nhãn nói
-                        "chỉ xem" là mới nói được nửa việc, người kế hoạch còn phải biết đi đâu để
-                        đổi thật. Nói luôn cả vế "lệnh không tự bám theo phiếu" vì sửa phiếu xong
-                        mà lệnh đứng yên là chỗ dễ tưởng hỏng nhất. */}
-                    {/* GIẤY — CHỈ XEM từ 07/09/2026. Trước đó đây là ô sửa được duy nhất của cả
-                        cụm (13/08/2026, bó vào danh sách thay thế 05/09/2026) để xưởng đổi giấy
-                        tại chỗ khi hết hàng. Nay bỏ hẳn: phiếu tính giá tính trên giấy nào thì
-                        lệnh chạy đúng giấy đó, đổi giấy là đổi bài toán giá nên phải quay về phiếu
-                        rồi tạo lại lệnh. Backend `ap_quy_cach` vẫn nhận `giay_id`, chỉ là màn này
-                        không còn gửi `quy_cach` nữa. */}
-                    {/* GỠ 2026-08-09 (Đợt 4 · K): dòng "Nguồn giấy". Công ty luôn cấp giấy nên
-                        dòng này chỉ còn là một ô luôn ghi "Công ty" — chiếm chỗ, không nói gì.
-
-                        CẢ THẺ CÒN ĐÚNG MỘT HÀNG Ô (18/09/2026). Sau khi gỡ bleed/khe cắt/chừa và
-                        gộp sáu ô "…dài"/"…rộng" thành ba ô khổ, thẻ chỉ còn 6 ô — mà lưới chung
-                        `.khsx-kvgrid` cắt 5 cột ⇒ hai hàng đều hụt 2 cột, thẻ trông rỗng hoác.
-                        Gói cả 6 (và 2 ô sách nếu có) vào MỘT dải tự giãn: bao nhiêu ô thì chia
-                        đều bấy nhiêu, không bao giờ còn cột trống. Ô sách nằm TRONG dải luôn —
-                        để ngoài thì hàng sau lại rộng khác hàng trước.
-
-                        BA KHỔ đi liền nhau và mỗi khổ là MỘT ô: tách "…dài" / "…rộng" thì mắt
-                        phải tự ghép lại mới thấy tờ giấy, ghép nhầm là lẫn chiều. Nhãn "tờ
-                        nguyên" cố tình KHÔNG lấy `dvToNguyen`: routing không có bước xả thì
-                        `dvToNguyen === dvTo`, hai ô cạnh nhau sẽ cùng một chữ. */}
-                    <div className="khsx-giayrow khsx-kv--span">
-                      <KV
-                        k="Giấy"
-                        v={giays.length === 0 ? "—" : giays.map((t) => (
-                          <span key={t} className="khsx-kv__dong">{t}</span>
-                        ))}
-                      />
-                      {/* Định lượng đọc thẳng từ ảnh chụp, không tra lại danh mục: giấy ở lệnh
-                          không đổi được nữa nên `gsm` đã lưu luôn là gsm của giấy đang hiện.
-                          Ảnh chụp chỉ có gsm của MỘT giấy ⇒ lệnh nhiều giấy thì bỏ ô này, để
-                          một số đứng cạnh hai tên giấy là nói sai cho giấy còn lại. */}
-                      {giays.length <= 1 && (
-                        <KV k="Định lượng (gsm)" v={qc.gsm ? num(n("gsm")) : "—"} mono />
-                      )}
-                      {/* Sóng (mg 0426) — ô riêng, chỉ khi lệnh bồi sóng. */}
-                      {songs.length > 0 && (
-                        <KV
-                          k="Sóng"
-                          v={songs.map((t) => <span key={t} className="khsx-kv__dong">{t}</span>)}
-                        />
-                      )}
-                      <KV k="Cách in" v={nhanCachIn(form.qc.quy_cach_in ?? "mot_mat")} />
-                      <KVKho k="Khổ tờ nguyên" dai={form.qc.kho_nguyen_dai} rong={form.qc.kho_nguyen_rong} />
-                      <KVKho k={`Khổ ${dvTo}`} dai={form.qc.kho_in_dai} rong={form.qc.kho_in_rong} />
-                      <KVKho k="Khổ thành phẩm" dai={form.qc.dai_thanh_pham} rong={form.qc.rong_thanh_pham} cao={form.qc.cao_thanh_pham} />
-                      {/* Hai ô này CHỈ có nghĩa với hàng NHIỀU TRANG. Thẻ, tờ rơi, hộp thì cả hai
-                          luôn là 1/1 — bày ra chỉ tổ chiếm chỗ và mời người ta gõ một số vô nghĩa.
-                          Cấu trúc sản phẩm (mấy trang) là việc của bài TÍNH GIÁ, không phải của kế
-                          hoạch: muốn biến tờ rời thành sách thì sửa ở phiếu rồi tạo lại lệnh. */}
-                      {(form.qc.so_trang ?? 1) > 1 && (
-                        <>
-                          <KVSo k="Số trang" v={form.qc.so_trang} />
-                          {(form.qc.trang_moi_tay ?? 1) > 1 && (
-                            <KVSo k="Trang mỗi tay" v={form.qc.trang_moi_tay} />
-                          )}
-                        </>
-                      )}
-                    </div>
-                    {/* 0 × 0 = CHƯA khai khổ tờ in — engine chạy thẳng trên khổ giấy nguyên. Nói
-                        ra chứ để hai số 0 trần thì trông như thiếu dữ liệu. */}
-                    {!((form.qc.kho_in_dai ?? 0) > 0 && (form.qc.kho_in_rong ?? 0) > 0) && (
-                      <p className="khsx-nhom__sub khsx-kv--span">
-                        Để 0 × 0 = in thẳng khổ giấy nguyên, không xả.
-                      </p>
-                    )}
-                    {/* GỠ 18/09/2026: "Bleed" · "Khe cắt". Hai khoản này là tham số BÌNH BÀI, và
-                        bản vẽ ngay dưới ("Sơ đồ bình khổ") đã dựng đúng theo chúng — `form.qc`
-                        vẫn giữ nguyên hai giá trị để truyền xuống `ImpositionDiagram`. Bày thêm
-                        hai ô số ở lệnh chỉ là nói lại bằng chữ thứ mà hình đã nói. */}
-                    {/* Mực KHÔNG nhét vào lưới key-value: nó là tập mã, cần chip bấm. Dùng lại
-                        đúng khối đã dựng ở phiếu tính giá, không đẻ khối thứ hai rồi hai bên lệch.
-                        `disabled` cứng + `onChange` rỗng: khối này là bảng chip có sẵn đường sửa,
-                        bỏ hẳn `onChange` thì phải sửa chữ ký component dùng chung ở hai màn.
-                        `khsx-muc`: mốc để CSS giấu dòng "3 + 1 = 4 kẽm mỗi tay" mà `MucInHang`
-                        luôn vẽ kèm — số kẽm đã nằm sẵn ở ô "Số kẽm" khối "Máy tự tính" ngay dưới,
-                        và ở lệnh thì không ai gõ mực nữa để cần thấy nó nhảy theo. */}
-                    <div className="khsx-kv khsx-kv--span khsx-muc">
-                      <span className="khsx-kv__key">Mực in</span>
-                      <MucInHang
-                        mucA={form.qc.muc_a ?? []}
-                        mucB={form.qc.muc_b ?? []}
-                        quyCachIn={form.qc.quy_cach_in ?? "mot_mat"}
-                        disabled
-                        onChange={() => {}}
-                      />
-                    </div>
-                    {/* GỠ 18/09/2026: "Chừa dài / rộng". Cùng lý do với bleed/khe cắt — chừa là
-                        phần giấy bị ăn mất khi bình bài, và "Sơ đồ bình khổ" vẽ thẳng phần đó ra.
-                        Server vẫn tính `chua_theo_chieu`; màn chỉ thôi in lại con số. */}
-                  </div>
-                </div>
-              </div>
-
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="grid" size={16} />
-                  </div>
-                  <h4 className="khsx-spec__title">Tính từ thông số ở trên</h4>
-                  {/* Khối HỆ QUẢ. Không ô nào sửa được ở đây — muốn số khác thì sửa THÔNG SỐ ở
-                      khối trên. Sửa xong là mọi số dưới này tính lại, kể cả số ai đó từng gõ tay. */}
-                  <span className="khsx-spec__hint">không sửa ở đây</span>
-                </div>
-                <div className="khsx-spec__card-body">
-                  <div className="khsx-kvgrid">
-                    {/* Con / tờ in (`so_con`) CŨNG chỉ xem từ 05/09/2026. Nó không phải "thông số
-                        trình bày": đổi con/tờ là `_ap_chuoi_nguoc` viết lại số tờ kế hoạch ⇒ đổi
-                        lượng giấy cần (đo trên LSX26-0008: 16 → 8 con làm giấy nguyên 368 → 505
-                        tờ). Bài ghép mới là chỗ ép lại con/tờ, ở đó có bàn giấy và máy thật. */}
-                    <div className="khsx-kv" title={giaiThichGiay}>
-                      {/* Nhãn NGẮN, tỉ số để trong tooltip: nhét "· SẢN PHẨM XONG mỗi TỜ CHẠY MÁY"
-                          vào nhãn thì ô đầu tiên cao gấp đôi mấy ô cạnh nó, cả lưới lệch. */}
-                      <span
-                        className="khsx-kv__key"
-                        title={dvTo ? `Số con trên 1 ${dvTo}` : undefined}
-                      >
-                        Sản phẩm trên 1 tờ in
-                      </span>
-                      <span className="khsx-kv__val khsx-num">
-                        {num(Number(form.so_con) || 0)}
-                      </span>
-                    </div>
-                    {giaiThichGiay && (
-                      <p className="khsx-nhom__sub khsx-kv--span">{giaiThichGiay}</p>
-                    )}
-                    <KVSoDv k="1 tờ nguyên xả thành" dv={dvTo} v={n("so_manh_xa")} />
-                    <KVSoDv k="Kẽm cần ra" v={n("so_kem")} />
-                    <KVSoDv k="Lượt chạy máy" v={n("so_luot")} />
-                    {/* NHÃN nói CHẶNG, ĐƠN VỊ đi với con số — cùng luật với thanh KPI. Trước đây
-                        nhãn lấy thẳng tên đơn vị nên lệnh KHÔNG có bước xả (tờ nguyên = tờ in) đẻ
-                        ra hai dòng "SỐ TỜ CHẠY MÁY KẾ HOẠCH" và "SỐ TỜ CHẠY MÁY" cùng một con số —
-                        nhìn như một chỗ bị lặp, trong khi chúng là hai chặng khác nhau. */}
-                    <KVSoDv k="Tờ in chạy máy" dv={dvTo} v={d.so_to_ke_hoach} />
-                    <KVSoDv k="Giấy nguyên lấy kho" dv={dvToNguyen} v={d.so_to_nguyen} />
-                    <KVSoDv
-                      k={laSach ? "Số tay mỗi cuốn" : "Số tờ mỗi sản phẩm"}
-                      dv={laSach ? dvTay : dvTo}
-                      v={n("so_to_per_sp") || 1}
-                    />
-                    {/* GỠ 07/09/2026: ô "Cách bình" (`con_auto`). Nó chỉ nói ENGINE đã bình bài kiểu
-                        nào — máy tự xếp hay ép đúng số con khai ở phiếu tính giá — mà kết quả của cả
-                        hai kiểu đã nằm ngay ô "Con / tờ in" phía trên. Ở lệnh thì không ai chọn được
-                        kiểu nữa (quy cách chỉ xem), nên dòng này chỉ là một chữ không dẫn đi đâu. */}
-                  </div>
-                </div>
-              </div>
-
-              {vatTuKhac.length > 0 && (
-                <div className="khsx-spec__card">
-                  <div className="khsx-spec__card-head">
-                    <div className="khsx-spec__card-icon">
-                      <Icon name="layers" size={16} />
-                    </div>
-                    <h4 className="khsx-spec__title">Vật tư khác</h4>
-                  </div>
-                  <div className="khsx-spec__card-body">
-                    <div className="khsx-kvgrid">
-                      {vatTuKhac.map((vt, i) => (
-                        <KV
-                          key={i}
-                          k={vt.ten || `Vật tư ${i + 1}`}
-                          v={vt.so_luong ? num(Number(vt.so_luong)) : "theo định mức"}
-                          mono
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {coBinhBai && (
-                <div className="khsx-spec__card khsx-spec__card--diagram">
-                  <div className="khsx-spec__card-head">
-                    <div className="khsx-spec__card-icon">
-                      <Icon name="clipboard" size={16} />
-                    </div>
-                    <h4 className="khsx-spec__title">
-                      {laSach ? "Sơ đồ tay sách" : "Sơ đồ bình khổ"}
-                    </h4>
-                  </div>
-                  <div className="khsx-spec__card-body">
-                    {/* KẾ THỪA TRỌN từ phiếu tính giá: đưa NGUYÊN các khoản chừa của quy cách, để
-                        server tách chiều bằng đúng engine. Bản trước tự cộng các khoản thành một
-                        số rồi trừ đều hai chiều → sơ đồ lệch số con của phiếu.
-
-                        Khổ LẤY TỪ `form.qc` chứ không từ ảnh chụp đã lưu: từ khi mở khoá
-                        sửa thông số, đọc ảnh chụp nghĩa là gõ lại khổ tờ in mà hình đứng im.
-                        `trangMoiTay` BẮT BUỘC truyền — thiếu nó thì sách vẽ lưới CẮT RỜI (16 con,
-                        4×4) trong khi tờ in gấp nguyên thành một tay, không cắt con nào. */}
-                    <ImpositionDiagram
-                      khoInDai={form.qc.kho_in_dai ?? 0}
-                      khoInRong={form.qc.kho_in_rong ?? 0}
-                      daiTP={form.qc.dai_thanh_pham ?? 0}
-                      rongTP={form.qc.rong_thanh_pham ?? 0}
-                      caoTP={form.qc.cao_thanh_pham ?? 0}
-                      chuaMm={0}
-                      chuaTho={{
-                        chua_nhip: n("chua_nhip"),
-                        nhip_giay_mm: n("nhip_giay_mm"),
-                        le_hong_mm: n("le_hong_mm"),
-                        duoi_thang_mau_mm: n("duoi_thang_mau_mm"),
-                      }}
-                      soCon={n("so_con")}
-                      trangMoiTay={form.qc.trang_moi_tay ?? 1}
-                      dvCon={dvTp}
-                      dvTo={dvTo}
-                    />
-                  </div>
-                </div>
-              )}
-
-            </section>
-          )}
-
-          {tab === "routing" && !orderCancelled && (
-            <section className="khsx-panel" role="tabpanel" id="khsx-panel-routing" aria-labelledby="khsx-tab-routing" tabIndex={0}>
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="workflow" size={16} />
-                  </div>
-                  <h4 className="khsx-spec__title">Công đoạn sản xuất (Routing)</h4>
-                </div>
-                <div className="khsx-spec__card-body">
+                <div className="lenh-buoc">
                   <LsxRoutingTable
+                    key={lanVe}
+                    soDo={xemSoDo}
+                    onNhap={setNhapCd}
                     trangThaiNgoai={trangThaiNgoai}
-                    dauChuoi={!!(d.quy_cach_json ?? {}).giay_id && (
-                      <KhoiVatLieu
-                        lsxId={d.id}
-                        token={token}
-                        phienBan={d.cong_doans.map((c) => `${c.id}:${c.so_luong_vao}`).join(",")}
-                        khoaNgoai={!canUpdate ? "Bạn không có quyền sửa lệnh"
-                          : routingDirty ? "Đang sửa chuỗi công đoạn: lưu xong mới đổi vật liệu đầu vào được"
-                          : null}
-                        onDoi={doiVatLieu}
-                      />
-                    )}
-                    giayId={Number((d.quy_cach_json ?? {}).giay_id) || null}
-                    songId={Number((d.quy_cach_json ?? {}).song_id) || null}
+                    giayId={so("giay_id") || null}
+                    songId={so("song_id") || null}
                     congDoans={d.cong_doans}
-                    soLuongDat={d.so_luong_dat}
-                    soKemLenh={Number((d.quy_cach_json ?? {}).so_kem) || 0}
+                    soLuongDat={n.so_luong_dat}
+                    soKemLenh={so("so_kem")}
                     leadTime={d.lead_time}
                     baiGhep={d.bai_ghep}
+                    onMoBaiGhep={moBai ?? undefined}
                     congDoanRefs={congDoanRefs}
                     toRefs={toRefs}
                     mayRefs={mayRefs}
@@ -1624,104 +798,106 @@ export function LsxDetailView({
                     giayRefs={giayRefs}
                     phuThuocRefs={phuThuocRefs}
                     canUpdate={canUpdate}
-                    giuCho={d.giu_cho_bat}
+                    giuCho={giuCho}
                     khoa={
                       // Cùng ba cửa `replace_routing` chặn ở server, cùng câu chữ.
                       d.trang_thai === "da_lap_ke_hoach" ? "Lệnh đã lập kế hoạch — gỡ kế hoạch trước khi sửa công đoạn."
-                      : d.trang_thai === "da_phat_hanh"
-                        ? (tronGoi ? "Lệnh thuê gia công trọn gói — huỷ trọn gói trước khi sửa công đoạn."
-                          : "Lệnh đã phát hành — thu hồi ở màn Xếp lịch trước khi sửa công đoạn.")
-                      : d.trang_thai === "da_dong" ? "Lệnh đã đóng — không sửa công đoạn được nữa."
-                      : null
+                        : d.trang_thai === "da_phat_hanh"
+                          ? (tronGoi ? "Lệnh thuê gia công trọn gói — huỷ trọn gói trước khi sửa công đoạn."
+                            : "Lệnh đã phát hành — thu hồi ở màn Xếp lịch trước khi sửa công đoạn.")
+                          : d.trang_thai === "da_dong" ? "Lệnh đã đóng — không sửa công đoạn được nữa."
+                            : null
                     }
-                    saving={savingRouting}
-                    onSave={luuRouting}
-                    onPatchLsx={patchLsx}
+                    onPatchLsx={(p) => p.so_luong_dat != null && setN((cu) => cu && { ...cu, so_luong_dat: p.so_luong_dat! })}
                     onMacDinhBuoc={macDinhBuoc}
                     napGoiY={napGoiY}
                     onXemTruocBuoc={xemTruocBuoc}
                     onXemTruocRouting={xemTruocRouting}
-                    onDirtyChange={setRoutingDirty}
-                    dvChuoi={dvChuoi}
+                    onDirtyChange={khongLam}
+                    dvChuoi={dv}
                     yeuCauMo={moBuocReq}
                     onDaMo={() => setMoBuocReq(null)}
                   />
                 </div>
               </div>
-            </section>
-          )}
+            )}
+            {coToIn && <ToInLenh d={d} so={soIn} dv={dv} giaiThich={giaiThich} tronGoi={!!tronGoi} />}
+          </div>
+        )}
 
-          {tab === "vattu" && (
-            <section className="khsx-panel" role="tabpanel" id="khsx-panel-vattu" aria-labelledby="khsx-tab-vattu" tabIndex={0}>
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="box" size={16} />
-                  </div>
-                  <h4 className="khsx-spec__title">Vật tư của lệnh</h4>
-                </div>
-                <div className="khsx-spec__card-body">
-                  <LsxVatTuPanel ke={keVatTu} />
-                </div>
-              </div>
-            </section>
-          )}
+        <CuoiLenh
+          d={d}
+          n={n}
+          canSua={canSua}
+          onSua={(p) => setN((cu) => cu && { ...cu, ...p })}
+          onMoDon={moDon}
+          onMoPtg={() => roi(() => navigate?.("tinh-gia", { focusPhieuId: d.ptg_id }))}
+        />
+      </div>
 
-          {/* Luôn MOUNT, chỉ ẩn khi không chọn: đổi sang tab khác giữa lúc đang tải tệp lên thì hàng
-              chờ vẫn chạy tiếp, không mất các tệp chưa gửi. */}
-          <section
-            className="khsx-panel"
-            role="tabpanel"
-            id="khsx-panel-dinhkem"
-            aria-labelledby="khsx-tab-dinhkem"
-            tabIndex={0}
-            hidden={tab !== "dinhkem"}
-          >
-            <div className="khsx-spec__card">
-              <div className="khsx-spec__card-body">
-                <DinhKemTep
-                  items={tepDk}
-                  loiNap={loiTepDk}
-                  onNapLai={napTepDk}
-                  canEdit={canUpdate && !orderCancelled}
-                  lyDoKhoa={orderCancelled ? "Đơn đã hủy — chỉ xem và tải về, không thêm hay xoá tệp được." : null}
-                  maxBytes={DINH_KEM_MAX_BYTES}
-                  taiLen={taiDinhKem}
-                  xoa={xoaDinhKem}
-                />
-              </div>
-            </div>
-          </section>
+      {tab === "vattu" && (
+        <div role="tabpanel" id="khsx-panel-vattu" aria-labelledby="khsx-tab-vattu">
+          <VatTuLenh trangThai={denChu("vat_tu")}
+            ke={bangKeVatTu({ congDoans: buocRiengCuaLenh(d.cong_doans, d.bai_ghep?.buoc_bi_de) })}
+            theoPhieu={theoPhieu}
+            chuaLuu={coDoi}
+            onMoBuoc={donHuy ? null : moBuocSo}
+            onMoKeHoach={navigate && !["nhap", "cho_bo_sung"].includes(d.trang_thai) && can("ke_hoach_vat_tu", "read")
+              ? () => roi(() => navigate("ke-hoach-vat-tu", { focusLsxMa: d.ma })) : null}
+          />
+        </div>
+      )}
 
-          {tab === "nhatky" && (
-            <section className="khsx-panel" role="tabpanel" id="khsx-panel-nhatky" aria-labelledby="khsx-tab-nhatky" tabIndex={0}>
-              <div className="khsx-spec__card">
-                <div className="khsx-spec__card-head">
-                  <div className="khsx-spec__card-icon">
-                    <Icon name="clock" size={16} />
-                  </div>
-                  <h4 className="khsx-spec__title">Nhật ký hoạt động &amp; Lịch sử thay đổi</h4>
-                </div>
-                <div className="khsx-spec__card-body">
-                  {acts === null ? (
-                    <EmptyState trangThai="dang-tai" inline nhanTai="Đang tải nhật ký…" />
-                  ) : (
-                    <Timeline
-                      emptyText="Chưa có hoạt động."
-                      items={acts.map((a) => ({
-                        title: a.tieu_de,
-                        tags: a.buoc ? [a.buoc, ...a.the] : a.the,
-                        meta: `${a.actor_name ?? "—"} · ${a.at ? ngayGio(a.at) : "—"}`,
-                        tone: a.tone ?? undefined,
-                      }))}
-                    />
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
+      {/* Luôn MOUNT, chỉ ẩn: đổi tab giữa lúc đang tải tệp thì hàng chờ vẫn chạy tiếp. */}
+      <div role="tabpanel" id="khsx-panel-dinhkem" aria-labelledby="khsx-tab-dinhkem" hidden={tab !== "dinhkem"}>
+        <div className="bi-the bi-duoi">
+          <DinhKemTep
+            items={tepDk}
+            loiNap={loiTepDk}
+            onNapLai={napTepDk}
+            canEdit={canUpdate && !donHuy}
+            lyDoKhoa={donHuy ? "Đơn đã hủy — chỉ xem và tải về, không thêm hay xoá tệp được." : null}
+            maxBytes={DINH_KEM_MAX_BYTES}
+            taiLen={taiDinhKem}
+            xoa={xoaDinhKem}
+          />
         </div>
       </div>
+
+      {tab === "nhatky" && (
+        <div role="tabpanel" id="khsx-panel-nhatky" aria-labelledby="khsx-tab-nhatky">
+          <div className="bi-the bi-duoi">
+            {acts === null ? (
+              <EmptyState trangThai="dang-tai" inline nhanTai="Đang tải nhật ký…" />
+            ) : (
+              <Timeline
+                emptyText="Chưa có hoạt động."
+                items={acts.map((a) => ({
+                  title: a.tieu_de,
+                  tags: a.buoc ? [a.buoc, ...a.the] : a.the,
+                  meta: [a.actor_name, a.at && `lúc ${ngayGio(a.at)}`].filter(Boolean).join(" "),
+                  tone: a.tone ?? undefined,
+                }))}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={!!hoi}
+        title="Bỏ các thay đổi chưa lưu?"
+        message={`${d.ma} có chỗ đã sửa mà chưa lưu.`}
+        confirmLabel="Bỏ thay đổi"
+        cancelLabel="Ở lại"
+        onConfirm={() => {
+          const lam = hoi?.lam;
+          setHoi(null);
+          hoanTac();
+          lam?.();
+        }}
+        onCancel={() => setHoi(null)}
+      />
 
       <ConfirmDialog
         open={askDelete}
@@ -1738,12 +914,10 @@ export function LsxDetailView({
           lsx={d}
           open={moTronGoi}
           onClose={() => setMoTronGoi(false)}
-          onDone={() => { setMoTronGoi(false); load(); onChanged(); }}
+          onDone={() => { setMoTronGoi(false); load(); daLam(); }}
         />
       )}
 
-      {/* Bảng tiêu chí CŨ → MỚI của băng "Tiêu chí KCS đã đổi". Mỗi câu một dòng: đang giữ có hay
-          chưa, danh mục nay có hay đã bỏ. */}
       <ConfirmDialog
         open={xemTcDoi && !!tcDoi}
         wide
@@ -1752,7 +926,7 @@ export function LsxDetailView({
         cancelLabel="Để nguyên bộ cũ"
         busy={capNhatTc}
         error={capNhatTcErr}
-        onConfirm={capNhatTieuChi}
+        onConfirm={() => void capNhatTieuChi()}
         onCancel={() => { setXemTcDoi(false); setCapNhatTcErr(null); }}
       >
         <div className="khsx-dmdoi__bang">
@@ -1792,8 +966,7 @@ export function LsxDetailView({
         </div>
       </ConfirmDialog>
 
-      {/* Bảng CŨ → MỚI. Bấm "Cập nhật theo danh mục" ở băng chỉ MỞ cái này; ghi thật là nút trong
-          đây. Người lập kế hoạch phải nhìn thấy định mức đổi từ đâu sang đâu trước khi đồng ý. */}
+      {/* Bảng CŨ → MỚI: nhìn thấy định mức đổi từ đâu sang đâu rồi mới đồng ý. */}
       <ConfirmDialog
         open={xemDmDoi && !!dmDoi}
         wide
@@ -1802,16 +975,13 @@ export function LsxDetailView({
         cancelLabel="Để nguyên số cũ"
         busy={dongBo}
         error={dongBoErr}
-        onConfirm={capNhatTheoDanhMuc}
-        onCancel={() => {
-          setXemDmDoi(false);
-          setDongBoErr(null);
-        }}
+        onConfirm={() => void capNhatTheoDanhMuc()}
+        onCancel={() => { setXemDmDoi(false); setDongBoErr(null); }}
       >
         <div className="khsx-dmdoi__bang">
           {(dmDoi?.buocs ?? []).map((b) => (
             <section key={b.buoc_id} className="khsx-dmdoi__buoc">
-              <h4>Bước {b.thu_tu} · {b.ten}</h4>
+              <h4>Bước {b.thu_tu} {b.ten}</h4>
               {b.may_canh_bao && <p className="khsx-dmdoi__note">{b.may_canh_bao}</p>}
               {(b.vat_tu_them.length > 0 || b.vat_tu_lech.length > 0) && (
                 <table className="khsx-dmdoi__tbl">
@@ -1837,16 +1007,18 @@ export function LsxDetailView({
                 </table>
               )}
               {b.vat_tu_bo.length > 0 && (
-                <p className="khsx-dmdoi__note">
-                  GIỮ NGUYÊN, không xoá: {b.vat_tu_bo.map(tenVatTu).join(" · ")} — danh mục nay
-                  không bung ra món này nữa (thường vì ô “Công thức định mức” bị bỏ trống). Muốn bỏ
-                  thì xoá tay ở tab Công đoạn.
-                </p>
+                <div className="khsx-dmdoi__note">
+                  <p>
+                    Giữ nguyên, không xoá các món dưới đây. Danh mục nay không bung ra nữa (thường vì ô
+                    “Công thức định mức” bị bỏ trống). Muốn bỏ thì xoá tay ở bảng Công đoạn.
+                  </p>
+                  {b.vat_tu_bo.map((v) => <p key={v.vat_tu_id}>{tenVatTu(v)}</p>)}
+                </div>
               )}
             </section>
           ))}
           <p className="khsx-dmdoi__foot">
-            Cập nhật KHÔNG đụng số nhân công đã sắp cho từng bước và KHÔNG xoá dòng vật tư nào.
+            Cập nhật không đụng số nhân công đã sắp cho từng bước và không xoá dòng vật tư nào.
           </p>
         </div>
       </ConfirmDialog>
@@ -1854,78 +1026,9 @@ export function LsxDetailView({
   );
 }
 
-/** Nhãn một món vật tư trên bảng cũ → mới. Mã có thì mã đứng trước — người xưởng đọc mã nhanh hơn
- *  đọc tên, mà tên món in ấn hay dài quá một dòng. */
-function tenVatTu(v: DanhMucDoiVatTu): string {
-  return [v.ma, v.ten].filter(Boolean).join(" · ") || `#${v.vat_tu_id}`;
-}
+const khongLam = () => {};
 
-/** Ô THÔNG SỐ dạng số — CHỈ HIỆN. Trước 05/09/2026 đây là ô `<input type="number">` (`KVNum`);
- *  nay quy cách ở lệnh không sửa được nữa nên bỏ hẳn ô nhập thay vì để `<input disabled>`: ô mờ
- *  đọc như "tạm thời không bấm được", còn thật ra ở màn này KHÔNG có đường sửa nào cả. Đơn vị vẫn
- *  nằm trong nhãn như cũ để lưới không đổi bố cục. */
-function KVSo({ k, v, suffix }: { k: string; v: number | undefined; suffix?: string }) {
-  return <KV k={`${k}${suffix ? ` (${suffix})` : ""}`} v={num(v ?? 0)} mono />;
-}
-
-/** Một KHỔ = một CẶP số. Ô này giữ cặp đó nguyên vẹn (`860 × 650 mm`) thay vì tách thành hai ô
- *  "…dài" / "…rộng" như trước 18/09/2026: khổ tách đôi thì mắt phải ghép lại mới đọc được, mà
- *  ghép sai thì lẫn luôn chiều. Đơn vị mm viết MỘT lần ở cuối cặp, không nhét vào nhãn — nhãn để
- *  dành gọi tên chặng ("tờ nguyên" · tên đơn vị tờ in của danh mục · "thành phẩm"). */
-function KVKho({ k, dai, rong, cao }: { k: string; dai?: number | null; rong?: number | null; cao?: number | null }) {
-  return (
-    <div className="khsx-kv khsx-kho">
-      <span className="khsx-kv__key">{k}</span>
-      <span className="khsx-kv__val khsx-num khsx-kho__val">
-        {num(dai ?? 0)}
-        {/* Dấu nhân LÀ chữ, không phải viền: tô nhạt để hai con số nổi lên trước. */}
-        <i className="khsx-kho__x">×</i>
-        {num(rong ?? 0)}
-        {/* Hộp có chiều cao: hiện cả ba số, không có cao thì giữ cặp dài × rộng như cũ. */}
-        {(cao ?? 0) > 0 ? (<><i className="khsx-kho__x">×</i>{num(cao ?? 0)}</>) : null}
-        <small className="khsx-unit">mm</small>
-      </span>
-    </div>
-  );
-}
-
-/** Số MÁY TỰ TÍNH — chỉ hiện. Trước 07/09/2026 ô này còn gánh phần "xem trước": sửa thông số thì
- *  hiện số cũ gạch ngang cạnh số mới kèm chip "tính lại". Quy cách ở lệnh nay không sửa được nữa
- *  nên chỉ còn MỘT con số, giữ nguyên class để lưới không đổi bố cục. */
-function KVSoDv({ k, v, dv }: { k: string; v: number; dv?: string }) {
-  return (
-    <div className="khsx-kv khsx-kv--deriv">
-      <span className="khsx-kv__key">{k}</span>
-      <span className="khsx-kv__val khsx-num">
-        {v.toLocaleString("vi-VN")}
-        {/* ĐƠN VỊ đi với con số, không nằm trong nhãn — nhãn để dành nói CHẶNG. Rỗng thì không
-            hiện gì: routing chưa nói tới chặng đó, bịa một chữ vào đây là quay lại lối cũ. */}
-        {dv ? <small className="khsx-unit">{dv}</small> : null}
-      </span>
-    </div>
-  );
-}
-
-function KV({
-  k,
-  v,
-  mono = false,
-  badge = false,
-}: {
-  k: string;
-  v: React.ReactNode;
-  mono?: boolean;
-  badge?: boolean;
-}) {
-  const isNil = typeof v === "string" && (v === "—" || v === "-" || v.startsWith("— "));
-  return (
-    <div className="khsx-kv">
-      <span className="khsx-kv__key">{k}</span>
-      <span
-        className={`khsx-kv__val ${mono ? "khsx-num" : ""} ${isNil ? "is-nil" : ""} ${badge && !isNil ? "is-badge" : ""}`}
-      >
-        {v}
-      </span>
-    </div>
-  );
+/** Nhãn một món vật tư trên bảng cũ → mới: mã đứng trước, người xưởng đọc mã nhanh hơn đọc tên. */
+function tenVatTu(v: DanhMucDoiVatTu) {
+  return <>{v.ma && <span className="khsx-muted">{v.ma} </span>}{v.ten ?? (v.ma ? "" : `#${v.vat_tu_id}`)}</>;
 }

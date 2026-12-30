@@ -187,7 +187,7 @@ def test_huy_phieu_chi_khoan_quay_lai_va_chan_huy_hoa_don(client):
     _thu(client, h, inv)
     pc = client.post(URL_PC, headers=h, json=_phieu(
         "chiet_khau", [{"sales_invoice_id": inv["id"], "amount": 1_000_000}])).json()
-    r = client.post(f"/api/accounting/sales-invoices/{inv['id']}/cancel", headers=h,
+    r = client.post(f"/api/hoa-don-ban/{inv['id']}/huy", headers=h,
                     json={"reason": "Ghi nhầm"})
     assert r.status_code == 409, r.text
     assert "phiếu chi chiết khấu/kê" in r.text

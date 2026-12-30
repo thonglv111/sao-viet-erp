@@ -19,6 +19,7 @@ import {
   type StockRequestStatus,
   type TonKhoaRow,
 } from "../api/client";
+import { lsxGhepApi } from "../api/lsxGhep";
 import { KhungKho } from "../components/kho-giay/KhungKho";
 import { nhanKho } from "../components/kho-giay/tienIchKho";
 import { useHep } from "../lib/useHep";
@@ -32,7 +33,7 @@ import "./mua-hang/phieu-mua-hang/components/don-form-a.css";
 import { InboxRequestDrawer, VoucherDrawer } from "./KhoYeuCauPage";
 import { NguonA, TienDoA, canLucCua } from "./khoNganA";
 import { useAuth } from "../auth/useAuth";
-import { useCan } from "../auth/permissions";
+import { useCan, useDuocHoiTon } from "../auth/permissions";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icons";
 import { DonViChonTheoHang, MaterialCombobox } from "../components/MaterialCombobox";
@@ -293,7 +294,7 @@ export function KhoDeNghiPage({
       <section className="lds-loc">
         <LocNhanhTrangThai muc={muc} dang={tab} onChon={(k) => setTab(k as TabId)} />
         <div className="lds-loc__thanh tl-thanh" role="search">
-          <OTim value={q} onChange={setQ} placeholder="Tìm mã yêu cầu, vật tư" ariaLabel="Tìm yêu cầu nhập xuất" />
+          <OTim value={q} onChange={setQ} placeholder="Tìm mã yêu cầu, số phiếu, đơn bán" ariaLabel="Tìm yêu cầu nhập xuất" />
           <ThanhLoc
             ky={locMan.ky}
             moc={MOC_YEU_CAU_KHO}
@@ -475,7 +476,7 @@ const COT_YC: CotYC[] = [
   { key: "ngay", label: "Ngày tạo", w: 104 },
   { key: "loai", label: "Loại", w: 104 },
   { key: "vattu", label: "Vật tư", w: 250 },
-  { key: "nguon", label: "Nguồn", w: 180 },
+  { key: "nguon", label: "Nguồn", w: 270 },
   { key: "tiendo", label: "Tiến độ", w: 170 },
   { key: "can", label: "Cần lúc", w: 140 },
   { key: "tt", label: "Trạng thái", w: 150 },
@@ -587,7 +588,7 @@ function lenhNhan(l: { lsx_id?: number | null; bai_ghep_id?: number | null;
  *  drawer là kéo cả bảng về chỉ để đổ vào một thẻ chọn không ai cuộn hết — nên ô này gõ tới đâu
  *  hỏi tới đó, `size: 20`.
  *
- *  Bài ghép vẫn lấy trọn (bảng nhỏ) rồi lọc tại chỗ, nhưng hiện CHUNG một danh sách: người dùng
+ *  Bài ghép lấy từ danh sách Lệnh sản xuất, hiện CHUNG một danh sách với lệnh: người dùng
  *  chỉ nghĩ "xin cho lệnh nào", không quan tâm nó là lệnh lẻ hay bài ghép. */
 function LenhChon({
   token,
@@ -620,26 +621,20 @@ function LenhChon({
     let huy = false;
     const t = setTimeout(() => {
       const tim = text.trim();
+      // Hai nguồn hỏng riêng: không tra được bài thì lệnh vẫn hiện, và ngược lại. Không tra được gì cũng
+      // KHÔNG được chặn việc lập yêu cầu, ô này vốn bỏ trống được.
       void Promise.all([
-        api.lsx.list(token, { q: tim || undefined, size: 20 }),
-        api.baiGhep2.list(token),
-      ])
-        .then(([ls, bg]) => {
-          if (huy) return;
-          const loc = tim.toLowerCase();
-          setOpts([
-            ...ls.items.map((l) => ({ kind: "lsx" as const, id: l.id, ma: l.ma, ten: l.ten })),
-            ...bg.items
-              .filter((b) => !loc || b.ma.toLowerCase().includes(loc))
-              .slice(0, 20)
-              .map((b) => ({ kind: "bai_ghep" as const, id: b.id, ma: b.ma, ten: "" })),
-          ]);
-          setActive(0);
-        })
-        // Không tra được lệnh KHÔNG được chặn việc lập yêu cầu — ô này vốn bỏ trống được.
-        .catch(() => {
-          if (!huy) setOpts([]);
-        });
+        api.lsx.list(token, { q: tim || undefined, size: 20 }).then((r) => r.items).catch(() => []),
+        lsxGhepApi.danhSach(token, "lenh", { q: tim || undefined, size: 50 })
+          .then((r) => r.dong.filter((x) => x.loai === "bai").slice(0, 20)).catch(() => []),
+      ]).then(([lenh, bai]) => {
+        if (huy) return;
+        setOpts([
+          ...lenh.map((l) => ({ kind: "lsx" as const, id: l.id, ma: l.ma, ten: l.ten })),
+          ...bai.map((b) => ({ kind: "bai_ghep" as const, id: b.id, ma: b.ma, ten: "" })),
+        ]);
+        setActive(0);
+      });
     }, 200);
     return () => {
       huy = true;
@@ -1169,11 +1164,13 @@ export function TaoYeuCauP2({
   const [dirty, setDirty] = useState(false);
   // Tồn toàn xưởng theo khoá dạng + khổ, nạp một lần mỗi mã. `null` = không có quyền xem tồn ⇒ ẩn cột.
   const [ton, setTon] = useState<Record<string, TonKhoaRow[] | null>>({});
+  const duocHoiTon = useDuocHoiTon(token);
   const khoaHang = [...new Set(lines.filter((l) => l.hang_loai && l.hang_id).map((l) => `${l.hang_loai}:${l.hang_id}`))];
   useEffect(() => {
     for (const k of khoaHang) {
-      if (k in ton) continue;
+      if (k in ton && !(duocHoiTon && ton[k] === null)) continue; // quyền tới muộn (nạp xong danh sách kho) thì hỏi lại
       const [hl, id] = k.split(":");
+      if (!duocHoiTon) { setTon((c) => ({ ...c, [k]: null })); continue; }
       setTon((c) => ({ ...c, [k]: [] }));
       api.kho.phieu
         .tonKhoa(token, hl as HangLoai, Number(id))
@@ -1181,7 +1178,7 @@ export function TaoYeuCauP2({
         .catch(() => setTon((c) => ({ ...c, [k]: null })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, khoaHang.join("|")]);
+  }, [token, khoaHang.join("|"), duocHoiTon]);
   // Nhập lại vật tư thừa (mở từ công việc, chiều NHAP) không có cột Tồn — mockup #vat-tu chỉ 3 cột.
   const coTon = !Object.values(ton).some((v) => v === null) && !(cv && loai === "NHAP");
   const coNen = !!cv?.cotNen;

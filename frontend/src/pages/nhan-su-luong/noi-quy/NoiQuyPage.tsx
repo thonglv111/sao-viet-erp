@@ -303,7 +303,9 @@ export function NoiQuyPage() {
                 title={query || khoaLoc !== "{}" ? "Chưa có tài liệu nào khớp" : "Chưa có tài liệu nội quy"}
                 sub={query || khoaLoc !== "{}"
                   ? "Thử rút gọn từ khoá tìm hoặc bỏ bớt bộ lọc."
-                  : "Bấm “Thêm tài liệu” để tải nội quy đầu tiên lên."}
+                  : canCreate
+                    ? "Bấm “Thêm tài liệu” để tải nội quy đầu tiên lên."
+                    : "Công ty chưa đăng tài liệu nào."}
               />
             )}
             {!loading && !listError && rows.map((row) => (

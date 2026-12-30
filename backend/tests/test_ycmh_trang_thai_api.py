@@ -16,6 +16,7 @@ from app.models.role import SCOPE_ALL
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.che_do_cu import dung_lai_luong
 
 
 def _headers(client) -> dict[str, str]:
@@ -68,6 +69,7 @@ def _h_duyet() -> dict[str, str]:
             )
             u = users.create(username="ycmh-approver", name="GD", password_hash=hash_password("x"))
             users.set_assignment(u, department_id=bgd.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return {"Authorization": f"Bearer {create_access_token(str(u.id))}"}
     finally:
         db.close()
@@ -75,6 +77,7 @@ def _h_duyet() -> dict[str, str]:
 
 def _yeu_cau_hai_dong(client, headers) -> tuple[dict, dict, dict]:
     """YCMH 2 dòng, mỗi dòng một NCC ⇒ tách thành 2 phiếu qua đường tạo cả mẻ."""
+    _h_duyet()  # người duyệt phải có trong luồng TRƯỚC khi đơn được gửi
     ncc_a = _supplier(client, headers, name="NCC Giay YCMH", item="Giấy Duplex")
     ncc_b = _supplier(client, headers, name="NCC Keo YCMH", item="Băng keo", unit="cuộn")
     src = client.post(

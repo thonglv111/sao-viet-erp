@@ -77,10 +77,10 @@
 % Ảnh rộng hết dòng.
 \newcommand{\rong}[2][\linewidth]{\par\noindent\begin{center}\khung{#1}{#2}\end{center}\vspace{-0.6em}}
 % Liên kết sang một mục của tài liệu Việc của tổ (đích là tên \label bên đó, nhờ destlabel).
-\newcommand{\viecto}{../huong-dan-viec-cua-to/huong-dan-viec-cua-to-va-kcs.pdf}
+\newcommand{\viecto}{../huong-dan-viec-cua-to/huong-dan-viec-cua-to.pdf}
 \definecolor{lienket}{HTML}{1E40AF}
 \newcommand{\vtn}[2]{\href{\viecto\##1}{\textcolor{lienket}{#2}}}
-\newcommand{\vt}[2]{\textit{Hướng dẫn Việc của tổ và KCS}, mục \vtn{#1}{#2}}
+\newcommand{\vt}[2]{\textit{Hướng dẫn Việc của tổ}, mục \vtn{#1}{#2}}
 
 \begin{document}
 
@@ -88,8 +88,8 @@
 \thispagestyle{empty}
 {\tieude\small\color{xamchu} ERP Sao Việt Nhật}\par\vspace{3pt}
 {\tieude\fontsize{22}{26}\selectfont Hướng dẫn cấu hình hệ thống}\par\vspace{4pt}
-{\small Phòng ban, phân quyền, tài khoản, danh mục dùng chung và danh mục của từng phòng}\par\vspace{2pt}
-{\small\color{xamchu} Cập nhật 04/11/2026}\par\vspace{6pt}
+{\small Phòng ban, phân quyền, tài khoản, danh mục, quy trình duyệt, Hộp thư và Công việc}\par\vspace{2pt}
+{\small\color{xamchu} Cập nhật 28/12/2026}\par\vspace{6pt}
 \noindent{\color{black!25}\rule{\linewidth}{0.4pt}}\par\vspace{4pt}
 
 Tài liệu này gom mọi việc khai báo ban đầu của phần mềm vào một chỗ. Người làm là quản trị phần mềm và người
@@ -120,14 +120,15 @@ Các chương sau đi đúng thứ tự này:
 \item Vai trò và ma trận quyền của từng phòng (chương \ref{phan-quyen}).
 \item Nhân sự (chương \ref{nhan-su}): chấm công (điểm chấm công, ca làm, ngày lễ), loại nghỉ phép, cấu hình
 lương; rồi thêm nhân viên, cấp tài khoản, gán vai, khai mức lương từng người.
+\item Quy trình duyệt (chương \ref{quy-trinh-duyet}), sau khi đã có phòng, vai và tài khoản.
 \item Danh mục dùng chung (chương \ref{danh-muc}): Đơn vị \& quy đổi, Thiết bị \& Máy móc, Giấy, Vật tư khác,
 cuối cùng là Công đoạn.
 \item Kinh doanh (chương \ref{kinh-doanh}): khách hàng, rồi lập thử một phiếu tính giá mẫu so với giá tính tay.
-\item Kho, KCS, thu chi (chương \ref{danh-muc-phong}): khai trước khi bắt đầu dùng phân hệ đó.
+\item Kho, thu chi (chương \ref{danh-muc-phong}): khai trước khi bắt đầu dùng phân hệ đó.
 \end{enumerate}
 
-Mũi tên trong sơ đồ nghĩa là ô đầu phải có trước thì ô sau mới chọn được. Ví dụ Tiêu chí KCS khai theo từng
-công đoạn nên cần Công đoạn trước.
+Mũi tên trong sơ đồ nghĩa là ô đầu phải có trước thì ô sau mới chọn được. Ví dụ công đoạn chọn
+máy chạy được nên cần Máy trước.
 
 Bốn danh mục không nằm trong sơ đồ vì không chặn bước nào. Thành phẩm tự sinh khi chốt đơn hàng bán. Khuôn \& phim: phiếu
 tính giá cho chọn khuôn có sẵn của khách và gõ phí các khuôn làm mới, bước lệnh sản xuất lấy lại danh sách đó. Khai báo kho: kho thành phẩm có sẵn, các
@@ -213,10 +214,15 @@ cách đọc và cách gán quyền, dùng chung cho mọi module. Quyền riên
 Quyền gắn vào \emph{vai trò}, mỗi vai thuộc một phòng. Một người dùng được màn nào phải đủ ba thứ: phòng có vai
 đó, vai đó bật quyền trên ma trận, và tài khoản của người đó đã được gán vai.
 
+Ma trận không quyết ai duyệt. Ai duyệt từng loại đơn là do \oo{Quy trình duyệt} đặt (chương \ref{quy-trinh-duyet}).
+Các ô tên \oo{Quản lý \dots} chỉ cho xem và làm việc quản lý như khai hộ, thu hồi, không cho quyền duyệt. Người được
+giao duyệt mà không có ô thì duyệt ở \oo{Công việc} và \oo{Hộp thư}.
+
 \subsection{Mở ma trận quyền}\label{phan-quyen-ma-tran}
 
 \begin{boicanh}
-Mỗi phòng tự có danh sách vai của mình. Ví dụ Phòng Kinh Doanh có ba vai: Trợ lý kinh doanh, sale và Trưởng
+Mỗi phòng tự có danh sách vai của mình. Bản cài mới chỉ có sẵn vai của Ban giám đốc, các vai còn lại quản trị
+tự lập. Ảnh trong tài liệu là công ty đã lập ở Phòng Kinh Doanh ba vai: Trợ lý kinh doanh, sale và Trưởng
 phòng kinh doanh. Làm mục này khi phòng mới lập, khi cần thêm vai, hoặc khi muốn mở thêm hay thu bớt quyền
 của một vai. Sửa ma trận là sửa cho mọi người đang giữ vai đó.
 \end{boicanh}
@@ -240,7 +246,7 @@ Cần vai gần giống vai có sẵn thì bấm \oo{Nhân bản vai trò} rồi
 
 \begin{boicanh}
 Mỗi dòng của ma trận là một màn trên thanh bên, dòng nào cũng có cùng một bộ ô. Đọc hiểu một dòng là đọc được
-cả ma trận. Ví dụ dưới là dòng Tính giá của vai Trợ lý kinh doanh.
+cả ma trận. Ví dụ dưới là dòng Tính giá của vai sale.
 \end{boicanh}
 
 \rong{21-dong-quyen.png}
@@ -248,11 +254,18 @@ cả ma trận. Ví dụ dưới là dòng Tính giá của vai Trợ lý kinh d
 \begin{enumerate}[leftmargin=2.2em,labelsep=0.5em,itemsep=2pt]
 \item[\so{1}] Ô tick: bật hay tắt cả màn với vai này.
 \item[\so{2}] \oo{Xem}: mở màn và xem dữ liệu. Tắt Xem thì Thao tác cũng tắt theo.
-\item[\so{3}] \oo{Thao tác}: thêm, sửa, xoá. Bật Thao tác thì Xem tự bật theo.
+\item[\so{3}] \oo{Thao tác}: thêm, sửa, xoá. Bật Thao tác thì Xem tự bật theo. Công tắc này có ba kiểu: tắt, bật
+một phần (nút nằm giữa) và bật đủ. Bật một phần là vai mới có vài việc trong số đó; rê chuột vào thấy đang có gì, thiếu
+gì, ví dụ \q{Đang có: Thêm. Thiếu: Sửa}. Ở kiểu này bấm một lần là bật đủ, bấm lần nữa là tắt hết.
 \item[\so{4}] \oo{Phạm vi}: thấy dữ liệu của ai, giải thích ở mục \ref{phan-quyen-pham-vi}.
 \item[\so{5}] Chip \oo{N/M chi tiết}: bấm để mở quyền chi tiết. Màn không có quyền chi tiết thì không có chip.
-\item[\so{6}] Quyền chi tiết. Ở Tính giá là \oo{Xem chi tiết giá vốn}: tắt thì chỉ thấy giá vốn tổng.
+\item[\so{6}] Quyền chi tiết. Ở Tính giá là hai ô \oo{Xem tổng giá vốn} và \oo{Xem chi tiết giá vốn}, giải thích ở mục
+\ref{kinh-doanh-quyen}.
 \end{enumerate}
+
+\rong[0.86\linewidth]{21c-ba-kieu-cong-tac.png}
+
+Ba kiểu của công tắc \oo{Thao tác}: \so{1} bật đủ, \so{2} tắt, \so{3} bật một phần.
 
 Sáu màn luôn bật Xem, không tắt được: Nội quy, Hồ sơ của tôi, Chấm công, Nghỉ phép, Tăng ca, Lương.
 
@@ -273,6 +286,19 @@ khách. Cấu hình đang dùng ở Phòng Kinh Doanh:
 
 Khách nào cũng phải có \oo{NV phụ trách}. Khách bỏ trống ô này thì chỉ người để \oo{Tất cả} mới thấy.
 
+\Needspace*{12\baselineskip}
+\subsection{Vai này đang duyệt}\label{phan-quyen-dang-duyet}
+
+Cuối trang vai có khối \oo{Vai này đang duyệt}, liệt kê từng loại đơn và bước mà luồng duyệt gọi tên vai này. Khối
+này chỉ để đọc, không có ô tích. Muốn đổi ai duyệt thì sửa luồng ở \duong{Quy trình duyệt}: người xem được màn đó bấm
+vào một dòng là mở đúng luồng.
+
+\begin{itemize}
+\item \q{Vai này chưa duyệt bước nào.}: không luồng nào gọi tên vai.
+\item \q{Chưa tính các bước do trưởng đơn vị của người gửi duyệt.}: có luồng giao cho trưởng đơn vị của người gửi.
+Người giữ vai này mà là trưởng đơn vị thì vẫn duyệt các đơn đó, dù khối không liệt kê.
+\end{itemize}
+
 \subsection{Nhóm dùng chung}\label{phan-quyen-nhom}
 
 Chỉ cần khi muốn một người thấy khách của vài sale chứ không phải cả phòng. Người để \oo{Của tôi} thấy thêm
@@ -291,7 +317,7 @@ phòng Hành chính nhân sự hoặc quản trị phần mềm.
 \subsection{Quyền của màn Hồ sơ nhân sự}\label{nhan-su-quyen}
 
 Mở ma trận như mục \ref{phan-quyen-ma-tran}. Quyền của các màn Chấm công, Nghỉ phép, Lương nằm ở đầu mục khai
-màn đó bên dưới. Dòng \oo{Hồ sơ nhân sự} có mười quyền chi tiết. Phạm vi của màn này chỉ có \oo{Cả phòng} và \oo{Tất cả}.
+màn đó bên dưới. Dòng \oo{Hồ sơ nhân sự} có chín quyền chi tiết. Phạm vi của màn này chỉ có \oo{Cả phòng} và \oo{Tất cả}.
 
 \rong[0.86\linewidth]{31-quyen-nhan-su.png}
 
@@ -300,7 +326,6 @@ màn đó bên dưới. Dòng \oo{Hồ sơ nhân sự} có mười quyền chi t
 \item \oo{Sửa lương \& BHXH}: bật ô này thì \oo{Xem lương \& BHXH} tự bật theo. Tắt xem lương thì ô này tắt theo.
 \item \oo{Đổi trạng thái nhân viên}: lên chính thức, tạm nghỉ, đình chỉ, nghỉ việc.
 \item \oo{Điều chuyển \& đổi chức danh}: chuyển người sang phòng, tổ khác.
-\item \oo{Duyệt yêu cầu cập nhật}: duyệt đề nghị sửa thông tin nhân viên gửi từ \oo{Hồ sơ của tôi}.
 \item \oo{Xuất Excel danh sách}: cột lương chỉ có khi được xem lương.
 \item \oo{Đặt lại mật khẩu}, \oo{Khóa / Mở tài khoản}, \oo{Thu hồi phiên}, \oo{Gán vai trò}: bốn việc trên tài
 khoản đăng nhập, xem mục \ref{phan-quyen-tai-khoan}.
@@ -324,10 +349,14 @@ mình). Việc cấu hình nằm ở ba quyền chi tiết:
 \item \oo{Điểm chấm công}, \oo{Khai ca}, \oo{Lịch \& Ngày lễ}: mỗi quyền mở đúng một tab cùng tên. Muốn thêm,
 sửa thì phạm vi của dòng phải là \oo{Tất cả}.
 \item \oo{Bảng công tháng}, \oo{Xem Nhật ký chấm công}: xem công và từng lượt chấm của người khác.
-\item Các quyền duyệt phiếu đi muộn, về sớm, nghỉ nửa buổi, \oo{Duyệt yêu cầu chỉnh công}, \oo{Chấm bù / sửa công},
-\oo{Chốt kỳ công / Mở lại kỳ}: việc hằng tháng của người quản lý công, không phải cấu hình.
-\item \oo{Duyệt máy chấm công}: mở tab \oo{Máy chấm công}, duyệt và thu hồi máy chấm công của nhân viên
+\item \oo{Quản lý phiếu đi muộn, về sớm}, \oo{Xem yêu cầu chỉnh công}, \oo{Chấm bù / sửa công},
+\oo{Chốt kỳ công / Mở lại kỳ}: việc hằng tháng của người quản lý công, không phải cấu hình. Hai ô đầu mở tab để xem
+(ô đi muộn còn cho khai hộ), không cho quyền duyệt.
+\item \oo{Quản lý máy chấm công}: mở tab \oo{Máy chấm công}, xem và thu hồi máy chấm công của nhân viên
 (mục \ref{nhan-su-may-cham-cong}).
+\item \oo{Xem ảnh chấm công, thu hồi ngày công}: xem ảnh khuôn mặt lúc chấm của người khác trong phạm vi và thu hồi ngày công
+chấm sai (mục \ref{nhan-su-anh-cham-cong}). Lúc đầu không vai nào có quyền này, phải tự bật, và bật kèm \oo{Xem Nhật ký
+chấm công} thì người đó mới có chỗ mở ảnh.
 \end{itemize}
 
 \canh{0.42}{3d-diem-them.png}{%
@@ -433,16 +462,18 @@ lần chấm đầu không được tự nhận, yêu cầu được gửi để
 
 \rong[0.9\linewidth]{3d-may-cham-cong.png}
 
-Người có quyền \oo{Duyệt máy chấm công} thấy tab \oo{Máy chấm công}, số trên tab là số máy đang chờ. Chip
+Người có ô \oo{Quản lý máy chấm công} thấy tab \oo{Máy chấm công}, số trên tab là số máy đang chờ. Chip
 \oo{Chờ duyệt} có hai biểu tượng nhỏ ở cột \oo{Xử lý}: dấu tích xanh là \oo{Duyệt}, dấu X đỏ là \oo{Từ chối}
-(rê chuột lên để thấy tên; trên điện thoại vẫn là nút chữ). Từ chối phải ghi lý do, nhân viên nhận được ngay. Tick nhiều
+(rê chuột lên để thấy tên; trên điện thoại vẫn là nút chữ).
+Hai nút này chỉ hiện ở dòng đang chờ chính người xem duyệt. Từ chối phải ghi lý do, nhân viên nhận được ngay. Tick nhiều
 dòng để duyệt một lượt. Duyệt máy mới thì máy cũ của người đó tự thôi dùng. Yêu cầu nghi trùng điện thoại có
 dòng chữ cam \oo{Có thể cùng một điện thoại với máy chấm công của} kèm tên người kia, xem kỹ trước khi duyệt.
 Chip \oo{Đang dùng} cũng hiện dòng cam này khi máy đang dùng trùng với máy của người khác; dòng cam chỉ để cảnh báo,
 không chặn lượt chấm của máy đã duyệt. Máy cài app ghi \oo{App trên Android} hoặc \oo{App trên iPhone} ở cột
 \oo{Máy}, kèm một thẻ nhỏ ghi phiên bản app.
 Chip \oo{Đang dùng} có biểu tượng \oo{Thu hồi} (mũi tên vòng màu đỏ), dùng khi nhân viên mất máy hoặc nghỉ việc. Máy tự nhận ở lần chấm đầu
-ghi \oo{Tự nhận ở lần chấm đầu} ở cột người duyệt.
+ghi \oo{Tự nhận ở lần chấm đầu} ở cột người duyệt. Hộp thu hồi có ô ghi lý do, không bắt buộc. Nhân viên nhận tin
+\q{Máy chấm công của bạn đã bị thu hồi} ở \oo{Hộp thư}, có ghi lý do thì tin kèm lý do.
 
 Nhân viên xoá dữ liệu trình duyệt hay đổi điện thoại thì lần chấm sau tự gửi yêu cầu, chờ duyệt xong mới chấm
 được. Máy bị thu hồi thì khác: người đó không còn máy chấm công, nên lần chấm tiếp theo tự nhận máy đang bấm như
@@ -476,7 +507,7 @@ Phần mềm không nêu tên người kia. Trường hợp báo oan, ví dụ n
 thoại của đồng nghiệp nên trùng vân tay, thì chỉ cần cài app và chấm trong app: app nhận theo mã điện thoại riêng của
 máy đó nên chấm được.
 
-\paragraph{Bản app.} Người có quyền \oo{Duyệt máy chấm công} thấy nút \oo{Bản app} ở thanh công cụ của tab
+\paragraph{Bản app.} Người có ô \oo{Quản lý máy chấm công} thấy nút \oo{Bản app} ở thanh công cụ của tab
 \oo{Máy chấm công}. Hộp này chỉ để xem, không có ô nào để nhập và chân hộp chỉ có nút \oo{Đóng}. Bản Android do hệ
 thống tự làm: mỗi lần triển khai lên bản thử (staging) mà phần app có đổi thì tự ra bản mới (số phiên bản tự tăng) và
 tự nạp vào hộp này, không ai phải tải tệp hay gõ số phiên bản. Phần app không đổi thì giữ nguyên bản cũ. App cài từ bản
@@ -511,6 +542,100 @@ iPhone: bấm \oo{Cài TestFlight} nếu máy chưa có, sau đó bấm \oo{Mở
 Mở app, đăng nhập bằng tài khoản của bạn như thường. Lần chấm đầu trong app, điện thoại tự thành máy chấm công của bạn.}
 
 \Needspace*{18\baselineskip}
+\subsection{Chấm công kèm ảnh khuôn mặt}\label{nhan-su-anh-cham-cong}
+
+\begin{boicanh}
+Máy chấm công khoá được điện thoại, nhưng người vắng vẫn có thể đưa điện thoại cho đồng nghiệp bấm giúp. Mỗi lượt
+\oo{Vào}, \oo{Ra} vì vậy kèm một ảnh khuôn mặt. Phần mềm so ảnh với khuôn mặt đã đăng ký rồi gắn nhãn cho lượt đáng
+ngờ. Nhãn không chặn chấm công, không chặn chốt công: người của phòng nhân sự xem ảnh rồi quyết định.
+\end{boicanh}
+
+Không phải khai gì trước. Chỉ cần bật quyền \oo{Xem ảnh chấm công, thu hồi ngày công} cho người xem ảnh
+(mục \ref{nhan-su-cham-cong}). Ảnh chấm đầu tiên rõ mặt của mỗi người tự thành ảnh đăng ký.
+
+\paragraph{Nhân viên chấm công.} Bấm nút chấm thì màn chụp mở ra. Lần đầu, trình duyệt hỏi quyền dùng camera, nhân viên
+bấm cho phép.
+
+\par\noindent
+\begin{minipage}[t]{0.25\linewidth}\vspace{0pt}\khung{\linewidth}{3e-chup.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.25\linewidth}\vspace{0pt}\khung{\linewidth}{3e-chup-xong.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.45\linewidth}\vspace{0pt}\setlength{\parskip}{0.5em}%
+Đưa mặt vào vòng tròn. Dòng chữ phía trên nhắc cách sửa: \q{Đưa mặt vào giữa khung}, \q{Lại gần hơn}, \q{Tối quá, ra chỗ
+sáng hơn}, \q{Giữ yên máy}. Hiện \q{Đã rõ mặt} thì bấm \oo{Chụp}. Máy không tự chụp.
+
+Chụp xong, phần mềm so ngay và báo \q{Đúng là bạn} hoặc \q{Chưa khớp khuôn mặt đã đăng ký}. Lời báo chỉ để nhắc, vẫn
+chấm được. Ảnh chưa ưng thì bấm \oo{Chụp lại}, xong thì bấm \oo{Chấm công}.
+
+Bấm \oo{Đóng} trước khi bấm \oo{Chấm công} thì không có lượt chấm nào và ảnh không được lưu.\end{minipage}\par\medskip
+
+Camera không mở được thì màn chụp có hai nút: \oo{Thử lại camera} và \oo{Chấm công không ảnh}. Chấm không ảnh vẫn được
+tính công, lượt đó mang nhãn \oo{Không có ảnh}.
+
+\Needspace*{14\baselineskip}
+\paragraph{Xem lượt chấm ở Nhật ký.} \duong{Nhân sự \& Lương > Chấm công}, tab \oo{Nhật ký chấm công}. Mỗi người mỗi
+ngày là một dòng, có giờ và ảnh lúc vào, lúc ra.
+
+\rong[0.9\linewidth]{3e-nhat-ky.png}
+
+\so{1} Hàng lối tắt: bấm một nhãn để chỉ còn những ngày có nhãn đó, số bên cạnh là số ngày. Kỳ và bộ lọc phía trên vẫn áp
+dụng. \so{2} Bấm một dòng để mở ảnh lớn.
+
+\begin{itemize}
+\item \oo{Không đúng mặt}: mặt trong ảnh khác ảnh đăng ký. Giống một nhân viên khác thì nhãn ghi luôn tên, ví dụ
+\q{Không đúng mặt, giống Phan Hữu Lộc}.
+\item \oo{Nghi mặt giả}: có vẻ là ảnh in hoặc màn hình điện thoại giơ trước camera. Máy có thể nghi oan, nhất là chỗ thiếu
+sáng, nên luôn mở ảnh ra xem trước khi thu hồi.
+\item \oo{Không rõ mặt}: tối, mờ, quay đi hoặc đứng quá xa.
+\item \oo{Không có ảnh}: camera không mở được hoặc ảnh không gửi lên được.
+\item \oo{Đã thu hồi}: ngày công đã bị thu hồi.
+\end{itemize}
+
+Máy không chắc thì không gắn nhãn. Lượt chấm bù và lượt sinh từ yêu cầu chỉnh công không cần ảnh.
+
+\Needspace*{14\baselineskip}
+\rong[0.72\linewidth]{3e-mot-ngay.png}
+
+\so{1} \oo{Ảnh đăng ký} đứng cạnh ảnh từng lượt để so bằng mắt. \so{2} Nhãn của lượt. \so{3} \oo{Dùng làm ảnh đăng ký}:
+lấy ảnh của lượt này thay ảnh đăng ký cũ, dùng khi ảnh cũ xấu hoặc người đó đã khác nhiều. Các lượt còn ảnh được so
+lại theo ảnh mới. \so{4} \oo{Xem cả tháng}: mở ảnh của người này theo từng ngày. \so{5} \oo{Thu hồi} ngày công. Hai mũi
+tên ở hai bên, hoặc phím mũi tên trái phải, chuyển sang dòng trước và dòng sau.
+
+\Needspace*{14\baselineskip}
+\paragraph{Thu hồi ngày công.} Dùng khi xem ảnh thấy đúng là người khác chấm hộ.
+
+\canh{0.5}{3e-thu-hoi.png}{%
+Bấm \oo{Thu hồi}, ghi lý do hoặc bấm một câu có sẵn: \oo{Người khác chấm hộ}, \oo{Ảnh không phải nhân viên}. Lý do bắt
+buộc. Bấm \oo{Xác nhận thu hồi}.
+
+Cả ngày đó tính là không chấm công, ở bảng công, tăng ca và lương. Nhân viên nhận tin ngay ở \oo{Hộp thư} kèm lý do, thấy
+sai thì gửi yêu cầu chỉnh công.
+
+Thu hồi nhầm thì mở lại ngày đó, bấm \oo{Khôi phục}. Kỳ công đã chốt thì phải \oo{Mở lại kỳ} trước, cả khi thu hồi lẫn
+khôi phục.}
+
+\Needspace*{14\baselineskip}
+\paragraph{Xem ảnh cả tháng của một người.} Mở từ nút \oo{Xem cả tháng}. Chọn nhân viên và tháng ở trên cùng, tích
+\oo{Chỉ ngày có nhãn} để bỏ qua những ngày bình thường. Cột trái là từng ngày, bấm vào thì bên phải hiện ảnh đăng ký
+cạnh ảnh lúc vào và lúc ra. Nút \oo{Thu hồi ngày công} ở đây giống nút \oo{Thu hồi} ở trên. Bấm \oo{Quay lại nhật ký}
+để về danh sách.
+
+\rong[0.85\linewidth]{3e-theo-nguoi.png}
+
+\Needspace*{14\baselineskip}
+\paragraph{Ảnh đăng ký trong hồ sơ.} \duong{Nhân sự \& Lương > Hồ sơ nhân sự}, mở nhân viên, tab \oo{Khuôn mặt}. Tab chỉ
+hiện với người có quyền xem ảnh chấm công.
+
+\rong[0.8\linewidth]{3e-ho-so.png}
+
+\oo{Đổi ảnh} mở danh sách các lượt chấm còn ảnh của người đó để chọn một ảnh khác. Muốn đổi được thì phải có thêm quyền
+\oo{Xem Nhật ký chấm công}. \oo{Gỡ} xoá khuôn mặt đã đăng ký, lần chấm rõ mặt kế tiếp tự đăng ký lại. Hai nút này cũng
+dùng khi lần chấm đầu tiên lại do người khác chấm hộ, khiến ảnh đăng ký là mặt người đó.
+
+\paragraph{Ảnh giữ bao lâu.} Ảnh khớp mặt giữ 45 ngày. Ảnh mang nhãn \oo{Không đúng mặt}, \oo{Nghi mặt giả}, \oo{Không rõ
+mặt} và ảnh của ngày bị thu hồi giữ 12 tháng. Nhân viên nghỉ việc thì ảnh đăng ký bị xoá. Hết hạn chỉ mất ảnh, giờ chấm
+và công giữ nguyên. Người không có quyền xem ảnh chỉ xem được ảnh của chính mình.
+
+\Needspace*{18\baselineskip}
 \subsection{Loại nghỉ phép}\label{nhan-su-nghi-phep}
 
 \begin{boicanh}
@@ -520,8 +645,9 @@ Nhân viên xin nghỉ phải chọn một loại nghỉ. Loại nghỉ quyết 
 
 \rong[0.86\linewidth]{3d-quyen-nghi-phep.png}
 
-Dòng \oo{Nghỉ phép}: \oo{Quản danh mục loại nghỉ} mới được thêm, sửa loại nghỉ. \oo{Duyệt đơn nghỉ phép} để
-duyệt đơn người khác. \oo{Huỷ đơn nghỉ của mình} nên bật cho mọi nhân viên.
+Dòng \oo{Nghỉ phép}: \oo{Quản danh mục loại nghỉ} mới được thêm, sửa loại nghỉ. \oo{Quản lý đơn nghỉ} mở tab
+\oo{Tất cả đơn}, \oo{Lịch nghỉ} và cho hủy đơn đã duyệt của người khác. \oo{Hủy đơn nghỉ của mình} nên bật cho mọi
+nhân viên. Dòng \oo{Tăng ca} có ô \oo{Quản lý tăng ca}: xem phiếu của người khác, lập hộ, hủy phiếu đã duyệt.
 
 \canh{0.45}{3d-loai-nghi.png}{%
 \duong{Nhân sự \& Lương > Nghỉ phép}, tab \oo{Loại nghỉ}, bấm \oo{Thêm loại nghỉ mới}.
@@ -549,7 +675,7 @@ bảo hiểm, thuế. Khai một lần, tháng nào cũng dùng. Mức lương c
 
 Dòng \oo{Lương}: \oo{Xem cấu hình lương} để xem, bật thêm \oo{Thao tác} để sửa. \oo{Lương nhân viên} mở tab
 mức lương từng người, muốn sửa cũng phải kèm \oo{Thao tác}. Các quyền còn lại (\oo{Bảng lương tháng}, \oo{Chốt
-bảng lương / Mở lại kỳ}, \oo{Đánh dấu đã chi lương}, \oo{Duyệt tạm ứng}, \oo{Xuất bảng lương / file chuyển
+bảng lương / Mở lại kỳ}, \oo{Đánh dấu đã chi lương}, \oo{Quản lý tạm ứng}, \oo{Xuất bảng lương / file chuyển
 khoản}) là việc hằng tháng.
 
 \Needspace*{20\baselineskip}
@@ -579,7 +705,7 @@ trên đơn giá giờ của mức nền. Các ô còn lại trong khối:
 \begin{itemize}[nosep,leftmargin=1.2em]
 \item \oo{Trần giờ tăng ca / tháng}: hết trần thì không tạo được phiếu tăng ca nữa, phiếu đang chờ duyệt cũng
 tính. 0 là tắt trần. \oo{Trần giờ một phiếu tăng ca}: độ dài tối đa một phiếu.
-\item \oo{Làm nguyên công - ngày nghỉ tuần}, \oo{Làm nguyên công - ngày lễ}: đi làm trọn ngày vào ngày nghỉ
+\item \oo{Làm nguyên công --- ngày nghỉ tuần}, \oo{Làm nguyên công --- ngày lễ}: đi làm trọn ngày vào ngày nghỉ
 tuần, ngày lễ thì được trả theo hệ số này thay cho tăng ca.
 \item \oo{Tiền một suất cơm tăng ca} (0 là tắt) và \oo{Tăng ca bao nhiêu phút thì được một suất cơm}. Cơm tăng
 ca tính riêng, không đụng cơm ca.
@@ -722,7 +848,7 @@ Bước 5 \oo{Tài khoản}:
 
 \so{1} Tick ô \oo{Tạo tài khoản đăng nhập}. Không tick thì chỉ tạo hồ sơ.
 
-\so{2} \oo{Tên đăng nhập}.
+\so{2} \oo{Tên đăng nhập}. Đã tick tạo tài khoản mà để trống ô này thì màn báo ngay dưới ô và không cho lưu.
 
 \so{3} \oo{Mật khẩu tạm}: đưa cho nhân viên để đăng nhập lần đầu.
 
@@ -858,13 +984,13 @@ TNCN} khi \oo{Nhập Excel} hồ sơ cũng đổi được ô này cho nhiều n
 
 \begin{boicanh}
 Năm danh mục đầu (mục \ref{danh-muc-don-vi} đến \ref{danh-muc-cong-doan}) là nguyên liệu của tính giá và lệnh
-sản xuất: phiếu tính giá lấy giá giấy, vật tư, công đoạn từ đây; lệnh sản xuất lấy máy, tốc độ, định mức vật tư từ
+sản xuất: phiếu tính giá lấy giá giấy, vật tư, công đoạn từ đây; lệnh sản xuất lấy máy, định mức vật tư từ
 đây. Khai theo đúng thứ tự: Đơn vị trước, Công đoạn sau cùng, vì công đoạn trỏ tới máy và tổ. Khuôn \& phim và
-Thành phẩm không cần khai trước. Danh mục của kho, KCS, thu chi ở chương \ref{danh-muc-phong}.
+Thành phẩm không cần khai trước. Danh mục của kho, thu chi ở chương \ref{danh-muc-phong}.
 \end{boicanh}
 
-Màn nào cũng cùng một khuôn: thanh trên có nút \oo{Thêm \ldots}, \oo{Nhập Excel}, \oo{Xuất Excel}. Bấm một dòng
-trong bảng để mở ngăn sửa, sửa xong bấm \oo{Lưu thay đổi}. Nhập Excel lên mã đã có thì ô nào để trống giữ
+Màn nào cũng cùng một khuôn: thanh trên có nút \oo{Thêm \ldots}, \oo{Nhập Excel}, \oo{Xuất Excel}. Riêng \oo{Thành phẩm}
+không có nút Thêm, \oo{Mục thu chi} không có hai nút Excel. Bấm một dòng trong bảng để mở ngăn sửa, sửa xong bấm \oo{Lưu thay đổi}. Nhập Excel lên mã đã có thì ô nào để trống giữ
 nguyên giá trị đang lưu, kể cả cột \oo{Trạng thái}. Muốn xoá một giá trị thì sửa trên màn.
 
 Khi nhập file, ĐVT nào chưa có trong danh mục \oo{Đơn vị \& quy đổi} thì phần mềm tự thêm đơn vị đó, mã sinh từ
@@ -914,8 +1040,7 @@ Tính giá (mục \ref{kinh-doanh-quyen}) vẫn thấy cột \oo{Đơn giá}, v�
 giấy. Lịch sử giá thì chỉ \oo{Xem giá} của Giấy mới mở được.
 \end{itemize}
 
-Năm màn ở cuối nhóm (\oo{Thành phẩm}, \oo{Khuôn \& phim}, \oo{Khai báo kho}, \oo{Tiêu chí KCS},
-\oo{Mục thu chi}) chỉ có \oo{Xem} và \oo{Thao tác}, không có quyền chi tiết.
+Bốn màn ở cuối nhóm (\oo{Thành phẩm}, \oo{Khuôn \& phim}, \oo{Khai báo kho}, \oo{Mục thu chi}) chỉ có \oo{Xem} và \oo{Thao tác}, không có quyền chi tiết.
 
 \Needspace*{12\baselineskip}
 \subsection{Đơn vị \& quy đổi}\label{danh-muc-don-vi}
@@ -932,9 +1057,9 @@ cho phần mềm tự đổi giữa các đơn vị, ví dụ m\textsuperscript{
 
 \so{2} \oo{Tên}: chữ hiện ra ở mọi màn, ví dụ \q{m\textsuperscript{2}}.
 
-\so{3} Tab \oo{Quy đổi \& số lượng}, khai luôn nếu cần (ảnh dưới).
+\so{3} Bấm \oo{Tạo mới}. Ngăn vẫn mở để khai tiếp.
 
-\so{4} Bấm \oo{Tạo mới}.}
+\so{4} Tab \oo{Quy đổi \& số lượng}: khai quy đổi nếu cần (ảnh dưới). Đơn vị phải tạo xong mới khai được.}
 
 \canh{0.55}{42-don-vi-quy-doi.png}{%
 Ví dụ đơn vị cm\textsuperscript{2}. Ở mục \oo{Thêm quy đổi mới}:
@@ -962,8 +1087,7 @@ thuộc định lượng và khổ giấy của từng lệnh), chip xám là qu
 \subsection{Thiết bị \& Máy móc}\label{danh-muc-may}
 
 \begin{boicanh}
-Máy gắn với tổ đứng máy. Tốc độ và thời gian chuẩn bị khai ở đây là gốc để lệnh sản xuất và xếp lịch tính ra
-một bước chạy mất bao lâu.
+Máy gắn với tổ đứng máy. Công đoạn lấy máy theo tổ, lệnh sản xuất và xếp lịch chọn máy từ danh sách đó.
 \end{boicanh}
 
 \canh{0.44}{43-may-chung.png}{%
@@ -973,20 +1097,7 @@ Bấm \oo{Thêm thiết bị \& máy móc}, hoặc mở một máy có sẵn. Ta
 
 \so{2} \oo{Tổ đứng máy}: tick các tổ chạy được máy này. Ở danh mục Công đoạn, máy sẽ hiện theo tổ đã tick ở đây.
 
-\oo{Hãng sản xuất}, \oo{Model}, \oo{Số seri} điền nếu có.}
-
-\canh{0.44}{44-may-toc-do.png}{%
-Tab \oo{Thông số kỹ thuật}:
-
-\so{1} \oo{Tốc độ trung bình}: số dùng để tính thời gian chạy. \oo{Tốc độ tối thiểu} và \oo{Tốc độ tối đa} cho
-lệnh sản xuất thấy khoảng nhanh, chậm. Để trống thì lấy bằng tốc độ trung bình.
-
-\so{2} \oo{Đơn vị tốc độ}: tờ/h hoặc kẽm/h.
-
-\so{3} \oo{Thời gian chuẩn bị}: chọn \oo{Điền tổng} để gõ một số, hoặc \oo{Theo từng khoản} để khai từng việc
-và phần mềm tự cộng.
-
-\so{4} Số phút chuẩn bị khi chọn \oo{Điền tổng}.}
+\oo{Hãng sản xuất}, \oo{Model}, \oo{Số seri}, \oo{Ghi chú} điền nếu có.}
 
 \canh{0.44}{68-bao-tri.png}{%
 Tab \oo{Lịch bảo trì}: khai các gói bảo trì định kỳ của máy. Mỗi gói có tên (ví dụ Bảo trì tháng máy bế), chu kỳ
@@ -1098,8 +1209,8 @@ Kéo xuống:
 \so{2} \oo{Loại khuôn}: bấm chọn một hay nhiều loại trong bốn loại Khuôn bế đứt, Khuôn bế nổi, Khuôn ép kim, FIM.
 Bước ép kim kèm bế nổi thì tick cả hai.
 
-\so{3} \oo{Máy chạy được công đoạn này}: máy hiện theo tổ đã tick ở trên. Tốc độ chỉ đọc, muốn sửa thì sửa ở
-danh mục máy (mục \ref{danh-muc-may}). Bấm \oo{Đặt mặc định} dưới máy hay dùng nhất.}
+\so{3} \oo{Máy chạy được công đoạn này}: máy hiện theo tổ đã tick ở trên. Thiếu máy thì
+thêm máy vào tổ ở danh mục máy (mục \ref{danh-muc-may}). Có từ hai máy thì bấm \oo{Đặt mặc định} ở máy hay dùng nhất.}
 
 \canh{0.5}{53-cong-doan-don-vi.png}{%
 Cuối tab:
@@ -1176,8 +1287,9 @@ Kho khuôn của xưởng, gồm bốn loại: Khuôn bế đứt, Khuôn bế n
 của một sản phẩm, đơn lặp lại thì lấy khuôn cũ ra dùng. Khai để tìm lại được khuôn nào của khách nào. Phiếu tính
 giá đọc danh mục này: bước cần khuôn liệt kê khuôn của khách đúng loại để tick \oo{Có sẵn}, khuôn chưa có thì
 tick \oo{Làm mới} và gõ phí. Khuôn cũng là một mặt hàng của kho: nhập vào Kho khuôn là có một cái, xuất cho tổ thì
-hết trong kho, trả về thì nhập lại. Màn \oo{Nhà cung cấp} có ô \oo{Nhà làm khuôn}: tick thì nhà đó chỉ nhận mua khuôn,
-không tick thì chỉ nhận mua giấy và vật tư. Khuôn mới mua qua nút \oo{Yêu cầu mua khuôn} ở bước của lệnh sản xuất.
+hết trong kho, trả về thì nhập lại. Lệnh cần khuôn chưa có thì bấm \oo{Khuôn mới} ngay ở bước của lệnh sản xuất, khuôn
+tự vào danh mục này. Làm hay đặt khuôn không đi qua Mua hàng: xưởng tự lo rồi báo kế toán, kế toán lập phiếu chi và chọn
+mục chi (khai trước ở \oo{Mục thu chi}, mục \ref{danh-muc-muc-thu-chi}, ví dụ Làm khuôn).
 \end{boicanh}
 
 \canh{0.45}{57-khuon.png}{%
@@ -1232,7 +1344,7 @@ cả chuỗi. Cách lập phiếu, báo giá, đơn hàng xem ở tài liệu h�
 \end{boicanh}
 
 \Needspace*{16\baselineskip}
-\subsection{Quyền của sáu màn}\label{kinh-doanh-quyen}
+\subsection{Quyền của các màn Kinh doanh}\label{kinh-doanh-quyen}
 
 Nhóm \duong{Kinh doanh} có sáu màn. \oo{Quy trình kinh doanh} là sơ đồ luồng bán hàng, chỉ cần \oo{Xem}. Năm màn
 còn lại có quyền chi tiết. Ảnh dưới chụp vai Trợ lý kinh doanh: \so{1} bấm chip \oo{chi tiết} để mở, \so{2} các
@@ -1246,23 +1358,50 @@ tài chính} cho sửa hạn mức công nợ và rào giá của khách (mục 
 
 \rong[0.7\linewidth]{71-quyen-tinh-gia.png}
 
-\oo{Tính giá}: \oo{Xem chi tiết giá vốn} cho thấy từng dòng giá vốn và thẻ sản phẩm (giấy, khổ, công đoạn). Không
-bật thì chỉ thấy giá vốn tổng. Có \oo{Thao tác} thì ô này tự bật. Sale thường chỉ để \oo{Xem}.
+\oo{Tính giá}: \oo{Thao tác} cho lập phiếu, mở thẻ sản phẩm, khai giấy, khổ, công đoạn rồi lưu. Quyền này không kèm số
+tiền nào. Thấy tiền tới đâu do hai ô ở khối \so{2}:
+\begin{itemize}
+\item \oo{Xem tổng giá vốn}: cột \oo{Giá vốn}, \oo{Đơn giá}, khối \oo{Tổng giá vốn} và nút \oo{Báo giá →} trên phiếu,
+cột \oo{Tổng giá vốn} ở danh sách.
+\item \oo{Xem chi tiết giá vốn}: thêm bảng \oo{Chi tiết dòng giá vốn}, số tờ máy tự tính và giá vốn từng khoản trong thẻ
+sản phẩm. Bật ô này thì ô tổng tự bật; tắt ô tổng thì ô này tắt theo.
+\end{itemize}
+
+Muốn một người khai phiếu mà không thấy tiền: bật \oo{Xem}, \oo{Thao tác}, tắt cả hai ô giá vốn. Người đó vẫn khai đủ, vẫn
+thấy sơ đồ bình bài và lượng vật tư, nút \oo{Tính giá} đổi thành \oo{Lưu}. Phần mềm vẫn tính giá, người có quyền mở phiếu
+ra là thấy. Tiền người khai tự gõ (phí giao hàng, chi phí khác, khuôn làm mới) thì vẫn hiện với họ. Vai này cũng phải tắt
+\oo{Báo giá in ấn}, vì trên báo giá có giá vốn, và tắt \oo{Xem giá} của danh mục Giấy.
+
+Sale thường chỉ để \oo{Xem} và \oo{Xem tổng giá vốn}.
 
 \rong[0.7\linewidth]{72-quyen-bao-gia.png}
 
-\oo{Báo giá in ấn}: \oo{Thao tác} gồm tạo, sửa, gửi khách, ghi kết quả, huỷ, tải PDF. \oo{Duyệt báo giá}
-dành cho người duyệt (thường là giám đốc): cho phép duyệt hoặc từ chối báo giá Sale trình lên. Ở Sao Việt Nhật báo
-giá nào cũng phải được duyệt thì mới in và gửi khách được, và người duyệt chỉ duyệt được báo giá của Sale nằm trong
-phạm vi xem của vai. Báo giá từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, hoặc chiết khấu, biên lợi nhuận, kê ngoài rào của
-khách là báo giá đặc thù, màn báo giá ghi rõ lý do cho người duyệt cân nhắc. \oo{Tạo đơn hàng} là ô chung với \oo{Thao tác} của dòng
+\oo{Báo giá in ấn}: \oo{Thao tác} gồm tạo, sửa, gửi khách, ghi kết quả, huỷ, tải PDF. Dòng này không có ô duyệt: ai
+duyệt báo giá xem mục \ref{qt-bao-gia-mua}. Ở Sao Việt Nhật báo giá nào cũng phải được duyệt thì mới in và gửi khách được. Báo giá từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, chiết khấu, biên lợi nhuận, kê ngoài rào của
+khách, hoặc giá vốn chưa có tiền giấy là báo giá đặc thù, màn báo giá ghi rõ lý do cho người duyệt cân nhắc. \oo{Tạo đơn hàng} là ô chung với \oo{Thao tác} của dòng
 Đơn hàng bán: bật một chỗ thì chỗ kia bật theo.
 
 \rong[0.7\linewidth]{73-quyen-don-ban.png}
 
-\oo{Đơn hàng bán}: \oo{Thao tác} gồm tạo, sửa, chốt, huỷ đơn và chuyển đơn xuống sản xuất. Quyền chi tiết dính tới
-tiền là \oo{Trả lại cọc}, chung ô với Phiếu chi. Đơn không còn ghi hay huỷ hóa đơn: việc đó nằm ở hai module
+\oo{Đơn hàng bán}: \oo{Thao tác} gồm tạo, sửa, chốt, hủy đơn khi đơn còn nháp. Đơn đã chốt thì Kinh doanh chỉ xem, ai
+làm tiếp thì bật thêm ở \so{1}:
+
+\begin{itemize}
+\item \so{2} \oo{Sửa, hủy đơn đã chốt}: đổi lưu ý sản xuất, dấu hàng gấp, hủy đơn sau khi chốt. Chỉ nên bật cho
+trưởng phòng hoặc giám đốc.
+\item \so{3} \oo{Trả lại cọc}: chung ô với Phiếu chi, dành cho Kế toán.
+\end{itemize}
+
+Với vai Kinh doanh thì để ô \so{2} tắt như ảnh. Đơn không còn ghi hay huỷ hóa đơn: việc đó nằm ở hai module
 \oo{Hóa đơn bán} và \oo{Hóa đơn mua} của phân hệ Kế toán (mục \ref{ke-toan-quyen-hoa-don}).
+
+\oo{Phiếu giao hàng} (dòng dưới trong ảnh): \oo{Xem} mở màn và xem phiếu,
+\oo{Thao tác} là lập phiếu, xác nhận gửi kho, sửa và hủy phiếu. Người lập phiếu giao hàng là trợ lý kinh
+doanh: lập vai cho họ rồi bật \oo{Thao tác}, vai sale chỉ để \oo{Xem}. \so{4} \oo{Khách trả hàng}: ghi số khách trả và gửi đề nghị nhập
+lại kho. \so{5} \oo{Xem tiền}: xem đơn giá, thành tiền, tạm tính và in mẫu có giá, không bật thì chỉ in được mẫu không
+giá. Phạm vi \oo{Xem} quyết định người đó thấy phiếu nào, làm cho nhiều phòng thì để \oo{Tất cả}. Kế toán lập hóa đơn
+từ phiếu cần thêm quyền ghi ở \oo{Hóa đơn bán}. Thủ kho không cần dòng này, đề nghị xuất hiện ở
+\duong{Kho hàng > Yêu cầu nhập xuất}.
 
 Phạm vi các dòng theo luật chung (mục \ref{phan-quyen-pham-vi}). Sale để \oo{Của tôi} và lập nhóm dùng chung
 với trợ lý của mình (mục \ref{phan-quyen-nhom}) thì hai người cùng thấy khách, báo giá, đơn của nhau.
@@ -1303,7 +1442,7 @@ từ MISA nhập ở màn \oo{Báo cáo công nợ}, nút \oo{Nhập số dư MI
 
 \begin{boicanh}
 Khách mới tạo chưa có hạn mức và rào giá. Người có quyền \oo{Thiết lập chính sách tài chính} (thường là trưởng
-phòng hoặc kế toán) đặt cho từng khách. Rào giá quyết định báo giá nào phải trình duyệt.
+phòng hoặc kế toán) đặt cho từng khách. Rào giá là một căn cứ để xếp báo giá vào loại đặc thù.
 \end{boicanh}
 
 \rong[0.7\linewidth]{77-kh-taichinh.png}
@@ -1317,7 +1456,7 @@ Mở hồ sơ khách, tab \oo{Tổng quan}, kéo xuống cuối: \so{1} thẻ \o
 ngày thì khoản nợ tính là quá hạn.
 
 \so{3} \oo{Rào giá khi báo giá}: khoảng \oo{Từ} đến \oo{Đến} của \oo{Chiết khấu cho phép}, \oo{Biên lợi nhuận trên giá
-vốn}, \oo{Kê cho phép}. Báo giá ra ngoài khoảng thì phải trình duyệt. Để trống một đầu là không giới hạn đầu đó.
+vốn}, \oo{Kê cho phép}. Báo giá ra ngoài khoảng là báo giá đặc thù, người duyệt thấy rõ lý do. Để trống một đầu là không giới hạn đầu đó.
 
 \oo{Thuế TNDN trên kê}: phần trăm giữ lại để nộp thuế, chi khách phần còn lại.
 
@@ -1357,24 +1496,24 @@ Mọi dòng khớp với cách tính tay thì phần cấu hình ban đầu xong
 
 % ============================================================
 \Needspace*{14\baselineskip}
-\section{Kho, KCS, thu chi}\label{danh-muc-phong}
+\section{Kho, thu chi}\label{danh-muc-phong}
 
 \begin{boicanh}
-Ba danh mục của các phòng khác ngoài Kinh doanh, kèm quyền của người làm KCS. Không cần cho tính giá; khai
+Hai danh mục của các phòng khác ngoài Kinh doanh. Không cần cho tính giá; khai
 trước khi bắt đầu dùng phân hệ tương ứng.
 \end{boicanh}
 
-\subsection{Quyền của ba màn}\label{danh-muc-phong-quyen}
+\subsection{Quyền của hai màn}\label{danh-muc-phong-quyen}
 
 \canh{0.55}{79-quyen-kho.png}{%
-Ba dòng \oo{Khai báo kho}, \oo{Tiêu chí KCS}, \oo{Mục thu chi} nằm cuối nhóm danh mục của ma trận (mở như mục \ref{phan-quyen-ma-tran}). Mỗi dòng chỉ có hai ô, không có quyền chi tiết:
+Hai dòng \oo{Khai báo kho}, \oo{Mục thu chi} nằm cuối nhóm danh mục của ma trận (mở như mục \ref{phan-quyen-ma-tran}). Mỗi dòng chỉ có hai ô, không có quyền chi tiết:
 
 \so{1} \oo{Xem}: mở màn, xem danh sách.
 
 \so{2} \oo{Thao tác}: thêm, sửa, ngừng dùng. Bật Thao tác thì Xem tự bật.
 
-Thường chỉ bật Thao tác cho người phụ trách từng phần: thủ kho với Khai báo kho, trưởng KCS với Tiêu chí KCS, kế
-toán với Mục thu chi.}
+Thường chỉ bật Thao tác cho người phụ trách từng phần: thủ kho với Khai báo kho, kế toán
+với Mục thu chi.}
 
 \Needspace*{12\baselineskip}
 \subsection{Quyền của Hóa đơn bán và Hóa đơn mua}\label{ke-toan-quyen-hoa-don}
@@ -1389,7 +1528,8 @@ mục \oo{Hủy chứng từ} trong menu \oo{Thao tác khác} của ngăn chi ti
 và đi theo quyền \oo{Sửa}.
 
 \oo{Hóa đơn mua}: \oo{Xem}, \oo{Tạo}, \oo{Sửa} và quyền chi tiết \oo{Hủy hóa đơn mua}, mở mục \oo{Hủy hóa đơn} trong
-menu \oo{Thao tác khác}. Vai đang được sửa phiếu mua được toàn quyền Hóa đơn mua.
+menu \oo{Thao tác khác}. Vai đang được sửa phiếu mua được toàn quyền Hóa đơn mua. Có \oo{Xem} là chọn được nhà
+cung cấp trên hóa đơn, không cần cấp thêm quyền màn Nhà cung cấp; bảng giá và hạn mức nợ của họ thì không hiện.
 
 Mỗi chứng từ bán có mã HDB00001, mỗi hóa đơn mua có mã HDM00001, phần mềm tự cấp lúc ghi và không sửa được. Mã đứng
 ở cột đầu của danh sách và tìm được bằng ô tìm; số trên tờ hóa đơn thật vẫn nằm ở cột riêng.
@@ -1417,75 +1557,8 @@ Mỗi kho khai ở đây tự hiện thành một mục dưới nhóm \oo{Kho h�
 \oo{Vị trí kho}: kho nằm ở đâu, ví dụ Xưởng 2. Bấm \oo{Tạo mới}.
 
 \so{3} Tab \oo{Vị trí kho}: khai kệ, ô cất hàng trong kho (gõ tên như Kệ A1, bấm \oo{Thêm}). Lập lô hoặc phiếu
-nhập xuất sẽ chọn vị trí từ danh sách này. Tab này chỉ dùng được sau khi kho đã lưu: mở lại kho vừa tạo rồi khai.
-
-\Needspace*{20\baselineskip}
-\subsection{Tiêu chí KCS}\label{danh-muc-kcs}
-
-\begin{boicanh}
-Tiêu chí KCS là các điểm phải kiểm của từng công đoạn, mỗi tiêu chí là một câu, ví dụ màu đúng tờ mẫu khách
-duyệt, bế không xơ mép. Lệnh sản xuất lúc phát hành chép bộ tiêu chí của từng công đoạn về để người kiểm đánh
-dấu. Tiêu chí không bắt buộc: lệnh chạy qua công đoạn chưa có tiêu chí thì KCS vẫn kiểm được, lỗi ghi ở dòng
-\oo{Lỗi khác}.
-\end{boicanh}
-
-\rong[0.85\linewidth]{60-kcs.png}
-
-\duong{Cấu hình danh mục > Tiêu chí KCS}.
-
-\so{1} Cột trái là các công đoạn xếp theo giai đoạn: Trước in, In, Gia công sau in. Công đoạn chưa có tiêu chí
-ghi \oo{chưa có}, có rồi thì ghi số tiêu chí. Ô tìm tìm được cả tên công đoạn lẫn câu tiêu chí. Tick \oo{Ẩn công
-đoạn chưa có tiêu chí} để chỉ xem những công đoạn đã khai. Bấm một công đoạn để khai.
-
-\so{2} Mỗi dòng là một tiêu chí. Bấm vào câu để sửa, bấm thùng rác để xoá. Kéo chấm bên trái để đổi thứ tự, hoặc
-bấm vào chấm đó rồi dùng mũi tên lên xuống.
-
-\so{3} Gõ tiêu chí mới rồi bấm Enter, lặp lại cho câu tiếp theo. Gõ trùng một câu đã có thì phần mềm báo và không
-thêm.
-
-\so{4} \oo{Chép sang công đoạn khác}: mở hộp chép ở dưới. Công đoạn chưa có tiêu chí nào thì nút này là
-\oo{Chép từ công đoạn khác}, để lấy bộ của một công đoạn giống.
-
-\so{5} \oo{Xem KCS cuối thấy gì}: chọn các công đoạn một lệnh sẽ chạy qua, xem bước KCS cuối bày những tiêu chí
-nào. KCS cuối gộp tiêu chí của cả chuỗi công đoạn, kể cả lệnh phụ của cùng thành phẩm như ruột, tờ lót. Công
-đoạn đi thuê ngoài thì KCS cuối bỏ qua, không xét tiêu chí của nó.
-
-\canh{0.52}{60b-kcs-chep.png}{%
-Hộp chép của công đoạn In:
-
-\so{1} \oo{Bộ sẽ chép}: bỏ tick câu nào không muốn chép.
-
-\so{2} Thêm câu chỉ cho bản chép. Sửa ở hộp này không đổi tiêu chí của công đoạn gốc.
-
-\so{3} Tìm công đoạn đích, tick được nhiều công đoạn.
-
-\so{4} Hàng \oo{Đã chọn} giữ các công đoạn đã tick, kể cả khi đang lọc khuất. Bấm dấu x để bỏ.
-
-\so{5} \oo{Chép vào 2 công đoạn}. Câu chép sang nối vào cuối bộ của đích. Câu đích đã có thì bỏ qua, dòng chân
-hộp đếm trước sẽ thêm mới bao nhiêu dòng.}
-
-Sửa tiêu chí chỉ áp cho lệnh phát hành từ lúc đó. Lệnh đã phát hành giữ bộ cũ, hồ sơ lệnh sẽ báo tiêu chí đã đổi
-và có nút \oo{Cập nhật tiêu chí}.
-
-\Needspace*{16\baselineskip}
-\subsection{Ai được kiểm KCS}\label{danh-muc-kcs-quyen}
-
-\canh{0.55}{80-quyen-kcs.png}{%
-Màn \duong{Sản xuất > KCS} có dòng \oo{KCS} ở nhóm Sản xuất của ma trận quyền (mở như mục
-\ref{phan-quyen-ma-tran}):
-
-\so{1} \oo{Xem}: mở màn KCS, xem các lần kiểm và báo cáo lỗi của mọi tổ, xuất Excel.
-
-\so{2} \oo{Thao tác}: kiểm hàng, ghi lỗi, gửi thành phẩm nhập kho, đóng lệnh khi đã đủ.
-
-\so{3} \oo{Đóng lệnh thiếu}, bấm \oo{1/1 chi tiết} để thấy: đóng lệnh khi còn hàng chưa kiểm, chưa gửi kho,
-thiếu số so với đơn hoặc còn việc đang làm, và mở lại lệnh đã đóng. Phải bật kèm Thao tác.
-
-Phạm vi luôn là Tất cả: người KCS kiểm hàng của mọi tổ.}
-
-Không vai nào tự có quyền này, phải bật cho vai của người làm KCS. Chưa ai có \oo{Thao tác} thì không ai gửi được
-thành phẩm sang kho: đơn bán đứng mãi ở dòng \q{Chờ KCS gửi thành phẩm sang kho}, kho không có hàng để xuất cho
-khách.
+nhập xuất sẽ chọn vị trí từ danh sách này. Tab này chỉ khai được sau khi
+bấm \oo{Tạo mới}: ngăn vẫn mở, bấm sang tab là khai tiếp.
 
 \Needspace*{20\baselineskip}
 \subsection{Mục thu chi}\label{danh-muc-muc-thu-chi}
@@ -1511,6 +1584,281 @@ Thêm mục riêng của công ty, ví dụ Tiền điện, Bán phế liệu: b
 
 Mục tự thêm mà chưa phiếu nào dùng thì xoá được.}
 
+% ============================================================
+\clearpage
+\section{Quy trình duyệt}\label{quy-trinh-duyet}
+
+\begin{boicanh}
+Mỗi loại đơn có một luồng duyệt riêng: ai duyệt, mấy bước, từ chối thì sao. Người quản trị đặt luồng ở
+\duong{Quản lý hệ thống > Quy trình duyệt}. Tài khoản được bật \oo{Thao tác} ở dòng Quy trình duyệt thì mới sửa
+được, người khác chỉ xem. Khai xong phòng, vai và tài khoản rồi hãy đặt luồng, vì luồng chọn người theo những
+thứ đó.
+\end{boicanh}
+
+\Needspace*{22\baselineskip}
+\subsection{Bảng các loại đơn}\label{qt-bang-loai}
+
+\rong{qt-01-bang-loai.png}
+
+\so{1} Hai tab: \oo{Luồng duyệt} và \oo{Ủy quyền}.
+
+\so{2} Lọc theo loại có cần duyệt hay không.
+
+\so{3} Mỗi dòng là một loại đơn. Dòng \oo{Tạm ứng, lương đợt 1} là một luồng dùng cho cả hai loại phiếu. Cột \oo{Ai duyệt} tóm tắt người duyệt, cột \oo{Kiểm tra} báo luồng còn lỗi hay
+còn chỗ cần lưu ý. Bấm vào dòng để mở luồng.
+
+\Needspace*{8\baselineskip}
+Ảnh là công ty đã đặt luồng riêng. Bản cài mới thì:
+
+\begin{itemize}
+\item \oo{Phiếu giao hàng} không cần duyệt.
+\item Mọi loại còn lại có một bước, trưởng đơn vị của người đứng tên duyệt.
+\item Riêng \oo{Báo giá} phải ghi ý kiến, từ chối thì khóa báo giá.
+\end{itemize}
+
+Ở Báo giá và Đơn mua hàng, người lập là trưởng đơn vị thì tự duyệt được. Các loại còn lại thì không: đơn của
+trưởng đơn vị lên đơn vị cấp trên. Công ty dùng phần mềm từ trước khi có màn này thì người duyệt ban đầu là
+các vai đang có quyền duyệt lúc nâng cấp, chưa vai nào có mới là trưởng đơn vị. Riêng nghỉ phép, tăng ca, đi muộn
+vẫn là trưởng đơn vị, kèm thêm các vai đó. Mở từng luồng để xem.
+
+\Needspace*{20\baselineskip}
+\subsection{Mở một luồng, bật tắt duyệt}\label{qt-mo-luong}
+
+\rong[0.9\linewidth]{qt-02-so-do.png}
+
+Luồng đọc từ trên xuống: người lập gửi duyệt, qua từng bước, cuối là \oo{Đã duyệt} hoặc \oo{Bị từ chối}. Bấm vào
+ô một bước để cài đặt, bấm dấu cộng để thêm. Trên cùng có công tắc. Loại đơn chưa có bước nào thì công tắc tắt và ghi
+\oo{Không cần duyệt}, bật lên là phần mềm thêm luôn bước 1 để chọn người. Trang đó cũng bày sẵn vài mẫu,
+bấm một mẫu là có luồng. Đang có bước mà tắt công tắc rồi bấm
+\oo{Lưu luồng} thì đơn loại đó gửi đi là được duyệt ngay, không ai phải bấm. Bỏ hết bước rồi lưu thì phần mềm hỏi lại,
+bấm \oo{Lưu không có bước} mới lưu.
+
+\Needspace*{24\baselineskip}
+\subsection{Chọn người duyệt cho một bước}\label{qt-buoc}
+
+\canh{0.4}{qt-03-ai-duyet.png}{%
+\so{1} \oo{Người duyệt}. Thường dùng:
+
+\begin{itemize}
+\item \oo{Trưởng đơn vị của người đứng tên}: trưởng phòng hay tổ trưởng của chính người làm đơn.
+\item \oo{Cấp trên của trưởng đơn vị}.
+\item \oo{Người giữ vai trò}: ai đang giữ vai thì duyệt, đổi người không phải sửa luồng.
+\item \oo{Người cụ thể}: gọi đích danh.
+\item \oo{Người ghi trên chứng từ}: người được chọn ở một ô trên chứng từ, ví dụ người đứng tên. Loại chứng từ
+không có ô chọn người thì không hiện mục này.
+\end{itemize}
+
+Bấm \oo{Thêm nguồn} để gộp nhiều người cùng duyệt một bước.
+
+\so{2} \oo{Duyệt đơn của}: \oo{Mọi phòng}, \oo{Phòng họ quản lý} (phòng của đơn hoặc phòng cấp trên) hoặc
+\oo{Đúng phòng mình}.
+
+\so{3} \oo{Cách duyệt}: một người là đủ, tất cả cùng duyệt, lần lượt từng người, hoặc đủ số người thì qua (gõ
+thêm \oo{Số người cần duyệt}). Một người từ chối là đơn dừng. Riêng cách \oo{Một người duyệt là đủ} thì ai bấm
+trước tính theo người đó.}
+
+Muốn tổ trưởng chỉ duyệt đơn của tổ mình, chọn một trong hai:
+
+\begin{itemize}
+\item \oo{Trưởng đơn vị của người đứng tên}. Mỗi tổ phải có trưởng đơn vị (chương \ref{phong-ban}).
+\item \oo{Người giữ vai trò} với vai tổ trưởng, rồi chọn \oo{Đúng phòng mình}.
+\end{itemize}
+
+Công tắc \oo{Cho duyệt chứng từ của chính mình} bật lên thì người duyệt được tự duyệt đơn họ làm.
+
+Khi không tìm ra người duyệt, nên chọn \oo{Không cho gửi duyệt}: người lập được báo ngay, đơn không bị lọt qua.
+Bước mới thêm đang để \oo{Bỏ qua bước}, nhớ chọn lại.
+
+Bước đang không tìm ra người duyệt thì thẻ bước trên sơ đồ, ngăn cài đặt bước và tab \oo{Trạng thái} có dòng
+nhắc: đơn vị nào chưa có trưởng đơn vị (khai ở màn Phòng ban), hoặc vai nào chưa có người (gán ở màn Phòng ban, tab
+Nhân sự). Bước đặt \oo{Bỏ qua bước} thì dòng nhắc ghi thêm \q{Bước này sẽ được bỏ qua}. Dòng nhắc chỉ để biết,
+không chặn lưu luồng hay bật công tắc.
+
+\Needspace*{24\baselineskip}
+\subsection{Từ chối, hạn duyệt, ý kiến}\label{qt-tu-choi}
+
+\canh{0.4}{qt-04-tu-choi.png}{%
+Ở tab \oo{Từ chối và hạn}:
+
+\oo{Từ chối thì chuyển về}: người lập, bước ngay trước, một bước ở trên, để người từ chối chọn, hoặc kết thúc
+đơn.
+
+\oo{Người lập gửi lại thì}: duyệt lại từ đầu, hoặc duyệt tiếp từ chỗ dừng. Nút
+\oo{Áp cách này cho mọi bước} đỡ phải chọn lại.
+
+\oo{Nhắc sau (giờ)} và \oo{Hạn duyệt (giờ)}: để trống nếu không cần. \oo{Quá hạn thì}: không làm gì, chuyển lên
+cấp trên, tự duyệt hoặc tự từ chối.
+
+\oo{Cho thêm người duyệt}, \oo{Cho chuyển người khác duyệt}: người đang duyệt được nhờ thêm người hoặc giao lại.
+
+\oo{Bắt ghi ý kiến khi duyệt}: không gõ ý kiến thì không duyệt được.}
+
+\Needspace*{22\baselineskip}
+\subsection{Chia nhánh theo số tiền hay điều kiện}\label{qt-dieu-kien}
+
+Ví dụ: tạm ứng và lương đợt 1 đều do trưởng đơn vị duyệt, từ 1.000.000 đ trở lên thì Nhân sự duyệt thêm.
+
+\begin{enumerate}
+\item Mở luồng \oo{Tạm ứng, lương đợt 1}, bước đầu chọn \oo{Trưởng đơn vị của người đứng tên}, đặt tên
+\q{Trưởng đơn vị duyệt}.
+\item Bấm dấu cộng dưới bước đó, chọn \oo{Điều kiện}.
+\end{enumerate}
+
+\rong[0.42\linewidth]{qt-05-them.png}
+
+\begin{enumerate}[resume]
+\item Ở bảng bên phải, mở tab \oo{Khác}, bấm \oo{Chuyển sang chia theo mốc}.
+\item Ô \oo{Chia theo trường} chọn \oo{Số tiền}, ô mốc gõ 1.000.000. Cần nhiều mốc thì bấm \oo{Thêm mốc}.
+\item Bấm dấu cộng dưới nhánh từ 1.000.000 trở lên, chọn \oo{Bước duyệt}, rồi chọn vai của Nhân sự.
+\item Ở mục không tìm ra người duyệt, chọn \oo{Không cho gửi duyệt}.
+\item Bấm \oo{Lưu luồng}.
+\end{enumerate}
+
+\rong[0.9\linewidth]{qt-06-vi-du-moc.png}
+
+Nhánh \q{Dưới 1.000.000} ghi \oo{Không thêm bước duyệt}: đơn nhỏ qua trưởng đơn vị là xong.
+
+Muốn đặt điều kiện không theo mốc thì để nguyên, bấm \oo{Thêm điều kiện} trong từng nhánh: chọn trường, phép so
+(là, khác, là một trong, lớn hơn, trong khoảng, thuộc phòng\ldots) và giá trị. Đơn phải đúng mọi điều kiện của
+nhánh. Phần mềm xét các nhánh từ trái sang, nhánh cuối \oo{Còn lại} nhận hết phần không khớp. Ô
+\oo{Đi hết nhánh thì} chọn đi tiếp, duyệt xong luôn, hoặc không cho gửi duyệt. Trường chọn được tuỳ loại đơn, ví
+dụ tổng tiền, chiết khấu, khách hàng ở báo giá, nhà cung cấp ở đơn mua, và phòng của đơn ở mọi loại.
+
+\Needspace*{22\baselineskip}
+\subsection{Thử trước khi dùng, lưu và xem lại}\label{qt-thu}
+
+Bấm \oo{Thử với chứng từ}, chọn một đơn có thật hoặc \oo{Tự nhập giá trị}. Đường đơn sẽ đi được tô đậm, bên
+phải ghi vì sao đi đường đó và từng bước do ai duyệt. Thử không gửi gì đi.
+
+\rong[0.9\linewidth]{qt-07-thu.png}
+
+Sửa xong, thanh dưới cùng ghi số chỗ đã sửa. Còn lỗi thì nút \oo{Lưu luồng} mờ, sửa hết mới bấm được; bấm
+\oo{Bỏ thay đổi} để quay về. Lưu xong có bản mới, đơn gửi từ lúc đó đi theo bản mới, đơn đã gửi trước vẫn đi
+luồng cũ.
+
+Tab \oo{Trạng thái} cho thấy đơn đi qua những trạng thái nào. Tab \oo{Nhật ký} ghi ai đổi gì, lúc nào, và cho
+xem lại hoặc so hai bản.
+
+\rong[0.86\linewidth]{qt-08-trang-thai.png}
+\rong[0.86\linewidth]{qt-09-nhat-ky.png}
+
+\Needspace*{24\baselineskip}
+\subsection{Ủy quyền khi vắng}\label{qt-uy-quyen}
+
+Người duyệt đi vắng thì đặt người duyệt thay. Mỗi người tự đặt cho mình ở Hộp thư (mục
+\ref{hop-thu-uy-quyen}), người quản trị đặt hộ ở tab \oo{Ủy quyền}, nút \oo{Đặt ủy quyền hộ}.
+
+\rong[0.46\linewidth]{qt-10-uy-quyen.png}
+
+Chọn người vắng mặt, người duyệt thay, từ ngày, đến hết ngày và loại đơn. Để \oo{Chuyển cả việc đang chờ duyệt}
+thì đơn đang nằm chờ cũng sang người thay. Danh sách ghi ủy quyền nào sắp tới, đang dùng; bấm \oo{Thu hồi} để
+dừng.
+
+\rong[0.9\linewidth]{qt-11-uy-quyen-ds.png}
+
+Người nghỉ việc hay đổi việc thì bấm \oo{Thay hẳn một người}. Phần mềm đổi tên trong những luồng gọi đích danh
+người đó và chuyển đơn đang chờ. Luồng chọn theo vai trò thì không phải đổi. Đọc khung \oo{Sẽ đổi ở đâu} trước
+khi bấm, việc này không hoàn tác bằng một nút được.
+
+\Needspace*{22\baselineskip}
+\subsection{Đơn bị kẹt}\label{qt-ket}
+
+Đơn nằm mãi không ai duyệt thì trước hết xem nó đang chờ ai. Người gửi xem ở \duong{Công việc}, mục
+\oo{Tôi đã gửi}, hoặc mở tab \oo{Quy trình} trong ngăn chứng từ. Sau đó gỡ theo nguyên nhân:
+
+\begin{itemize}
+\item \textit{Người duyệt đã bị khóa tài khoản}: phần mềm tự chuyển sang người được ủy quyền hoặc trưởng đơn vị
+cấp trên. Người đó còn đứng tên trong luồng thì đầu tab \oo{Ủy quyền} có dòng nhắc, bấm \oo{Thay người này} rồi
+chọn người thay.
+\item \textit{Không còn ai để duyệt}, \textit{người lập chưa thuộc đơn vị nào}: mở luồng, đọc dòng nhắc trên thẻ
+bước (mục \ref{qt-buoc}), gán lại phòng, trưởng đơn vị hoặc vai cho đúng. Cần chuyển ngay đơn đang chờ thì dùng
+\oo{Thay hẳn một người} hoặc \oo{Đặt ủy quyền hộ} ở tab \oo{Ủy quyền}.
+\item \textit{Người duyệt chậm}: nhắc họ, hoặc đặt ủy quyền cho người khác.
+\end{itemize}
+
+Đơn gửi đi lúc chưa tìm ra người duyệt thì sửa xong chỗ thiếu, bấm \oo{Lưu luồng} hoặc đổi trưởng đơn vị,
+phần mềm tự mở lại đơn. Luồng sửa xong chỉ áp cho đơn gửi sau, đơn đang đi vẫn theo luồng cũ.
+
+\Needspace*{22\baselineskip}
+\subsection{Báo giá và Đơn mua hàng}\label{qt-bao-gia-mua}
+
+Hai luồng này do chủ công ty tự đặt, cách làm như trên. Luồng lúc mới cài xem mục
+\ref{qt-bang-loai}.
+
+\rong[0.86\linewidth]{qt-14-bao-gia.png}
+
+Ảnh là luồng \oo{Báo giá} đã giao cho vai Giám đốc: một bước duyệt, bắt ghi ý kiến, từ chối thì khóa báo giá.
+Luồng không rẽ nhánh nên báo giá nào cũng phải duyệt.
+
+Đổi theo ý mình thì mở luồng và sửa. Ví dụ báo giá đặc thù phải thêm Giám đốc: thêm \oo{Điều kiện}, nhánh
+\oo{Báo giá đặc thù} là Có, trong nhánh thêm bước duyệt. Muốn rẽ riêng báo giá thiếu tiền giấy thì chọn
+điều kiện \oo{Giá vốn thiếu tiền giấy}. Đơn mua lớn thì chia mốc theo \oo{Tổng tiền}. Người duyệt chỉ đổi ở màn này, ma trận quyền
+không đổi được.
+
+\paragraph{Hủy đơn mua.} Người lập có \oo{Thao tác} ở Mua hàng tự bấm \oo{Hủy phiếu} được đơn của mình khi còn nháp,
+bị trả lại hoặc bị từ chối. Đơn đang chờ duyệt phải \oo{Rút lại} trước. Đơn đã duyệt hoặc đã đặt hàng, và đơn của
+người khác, cần ô \oo{Hủy đơn đã duyệt} ở dòng Mua hàng. Đơn đã nhận hàng thì không hủy.
+Ở hộp hỏi lại, bấm \oo{Đóng} để thôi. Ngăn đơn ghi \oo{Trả lại bởi}, \oo{Từ chối bởi} hay \oo{Hủy bởi}, kèm lý do.
+
+% ============================================================
+\Needspace*{20\baselineskip}
+\section{Hộp thư và Công việc}\label{hop-thu}
+
+\begin{boicanh}
+Phần này cho mọi người dùng. Đơn chờ bạn duyệt và tin báo nằm ở \duong{Hộp thư}. Đơn cần duyệt và đơn bạn đã
+gửi nằm ở \duong{Công việc}. Mục \oo{Công việc} chỉ hiện trên thanh bên khi bạn có đơn chờ mình duyệt, đã duyệt
+hoặc đã gửi; đơn đầu tiên tới thì mục tự hiện ra. Số cạnh \oo{Hộp thư} là số tin chưa đọc, số cạnh
+\oo{Công việc} là số đơn đang chờ bạn duyệt.
+\end{boicanh}
+
+\Needspace*{22\baselineskip}
+\subsection{Hộp thư}\label{hop-thu-doc}
+
+\rong[0.9\linewidth]{ht-01-hop-thu.png}
+
+\so{1} Các tab \oo{Tất cả}, \oo{Cần duyệt}, \oo{Chưa đọc}, \oo{Đã xử lý}.
+
+\so{2} Tìm, lọc theo loại đơn hoặc chỉ việc quá hạn, đánh dấu đã đọc hết, và thêm thao tác khác. Mỗi nhóm ngày có
+\oo{Đọc nhóm này}. Nhấn phím \oo{?} để xem phím tắt.
+
+\rong[0.9\linewidth]{ht-02-doc.png}
+
+\so{1} Bấm một tin, nội dung hiện bên phải. \so{2} Gõ ý kiến (có loại đơn bắt buộc). \so{3} \oo{Từ chối},
+\oo{Duyệt}, hoặc \oo{Duyệt và sang việc kế tiếp} để duyệt liền một mạch. Bên trái là \oo{Mở chứng từ} để mở
+hẳn đơn, cạnh đó là nút phong bì để đánh dấu chưa đọc.
+
+\canh{0.45}{ht-03-chon-nhieu.png}{%
+Duyệt nhiều đơn một lúc: rê chuột vào tin, tích ô ở đầu dòng, rồi bấm \oo{Duyệt \ldots{} đơn}. Bên cạnh có nút
+đánh dấu đã đọc. Đọc kỹ trước khi duyệt gộp.}
+
+Nút duyệt nhanh trên dòng, ở Hộp thư và ở Công việc, theo đúng luật của bước. Bước bắt ghi ý kiến thì bấm vào mở
+hộp có ô ý kiến. Đơn mà bấm cũng không duyệt được, ví dụ phiếu tạm ứng của kỳ lương đã khóa, thì nút mờ và lý do
+hiện ngay trên dòng. Duyệt nhiều đơn một lúc, hộp xác nhận kê riêng đơn nào không duyệt lượt này và vì sao.
+
+\Needspace*{22\baselineskip}
+\subsection{Ủy quyền của tôi}\label{hop-thu-uy-quyen}
+
+Sắp nghỉ thì vào Hộp thư, bấm nút ba chấm, chọn \oo{Ủy quyền của tôi}.
+
+\rong[0.6\linewidth]{ht-04-uy-quyen-toi.png}
+
+Chọn người duyệt thay, từ ngày, đến hết ngày, để \oo{Chuyển cả việc đang chờ tôi} nếu muốn họ xử luôn đơn đang
+chờ, rồi bấm \oo{Ủy quyền}.
+
+\Needspace*{22\baselineskip}
+\subsection{Công việc}\label{cong-viec}
+
+\rong[0.92\linewidth]{cv-01-duyet.png}
+
+\so{1} \oo{Chờ tôi duyệt}, \oo{Tôi đã gửi}, \oo{Đã xong}.
+
+\so{2} \oo{Mở} để xem đơn, \oo{Duyệt} để duyệt ngay. Tích nhiều dòng để duyệt một lượt. Cột \oo{Đi qua ai} là
+những người đơn đi qua, cột \oo{Đã chờ} là chờ bao lâu.
+
+Ở \oo{Tôi đã gửi}, xem đơn của mình đang chờ ai, đã duyệt hay bị từ chối:
+
+\rong[0.92\linewidth]{cv-02-toi-gui.png}
+
 \clearpage
 \section{Bảng chip trong công thức}\label{phu-luc-chip}
 
@@ -1526,6 +1874,7 @@ thì phần mềm không cho lưu.
 \endhead
 \multicolumn{3}{l}{\tieude\small Kích thước và số lượng}\\
 \oo{Dài / Rộng sản phẩm} & Khổ thành phẩm, tính bằng mét (gõ 210 mm thì phần mềm đổi ra 0,21). & GVCQK\\
+\oo{Cao sản phẩm} & Ô Cao của hộp ở phiếu tính giá, mét. Hàng không phải hộp, để trống ô Cao thì bằng 0. & GVCQK\\
 \oo{Dài / Rộng tờ nguyên} & Khổ tờ giấy to chưa cắt, mét. & GVCQK\\
 \oo{Dài / Rộng tờ in} & Khổ tờ chạy máy in, mét. & GVCQK\\
 \oo{Số lượng đặt} & Số cái khách đặt. & GVCQK\\

@@ -153,7 +153,7 @@ class HoaDonMuaRepository:
         theo_id = self.phieu_mua(ids)
         return [theo_id[i] for i in ids if i in theo_id]
 
-    def phieu_co_dong_dot_chua_ghi_het(self) -> list[PurchaseRequest]:
+    def phieu_co_dong_dot_chua_ghi_het(self, delivery_ids=None) -> list[PurchaseRequest]:
         """Phiếu mua có ít nhất một dòng đợt giao còn số nhận lớn hơn tổng số đã ghi trên hoá đơn còn
         hiệu lực — LỌC SƠ BỘ bằng một câu SQL cho hàng chờ; con số chính xác do
         `HoaDonMuaService.dong_chua_ghi_cua_phieu` tính (cùng định nghĩa với `dot_thieu_hoa_don`)."""
@@ -171,7 +171,8 @@ class HoaDonMuaRepository:
             select(PurchaseDelivery.purchase_request_id)
             .join(PurchaseDeliveryLine, PurchaseDeliveryLine.delivery_id == PurchaseDelivery.id)
             .outerjoin(da_ghi, da_ghi.c.lid == PurchaseDeliveryLine.id)
-            .where(PurchaseDeliveryLine.quantity > func.coalesce(da_ghi.c.q, 0))
+            .where(PurchaseDeliveryLine.quantity > func.coalesce(da_ghi.c.q, 0),
+                   *([] if delivery_ids is None else [PurchaseDelivery.id.in_(delivery_ids)]))
             .distinct()
             .order_by(PurchaseDelivery.purchase_request_id)
         ))

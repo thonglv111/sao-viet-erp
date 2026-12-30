@@ -14,20 +14,6 @@ export const UNC_ENABLED = false;
  *  Gom một chỗ để bật lại UNC là đổi đúng `UNC_ENABLED`, không phải đi sửa nhãn. */
 export const VOUCHER_PAGE_LABEL = UNC_ENABLED ? "Phiếu chi / UNC" : "Phiếu chi";
 
-/** Màn Bài ghép — ẩn 10/09/2026, bật lại 27/09/2026, ẨN LẠI 28/09/2026 (chủ yêu cầu).
- *  Bật lại: đổi thành true, không cần sửa gì khác.
- *
- *  CHỈ ẩn ĐƯỜNG VÀO ở giao diện: mục menu "Bài ghép", badge hàng chờ ghép, ô quyền `bai_ghep_2`
- *  trong ma trận Vai trò & Quyền, và nút trỏ chéo từ màn Xếp lịch. Dữ liệu · API
- *  `/api/bai-ghep-2` · dòng `role_permissions` đã cấp GIỮ NGUYÊN — bài ghép cũ vẫn là nguồn của
- *  engine xếp lịch, vẫn hiện thành thanh trên Gantt y như trước.
- *
- *  Ẩn menu là khoá luôn route: `MODULES_BY_NAV_ID` dựng từ `NAV` của Sidebar, mất mục thì
- *  AppShell coi `bai-ghep-2` là màn không có quyền. Vì vậy phải ẩn cả nút trỏ chéo ở Xếp lịch,
- *  không thì bấm vào ăn màn chặn.
- */
-export const BAI_GHEP_ENABLED = false;
-
 // Cờ `XEP_LICH_2_ENABLED` GỠ 18/09/2026: màn Xếp lịch công đoạn 2 không còn để bật lại — router,
 // service, schema, repo và màn đều xoá hẳn, quyền gộp về `xep_lich` ở mg `0314`. Bảng
 // `xep_lich_cong_doan` GIỮ: bốn chỗ tiêu thụ lịch (giữ chỗ vật tư · bảng cân đối · cột Trạng thái

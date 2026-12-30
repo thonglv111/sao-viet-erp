@@ -827,6 +827,8 @@ class KhoNhapTayService:
                         "Mặt hàng này (cùng mã, khổ, ĐVT) nằm ở nhiều dòng: "
                         + ", ".join(str(x) for x in cac_dong) + " — mỗi mặt hàng chỉ ghi một dòng.")))
         self._am = self.v.vouchers.xuat_am_theo_khoa(kho_id)
+        # Khoá MỘT lượt mọi lô của các dòng trong lượt này, trước khi đọc tồn để tính tăng / giảm.
+        self.v.lots.khoa_nhieu(lo.id for k in ke_hoach for lo in self.lo_cua_dong(kho_id, k.khoa))
         lam: list[KeHoach] = []
         for k in ke_hoach:
             if len(theo_khoa[k.khoa]) > 1:

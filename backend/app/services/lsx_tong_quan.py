@@ -98,7 +98,7 @@ def _den_vat_tu(tt: dict, lsx_id: int) -> dict:
         return _den(MUC_OK, "Vật tư của các bước đã dùng xong")
     if not tt.get("bat"):
         # Lệnh không ra được nhu cầu nào cũng rơi vào đây (`du` cần `bool(can)`).
-        return _den(MUC_DO, "Chưa giữ chỗ vật tư", MAN_VAT_TU, lsx_id)
+        return _den(MUC_DO, "Chưa giữ hàng", MAN_VAT_TU, lsx_id)
     if tt.get("chua_co_nhu_cau"):
         # ĐANG giữ chỗ mà không ra món nào ⇒ chắc chắn là chưa ai khai. Từ 08/09/2026 giấy chỉ vào
         # bảng qua dòng vật tư của bước, nên đây là ca thường gặp — chỉ thẳng việc phải làm thay vì
@@ -111,6 +111,23 @@ def _den_vat_tu(tt: dict, lsx_id: int) -> dict:
         return _den(MUC_DO, "Chưa tính được nhu cầu vật tư của lệnh", MAN_VAT_TU, lsx_id)
     return _den(MUC_DO, f"Mới giữ được một phần, còn thiếu {len(thieu)} mặt hàng",
                 MAN_VAT_TU, lsx_id)
+
+
+def _gop_chu_the(cac: list[dict]) -> dict:
+    """Trạng thái giữ hàng của lệnh trong bài = phần BÀI giữ cộng bước riêng của lệnh.
+
+    Chỉ chủ thể CÓ nhu cầu mới được xét: lệnh mà mọi vật tư chạy chung trên bài thì công tắc riêng
+    của nó không nói gì cả. Cùng cách gộp với `xep_lich/du_vat_tu.danh_gia` (cột Đẩy được).
+    """
+    co = [t for t in cac if not t.get("chua_co_nhu_cau")]
+    if not co:
+        return {"du": False, "bat": any(t.get("bat") for t in cac), "chua_co_nhu_cau": True}
+    thieu: dict = {}
+    for t in co:
+        for h, so in (t.get("thieu") or {}).items():
+            thieu[h] = thieu.get(h, 0.0) + so
+    return {"du": all(t.get("du") for t in co), "bat": all(t.get("bat") for t in co),
+            "khong_ro": any(t.get("khong_ro") for t in co), "thieu": thieu, "chua_co_nhu_cau": False}
 
 
 def _den_may(cats: set[str], rows: list[dict], lsx_id: int) -> dict:
@@ -178,6 +195,7 @@ def _den_danh_muc(db: Session, ids: list[int]) -> dict[int, dict]:
     from .may_to import to_cua_may
     svc._to_cua_may_nap = to_cua_may(
         db, {cd.may_id for lsx in rows for cd in lsx.cong_doans if cd.may_id})
+    svc._lam_chung_nap = svc.buoc_lam_chung(rows)
     for lsx in rows:
         try:
             buocs = svc._soi_danh_muc(lsx)
@@ -240,6 +258,7 @@ def den_vat_tu_va_bang(db: Session, lsx_ids: list[int]) -> tuple[dict[int, dict]
         return {}, None
     giu = bang = None
     giu_theo_lsx: dict[int, list] = {}
+    bai: dict[int, int] = {}
     bat_theo_lsx: dict[tuple[int | None, int | None], bool] = {}
     loi_vt = ""
     try:
@@ -247,10 +266,14 @@ def den_vat_tu_va_bang(db: Session, lsx_ids: list[int]) -> tuple[dict[int, dict]
         # Dòng giữ chỗ của CẢ TRANG trong MỘT câu. Không có nó thì `trang_thai()` bên dưới tự đi
         # lấy — tức một câu SELECT cho MỖI lệnh, và hàm này lại là nguồn đèn vật tư của màn danh
         # sách lệnh. Bài canh: `test_lenh_sx_api.test_so_cau_sql_hang_tren_truc_lenh`.
-        giu_theo_lsx = giu.repo.cua_nhieu_chu_the([(i, None) for i in ids])
+        from .xep_lich.du_vat_tu import bai_cua_lenh
+
+        bai = bai_cua_lenh(db, ids)
+        chu_the = [(i, None) for i in ids] + [(None, b) for b in sorted(set(bai.values()))]
+        giu_theo_lsx = giu.repo.cua_nhieu_chu_the(chu_the)
         # Cờ công tắc cũng tra gộp — không thì `trang_thai()` đọc nó bằng `db.get(Lsx)`, tức MỘT
         # câu nữa cho MỖI lệnh của trang (đo 18/09/2026: 12 lệnh ⇒ 12 câu chỉ để lấy một cột bool).
-        bat_theo_lsx = giu.repo.co_bat_nhieu([(i, None) for i in ids])
+        bat_theo_lsx = giu.repo.co_bat_nhieu(chu_the)
     except Exception as exc:                                            # noqa: BLE001
         loi_vt = f"Chưa đọc được vật tư ({type(exc).__name__})"
 
@@ -263,7 +286,7 @@ def den_vat_tu_va_bang(db: Session, lsx_ids: list[int]) -> tuple[dict[int, dict]
     ncc_lo = {i for i, g in tron_goi.items() if not g.xuong_cap_giay}
     # Trọn gói mà xưởng cấp giấy: giữ chỗ cũng đã tắt, giấy đi bằng ĐỀ NGHỊ XUẤT của phiếu giao
     # thuê gia công, không bằng giữ chỗ. Đèn đọc đề nghị đó, không đọc giữ chỗ — trước
-    # 05/11/2026 lệnh loại này đứng đỏ "Chưa giữ chỗ vật tư" mãi dù đề nghị xuất đã gửi.
+    # 05/11/2026 lệnh loại này đứng đỏ "Chưa giữ hàng" mãi dù đề nghị xuất đã gửi.
     xuong_cap = {i: g for i, g in tron_goi.items() if g.xuong_cap_giay}
     co_dnx = set(gcn_repo.dong_xuat_giay_cua_lenh(list(xuong_cap)))
     # Bước chạy xong thì dòng vật tư của nó rụng khỏi bảng cân đối — lệnh đã phát hành có khai vật
@@ -286,8 +309,10 @@ def den_vat_tu_va_bang(db: Session, lsx_ids: list[int]) -> tuple[dict[int, dict]
             ra[i] = _den(MUC_OK, loi_vt)
             continue
         try:
-            tt = giu.trang_thai(lsx_id=i, bang=bang, dang_theo_chu_the=giu_theo_lsx,
-                                bat_theo_chu_the=bat_theo_lsx)
+            chung = {"bang": bang, "dang_theo_chu_the": giu_theo_lsx, "bat_theo_chu_the": bat_theo_lsx}
+            tt = giu.trang_thai(lsx_id=i, **chung)
+            if i in bai:
+                tt = _gop_chu_the([tt, giu.trang_thai(bai_ghep_id=bai[i], **chung)])
             if tt.get("chua_co_nhu_cau") and i in co_khai:
                 tt = {**tt, "da_dung_xong": True}
             ra[i] = _den_vat_tu(tt, i)

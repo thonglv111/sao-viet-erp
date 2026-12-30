@@ -75,6 +75,11 @@ function maDangHien(): string[] {
     .map((el) => el.textContent ?? "");
 }
 
+// Tìm nút theo `title`: bảng 50 người × 30 ngày quá lớn cho `getByRole`, mỗi lượt tìm mất vài giây
+// và bài nhiều lượt bấm vượt `testTimeout` trên máy chậm.
+const nutSau = () => screen.getByTitle("Trang sau");
+const nutTruoc = () => screen.getByTitle("Trang trước");
+
 beforeEach(() => {
   vi.clearAllMocks();
   meta.mockResolvedValue({ departments: [{ id: 1, name: "Tổ 1" }] });
@@ -104,14 +109,14 @@ describe("Bảng công tháng — phân trang", () => {
     moMan(120);
     await waitFor(() => expect(maDangHien()).toHaveLength(50));
 
-    await u.click(screen.getByRole("button", { name: /Sau/ }));
+    await u.click(nutSau());
     await waitFor(() => expect(maDangHien()[0]).toBe("NV051"));
     expect(maDangHien()[49]).toBe("NV100");
     expect(screen.getByText(/Trang 2\/3/)).toBeInTheDocument();
     expect(timesheet).toHaveBeenCalledTimes(1);
 
     // Trang cuối chỉ còn 20 người — lát cắt không được đệm thêm hàng rỗng.
-    await u.click(screen.getByRole("button", { name: /Sau/ }));
+    await u.click(nutSau());
     await waitFor(() => expect(maDangHien()).toHaveLength(20));
     expect(maDangHien()[0]).toBe("NV101");
   });
@@ -121,16 +126,16 @@ describe("Bảng công tháng — phân trang", () => {
     moMan(120);
     await waitFor(() => expect(maDangHien()).toHaveLength(50));
 
-    expect(screen.getByRole("button", { name: /Trước/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Sau/ })).toBeEnabled();
+    expect(nutTruoc()).toBeDisabled();
+    expect(nutSau()).toBeEnabled();
 
-    await u.click(screen.getByRole("button", { name: /Sau/ }));
-    await u.click(screen.getByRole("button", { name: /Sau/ }));
+    await u.click(nutSau());
+    await u.click(nutSau());
     await waitFor(() =>
       expect(screen.getByText(/Trang 3\/3/)).toBeInTheDocument(),
     );
-    expect(screen.getByRole("button", { name: /Sau/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Trước/ })).toBeEnabled();
+    expect(nutSau()).toBeDisabled();
+    expect(nutTruoc()).toBeEnabled();
   });
 
   it("gõ ô tìm thì về trang 1 — không để bảng trắng vì đứng ở trang cũ", async () => {
@@ -138,7 +143,7 @@ describe("Bảng công tháng — phân trang", () => {
     moMan(120);
     await waitFor(() => expect(maDangHien()).toHaveLength(50));
 
-    await u.click(screen.getByRole("button", { name: /Sau/ }));
+    await u.click(nutSau());
     await waitFor(() => expect(maDangHien()[0]).toBe("NV051"));
 
     // "Nhân viên 7" khớp 7, 70–79 ⇒ 11 người, gọn trong một trang. Đứng ở trang 2 mà không kẹp

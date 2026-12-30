@@ -144,8 +144,7 @@ export function useMoLenh(
   const mo = useCallback(
     (l: MuaChoLenh) => {
       if (!navigate) return;
-      if (l.loai === "bai") navigate("bai-ghep-2", { openBaiGhepId: l.id });
-      else navigate("ke-hoach-sx", { openLsxId: l.id });
+      navigate("ke-hoach-sx", l.loai === "bai" ? { openBaiGhepId: l.id } : { openLsxId: l.id });
     },
     [navigate],
   );

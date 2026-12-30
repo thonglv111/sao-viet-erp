@@ -18,6 +18,10 @@ Lệnh có routing: công đoạn sau làm trên đầu ra của công đoạn t
 Chỉ bàn giao ĐÚNG đơn vị đầu vào của công đoạn mới tính vào trần (cùng luật `board._thuc_nhan`):
 Ghi kẽm CTP đứng trước In theo thứ tự bảng thì In nhận "bản kẽm" — đem số bản kẽm làm trần số tờ in
 là vô nghĩa. Nhiều công đoạn trước (bước ghép) ⇒ trần theo nguồn nhận ÍT nhất.
+
+SẢN XUẤT TẠI XƯỞNG (17/12/2026, chỉ In Hà Phương bật `san_xuat_tai_xuong`): số làm được kế toán nhập SAU từ
+tờ giấy, xưởng không có thao tác giao nhận, nên "chưa có số" không có nghĩa là chưa có hàng. Bỏ luật 1; luật 2
+chỉ tính nguồn ĐÃ có số (nguồn chưa ghi gì thì không lấy số 0 làm trần).
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from ...models.san_xuat import CV_PHAT_HANH
 from ...models.san_xuat_san_luong import BG_DE_XUAT, BG_XAC_NHAN
+from ...phan_he import KCS, SAN_XUAT_TAI_XUONG, tat
 from ...repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
 from ...repositories.san_xuat_kcs_repo import SanXuatKcsRepository
 from ...repositories.san_xuat_repo import SanXuatRepository
@@ -202,6 +207,7 @@ def tran_nhan(
     noi_bo = [g for g in nhom if cung_to_cung_lsx(g[0], cv)]
     tot = repo.tong_tot_nhieu({c.id for g in noi_bo for c in g}) if noi_bo else {}
     muc: list[tuple[float, list, bool]] = []
+    o_xuong = not tat(SAN_XUAT_TAI_XUONG)
     for g in nhom:
         ids = {c.id for c in g}
         dung_dv = any((c.don_vi_ra or "").strip() == dv_vao for c in g)
@@ -216,6 +222,8 @@ def tran_nhan(
                    if b.nguon_cong_viec_id in ids and (b.don_vi or "").strip() == dv_vao)
         if nhan > _EPS or dung_dv:
             muc.append((nhan, g, False))
+    if o_xuong:
+        muc = [m for m in muc if m[0] > _EPS]
     if not muc:
         return None
     da_nhan, g, cung_to = min(muc, key=lambda t: t[0])
@@ -270,7 +278,7 @@ def _cau_tran(dv_ten: dict[str, str], cv, t: dict) -> str:
     if abs(t["he_so"] - 1) > _EPS:
         nhan += f" × {_so(t['he_so'])} = {'' if co_loi else 'tối đa '}{_so(toi_da_nhan)} {dv_ra}"
     if co_loi:
-        nhan += f", KCS bắt lỗi {_so(t['loi_kcs'])} {dv_ra}, còn tối đa {_so(t['toi_da'])} {dv_ra}"
+        nhan += f", {'Lỗi đã bắt' if tat(KCS) else 'KCS bắt lỗi'} {_so(t['loi_kcs'])} {dv_ra}, còn tối đa {_so(t['toi_da'])} {dv_ra}"
     return nhan
 
 
@@ -371,7 +379,11 @@ def thieu_dau_vao(repo: SanXuatSanLuongRepository, cv) -> list[str]:
 
     Bước trước CÙNG TỔ + CÙNG LỆNH không tính vào cổng (23/09/2026): hàng chưa rời tổ, bắt tổ tự
     giao cho chính mình rồi mới được bắt đầu là thao tác rỗng. Trần ghi mẻ vẫn giữ, chỉ đổi sang
-    bám sản lượng bước trước (`tran_ghi`)."""
+    bám sản lượng bước trước (`tran_ghi`).
+
+    Bật Sản xuất tại xưởng: không cổng (xem đầu file)."""
+    if not tat(SAN_XUAT_TAI_XUONG):
+        return []
     nhom = [g for g in _nhom_truoc_truc_tiep(repo, cv) if not cung_to_cung_lsx(g[0], cv)]
     if not nhom:
         return []
@@ -379,7 +391,26 @@ def thieu_dau_vao(repo: SanXuatSanLuongRepository, cv) -> list[str]:
         b.nguon_cong_viec_id for b in repo.ban_giao_toi_dich(cv.id)
         if b.trang_thai in _DA_CHOT and float(b.so_luong or 0) > _EPS
     }
-    return [g[0].ten_cong_doan for g in nhom if not any(c.id in co_nhan for c in g)]
+    chua = [g[0] for g in nhom if not any(c.id in co_nhan for c in g)]
+    # Cùng một công đoạn ở NHIỀU lệnh (bài ghép: mỗi lệnh thành viên có Ghi kẽm CTP riêng) thì nói
+    # tên công đoạn MỘT lần kèm mã các lệnh còn thiếu, không lặp "Ghi kẽm CTP, Ghi kẽm CTP".
+    theo_ten: dict[str, list] = {}
+    for c in chua:
+        theo_ten.setdefault(c.ten_cong_doan, []).append(c)
+    out: list[str] = []
+    for ten, cs in theo_ten.items():
+        ma = sorted({m for m in (_ma_lenh(repo, c) for c in cs) if m})
+        out.append(f"{ten} của {' và '.join(ma)}" if len(ma) > 1 else ten)
+    return out
+
+
+def _ma_lenh(repo: SanXuatSanLuongRepository, cv) -> str | None:
+    if not getattr(cv, "lsx_id", None):
+        return None
+    from ...models.lsx import Lsx
+
+    lsx = repo.db.get(Lsx, cv.lsx_id)
+    return lsx.ma if lsx is not None else None
 
 
 def kiem_bat_dau(repo: SanXuatSanLuongRepository, cv) -> None:
@@ -438,7 +469,7 @@ def cong_doan_truoc(db: Session, repo: SanXuatSanLuongRepository, cv) -> list[di
 
 def _gia_cong_cho_ve(db: Session, cac) -> dict[int, dict]:
     """Bước trước thuê gia công: đơn đã đặt, dòng chưa hoàn tất ⇒ tổ bước sau thấy "hàng … hẹn về"
-    và mở được hộp Nhận hàng gia công đúng dòng (spec Thuê gia công 2026-11-13 §5.1 bước 5)."""
+    và mở được hộp Nhận về đúng việc."""
     from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
     from ..thue_gia_cong import so_lieu
 
@@ -449,7 +480,7 @@ def _gia_cong_cho_ve(db: Session, cac) -> dict[int, dict]:
             if d.dat_luc is not None and d.huy_luc is None and dd.hoan_tat_luc is None}
     sl = so_lieu.cua_dong(db, [dd for dd, _d in song.values()])
     return {vid: {
-        "don_id": d.id, "don_dong_id": dd.id, "ma_don": d.ma, "nha_cung_cap_ten": d.nha_cung_cap_ten,
+        "viec_id": vid, "don_id": d.id, "don_dong_id": dd.id, "ma_don": d.ma, "nha_cung_cap_ten": d.nha_cung_cap_ten,
         "ngay_hen_ve": d.ngay_hen_ve, "con_ngoai": float(sl.get(dd.id, {}).get("con_ngoai") or 0),
         "don_vi": sl.get(dd.id, {}).get("don_vi_nhan"),
     } for vid, (dd, d) in song.items()}

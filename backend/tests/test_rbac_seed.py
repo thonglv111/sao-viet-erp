@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from sqlalchemy import func, select
 
+from app.config import settings
 from app.db import Base, SessionLocal
-from app.models.role import SCOPE_ALL, SCOPE_OWN, RolePermission
+from app.models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN, RolePermission
 from app.models.user import User
 from app.repositories.rbac_repo import (
     DepartmentRepository,
@@ -17,7 +18,7 @@ from app.repositories.rbac_repo import (
 )
 from app.repositories.quyen_kho_repo import KHOA_TIEN_TO_KHO
 from app.repositories.user_repo import UserRepository
-from app.seed import MODULES, seed_du_lieu
+from app.seed import MODULES, seed_du_lieu, seed_roles
 
 
 def test_rbac_tables_registered():
@@ -115,3 +116,37 @@ def test_seed_is_idempotent(client):
         assert counts() == before
     finally:
         db.close()
+
+
+def _o_vai(ten_vai: str, phong: str, module: str):
+    db = SessionLocal()
+    try:
+        roles = RoleRepository(db)
+        vai = roles.get_by_name_and_department(ten_vai, DepartmentRepository(db).get_by_name(phong).id)
+        return roles.get_permission(vai.id, module)
+    finally:
+        db.close()
+
+
+def test_to_truong_mau_tu_cham_cong_duoc(client):
+    """Tổ trưởng cũng đi làm: đủ ô tự chấm công như vai Thợ SX, vẫn giữ ô duyệt đi muộn của tổ."""
+    tho = _o_vai("Thợ SX", "Sản xuất", "cham_cong")
+    tt = _o_vai("Tổ trưởng SX", "Sản xuất", "cham_cong")
+    for cot in ("can_read", "can_create", "can_update", "can_delete", "can_cancel", "can_view_timesheet"):
+        assert getattr(tt, cot) == getattr(tho, cot), cot
+    assert tt.can_approve_late_early
+
+
+def test_truong_phong_kd_mau_xem_phieu_giao_hang_cua_phong(client, monkeypatch):
+    """Sale xem được phiếu giao hàng thì trưởng phòng cũng xem được, không lập và không thấy tiền."""
+    # Phiếu giao hàng chỉ có ở bản cài tắt màn Giao hàng.
+    monkeypatch.setattr(settings, "phan_he_tat", "giao_hang")
+    db = SessionLocal()
+    try:
+        seed_roles(db)
+    finally:
+        db.close()
+    assert _o_vai("NV Sales", "Kinh doanh", "phieu_giao_hang").can_read
+    p = _o_vai("Trưởng phòng KD", "Kinh doanh", "phieu_giao_hang")
+    assert p is not None and p.can_read and p.scope == SCOPE_DEPARTMENT
+    assert not (p.can_create or p.can_update or p.can_delete or p.can_view_cost or p.can_handover)

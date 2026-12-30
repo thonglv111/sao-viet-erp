@@ -148,7 +148,7 @@ def _tinh(db: Session, orders: list[Order], bay_gio: datetime) -> tuple[dict[int
             buoc_tong = len(ds)
             buoc_so = next((k + 1 for k, c in enumerate(ds) if c["hien_tai"]), None)
         return {
-            "id": i, "ma": l.ma, "ten": l.ten, "o": x["o"], "xong": xong, "co": co,
+            "id": i, "ma": l.ma, "ten": l.ten, "o": x["o"], "xong": xong, "co": co, "chua_giao": x["chua_giao"],
             "da_xuong": i in tinh, "tron_goi": i in tron_goi or x.get("kieu") == "tron_goi",
             "nha_gia_cong": ncc.get(i) or (x.get("gia_cong") or {}).get("nha_cung_cap_ten"),
             "buoc": x.get("buoc"), "buoc_so": buoc_so, "buoc_tong": buoc_tong, "pct": x.get("pct"),
@@ -183,6 +183,7 @@ def _tinh(db: Session, orders: list[Order], bay_gio: datetime) -> tuple[dict[int
             mons.append({
                 "khoa": m["khoa"], "ten": m["ten"], "dat": m["dat"], "don_vi": m["don_vi"],
                 "o": m["o"], "nhom": nhom, "co": co,
+                "chua_giao": m["o"] == dhsx.O_CHUA_XUONG and any(x["chua_giao"] for x in ls),
                 "kho_da_nhan": round(float(n.get("kho_da_nhan", 0.0)), 3),
                 "da_giao": int(m["da_giao"]),
                 # Hàng ĐÃ CÓ tách nguồn (lệnh của đơn / tồn của mã) + phần đang giữ cho yêu cầu giao —
@@ -294,7 +295,7 @@ def _dong_da_giao(o: Order, *, khach: str | None, phu_trach: str | None) -> dict
 
 def _tom_tat_mon(m: dict) -> dict:
     return {k: m[k] for k in ("ten", "o", "nhom", "dat", "don_vi", "kho_da_nhan", "da_giao",
-                              "buoc", "buoc_so", "buoc_tong", "pct", "nha_gia_cong")}
+                              "buoc", "buoc_so", "buoc_tong", "pct", "nha_gia_cong", "chua_giao")}
 
 
 def _ten_phu(db: Session, orders: list[Order]) -> tuple[dict[int, str], dict[int, str]]:

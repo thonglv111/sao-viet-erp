@@ -28,9 +28,10 @@ class HoaDonMuaIn(BaseModel):
     invoice_symbol: str | None = Field(default=None, max_length=64)
     invoice_number: str = Field(min_length=1, max_length=64)
     invoice_date: date
-    tien_truoc_thue_go: int = Field(default=0, ge=0, le=1_000_000_000_000)
-    tien_thue_go: int = Field(default=0, ge=0, le=1_000_000_000_000)
-    tong_go: int = Field(default=0, ge=0, le=1_000_000_000_000)
+    # Bắt buộc, nhưng để `None` lọt qua đây cho service nói rõ thiếu ô nào bằng tiếng Việt.
+    tien_truoc_thue_go: int | None = Field(default=None, ge=0, le=1_000_000_000_000)
+    tien_thue_go: int | None = Field(default=None, ge=0, le=1_000_000_000_000)
+    tong_go: int | None = Field(default=None, ge=0, le=1_000_000_000_000)
     note: str | None = Field(default=None, max_length=500)
     lines: list[DongHoaDonIn] = Field(min_length=1, max_length=500)
 

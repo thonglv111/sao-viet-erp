@@ -4,11 +4,14 @@
 // Mọi ô số giữ dạng CHUỖI: ô trống ("") khác 0 — trống nghĩa là "chưa khai, dùng gợi ý", còn 0 là
 // người dùng cố tình khai bằng 0. Ép sang number quá sớm sẽ xoá mất sự khác nhau đó.
 import { nhanTram, tenDonVi } from "./tenDonVi";
+import { chuCon } from "../lib/chuCon";
 import type {
   LsxBoPhanChon,
   LsxCongDoan,
   LsxCongDoanBody,
+  LsxDetail,
   LsxLoaiBuoc,
+  KhuonChonDuoc,
   KhuonCuaBuoc,
   KhuonDuKien,
 } from "../api/client";
@@ -738,7 +741,9 @@ export function phut(v: number): string {
  *  Dùng cho ĐƠN VỊ THẬT: vật tư, kho, ĐVT sản phẩm, đơn giá khoán. Cột `don_vi_vao`/`don_vi_ra`
  *  của công đoạn / bước / công việc tổ KHÔNG đi qua đây — chúng giữ mã CHẶNG, dùng `nhanChang`. */
 export function nhanDonVi(dv: string | null | undefined): string {
-  return dv ? tenDonVi(dv) ?? dv : "";
+  const ten = dv ? tenDonVi(dv) ?? dv : "";
+  // Mã `con` chưa nạp được tên vẫn nói đúng chữ của bản cài.
+  return ten === "con" ? chuCon() : ten;
 }
 
 /** Mã CHẶNG dòng giấy → nhãn ("to" → "tờ in", "cai" → "thành phẩm"). Cho mọi cột kế thừa
@@ -854,3 +859,22 @@ export function nhanGiayTheoDauVao(
   if (donViVao === "con" || donViVao === "cai" || donViVao === "tay") return ""; // đầu vào không phải giấy
   return khoRong ? `khổ ${khoRong} mm (${donViMa})` : donViMa;
 }
+
+/** Khuôn vừa làm mới đã gắn vào bước ở máy chủ: chép vào bản lệnh đang mở. */
+export function themKhuonVaoLenh(lenh: LsxDetail, buocId: number, k: KhuonChonDuoc): LsxDetail {
+  const khuon = { id: k.id, ma: k.ma, ten: k.ten, loai: k.loai, dai_cm: k.dai_cm ?? null, rong_cm: k.rong_cm ?? null };
+  return {
+    ...lenh,
+    cong_doans: lenh.cong_doans.map((b) => (b.id === buocId
+      ? { ...b, khuons: [...(b.khuons ?? []).filter((x) => x.id !== k.id), khuon] } : b)),
+  };
+}
+
+/** Nhận danh sách còn thiếu và trạng thái mới, giữ nguyên công đoạn đang hiện. */
+export function nhanPhanThieu(cu: LsxDetail, moi: LsxDetail): LsxDetail {
+  if (cu.id !== moi.id) return cu;
+  return { ...cu, thieu: moi.thieu, thieu_buoc: moi.thieu_buoc, trang_thai: moi.trang_thai, updated_at: moi.updated_at };
+}
+
+/** Số vào–ra của một bước theo BÀI ghép; null = bài chưa đủ số con. */
+export interface SoBai { vao: number | null; ra: number | null }

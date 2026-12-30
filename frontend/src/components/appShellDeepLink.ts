@@ -17,6 +17,14 @@ export interface LsxDeepLink {
   pv: number | null;
 }
 
+/** Mã trên phiếu mở màn nào: màn Sản xuất tại xưởng khi bản cài bật nó VÀ tài khoản xem được, còn lại màn
+ *  Lệnh sản xuất như trước. Chỉ gọi sau khi quyền và cờ đã nạp. */
+export function manCuaDeepLink(
+  readable: ReadonlySet<string>, phanHeTat: ReadonlySet<string>,
+): "san-xuat-xuong" | "lenh-san-xuat" {
+  return !phanHeTat.has("san_xuat_tai_xuong") && readable.has("san_xuat_xuong") ? "san-xuat-xuong" : "lenh-san-xuat";
+}
+
 /** Đọc `window.location.hash` (truyền tay để hàm thuần, dễ viết bài canh — không đụng `window`).
  *  Không phải deep link phiếu công nghệ (không có khoá `lsx`, hoặc id không phải số nguyên dương)
  *  ⇒ `null`, KHÔNG ném lỗi: hash có thể trống, hoặc mang `#s=` của QR tem kho. */

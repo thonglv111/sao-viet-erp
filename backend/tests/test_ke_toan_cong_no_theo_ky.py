@@ -21,6 +21,7 @@ from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
 from app.services import accounting_service
+from tests.che_do_cu import dung_lai_luong
 
 
 def _hom_nay():
@@ -31,6 +32,7 @@ def _hom_nay():
 
 
 def _headers(client) -> dict[str, str]:
+    _token_vai("cn-approver", module="ke_toan", can_read=True, can_approve=True)  # người duyệt phải có trong luồng TRƯỚC khi đơn được gửi
     login = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
@@ -89,6 +91,7 @@ def _token_vai(username: str, *, module: str, **quyen) -> str:
             roles.set_permission(role_id=role.id, module_key=module, scope=SCOPE_ALL, **quyen)
             u = users.create(username=username, name=username, password_hash=hash_password("x"))
             users.set_assignment(u, department_id=bgd.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return create_access_token(str(u.id))
     finally:
         db.close()
@@ -824,7 +827,7 @@ def test_loc_co_dot_giao_chua_ghi_hoa_don(client):
     assert r.status_code == 200, r.text
     dot = r.json()["deliveries"][0]
     hd = client.post("/api/hoa-don-mua", json={
-        "supplier_id": du["id"], "invoice_number": "0001234", "invoice_date": _hom_nay().isoformat(),
+        "supplier_id": du["id"], "invoice_number": "0001234", "invoice_date": _hom_nay().isoformat(), "tien_truoc_thue_go": 0, "tien_thue_go": 0, "tong_go": 0,
         "lines": [{"kind": "hang", "purchase_delivery_line_id": dot["lines"][0]["id"], "qty": 400}],
     }, headers=h)
     assert hd.status_code == 201, hd.text

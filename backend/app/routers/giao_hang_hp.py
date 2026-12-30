@@ -1,11 +1,7 @@
 """Giao hàng kiểu In Hà Phương — chỉ bản cài bật `giao_hang_hp` (docs/design-giao-hang-ha-phuong.md).
 
-* Ô chọn của hộp "Cách giao" ở Xuất hàng: người giao (bộ phận giao hàng), đơn vị vận chuyển (bảng
-  riêng, thêm và bỏ ngay ở ô chọn).
-* `POST /xuat-hang` — Xuất hàng ĐƠN SẢN XUẤT kèm cách giao. Bọc đường xuất cũ
-  (`DeliveryService.xuat_hang`, router `delivery`) mà KHÔNG sửa file nào của module Giao hàng: đường cũ
-  lập yêu cầu XUẤT kho, rồi ở đây ghi cách giao trỏ vào yêu cầu đó, cùng một giao dịch.
-  Đơn thương mại ghi cách giao ở `routers/thuong_mai.py` (lượt xuất).
+* Ô chọn của hộp "Cách giao" trên Phiếu giao hàng: người giao (bộ phận giao hàng), đơn vị vận chuyển
+  (bảng riêng, thêm và bỏ ngay ở ô chọn). Cách giao và cước ghi theo PHIẾU (`routers/phieu_giao_hang`).
 * Cách giao từng lần của một đơn (ngăn chi tiết) và lần gần nhất của nhiều đơn (cột danh sách).
 * Cước chờ chi ở màn Phiếu chi + lập phiếu chi gom nhiều lần giao cùng đơn vị vận chuyển.
 
@@ -26,13 +22,12 @@ from ..deps import (
 from ..models.order import Order
 from ..models.role import SCOPE_OWN
 from ..models.user import User
-from ..phan_he import GIAO_HANG, GIAO_HANG_HP, chan_khi_tat, tat
+from ..phan_he import GIAO_HANG_HP, chan_khi_tat
 from ..repositories.giao_hang_hp_repo import GiaoHangHpRepository
 from ..schemas.accounting import PaymentVoucherOut
 from ..schemas.giao_hang_hp import (
     CuocChoChiOut, CuocChoChiRow, DonViVcIn, DonViVcListOut, DonViVcOut, NguoiGiaoListOut, NguoiGiaoOut,
-    PhieuChiCuocIn, PhuongThucGiaoListOut, PhuongThucGiaoOut, PhuongThucMoiNhatOut, XuatHangHpIn,
-    XuatHangHpOut,
+    PhieuChiCuocIn, PhuongThucGiaoListOut, PhuongThucGiaoOut, PhuongThucMoiNhatOut,
 )
 from ..services.giao_hang_hp import cuoc as cuoc_svc
 from ..services.giao_hang_hp import don_vi_vc as dvvc_svc
@@ -47,7 +42,7 @@ router = APIRouter(prefix="/api/giao-hang-hp", tags=["giao-hang-hp"],
 Db = Annotated[Session, Depends(get_db)]
 Authz = Annotated[AuthorizationService, Depends(get_authorization_service)]
 OrderSvc = Annotated[OrderService, Depends(get_order_service)]
-_DOC_CHON = require_any_permission(("don_hang_ban", "read"), ("xe_giao_hang", "read"))
+_DOC_CHON = require_any_permission(("don_hang_ban", "read"), ("xe_giao_hang", "read"), ("phieu_giao_hang", "read"))
 
 
 def _xem_tien(authz: AuthorizationService, user: User) -> bool:
@@ -85,10 +80,16 @@ def don_vi_van_chuyen(db: Db, _: Annotated[User, Depends(_DOC_CHON)], ca_da_bo: 
                           goi_y=dvvc_svc.goi_y_con_lai(db))
 
 
-# Ai được xuất hàng (ô Sửa của Đơn hàng bán) thì được thêm, bỏ đơn vị vận chuyển ngay ở hộp Xuất hàng.
+# Ai được xuất hàng (ô Xuất hàng của Đơn hàng bán, hoặc người bán đơn thương mại) thì được thêm, bỏ đơn vị
+# vận chuyển ngay ở hộp Xuất hàng.
+_XUAT = require_any_permission(("don_hang_ban", "request"), ("don_ban_thuong_mai", "create"),
+                               ("don_ban_thuong_mai", "update"), ("phieu_giao_hang", "create"),
+                               ("phieu_giao_hang", "update"))
+
+
 @router.post("/don-vi-van-chuyen", response_model=DonViVcOut, status_code=status.HTTP_201_CREATED)
 def them_don_vi_van_chuyen(body: DonViVcIn, db: Db,
-                           user: Annotated[User, Depends(require_permission("don_hang_ban", "update"))]):
+                           user: Annotated[User, Depends(_XUAT)]):
     try:
         d = dvvc_svc.them(db, ten=body.ten, actor=user)
     except dvvc_svc.DonViVcLoi as e:
@@ -98,52 +99,11 @@ def them_don_vi_van_chuyen(body: DonViVcIn, db: Db,
 
 @router.delete("/don-vi-van-chuyen/{dvvc_id}", status_code=status.HTTP_204_NO_CONTENT)
 def bo_don_vi_van_chuyen(dvvc_id: int, db: Db,
-                         user: Annotated[User, Depends(require_permission("don_hang_ban", "update"))]):
+                         user: Annotated[User, Depends(_XUAT)]):
     try:
         dvvc_svc.bo(db, dvvc_id=dvvc_id, actor=user)
     except dvvc_svc.DonViVcLoi as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from None
-
-
-# ── Xuất hàng đơn sản xuất kèm cách giao ────────────────────────────────────────
-@router.post("/xuat-hang", response_model=XuatHangHpOut, status_code=status.HTTP_201_CREATED)
-def xuat_hang(
-    body: XuatHangHpIn, db: Db, authz: Authz,
-    user: Annotated[User, Depends(require_permission("don_hang_ban", "update"))],
-) -> XuatHangHpOut:
-    # Đường cũ của bản cài tắt giao hàng — import, không sửa (docs/design-giao-hang-ha-phuong.md §9).
-    from ..services.delivery_service import DeliveryError
-    from ..services.stock_request_service import StockRequestError
-    from .delivery import _bao_kho, _err, get_service
-
-    if not tat(GIAO_HANG):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Bản cài này dùng màn Giao hàng — lập yêu cầu giao ở đó.")
-    try:
-        cot = pt_svc.kiem(db, body.phuong_thuc.model_dump() if body.phuong_thuc else None)
-    except pt_svc.PhuongThucLoi as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from None
-    svc = get_service(db)
-    try:
-        kq = svc.xuat_hang(order_id=body.order_id, ngay_can_giao=body.ngay_can_giao,
-                           lines=[l.model_dump() for l in body.lines], actor=user,
-                           scope=authz.scope_for(user, "don_hang_ban") or SCOPE_OWN,
-                           ghi_chu=body.ghi_chu, dia_chi_id=body.dia_chi_id, lien_he_id=body.lien_he_id)
-        phieu = kq["phieu"]
-        row = pt_svc.ghi(db, order_id=body.order_id, actor=user, cot=cot,
-                         stock_request_id=getattr(phieu, "id", None),
-                         ma_lan_xuat=getattr(phieu, "ma", None) or kq["request"].code)
-    except DeliveryError as e:
-        db.rollback()
-        raise _err(e)
-    except StockRequestError as e:
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    db.commit()
-    _bao_kho(svc, [kq["phieu"]])
-    pt_svc.bao_nguoi_giao(db, row, db.get(Order, body.order_id))
-    return XuatHangHpOut(request_code=kq["request"].code, phieu_kho=getattr(kq["phieu"], "ma", None),
-                         phuong_thuc_id=row.id)
 
 
 # ── Đọc ở Đơn hàng bán ──────────────────────────────────────────────────────────

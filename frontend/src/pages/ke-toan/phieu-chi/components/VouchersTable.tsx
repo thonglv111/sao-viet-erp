@@ -21,17 +21,19 @@ export interface CotPhieuChi extends CotLuoi {
   n?: boolean;
 }
 
-/** Cột Lý do chi rộng 220 và Số tiền 136 (đủ số tới chục tỷ); cột cuối (Ngày tạo) co giãn.
+/** Người nhận 150, Lý do chi 170, Mục chi 130, Chi theo 230 để Số tiền thấy trọn ở màn 1440; Số tiền 136 (đủ số tới chục tỷ); cột cuối (Ngày tạo) co giãn.
  *  Cột Ghi chú (chỉ để nhắc "Thiếu chứng từ gốc") gỡ 18/10/2026. */
 export const COT_PHIEU_CHI: CotPhieuChi[] = [
   { key: "so", label: "Số phiếu", coDinh: true, w: 100 },
   { key: "ngay_chi", label: "Ngày chi", w: 104 },
-  { key: "nguoi_nhan", label: "Người nhận tiền", w: 170 },
-  { key: "ly_do", label: "Lý do chi", w: 220 },
-  { key: "muc", label: "Mục chi", w: 160 },
-  { key: "chi_theo", label: "Chi theo", w: 190 },
-  { key: "hinh_thuc", label: "Hình thức", w: 112 },
+  { key: "nguoi_nhan", label: "Người nhận tiền", w: 150 },
+  // Số tiền đứng ngay sau người: thấy trọn ở mọi cỡ màn (27/12/2026).
   { key: "so_tien", label: "Số tiền", n: true, w: 136 },
+  { key: "ly_do", label: "Lý do chi", w: 170 },
+  { key: "muc", label: "Mục chi", w: 130 },
+  // Đủ cho nhãn "Cọc đơn mua" + mã đơn: mã bị "…" nuốt thì không bấm được.
+  { key: "chi_theo", label: "Chi theo", w: 230 },
+  { key: "hinh_thuc", label: "Hình thức", w: 112 },
   { key: "trang_thai", label: "Trạng thái", w: 112 },
   { key: "ngay_tao", label: "Ngày tạo" },
 ];

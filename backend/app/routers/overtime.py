@@ -27,6 +27,7 @@ from ..doi_tuong_nhan import MAN_NHAN_SU
 from ..realtime import hub
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.loc_don_nhan_su import LocDon
+from ..repositories.yeu_cau_huy_repo import YeuCauHuyRepository
 from ..schemas.loc_danh_sach import LuaChonLoc
 from ..schemas.overtime import (
     HuyDonIn,
@@ -50,7 +51,9 @@ from ..schemas.overtime import (
     OvertimeRosterOut,
     OvertimeSummaryOut,
 )
-from ..services.thong_bao_man import bao
+from ..services.duyet.loai._don_nhan_su import duoc_xem, la_cua_toi
+from ..services.thong_bao_man import bao, bao_nguoi_giu_viec
+from ..services.tin_don_nhan_su import ma_tin_don
 from ..services.overtime_service import (
     NoLinkedEmployee,
     OvertimeError,
@@ -170,10 +173,17 @@ def _notify_pending_changed() -> None:
 
 
 def _cham_cho_duyet(r, employees: EmployeeRepository, loai: str, actor_id: int) -> None:
-    """Chấm đỏ Tăng ca cho người DUYỆT trong phạm vi phòng của người đứng tên phiếu."""
-    emp = employees.get_by_id(r.employee_id)
-    bao(employees.db, kenh="tang_ca", loai=loai, actor_id=actor_id, quyen="approve",
-        phong_id=emp.department_id if emp else None, ma=str(r.id))
+    """Chấm đỏ Tăng ca cho người đang giữ việc duyệt đơn (hay yêu cầu hủy) này."""
+    huy = loai == "tang_ca_xin_huy"
+    ban_ghi = r.id
+    if huy:
+        yc = YeuCauHuyRepository(employees.db).moi_nhat_theo_don("tang_ca", [r.id]).get(r.id)
+        if yc is None:
+            return
+        ban_ghi = yc.id
+    bao_nguoi_giu_viec(employees.db, kenh="tang_ca", o_mo_man="approve", loai_tin=loai,
+                       loai_duyet="huy_tang_ca" if huy else "tang_ca", ban_ghi_ids=[ban_ghi], actor_id=actor_id,
+                       ma=lambda _: ma_tin_don(employees.db, "tang_ca", r.id, huy=huy))
 
 
 def _notify_decision(r, employees: EmployeeRepository, decision: str,
@@ -184,7 +194,9 @@ def _notify_decision(r, employees: EmployeeRepository, decision: str,
         hub.publish(emp.user_id, {"type": "ot_decision", "decision": decision,
                                   "code": emp.full_name})
         bao(employees.db, kenh="tang_ca", loai="tang_ca_quyet_dinh", actor_id=actor_id,
-            nguoi_nhan=emp.user_id, ma=str(r.id))
+            nguoi_nhan=emp.user_id,
+            ma=str(r.id) if decision == "cancelled" else ma_tin_don(
+                employees.db, "tang_ca", r.id, huy=decision.startswith("huy_"), nguoi_nhan=emp.user_id))
     _notify_pending_changed()
 
 
@@ -254,8 +266,10 @@ def tran_thang(svc: Service, employees: Employees, authz: Authz, user: SelfUser,
     người trong tầm duyệt của mình (kiểm thật từ 07/09/2026 — trước đó docstring nói vậy mà handler
     nhận mọi `employee_id`). Rẻ: 1 câu SUM."""
     if employee_id is None:
-        emp = svc._employee_for_user(user)
-        employee_id = emp.id
+        try:
+            employee_id = svc._employee_for_user(user).id
+        except NoLinkedEmployee as exc:
+            _raise(exc)
     else:
         emp = employees.get_by_id(employee_id)
         me = employees.get_by_user_id(user.id)
@@ -306,7 +320,11 @@ def create_for_employee(body: OvertimeRequestForIn, svc: Service, employees: Emp
                                auto_approve=True, scope=_scope(authz, user))
     except OvertimeError as exc:
         _raise(exc)
-    _notify_decision(r, employees, "approved", user.id)
+    if r.status == "approved":
+        _notify_decision(r, employees, "approved", user.id)
+    else:
+        _notify_pending_changed()
+        _cham_cho_duyet(r, employees, "tang_ca_moi", user.id)
     return _resolve(employees, [r], svc)[0]
 
 
@@ -344,7 +362,7 @@ def loc_lua_chon(truong: Annotated[str, Path(pattern="^(nhan_vien|phong)$")], sv
 
 @router.post("/bulk-approve", response_model=OvertimeBulkResultOut)
 def bulk_approve(body: OvertimeBulkIn, svc: Service, employees: Employees, authz: Authz,
-                 user: Annotated[User, Depends(require_permission(MODULE, "approve"))]):
+                 user: CurrentUser):
     done = svc.bulk_approve(actor=user, request_ids=body.ids, scope=_scope(authz, user))
     for r in done:
         _notify_decision(r, employees, "approved", user.id)
@@ -355,7 +373,7 @@ def bulk_approve(body: OvertimeBulkIn, svc: Service, employees: Employees, authz
 
 @router.post("/bulk-reject", response_model=OvertimeBulkResultOut)
 def bulk_reject(body: OvertimeBulkRejectIn, svc: Service, employees: Employees, authz: Authz,
-                user: Annotated[User, Depends(require_permission(MODULE, "approve"))]):
+                user: CurrentUser):
     try:
         done = svc.bulk_reject(actor=user, request_ids=body.ids, note=body.note,
                                scope=_scope(authz, user))
@@ -371,7 +389,7 @@ def bulk_reject(body: OvertimeBulkRejectIn, svc: Service, employees: Employees, 
 @router.post("/{request_id}/approve", response_model=OvertimeRequestOut)
 def approve(request_id: int, body: OvertimeDecisionIn, svc: Service, employees: Employees,
             authz: Authz,
-            user: Annotated[User, Depends(require_permission(MODULE, "approve"))]):
+            user: CurrentUser):
     try:
         r = svc.approve(actor=user, request_id=request_id, note=body.note,
                         scope=_scope(authz, user))
@@ -384,7 +402,7 @@ def approve(request_id: int, body: OvertimeDecisionIn, svc: Service, employees: 
 @router.post("/{request_id}/reject", response_model=OvertimeRequestOut)
 def reject(request_id: int, body: OvertimeRejectIn, svc: Service, employees: Employees,
            authz: Authz,
-           user: Annotated[User, Depends(require_permission(MODULE, "approve"))]):
+           user: CurrentUser):
     try:
         r = svc.reject(actor=user, request_id=request_id, note=body.note,
                        scope=_scope(authz, user))
@@ -472,7 +490,7 @@ def rut_lai_xin_huy(yc_id: int, svc: Service, employees: Employees, user: SelfOr
 @router.post("/xin-huy/{yc_id}/quyet", response_model=OvertimeRequestOut)
 def quyet_xin_huy(yc_id: int, body: QuyetXinHuyIn, svc: Service, employees: Employees,
                   authz: Authz,
-                  user: Annotated[User, Depends(require_permission(MODULE, "approve"))]):
+                  user: CurrentUser):
     try:
         r, _ = svc.quyet_xin_huy(actor=user, yc_id=yc_id, dong_y=body.dong_y,
                                  ghi_chu=body.ghi_chu, scope=_scope(authz, user))
@@ -480,3 +498,16 @@ def quyet_xin_huy(yc_id: int, body: QuyetXinHuyIn, svc: Service, employees: Empl
         _raise(exc)
     _notify_decision(r, employees, "huy_dong_y" if body.dong_y else "huy_giu_nguyen", user.id)
     return _resolve(employees, [r], svc)[0]
+
+
+# Đứng CUỐI tệp: khai sớm hơn thì "/{request_id}" nuốt mất các đường GET có tên.
+@router.get("/{request_id}", response_model=OvertimeRequestOut)
+def get_one(request_id: int, svc: Service, employees: Employees,
+    user: SelfUser) -> OvertimeRequestOut:
+    """Một đơn cho ngăn chi tiết (mở từ Hộp thư, Công việc, hay bấm dòng)."""
+    if not duoc_xem(employees.db, user, "tang_ca", request_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn.")
+    r = svc.get_request(request_id)
+    ra = _resolve(employees, [r], svc)[0]
+    ra.cua_toi = la_cua_toi(employees.db, user, r)
+    return ra

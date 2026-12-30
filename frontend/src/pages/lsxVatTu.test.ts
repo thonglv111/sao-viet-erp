@@ -7,7 +7,7 @@
 // món khác: một dòng của BƯỚC, chỉ khác `hang_loai === "giay"`.
 import { describe, expect, it } from "vitest";
 import type { LsxCongDoan } from "../api/client";
-import { bangKeVatTu, giayVaVatTuQuyCach } from "./lsxVatTu";
+import { buocRiengCuaLenh, bangKeVatTu, giayVaVatTuQuyCach } from "./lsxVatTu";
 
 type VatTuDong = LsxCongDoan["vat_tus"][number];
 
@@ -163,5 +163,23 @@ describe("giayVaVatTuQuyCach — giấy là NVL chính, không phải vật tư 
     const ke = bangKeVatTu({ congDoans: [buoc()] });
     expect(giayVaVatTuQuyCach(ke, "Ford 70", []).giays).toEqual(["Ford 70"]);
     expect(giayVaVatTuQuyCach(ke, null, []).giays).toEqual([]);
+  });
+});
+
+describe("buocRiengCuaLenh", () => {
+  const buoc = (step_key: string, vat_tus: object[]) => ({ step_key, vat_tus }) as unknown as LsxCongDoan;
+  const ds = [
+    buoc("in", [{ hang_loai: "vat_tu" }]),
+    buoc("boi", [{ hang_loai: "giay", giay_loai: "song" }, { hang_loai: "giay", giay_loai: "giay" }, { hang_loai: "vat_tu" }]),
+  ];
+
+  it("lệnh trong bài: bỏ bước làm chung và giấy in, giữ sóng", () => {
+    const ra = buocRiengCuaLenh(ds, { in: {} });
+    expect(ra.map((c) => c.step_key)).toEqual(["boi"]);
+    expect(ra[0].vat_tus.map((v) => v.giay_loai ?? v.hang_loai)).toEqual(["song", "vat_tu"]);
+  });
+
+  it("lệnh ngoài bài giữ nguyên", () => {
+    expect(buocRiengCuaLenh(ds, null)).toBe(ds);
   });
 });

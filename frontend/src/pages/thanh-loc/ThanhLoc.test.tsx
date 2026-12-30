@@ -168,6 +168,17 @@ describe("ThanhLoc", () => {
     expect(screen.getByRole("button", { name: /Quý này theo ngày gửi khách/ })).toBeInTheDocument();
   });
 
+  it("kỳ: luonGhiMoc ghi mốc ngày trên nút và hộp chọn cả khi Mọi thời gian; mặc định thì không", async () => {
+    const user = userEvent.setup();
+    const chung = { ky: { loai: "tat_ca", moc: "han" } as KyDS, moc: [["han", "Hạn giao"]] as [string, string][], onKy: vi.fn(),
+      dieuKien: [] as DieuKien<L>[], loc: { duyet: [] } as L, onLoc: vi.fn() };
+    const { rerender } = render(<ThanhLoc {...chung} />);
+    expect(screen.getByRole("button", { name: "Kỳ: Mọi thời gian" })).not.toHaveTextContent("theo");
+    rerender(<ThanhLoc {...chung} luonGhiMoc />);
+    await user.click(screen.getByRole("button", { name: "Kỳ: Mọi thời gian theo hạn giao" }));
+    expect(screen.getByText("Kỳ theo hạn giao")).toBeInTheDocument();
+  });
+
   it("Trạng thái theo tab: chọn trong Lọc là đổi tab, × là về Tất cả", async () => {
     const user = userEvent.setup();
     function Khung() {

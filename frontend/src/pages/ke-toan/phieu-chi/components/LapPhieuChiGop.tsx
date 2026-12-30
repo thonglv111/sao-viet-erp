@@ -267,7 +267,7 @@ export function LapPhieuChiGop({
         <div className="lds-bang kt-gop-bang">
           <table className="lds-g" style={{ minWidth: 560 }} aria-label="Các khoản trong phiếu">
             <colgroup>
-              <col style={{ width: 120 }} />
+              <col style={{ width: 152 }} />
               <col style={{ width: 80 }} />
               <col style={{ width: 100 }} />
               <col style={{ width: 120 }} />

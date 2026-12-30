@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../../../auth/useAuth";
 import { useCan, useSelfService } from "../../../auth/permissions";
-import { ApproveTab } from "./tabs/ApproveTab";
+import { TraCuuTab } from "./tabs/TraCuuTab";
 import { CalendarTab } from "./tabs/CalendarTab";
 import { LeaveTypesTab } from "./tabs/LeaveTypesTab";
 import { MyLeaveTab } from "./tabs/MyLeaveTab";
@@ -15,8 +15,11 @@ import "../../nhan-su.css";
 import "../../cham-cong.css";
 import "../../nghi-phep.css";
 
-export function NghiPhepPage({ onChanged, focusEmployeeId, eventTick }: {
+export function NghiPhepPage({ onChanged, focusEmployeeId, openDonId, navSeq, onMoCongViec, eventTick }: {
   onChanged?: () => void; focusEmployeeId?: number;
+  /** Mở sẵn ngăn của đơn này. */
+  openDonId?: number; navSeq?: number;
+  onMoCongViec?: () => void;
   /** Nhích theo MỌI sự kiện SSE ⇒ tab đang mở tự tải lại khi bên kia gửi / duyệt / xin hủy đơn. */
   eventTick?: number;
 }) {
@@ -53,11 +56,15 @@ export function NghiPhepPage({ onChanged, focusEmployeeId, eventTick }: {
   useEffect(() => {
     if (focusEmployeeId && canManage) setTab("approve");
   }, [focusEmployeeId, canManage]);
+  // Mở một đơn: người quản lý xem ở "Tất cả đơn" (đơn của ai cũng tới được), còn lại ở "Đơn của tôi".
+  useEffect(() => {
+    if (openDonId) setTab(canManage ? "approve" : "me");
+  }, [openDonId, navSeq, canManage]);
 
   // Loại nghỉ theo quyền riêng (khác 3 phần trên dùng APPROVE) — giữ đúng phân quyền, đừng gộp về canManage.
   const phan: [Tab, string][] = ([
     ["me", "Đơn của tôi", tuPhucVu],
-    ["approve", "Duyệt đơn", canManage],
+    ["approve", "Tất cả đơn", canManage],
     ["calendar", "Lịch nghỉ", canManage],
     ["types", "Loại nghỉ", canTypes],
   ] as [Tab, string, boolean][]).filter(([, , co]) => co).map(([k, nhan]) => [k, nhan]);
@@ -86,9 +93,13 @@ export function NghiPhepPage({ onChanged, focusEmployeeId, eventTick }: {
   return (
     <main className="ns lds np-a">
       {dang === "me" && (
-        <MyLeaveTab token={token!} dau={dau} onChanged={onChanged} coQuyenGhi={tuPhucVuGhi} coQuyenHuy={coQuyenHuy} eventTick={eventTick} />
+        <MyLeaveTab token={token!} dau={dau} onChanged={onChanged} coQuyenGhi={tuPhucVuGhi} coQuyenHuy={coQuyenHuy} eventTick={eventTick}
+          openDonId={openDonId} navSeq={navSeq} />
       )}
-      {dang === "approve" && <ApproveTab token={token!} dau={dau} onChanged={onChanged} focusEmployeeId={focusEmployeeId} eventTick={eventTick} />}
+      {dang === "approve" && (
+        <TraCuuTab token={token!} dau={dau} onChanged={onChanged} focusEmployeeId={focusEmployeeId} eventTick={eventTick}
+          openDonId={openDonId} navSeq={navSeq} onMoCongViec={onMoCongViec} />
+      )}
       {dang === "calendar" && <CalendarTab token={token!} dau={dau} />}
       {dang === "types" && <LeaveTypesTab token={token!} dau={dau} />}
       {!dang && dau()}

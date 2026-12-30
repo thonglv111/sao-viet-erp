@@ -433,6 +433,9 @@ class SanXuatPhuThuoc(Base):
         ForeignKey("san_xuat_cong_viec.id", ondelete="CASCADE"), nullable=False
     )
     ty_le_ghep: Mapped[float | None] = mapped_column(Numeric(18, 6), nullable=True)
+    # Cạnh TOẢ bài ghép (mg 0534): một đơn vị RA của bước chung thành mấy đơn vị của nhánh. ≥ 1 = số con
+    # của lệnh (hay 1 khi nhánh nhận nguyên tờ); < 1 = tỷ lệ chia số ra của bài cho từng lệnh. NULL = gói cũ.
+    he_so_chia: Mapped[float | None] = mapped_column(Numeric(18, 9), nullable=True)
     don_vi_nguon: Mapped[str | None] = mapped_column(String(40), nullable=True)
     don_vi_dich: Mapped[str | None] = mapped_column(String(40), nullable=True)
     quy_tac_quy_doi: Mapped[str | None] = mapped_column(String(120), nullable=True)

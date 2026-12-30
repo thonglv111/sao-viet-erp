@@ -35,6 +35,8 @@ class LuotXuatThuongMai(Base):
     kho_id: Mapped[int] = mapped_column(Integer, ForeignKey("kho_hang.id"), index=True, nullable=False)
     # Yêu cầu XUẤT kho của lượt (soft ref, cùng khuôn `stock_requests.delivery_trip_id`).
     stock_request_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+    # Phiếu giao hàng (mg 0544), soft ref.
+    phieu_giao_hang_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     trang_thai: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=LXTM_CHO_XUAT, default=LXTM_CHO_XUAT)
     nguoi_lap_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)

@@ -5,7 +5,7 @@ import type {
   DepartmentPurchaseWorkflowStatus,
   PurchaseRequestStatus,
 } from "../../../../api/client";
-import { ChipTT, TT_DON, TT_YEU_CAU } from "../../trang-thai-mua";
+import { ChipTT, TT_YEU_CAU, nhanTrangThaiDon } from "../../trang-thai-mua";
 
 export function SourceStatusBadge({
   status,
@@ -15,8 +15,8 @@ export function SourceStatusBadge({
   return <ChipTT nhan={TT_YEU_CAU[status]} />;
 }
 
-export function StatusBadgePhieu({ status }: { status: PurchaseRequestStatus }) {
-  return <ChipTT nhan={TT_DON[status]} />;
+export function StatusBadgePhieu({ status, bi_tu_choi }: { status: PurchaseRequestStatus; bi_tu_choi?: boolean }) {
+  return <ChipTT nhan={nhanTrangThaiDon({ status, bi_tu_choi })} />;
 }
 
 /**
@@ -51,7 +51,7 @@ export function LineFulfilmentCell({
   const dangGiaoDo = f.purchase_status === "partially_received";
   return (
     <>
-      <StatusBadgePhieu status={f.purchase_status} />
+      <StatusBadgePhieu status={f.purchase_status} bi_tu_choi={f.bi_tu_choi} />
       <br />
       <small>
         {f.purchase_code}

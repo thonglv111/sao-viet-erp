@@ -85,6 +85,7 @@ from sqlalchemy.orm import Session
 from ...models.ky_thuat_may import TT_YC_DANG_MO
 from ...models.san_xuat import CV_HOAN_THANH, CV_TAM_DUNG
 from ...models.san_xuat_kcs import KCS_KHONG_DAT
+from ...phan_he import KCS, tat
 from .. import lsx_tong_quan
 from . import tien_do
 from .boi_canh import BoiCanh
@@ -176,7 +177,10 @@ def _co_kcs_khong_dat(bc: BoiCanh, lsx_id: int) -> bool:
 
     Rộng ở đây là ĐÚNG: ca in ghép hỏng thì mọi lệnh nằm trên tờ in ấy đều dính. Đường đọc này
     CỐ Ý khác `_so_kcs_dat_cuoi` — xem docstring hàm đó.
+    Bỏ KCS (`kcs` tắt): lần kiểm cũ không còn ai xử lý nên không dựng cờ.
     """
+    if tat(KCS):
+        return False
     return any(
         k.ket_luan == KCS_KHONG_DAT
         for cv in bc.cong_viec_du(lsx_id)
@@ -249,6 +253,10 @@ def _kcs_dat_cho_nhap(bc: BoiCanh, lsx_id: int) -> bool:
     Vòng sửa 1 bỏ đi. Đổi lại, THỨ TỰ hai nhánh thành load-bearing; bài canh là
     `test_co_ton_chua_giao_ra_san_sang_giao` (lệnh vừa có số đạt vừa có tồn ⇒ Sẵn sàng giao).
     """
+    if tat(KCS):
+        # Bỏ KCS (In Hà Phương): "chờ nhập kho" = xưởng đã bấm Gửi nhập kho mà kho chưa nhận đủ. Chưa gửi thì
+        # lệnh giữ mã `dang_kcs` / tab `kcs` (giao diện đổi chữ thành "Chờ gửi nhập kho").
+        return _sx_da_xong(bc, lsx_id) and any(d.cho_kho for d in bc.nhap_kho_tp[lsx_id])
     return _so_kcs_dat_cuoi(bc, lsx_id) > 0 and _sx_da_xong(bc, lsx_id)
 
 
@@ -262,6 +270,8 @@ def _dang_o_kcs(bc: BoiCanh, lsx_id: int) -> bool:
     cuoi = [cv for cv in bc.cong_viec_du(lsx_id) if cv.la_kcs_cuoi]
     if not cuoi or not _sx_da_xong(bc, lsx_id):
         return False
+    if tat(KCS):
+        return True   # không có lần kiểm để so: xong sản xuất mà chưa có đề nghị kho đang chờ là chưa gửi
     tot = sum(float(b.tot or 0) for cv in cuoi for b in bc.batch[cv.id])
     da_kiem = sum(
         float(k.so_luong_dat or 0) + float(k.so_luong_khong_dat or 0)

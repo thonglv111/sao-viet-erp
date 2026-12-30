@@ -82,7 +82,7 @@ class PhuongThucGiaoIn(BaseModel):
 
 class PhuongThucGiaoOut(BaseModel):
     id: int
-    order_id: int
+    order_id: int | None = None
     stock_request_id: int | None = None
     #: Yêu cầu giao của lần xuất (đơn sản xuất), để ghép vào đúng dòng bảng Lần xuất.
     delivery_request_id: int | None = None
@@ -112,33 +112,16 @@ class PhuongThucMoiNhatOut(BaseModel):
     items: dict[str, PhuongThucGiaoOut]
 
 
-# ── Xuất hàng đơn sản xuất kèm phương thức ──────────────────────────────────────
-class DongXuatHpIn(BaseModel):
-    order_line_id: int
-    qty: float = Field(gt=0)
-
-
-class XuatHangHpIn(BaseModel):
-    order_id: int
-    ngay_can_giao: date
-    lines: list[DongXuatHpIn]
-    ghi_chu: str | None = Field(None, max_length=1000)
-    dia_chi_id: int | None = None
-    lien_he_id: int | None = None
-    phuong_thuc: PhuongThucGiaoIn | None = None
-
-
-class XuatHangHpOut(BaseModel):
-    request_code: str
-    phieu_kho: str | None = None
-    phuong_thuc_id: int
-
-
 # ── Cước chờ chi ở Phiếu chi ────────────────────────────────────────────────────
 class CuocChoChiRow(BaseModel):
     phuong_thuc_giao_hp_id: int
-    order_id: int
+    #: Trống khi cước ghi cho cả phiếu giao hàng; `don` liệt kê các đơn của phiếu.
+    order_id: int | None = None
     order_no: str | None = None
+    don: list[str] = []
+    don_ids: list[int] = []
+    phieu_giao_hang_id: int | None = None
+    phieu_ma: str | None = None
     customer_name: str | None = None
     ma_lan_xuat: str | None = None
     don_vi_vc_id: int

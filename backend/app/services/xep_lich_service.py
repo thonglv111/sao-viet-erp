@@ -1498,7 +1498,7 @@ class XepLichService:
                 if indeg[sid] == 0:
                     queue.append(sid)
         if len(topo) != len(rows):
-            raise XepLichValidationError("Routing có chu trình nên không thể tính lịch")
+            raise XepLichValidationError("Các công đoạn nối thành vòng nên không tính được lịch")
 
         gang_map = self._gang_finish_map({r.lsx_id for r in rows if r.lsx_id})
         info: dict[int, dict] = {}

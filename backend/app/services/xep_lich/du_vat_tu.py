@@ -16,7 +16,7 @@ from ..giu_cho_service import DAY_DUOC, GiuChoService, xau_hon
 
 #: Chữ cho từng tình trạng ở ngăn và hộp thoại.
 NHAN = {"khong_can": "Không cần vật tư", "du": "Đủ", "thieu": "Thiếu",
-        "chua_giu": "Chưa giữ chỗ", "khong_ro": "Chưa quy đổi được"}
+        "chua_giu": "Chưa giữ hàng", "khong_ro": "Chưa quy đổi được"}
 
 
 def dung_giu_cho(db: Session) -> GiuChoService:
@@ -142,7 +142,7 @@ def ly_do_ngan(tt: str, d: dict) -> str | None:
     if tt == "thieu":
         return f"còn thiếu {', '.join(_chu_mon(m) for m in d['thieu'])}"
     if tt == "chua_giu":
-        return "chưa giữ chỗ vật tư"
+        return "chưa giữ hàng"
     return "có vật tư chưa quy đổi được đơn vị"
 
 

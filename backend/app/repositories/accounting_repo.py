@@ -1607,13 +1607,14 @@ class AccountingRepository:
         }
 
     # --- Hàng việc tiền của đơn bán (services/ban_hang_cho_thu_chi.py, 17/10/2026) ---
-    def don_chot_co_coc(self) -> list[Order]:
+    def don_chot_co_coc(self, order_ids=None) -> list[Order]:
         """Đơn ĐÃ CHỐT có % cọc — ứng viên hàng "cọc chờ thu"."""
         from ..models.order import STATUS_ORDERED
-        return list(self.db.scalars(
-            select(Order).where(Order.status == STATUS_ORDERED,
+        q = select(Order).where(Order.status == STATUS_ORDERED,
                                 (Order.deposit_pct > 0) | (Order.deposit_amount > 0))
-            .order_by(Order.ordered_at, Order.id)))
+        if order_ids is not None:
+            q = q.where(Order.id.in_(order_ids))
+        return list(self.db.scalars(q.order_by(Order.ordered_at, Order.id)))
 
     def don_co_coc_da_thu(self) -> set[int]:
         """Id mọi đơn có phiếu thu cọc ĐÃ THU."""
@@ -1769,12 +1770,6 @@ class AccountingRepository:
 
     def get_supplier(self, supplier_id: int) -> Supplier | None:
         return self.db.get(Supplier, supplier_id)
-
-    def save_sales_invoice(self, invoice: SalesInvoice) -> SalesInvoice:
-        self.db.add(invoice)
-        self._commit()
-        self.db.refresh(invoice)
-        return self.get_sales_invoice(invoice.id) or invoice
 
     def _sales_invoice_stmt(self):
         return select(SalesInvoice).options(

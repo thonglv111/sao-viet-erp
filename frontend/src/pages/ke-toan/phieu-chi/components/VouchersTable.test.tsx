@@ -77,11 +77,11 @@ describe("VouchersTable", () => {
     expect(within(o).queryByRole("button")).toBeNull();
   });
 
-  it("mười cột đúng thứ tự: Mục chi sau Lý do, Trạng thái đứng sau Số tiền, Ngày tạo cuối (cột Ghi chú gỡ 18/10/2026)", () => {
+  it("mười cột đúng thứ tự: Mục chi sau Lý do, Số tiền đứng ngay sau người nộp hoặc nhận, Ngày tạo cuối (cột Ghi chú gỡ 18/10/2026)", () => {
     ve();
     const tieuDe = screen.getAllByRole("columnheader").map((th) => th.textContent);
     expect(tieuDe).toEqual([
-      "Số phiếu", "Ngày chi", "Người nhận tiền", "Lý do chi", "Mục chi", "Chi theo", "Hình thức", "Số tiền", "Trạng thái",
+      "Số phiếu", "Ngày chi", "Người nhận tiền", "Số tiền", "Lý do chi", "Mục chi", "Chi theo", "Hình thức", "Trạng thái",
       "Ngày tạo",
     ]);
     // Khuôn lưới chung: bảng `lds-g`, số tiền canh phải, hai cột ghim không có (chỉ Số phiếu cố định).
@@ -121,8 +121,8 @@ describe("VouchersTable", () => {
     const { container } = ve({ cot: COT_PHIEU_CHI.filter((c) => c.key !== "hinh_thuc") });
     expect(screen.queryByRole("columnheader", { name: "Hình thức" })).toBeNull();
     const cong = container.querySelector<HTMLElement>("tr.lds-cong")!;
-    // Số phiếu … Chi theo = 6 cột trước ô tiền (có cột Mục chi).
-    expect(cong.querySelector("td.lead")).toHaveAttribute("colspan", "6");
+    // Số phiếu, Ngày chi, Người nhận tiền = 3 cột trước ô tiền.
+    expect(cong.querySelector("td.lead")).toHaveAttribute("colspan", "3");
     expect(within(cong).getByText("31.330.000")).toHaveClass("n");
   });
 

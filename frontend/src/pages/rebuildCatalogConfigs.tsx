@@ -162,15 +162,12 @@ const coChu = (v: unknown) => typeof v === "string" && v.trim() !== "";
 /** Hàng chip tên cho một mảng id (tổ phụ trách). Rỗng ⇒ ô trống. Chỉ bày `toiDa`
  *  chip đầu, phần còn lại gom thành "+n" (rê chuột đọc đủ) — một công đoạn 6 tổ mà bày hết thì
  *  dòng cao gấp năm lần dòng bên cạnh. */
-function ChipTen({ prefix, ids, nhanDau, toiDa = 2 }: { prefix: string; ids: unknown; nhanDau?: string; toiDa?: number }) {
+function ChipTen({ prefix, ids, toiDa = 2 }: { prefix: string; ids: unknown; toiDa?: number }) {
   const bang = useBangTen(prefix);
   const ds = Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isFinite(n)) : [];
   if (ds.length === 0) return null;
   if (!bang) return <span className="lds-tag">{ds.length}</span>;
-  const ten = ds.map((id, i) => {
-    const t = bang.get(id) ?? `#${id}`;
-    return i === 0 && nhanDau ? `${t} (${nhanDau})` : t;
-  });
+  const ten = ds.map((id) => bang.get(id) ?? `#${id}`);
   const con = ten.length - toiDa;
   return (
     <span className="dm-gop" title={ten.join("\n")}>
@@ -364,9 +361,8 @@ export const CFG_CONG_DOAN: CatalogConfig = {
       } },
     // Cột "Ràng buộc" (cần khuôn/dụng cụ) đã gỡ khỏi danh sách 05/10/2026 — gần như trống cả bảng;
     // vẫn khai trong thẻ công đoạn. Nhãn "Cần khuôn bế" nay nằm trong ô Máy & vật tư bên dưới.
-    // Tổ đầu tiên là tổ MẶC ĐỊNH lúc lên lệnh (rê chuột thấy chữ "mặc định").
     { key: "department_ids", label: "Tổ phụ trách", w: 210,
-      render: (r) => <ChipTen prefix="/api/cong-doan/phong-ban" ids={r.department_ids} nhanDau="mặc định" /> },
+      render: (r) => <ChipTen prefix="/api/cong-doan/phong-ban" ids={r.department_ids} /> },
     // Đếm máy thôi, không kể tên: tên máy nằm trong thẻ công đoạn. Đủ để thấy bước nào CHƯA gán máy
     // (bài ghép không chặn được gán sai).
     { key: "may_lam_duoc", label: "Máy", w: 170, render: (r) => {
@@ -392,11 +388,12 @@ export const CFG_CONG_DOAN: CatalogConfig = {
   ],
   fields: [
     { key: "nhom", label: "Giai đoạn", type: "select", required: true, group: "Thông tin", options: mapOpt(NHOM_CD) },
-    // NHIỀU tổ (18/09/2026, mg `0312`): "Cán màng mờ" do tổ Cán lẫn tổ Thành phẩm làm. Bước lệnh CHỌN
-    // MỘT trong các tổ này; tổ bấm chọn ĐẦU TIÊN là tổ mặc định lúc lên lệnh.
+    // NHIỀU tổ (18/09/2026, mg `0312`): "Cán màng mờ" do tổ Cán lẫn tổ Thành phẩm làm. Lên lệnh
+    // thì bước về BỘ PHẬN có nhiều tổ được tick nhất, bằng nhau mới xét tổ tick đầu
+    // (`services/san_xuat/bo_phan.py`), nên chip tổ đầu chỉ ghi "chọn đầu", không ghi "mặc định".
     { key: "department_ids", label: "Phòng ban / Tổ phụ trách", type: "to-multi", refPrefix: "/api/cong-doan/phong-ban",
-      group: "Thông tin", nhanDau: "mặc định",
-      hint: "Chọn được nhiều tổ — lệnh sản xuất chọn một trong số này cho từng bước. Tổ chọn đầu tiên là tổ mặc định." },
+      group: "Thông tin", nhanDau: "chọn đầu",
+      hint: "Chọn được nhiều tổ. Lệnh sản xuất giao bước cho bộ phận có nhiều tổ được chọn nhất, bằng nhau thì lấy bộ phận của tổ chọn đầu." },
     { key: "khoan", label: "", type: "khoan-cong-doan", refPrefix: "/api/don-vi", group: "Khoán",
       phanHe: "khoan" },
 

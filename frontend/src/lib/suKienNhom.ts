@@ -43,6 +43,7 @@ const BANG_NHOM: Record<QuoteEvent["type"], readonly NhomSuKien[]> &
   nhat_ky_moi: [],
   // Chấm đỏ thanh bên: AppShell hỏi lại tóm tắt, không màn nào phải nạp lại.
   thong_bao_man: [],
+  duyet: [], // Hộp thư và số của nó tự đọc lại (`lib/demHopThu`).
   notification_new: [],
   cay_to_doi: [],
   // Máy chủ gửi đích danh tổ của bước (`kem_ban_to`) ⇒ chỉ bàn tổ đó nạp lại cột Vật tư.
@@ -60,9 +61,8 @@ const BANG_NHOM: Record<QuoteEvent["type"], readonly NhomSuKien[]> &
   care_moved: ["ban_hang"],
   // Đơn chốt xuống sản xuất: hàng chờ Kế hoạch SX + bước "Sản xuất" ở Đơn hàng.
   order_ordered: ["ban_hang", "san_xuat"],
-  // Giao đơn / tạo hộ lệnh (08/11/2026): hàng chờ + bảng lệnh của người được giao nạp lại.
-  don_giao_lam_lenh: ["san_xuat"],
-  lsx_tao_ho: ["san_xuat"],
+  // Giao lệnh: hàng chờ và danh sách lệnh của người được giao nạp lại.
+  lsx_giao: ["san_xuat"],
   order_sx_hint_changed: ["ban_hang", "san_xuat"],
 
   // Nhân sự: nghỉ phép · tăng ca · chấm công · tạm ứng lương.

@@ -4722,23 +4722,6 @@
   width: 155px;
 }
 
-.cc-btn-approve {
-  font-size: 12px !important;
-  font-weight: var(--fw-bold) !important;
-  padding: 6px 12px !important;
-  background: var(--moss) !important;
-  color: #fff !important;
-  border: none !important;
-  border-radius: var(--r-3) !important;
-  cursor: pointer;
-  transition: all var(--duration-fast) !important;
-}
-
-.cc-btn-approve:hover {
-  background: var(--moss-deep) !important;
-  box-shadow: 0 2px 4px rgba(47, 93, 58, 0.2);
-}
-
 .cc-btn-reject {
   font-size: 12px !important;
   font-weight: var(--fw-bold) !important;
@@ -8579,3 +8562,8 @@
   .cc-app-box .btn { min-height: 44px; }
   .cc-app-chep { flex-direction: column; }
 }
+
+/* Dòng bấm mở ngăn đơn. */
+.cc-dong-mo { cursor: pointer; }
+/* Câu ở dòng Máy chấm công bấm được: nút không khung, giữ chữ của dòng. */
+button.cc-may-cham__cau--mo { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

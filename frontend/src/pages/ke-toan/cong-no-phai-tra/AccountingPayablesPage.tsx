@@ -29,6 +29,7 @@ import { useTrangCongNo } from "../shared/trangCongNo";
 import { PayablesDrawer } from "./components/PayablesDrawer";
 import { PAGE_SIZE } from "./shared/constants";
 import type { Bucket } from "./shared/types";
+import { XemDonMuaTheoMa } from "../../mua-hang/don-mua-chung/XemDonMuaTheoMa";
 import "../ke-toan.css";
 
 /** Mã màn — khoá nhớ kỳ và dấu `man` trên URL (trùng id AppShell). */
@@ -75,7 +76,7 @@ export function AccountingPayablesPage({
     lap: can("phieu_chi", "create"),
     // Nhà cung cấp hoàn tiền = lập phiếu thu ⇒ quyền của màn Phiếu thu.
     thuHoan: can("phieu_thu", "create"),
-    xemDonMua: can("ke_toan", "read"),
+    xemDonMua: can("cong_no_phai_tra", "read"),
     xemHoaDonMua: can("hoa_don_mua", "read"),
     xemNcc: can("nha_cung_cap", "read"),
     xemPhieuChi: can("phieu_chi", "read"),
@@ -94,6 +95,7 @@ export function AccountingPayablesPage({
   );
 
   const [open, setOpen] = useState<{ row: PayableSupplierRow; bucket: Bucket } | null>(null);
+  const [donXem, setDonXem] = useState<string | null>(null);
   const moDuoc = useMemo(() => rows.filter((r) => r.supplier_id != null), [rows]);
   const viTri = open ? moDuoc.findIndex((r) => r.supplier_id === open.row.supplier_id) : -1;
 
@@ -106,8 +108,8 @@ export function AccountingPayablesPage({
       dieuKien={dieuKien}
       dangXem={open?.row.supplier_id ?? null}
       onMo={(row, bucket = "all") => setOpen({ row, bucket })}
-      ngan={
-        open &&
+      ngan={<>
+        {open &&
         open.row.supplier_id != null && (
           <PayablesDrawer
             key={`${open.row.supplier_id}:${open.bucket}`}
@@ -120,13 +122,15 @@ export function AccountingPayablesPage({
             eventTick={eventTick}
             quyen={quyen}
             navigate={navigate}
+            onMoDonMua={setDonXem}
             len={viTri > 0 ? () => setOpen({ row: moDuoc[viTri - 1], bucket: "all" }) : undefined}
             xuong={viTri >= 0 && viTri < moDuoc.length - 1 ? () => setOpen({ row: moDuoc[viTri + 1], bucket: "all" }) : undefined}
             onClose={() => setOpen(null)}
             onChanged={sp.load}
           />
-        )
-      }
+        )}
+        {donXem && <XemDonMuaTheoMa code={donXem} navigate={navigate} tang={1} onDong={() => setDonXem(null)} />}
+      </>}
     />
   );
 }

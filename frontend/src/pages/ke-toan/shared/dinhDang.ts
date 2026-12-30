@@ -20,21 +20,44 @@ export function vietSo(n: number): string {
   return n.toLocaleString("vi-VN");
 }
 
+/** Bề rộng từng chữ số ở phông của ô, đo trên màn (chữ số không đều, `tabular-nums` không ăn). */
+const RONG_CHU: Record<string, number> = {
+  "0": 8.8, "1": 5.1, "2": 8.5, "3": 8.6, "4": 9.3, "5": 8.6, "6": 8.9, "7": 7.9, "8": 8.3, "9": 8.9, ".": 3.5,
+};
+
+/** Bề rộng cột tiền: đủ cho số RỘNG NHẤT trong `so` (chữ số không đều nên số lớn nhất chưa chắc rộng nhất),
+ *  cộng tổng đệm hai bên ô `dem` (mặc định 10px mỗi bên) và dư 6px; không hẹp hơn `toiThieu`. Truyền chuỗi khi ô có dấu "+" hay "−". */
+export function rongCotTien(so: number | string | (number | string)[], toiThieu: number, dem = 20): number {
+  const rong = (x: number | string) =>
+    [...(typeof x === "number" ? vietSo(x) : x)].reduce((t, c) => t + (RONG_CHU[c] ?? 9.3), 0);
+  return Math.max(toiThieu, Math.ceil(Math.max(0, ...(Array.isArray(so) ? so : [so]).map(rong))) + dem + 6);
+}
+
 /** Số tiền rút gọn theo triệu cho ô hẹp (hạn mức): "100 tr", "96,5 tr"; dưới 1 triệu giữ số đủ. */
 export function trieu(n: number): string {
   return n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr` : vietSo(n);
 }
 
+/** Mốc máy chủ là giờ UTC, có hoặc không hậu tố Z: thiếu thì gắn Z, đừng để trình duyệt hiểu là giờ máy. */
+function mocUtc(moc: string): string {
+  return moc.includes("T") && !/[zZ]$|[+-]\d{2}:?\d{2}$/.test(moc) ? `${moc}Z` : moc;
+}
+
 /** "05/10/2026" từ "2026-10-05" (mốc thời gian đầy đủ thì lấy ngày theo giờ Việt Nam). */
 export function ngay(iso: string | null | undefined): string {
-  return ngayDeDoc(iso);
+  return ngayDeDoc(iso && mocUtc(iso));
+}
+
+/** "01/12 đến 31/12/2026" — cùng năm thì năm ghi một lần, để ô chọn kỳ không cụt chữ trên điện thoại. */
+export function khoangNgay(tu: string, den: string): string {
+  const dau = ngay(tu);
+  return `${tu.slice(0, 4) === den.slice(0, 4) ? dau.slice(0, 5) : dau} đến ${ngay(den)}`;
 }
 
 /** "05/10/2026 10:02" — mốc máy chủ (UTC, có hoặc không hậu tố Z) đọc theo giờ Việt Nam. */
 export function ngayGio(moc: string | null | undefined): string {
   if (!moc) return "—";
-  const coMui = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(moc);
-  const d = new Date(!coMui && moc.includes("T") ? `${moc}Z` : moc);
+  const d = new Date(mocUtc(moc));
   if (Number.isNaN(d.getTime())) return ngay(moc);
   const gio = d.toLocaleTimeString("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false,

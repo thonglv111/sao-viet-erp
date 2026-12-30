@@ -251,6 +251,9 @@ class QuoteItem(Base):
     # Giá bán do sale GÕ TAY (không theo markup) — màn báo giá giữ trạng thái "Gõ tay" + nút "Về
     # theo markup" sau khi tải lại (mg 0364). Sửa markup dòng đó là về False.
     gia_go_tay: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    # Giá vốn của dòng này chưa có tiền giấy, chụp CÙNG LÚC với `total_cost_snapshot` (mg 0550): phiếu tính giá
+    # sửa sau không đổi cờ của số đã đóng.
+    thieu_giay: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
     unit_price: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False, default=0)
     discount_amount: Mapped[float] = mapped_column(Numeric(15, 2), nullable=False, default=0)
     # % chiết khấu người soạn GÕ (trên giá bán trước kê, mg 0440 23/10/2026): > 0 ⇒ gõ tay giá bán / đổi

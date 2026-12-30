@@ -20,6 +20,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from ...phan_he import KCS, tat
 from ...models.lsx import (
     LB_MAY, LB_THUE_NGOAI, TT_DA_DONG, TT_DA_LAP_KE_HOACH, TT_DA_PHAT_HANH, TT_SAN_SANG,
 )
@@ -31,6 +32,8 @@ from .trai_lich import (
     BuocVao, KetQuaTrai, MocBuoc, mo_ta_ca, phan_tach_nghi, trai_cum, trai_lich,
 )
 
+
+_VUA_SUA = "Cụm lệnh này vừa được người khác sửa — tải lại rồi bấm lại."
 
 class XepLichLenhError(Exception):
     """Lỗi nghiệp vụ chung → 400."""
@@ -804,25 +807,44 @@ class XepLichLenhService:
         from ..san_xuat.release import phat_hanh as _sx_phat_hanh
         from ..san_xuat.vat_tu_tu_lap import lap_khi_phat_hanh
 
-        l = self.repo.lsx_theo_ids([lsx_id]).get(lsx_id)
-        if l is None:
-            raise XepLichLenhNotFound("Không tìm thấy lệnh sản xuất.")
-        if l.trang_thai == TT_DA_DONG:
-            raise XepLichLenhConflict(f"Lệnh {l.ma} đã đóng — KCS mở lại trước nếu muốn làm tiếp.")
-        if l.trang_thai == TT_DA_PHAT_HANH:
-            # Không phải cửa gác mà là chống bấm hai lần: phát hành lại đè lên gói đang chạy.
-            raise XepLichLenhConflict(f"Lệnh {l.ma} đã phát hành rồi — thu hồi trước nếu muốn làm lại.")
-        if l.trang_thai not in TT_XEP_DUOC:
-            # Không phải cửa gác nghiệp vụ: lệnh Nháp chưa qua tay kế hoạch, thả xuống xưởng là
-            # đóng băng một cấu hình còn đang sửa.
-            raise XepLichLenhConflict(
-                f"Lệnh {l.ma} còn Nháp — kế hoạch bấm Sẵn sàng rồi mới phát hành được.")
+        def _kiem_lenh():
+            x = self.repo.lsx_theo_ids([lsx_id]).get(lsx_id)
+            if x is None:
+                raise XepLichLenhNotFound("Không tìm thấy lệnh sản xuất.")
+            if x.trang_thai == TT_DA_DONG:
+                raise XepLichLenhConflict(
+                    f"Lệnh {x.ma} đã đóng." if tat(KCS) else
+                    f"Lệnh {x.ma} đã đóng — KCS mở lại trước nếu muốn làm tiếp.")
+            if x.trang_thai == TT_DA_PHAT_HANH:
+                # Không phải cửa gác mà là chống bấm hai lần: phát hành lại đè lên gói đang chạy.
+                raise XepLichLenhConflict(
+                    f"Lệnh {x.ma} đã phát hành rồi — thu hồi trước nếu muốn làm lại.")
+            if x.trang_thai not in TT_XEP_DUOC and not self._trong_bai(lsx_id):
+                # Không phải cửa gác nghiệp vụ: lệnh Nháp chưa qua tay kế hoạch, thả xuống xưởng là
+                # đóng băng một cấu hình còn đang sửa.
+                raise XepLichLenhConflict(
+                    f"Lệnh {x.ma} còn Nháp — kế hoạch bấm Sẵn sàng rồi mới phát hành được.")
+            return x
+
+        l = _kiem_lenh()
         # 07/11/2026: phát lệnh KHÔNG cần giờ bắt đầu nữa — giờ chạy do từng bộ phận xếp ở Kế hoạch
         # bộ phận. Lệnh Sẵn sàng là phát được (kiểm thiếu bộ phận nhận nằm ở `kiem_thieu`).
 
         sx_repo = SanXuatRepository(self.db)
         tp = thanh_phan_lien_thong(sx_repo, {lsx_id})
+        self._khoa_cum(tp.lsx_ids, tp.bai_ghep_ids)
+        # Người khác có thể đã ghi xong trong lúc chờ khoá: kiểm lại lệnh và cụm trên dữ liệu vừa đọc.
+        l = _kiem_lenh()
+        moi = thanh_phan_lien_thong(sx_repo, {lsx_id})
+        if (set(moi.lsx_ids), set(moi.bai_ghep_ids)) != (set(tp.lsx_ids), set(tp.bai_ghep_ids)):
+            self.db.rollback()
+            raise XepLichLenhConflict(_VUA_SUA)
         cum = self.repo.lsx_theo_ids(sorted(tp.lsx_ids))
+        bai_nhap = sorted(bg.ma for bg in self._bai_ghep(tp.bai_ghep_ids)
+                          if bg.trang_thai not in TT_XEP_DUOC + (BG_PHAT_HANH,))
+        if bai_nhap:
+            raise XepLichLenhConflict(
+                f"Bài {', '.join(bai_nhap)} còn Nháp — bấm Sẵn sàng ở bài rồi mới phát hành.")
         con_nhap = sorted(x.ma for x in cum.values()
                           if x.trang_thai not in TT_XEP_DUOC + (TT_DA_PHAT_HANH, TT_DA_DONG))
         if con_nhap:
@@ -920,8 +942,14 @@ class XepLichLenhService:
 
         # Cụm lấy từ CHÍNH gói đang chạy dưới xưởng, không tính lại `thanh_phan_lien_thong`: thứ
         # phải rút là đúng những gì đã thả xuống. Đọc TRƯỚC khi rút — rút xong gói hết hiệu lực.
-        lsx_cum, bg_cum = self._cum_cua_goi(lsx_id) if l.trang_thai == TT_DA_PHAT_HANH else (
-            {lsx_id}, set())
+        truoc = l.trang_thai
+        lsx_cum, bg_cum = self._cum_cua_goi(lsx_id) if truoc == TT_DA_PHAT_HANH else ({lsx_id}, set())
+        self._khoa_cum(lsx_cum, bg_cum)
+        l = self.repo.lsx_theo_ids([lsx_id]).get(lsx_id)
+        if l is None or l.trang_thai != truoc or (
+                truoc == TT_DA_PHAT_HANH and self._cum_cua_goi(lsx_id) != (lsx_cum, bg_cum)):
+            self.db.rollback()
+            raise XepLichLenhConflict(_VUA_SUA)
         khac = [x for x in self.repo.lsx_theo_ids(sorted(lsx_cum - {lsx_id})).values()
                 if x.trang_thai == TT_DA_PHAT_HANH]
         for x in khac:
@@ -958,6 +986,8 @@ class XepLichLenhService:
         yc_huy = self.db.info.pop(KHOA_YC_HUY, [])
         for x in [l, *khac]:
             self._ve_san_sang(x, actor=actor)
+        for bg in self._bai_ghep(bg_cum):
+            self._bai_ve_san_sang(bg, actor=actor)
         return {"lsx_id": lsx_id, "trang_thai": l.trang_thai,
                 "cum_lsx": sorted({lsx_id, *(x.id for x in khac)}), "yeu_cau_da_huy": yc_huy}
 
@@ -1019,6 +1049,54 @@ class XepLichLenhService:
             )
         self.db.commit()
         return True
+
+    def _bai_ve_san_sang(self, bg, *, actor=None) -> None:
+        """Bài vừa thu hồi về `san_sang` CÙNG mọi lệnh con (spec 2026-12-23 mục 6.6): lệnh trong bài
+        không hạ lẻ. Còn dòng `xep_lich_cong_doan` (đường màn 2) thì giữ nấc đã lập kế hoạch."""
+        from ...models.bai_ghep import TT_DA_LAP_KE_HOACH as BG_DA_LAP, TT_SAN_SANG as BG_SAN_SANG
+        from ...repositories.xep_lich_repo import XepLichRepository
+
+        if bg.trang_thai != BG_DA_LAP:
+            return
+        xl = XepLichRepository(self.db)
+        cac = list(self.repo.lsx_theo_ids(sorted(tv.lsx_id for tv in bg.thanh_viens)).values())
+        if xl.exists_bai_ghep(bg.id) or any(xl.exists_lsx(x.id) for x in cac):
+            return
+        bg.trang_thai = BG_SAN_SANG
+        for x in cac:
+            if x.trang_thai == TT_DA_LAP_KE_HOACH:
+                x.trang_thai = TT_SAN_SANG
+        if self.audit is not None:
+            self.audit.create(
+                actor_user_id=getattr(actor, "id", None), action="xep_lich_ve_san_sang",
+                target=f"bai_ghep:{bg.id}",
+                detail=f"Bài {bg.ma} và {len(cac)} lệnh về Sẵn sàng sau thu hồi",
+            )
+        self.db.commit()
+
+    def _trong_bai(self, lsx_id: int) -> bool:
+        from sqlalchemy import select
+
+        from ...models.bai_ghep import BaiGhepThanhVien
+
+        return self.db.execute(
+            select(BaiGhepThanhVien.id).where(BaiGhepThanhVien.lsx_id == lsx_id).limit(1)
+        ).first() is not None
+
+    def _khoa_cum(self, lsx_ids, bai_ghep_ids) -> None:
+        """Khoá lệnh theo id rồi mới tới bài — cùng thứ tự với ghép/rút/đổi trạng thái để không kẹt
+        nhau — rồi đọc lại."""
+        from sqlalchemy import select
+
+        from ...models.bai_ghep import BaiGhep
+        from ...models.lsx import Lsx
+
+        self.db.execute(select(Lsx.id).where(Lsx.id.in_(sorted(lsx_ids)))
+                        .order_by(Lsx.id).with_for_update()).all()
+        if bai_ghep_ids:
+            self.db.execute(select(BaiGhep.id).where(BaiGhep.id.in_(sorted(bai_ghep_ids)))
+                            .order_by(BaiGhep.id).with_for_update()).all()
+        self.db.expire_all()
 
     def goi_phat_hanh(self, lsx_id: int) -> dict:
         """Trạng thái gói công việc đã thả xuống xưởng — CHỈ ĐỌC, để màn biết bày nút nào.

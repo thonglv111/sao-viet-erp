@@ -1,4 +1,5 @@
 // Ô số liệu "của tôi" ở đầu màn (tách từ pages/HoSoCuaToiPage.tsx).
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "../../../../components/Icons";
 import type { ChipTone, Tai } from "../shared/types";
 
@@ -9,7 +10,7 @@ export function StatChip<T>({ nhan, icon, tt, giaTri, phu, tone, doc, onGo, onTh
   icon: IconName;
   tt: Tai<T>;
   giaTri: (d: T) => { so: string; donVi: string | null; tien?: boolean };
-  phu: (d: T) => string;
+  phu: (d: T) => ReactNode;
   tone: (d: T) => ChipTone;
   doc: (d: T) => string;
   onGo: () => void;

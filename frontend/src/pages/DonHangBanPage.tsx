@@ -1,7 +1,7 @@
 // Đơn hàng bán — redesign-don-hang-ban.md (P1: list + chi tiết + sửa thông tin đặt-hàng).
 // Cọc/chốt/hủy = P2–P5. Icon dùng bộ Icon nhà (không emoji).
 // Màn này KHÔNG tạo đơn: đơn sinh từ màn Báo giá khi khách chốt. Luồng duyệt đơn đặc thù đã gỡ.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Plus } from "lucide-react";
 import { OGoDinhDang } from "../components/OGoDinhDang";
 
@@ -15,11 +15,13 @@ import { PhanTrangDayDu } from "../components/PhanTrangDayDu";
 import {
   CuonLuoi,
   ChipTT, ChonCot, LocNhanhTrangThai, OTim, rongLuoi, TieuDeSapXep, ngayVN, soVN, tenKhachGon, useCauHinhLuoi, type CotLuoi, type MauTT,
+  OXuong,
 } from "../components/LuoiDs";
 import { useAuth } from "../auth/useAuth";
+import { tenManDon } from "../components/Sidebar";
 import { useCan, useTat } from "../auth/permissions";
 import {
-  BangSanXuatMon, BuocGiaoHang, ChanKhung, TomTat, coHangCum, napTruocTienDo, tomTatTienDo, useTienDoDon,
+  BangSanXuatMon, BuocGiaoHang, ChanKhung, TomTat, coHangCum, napTruocTienDo, nhanDangMo, tomTatTienDo, useTienDoDon,
   viecTiepTheo,
 } from "./giao-hang/tien-do-don";
 import { duocHuyDon, trangThaiSanXuat } from "./don-hang-ban-dieu-kien";
@@ -32,10 +34,15 @@ import {
   type OrderStatsOut,
   type LoaiDon,
 } from "../api/client";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PhieuXuatBanHangPrint } from "./giao-hang/phieu-giao-hang";
+import { NganPhai } from "./ke-toan/shared/NganPhai";
+import "./ke-toan/ke-toan.css";
 import { DepositReceiptDialog } from "./ke-toan/phieu-thu/modals/DepositReceiptDialog";
 import { TraLaiTienKhachModal } from "./ke-toan/phieu-chi/modals/TraLaiTienKhachModal";
-import { batTatRongHet, docDoRong, ghiDoRong } from "./ke-toan/shared/doRongNgan";
+import { DaiViec, NutTraViec, useViecTrenPhieu } from "../components/phan-viec/DaiViec";
+import { donCuaViec } from "../components/phan-viec/donCuaViec";
+import { nhacHopThu } from "../lib/demHopThu";
 import { LOC_DH_TRONG, locDHLenUrl, locDHTuUrl, thamSoLocDH, useDieuKienDonHang, type LocDonHang } from "./loc-kinh-doanh/dieu-kien-don-hang";
 import { ThanhLoc } from "./thanh-loc/ThanhLoc";
 import { dkTheoTab } from "./thanh-loc/thanh-loc";
@@ -148,6 +155,8 @@ function RowFlags({ o }: { o: OrderRow }) {
 interface Props {
   navigate?: (id: string, params?: Record<string, unknown>) => void;
   openOrderId?: number | null;   // deep-link từ Báo giá ("Xem đơn") → mở drawer đơn vừa tạo
+  /** Đổi theo mỗi lượt điều hướng: bấm lại cùng một đơn vẫn mở. */
+  navSeq?: number;
   /** Tick nhóm bán hàng + sản xuất + kho + giao hàng (kênh SSE chung của AppShell) — drawer đơn nạp
    *  lại tiến độ. Trước 28/09/2026 drawer tự mở kênh SSE riêng. */
   eventTick?: number;
@@ -156,10 +165,12 @@ interface Props {
   loai?: LoaiDon;
   /** Mở thẳng trang Tạo đơn thương mại điền sẵn từ báo giá thương mại khách đã đồng ý (id báo giá). */
   taoTuBaoGia?: number | null;
+  /** Mở từ một việc "Lập đơn hàng bán": mở thẳng đơn nháp của báo giá ấy, kèm dải việc. */
+  viecId?: number | null;
 }
 
-export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBaoGia }: Props) {
-  const { token } = useAuth();
+export function DonHangBanPage({ navigate, openOrderId, navSeq, eventTick, loai, taoTuBaoGia, viecId }: Props) {
+  const { token, user } = useAuth();
   const can = useCan();
   const tat = useTat();
   // Bản cài tách hai loại: mỗi màn chỉ một loại đơn, đi ô quyền riêng của loại đó.
@@ -183,8 +194,12 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
   const coCachGiao = !tat("giao_hang_hp");
   // Người liên hệ của đơn + tìm theo tên / số điện thoại (chỉ In Hà Phương, cờ `loc_theo_lien_he`).
   const coLienHe = !tat("loc_theo_lien_he");
-  const cotDs = COT_DH.filter((c) => ((c.key !== "cach_giao" && c.key !== "nguoi_giao") || coCachGiao)
+  const cotLoc = COT_DH.filter((c) => ((c.key !== "cach_giao" && c.key !== "nguoi_giao") || coCachGiao)
     && (c.key !== "lien_he" || coLienHe));
+  // Đơn thương mại: chia lại độ rộng để ngày, tiền, cọc và cách giao hiện trọn.
+  // Bản Hà Phương (có Cách giao) vốn đã cuộn ngang nên cột Mã đơn rộng hẳn để mã và nhãn Gấp chung một dòng.
+  const cotDs = loaiMan === "thuong_mai" ? cotLoc.map((c) => ({ ...c, w: W_TM[c.key] ?? c.w }))
+    : coCachGiao ? cotLoc.map((c) => (c.key === "ma" ? { ...c, w: 156 } : c)) : cotLoc;
   // Thu cọc = lập phiếu thu ⇒ hỏi Phiếu thu → Tạo (13/10/2026, trước đó là ô riêng của Đơn hàng bán).
   const canRecordDeposit = can("phieu_thu", "create");
 
@@ -201,8 +216,11 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
   // Bản giao hàng kiểu Hà Phương có thêm Cách giao + Người giao: ẩn sẵn PO khách để bảng vừa màn 1600px
   // (chỉ áp cho người chưa tự chỉnh cột lần nào; bật lại ở nút Cột).
   const khoaMan = loaiMan === "thuong_mai" ? "don-hang-thuong-mai" : "don-hang-ban";
-  const anSan = [...(coCachGiao ? ["po"] : []), ...(coLienHe ? ["lien_he"] : [])];
+  // Đơn thương mại không có ngày hẹn và không xuống xưởng nên Hẹn giao, Giao khách luôn trống: ẩn sẵn.
+  const anSan = [...(coCachGiao ? ["po"] : []), ...(coLienHe ? ["lien_he"] : []),
+    ...(loaiMan === "thuong_mai" ? ["hen", "giao"] : [])];
   const luoi = useCauHinhLuoi(khoaMan, anSan.length ? anSan : undefined);
+  const viec = useViecTrenPhieu(token, khoaMan, viecId);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // `/enums` không còn được nạp ở đây: nó chỉ phục vụ hộp thoại tạo đơn (đã xoá). Nhãn trạng thái
@@ -269,6 +287,12 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
     setPage(1);
   }, [tab, q, nguoi, khoaLoc]);
 
+  const donKe = (buoc: number) => {
+    const i = rows.findIndex((o) => o.id === selected?.id);
+    const ke = i < 0 ? undefined : rows[i + buoc];
+    return ke && (() => openDetail(ke.id, ke));
+  };
+
   const coLoc = !!q.trim() || khoaLoc !== "{}" || nguoi != null || tab !== "all";
 
   // `trangThai` biết từ dòng danh sách: đơn nháp không có tiến độ nên khỏi bắn trước. Mở qua liên
@@ -276,7 +300,7 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
   function openDetail(id: number, dong?: OrderRow) {
     if (!token) return;
     napTruocTienDo(token, id, !!dong && dong.status !== "draft");
-    napTruocNganDon(token, id, dong);
+    napTruocNganDon(token, id, dong, can("san_xuat", "read"));
     api.orders.get(token, id).then(setSelected).catch((e) => setErr(String(e?.message ?? e)));
   }
 
@@ -284,7 +308,29 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
   useEffect(() => {
     if (token && openOrderId) openDetail(openOrderId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, openOrderId]);
+  }, [token, openOrderId, navSeq]);
+
+  // Làm việc được giao: đơn đang dở của báo giá thì mở lại, chưa có thì lập (đơn nháp điền sẵn từ báo giá).
+  // Ref chặn lập hai lần; tải lại trang thì đơn nháp đã có nên chỉ mở.
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec.du;
+  useEffect(() => {
+    if (!token || !duViec || daLapViec.current === duViec.item.id) return;
+    const { item, actions } = duViec;
+    if (item.source.type !== "bao_gia" || !actions.create || item.status !== "assigned") return;
+    daLapViec.current = item.id;
+    donCuaViec(token, duViec)
+      .then(({ id, moi }) => { openDetail(id); if (moi) { load(); nhacHopThu(); } })
+      .catch((e) => { setErr(String(e?.message ?? e)); nhacHopThu(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, duViec]);
+  // Đơn đang mở là đơn của việc: dải việc nằm trong ngăn, không thì nằm trên danh sách.
+  const viecTrongNgan = !!duViec && !!selected && selected.quotation_id === duViec.item.source.id;
+  const roiViec = () => { setSelected(null); viec.bo(); navigate?.("cong-viec"); };
+  const daiViec = <DaiViec viec={viec} toiId={user?.id ?? null} onMo={navigate} />;
+  const nutTra = token && duViec?.actions.giveBack
+    ? <div className="dv-chan"><NutTraViec token={token} viec={viec} onXong={roiViec} /></div>
+    : null;
 
   // Cột ngày thứ hai theo mốc kỳ: Ngày tạo / Ngày chốt (mốc "Ngày giao hẹn" đã có cột Hẹn giao).
   const mocNgay = locMan.ky.moc === "chot" ? "chot" : "tao";
@@ -321,6 +367,8 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
       </header>
 
       {err && <div className="banner banner--error" role="alert">{err}</div>}
+
+      {!viecTrongNgan && (viec.du || viec.loi) && <>{daiViec}{nutTra}</>}
 
       <section className="lds-loc">
         <LocNhanhTrangThai muc={muc} dang={tab} onChon={setTab} />
@@ -431,13 +479,19 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
           onClose={() => {
             setSelected(null);
             setLanCachGiao((x) => x + 1);
+            viec.bo();
           }}
           onSaved={(d) => {
             setSelected(d);
             load();
+            if (viec.viecId) nhacHopThu();
           }}
+          dauPhieu={viecTrongNgan ? daiViec : null}
+          chanPhieu={viecTrongNgan ? nutTra : null}
           navigate={navigate}
           eventTick={eventTick}
+          len={donKe(-1)}
+          xuong={donKe(1)}
         />
       )}
     </main>
@@ -447,27 +501,32 @@ export function DonHangBanPage({ navigate, openOrderId, eventTick, loai, taoTuBa
 // --- Lưới danh sách (phương án A, 07/10/2026) --------------------------------------------------
 // Thứ tự: Mã, Ngày tạo, Khách, Hàng, PO khách, Giá trị, Trạng thái, rồi các khâu theo luồng (Hẹn giao,
 // Cọc, Sản xuất, Giao khách), cuối là Phụ trách.
-// Độ rộng mặc định chia để các cột vừa khung bảng ở màn 1600px (≈1290px) không phải cuộn ngang
-// (09/11/2026; bản Hà Phương ẩn sẵn PO khách): ngày, giá trị, trạng thái đủ chỗ; tên khách, hàng,
-// "còn N ngày", người giao dài thì bị cắt, rê chuột xem đủ, cột nào cần rộng thì kéo mép.
+// Độ rộng mặc định: ngày, tiền, cọc, trạng thái hiện trọn. Tên khách và tên hàng rộng 180px, tối đa hai
+// dòng rồi mới cắt ba chấm (rê chuột xem đủ); thiếu chỗ thì lưới cuộn ngang. Hẹn giao và Cọc xếp chữ
+// phụ xuống dòng dưới để không phải nới cột.
 const COT_DH: (CotLuoi & { w?: number; n?: boolean; sx?: string })[] = [
-  { key: "ma", label: "Mã đơn", coDinh: true, w: 85, sx: "order_no" },
-  { key: "ngay", label: "Ngày tạo", w: 95, sx: "created_at" },
-  { key: "khach", label: "Khách hàng", w: 115 },
-  { key: "hang", label: "Hàng", w: 115 },
+  { key: "ma", label: "Mã đơn", coDinh: true, w: 108, sx: "order_no" },
+  { key: "ngay", label: "Ngày tạo", w: 104, sx: "created_at" },
+  { key: "khach", label: "Khách hàng", w: 180 },
+  { key: "hang", label: "Hàng", w: 180 },
   // Chỉ bản cài bật `loc_theo_lien_he` (In Hà Phương), ẩn sẵn — bật ở nút Cột.
   { key: "lien_he", label: "Người liên hệ", w: 130 },
-  { key: "po", label: "PO khách", w: 65 },
-  { key: "gia", label: "Giá trị", w: 100, n: true },
-  { key: "tt", label: "Trạng thái", w: 95, sx: "status" },
+  { key: "po", label: "PO khách", w: 118 },
+  { key: "gia", label: "Giá trị", w: 110, n: true },
+  { key: "tt", label: "Trạng thái", w: 96, sx: "status" },
   { key: "hen", label: "Hẹn giao", w: 100, sx: "delivery_committed_date" },
-  { key: "coc", label: "Cọc", w: 85 },
-  { key: "giao", label: "Giao khách", w: 90 },
+  { key: "coc", label: "Cọc", w: 110 },
+  { key: "giao", label: "Giao khách", w: 132 },
   // Chỉ bản cài bật giao hàng kiểu Hà Phương (`giao_hang_hp`) — bản khác lọc cột này đi.
-  { key: "cach_giao", label: "Cách giao", w: 115 },
-  { key: "nguoi_giao", label: "Người giao", w: 115 },
-  { key: "nv", label: "Phụ trách", w: 75 },
+  { key: "cach_giao", label: "Cách giao", w: 130 },
+  { key: "nguoi_giao", label: "Người giao", w: 130 },
+  { key: "nv", label: "Phụ trách", w: 80 },
 ];
+
+/** Độ rộng riêng của danh sách Đơn hàng thương mại; tên khách và hàng giữ 180px, thiếu chỗ thì cuộn ngang. */
+const W_TM: Record<string, number> = {
+  ma: 75, ngay: 105, khach: 180, hang: 180, gia: 124, tt: 95, coc: 150, cach_giao: 135, nguoi_giao: 105, nv: 85,
+};
 
 // Chấm màu hàng lọc nhanh = sắc chip trạng thái trên dòng.
 const MAU_TAB: Record<string, MauTT | undefined> = {
@@ -508,7 +567,7 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
   switch (cot) {
     case "ma":
       return (
-        <td title={o.quotation_code ? `Từ báo giá ${o.quotation_code}` : undefined}>
+        <td className="dhb-ma" title={o.quotation_code ? `Từ báo giá ${o.quotation_code}` : undefined}>
           {o.order_no}
           {o.is_rush ? <span className="lds-tag lds-do">Gấp</span> : null}
         </td>
@@ -516,23 +575,25 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
     case "ngay":
       return <td>{ngayVN(mocNgay === "chot" ? o.ordered_at : o.created_at)}</td>;
     case "khach":
-      return o.customer_name ? <td title={o.customer_name}>{tenKhachGon(o.customer_name)}</td> : <td>{mu}</td>;
+      return o.customer_name ? <OXuong title={o.customer_name}>{tenKhachGon(o.customer_name)}</OXuong> : <td>{mu}</td>;
     case "hang":
       return (
-        <td title={o.first_line_desc ?? undefined}>
+        <OXuong
+          title={o.first_line_desc ?? undefined}
+          kem={o.line_count > 1 ? <span className="lds-tag">+{o.line_count - 1}</span> : null}
+        >
           {o.first_line_desc ?? mu}
-          {o.line_count > 1 ? <span className="lds-tag">+{o.line_count - 1}</span> : null}
-        </td>
+        </OXuong>
       );
     case "lien_he":
       return o.lien_he_ten || o.lien_he_sdt ? (
-        <td title={[o.lien_he_ten, o.lien_he_sdt].filter(Boolean).join(" - ")}>
-          {o.lien_he_ten ?? mu}
+        <td className="lds-xuong" title={[o.lien_he_ten, o.lien_he_sdt].filter(Boolean).join(" - ")}>
+          <span className={o.lien_he_sdt ? "lds-1d" : "lds-2d"}>{o.lien_he_ten ?? mu}</span>
           {o.lien_he_sdt ? <span className="lds-u2">{o.lien_he_sdt}</span> : null}
         </td>
       ) : <td>{mu}</td>;
     case "po":
-      return <td title={o.customer_po_no ?? undefined}>{o.customer_po_no ?? mu}</td>;
+      return <OXuong className="dhb-po" title={o.customer_po_no ?? undefined}>{o.customer_po_no ?? mu}</OXuong>;
     case "gia":
       return <td className="n">{soVN(o.total_with_vat)}</td>;
     case "tt": {
@@ -543,10 +604,12 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
       const con = conNgayGiao(o);
       return (
         <td>
-          {o.delivery_committed_date ? ngayVN(o.delivery_committed_date) : mu}
           {con != null ? (
-            <span className={`lds-u${con <= 3 ? " lds-cam" : ""}`}>{con === 0 ? "hôm nay" : `còn ${con} ngày`}</span>
-          ) : null}
+            <span className="dhb-hai">
+              <span>{ngayVN(o.delivery_committed_date)}</span>
+              <span className={`dhb-hai__phu${con <= 3 ? " lds-cam" : ""}`}>{con === 0 ? "hôm nay" : `còn ${con} ngày`}</span>
+            </span>
+          ) : o.delivery_committed_date ? ngayVN(o.delivery_committed_date) : mu}
         </td>
       );
     }
@@ -557,7 +620,9 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
         const daNhan = o.tien_khach_da_nhan ?? o.deposit_received;
         const conGiu = o.tien_khach_con_giu ?? 0;
         if (conGiu > 0) {
-          return <td title={`Đã nhận ${vnd(daNhan)}`}><ChipTT mau="cam" vuong>Còn giữ {soVN(conGiu)}</ChipTT></td>;
+          return <td title={`Đã nhận ${vnd(daNhan)}`}>
+              <span className="dhb-hai"><ChipTT mau="cam" vuong>Còn giữ</ChipTT><span className="dhb-hai__phu">{soVN(conGiu)}</span></span>
+            </td>;
         }
         return <td>{daNhan > 0 ? <span className="lds-mu3">Đã trả lại</span> : <span className="lds-mu3">Không cọc</span>}</td>;
       }
@@ -566,8 +631,10 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
         <td title={`Đã thu ${vnd(o.deposit_received)}`}><ChipTT mau="la" vuong>Đủ cọc</ChipTT></td>
       ) : (
         <td title={`Cần cọc ${vnd(o.deposit_required)}`}>
-          <span className="lds-vang">{soVN(o.deposit_received)}</span>
-          <span className="lds-u">/ {soVN(o.deposit_required)}</span>
+          <span className="dhb-hai">
+            <span className="lds-vang">{soVN(o.deposit_received)}</span>
+            <span className="dhb-hai__phu">/ {soVN(o.deposit_required)}</span>
+          </span>
         </td>
       );
     }
@@ -589,55 +656,26 @@ function ODon({ cot, o, mocNgay, cg }: { cot: string; o: OrderRow; mocNgay: "tao
     case "nguoi_giao": {
       // Nhân viên giao (giao nội bộ) hoặc đơn vị vận chuyển (thuê ngoài) của lần xuất gần nhất.
       const phu = cg ? nhanCachGiao(cg).phu : null;
-      return phu ? <td title={phu}>{phu}</td> : <td>{mu}</td>;
+      return phu ? <OXuong title={phu}>{phu}</OXuong> : <td>{mu}</td>;
     }
     case "nv":
-      return <td title={o.sale_name ?? undefined}>{o.sale_name ? tenGoi(o.sale_name) : mu}</td>;
+      return <OXuong title={o.sale_name ?? undefined}>{o.sale_name ? tenGoi(o.sale_name) : mu}</OXuong>;
     default:
       return <td />;
   }
 }
 
-// --- Drawer chi tiết ----------------------------------------------------------
-/** Thanh kéo mép trái của ngăn đơn — dùng CHUNG độ rộng `--kt-ngan-w` với mọi ngăn mở từ bên phải
- *  (mặc định 1180px, nhớ trong localStorage): kéo ngăn này thì ngăn Kế toán cũng theo và ngược lại.
- *  Bấm đúp bật/tắt rộng hết. (06/10/2026 — trước đó ngăn đơn cố định 50vw.) */
-function ThanhKeoNgan() {
-  const dangKeo = useRef(false);
-  const [keo, setKeo] = useState(false);
-  useLayoutEffect(() => {
-    const dat = () => document.documentElement.style.setProperty("--kt-ngan-w", `${docDoRong()}px`);
-    dat();
-    window.addEventListener("resize", dat);
-    return () => window.removeEventListener("resize", dat);
-  }, []);
-  return (
-    <div
-      className={`dhb__drawer-keo${keo ? " is-keo" : ""}`}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Kéo để đổi độ rộng"
-      title="Kéo để nới rộng. Bấm đúp để mở rộng hết."
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        dangKeo.current = true;
-        setKeo(true);
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* jsdom */ }
-      }}
-      onPointerMove={(e) => { if (dangKeo.current) ghiDoRong(window.innerWidth - e.clientX); }}
-      onPointerUp={() => { dangKeo.current = false; setKeo(false); }}
-      onPointerCancel={() => { dangKeo.current = false; setKeo(false); }}
-      onDoubleClick={batTatRongHet}
-    />
-  );
-}
-
-function OrderDrawer({
+export function OrderDrawer({
   order, canUpdate, canRecordDeposit, onClose, onSaved, navigate,
-  eventTick, onSuaHangTM,
+  eventTick, onSuaHangTM, dauPhieu, chanPhieu, len, xuong,
 }: {
+  /** Mở đơn đứng trước / sau trên lưới (nút ↑ ↓ của vỏ ngăn). */
+  len?: () => void;
+  xuong?: () => void;
   order: OrderDetail;
+  /** Dải việc và nút trả lại khi đơn mở từ một việc được giao. */
+  dauPhieu?: React.ReactNode;
+  chanPhieu?: React.ReactNode;
   /** Đơn thương mại: "Sửa" mở trang Tạo đơn thương mại thay cho hộp nhỏ. */
   onSuaHangTM?: (d: OrderDetail) => void;
   canUpdate: boolean;
@@ -650,9 +688,12 @@ function OrderDrawer({
   const { token } = useAuth();
   const can = useCan();
   const tatGiao = useTat()("giao_hang");
+  const coPhieu = tatGiao;
+  const boKcs = useTat()("kcs");
   const coCachGiao = !useTat()("giao_hang_hp");
   // Đơn thương mại (chỉ In Hà Phương): không sản xuất, không giao hàng — chặng Xuất hàng đọc lượt xuất.
   const laTM = order.source_type === "thuong_mai";
+  const tenMan = tenManDon(order.source_type, !useTat()("thuong_mai"));
   const xh = useXuatHangTM(order, eventTick);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -666,8 +707,10 @@ function OrderDrawer({
   const cocConGiu = order.tien_khach_con_giu ?? 0;
   const tienDaNhan = order.tien_khach_da_nhan ?? order.deposit_received;
   const coTienHd = tienDaNhan > order.deposit_received;
-  // Hủy đơn (nháp hay đã chốt) = ô Sửa đơn, đúng cổng máy chủ (#53).
-  const canCancel = duocHuyDon(order.status, canUpdate);
+  // Đơn đã chốt: Kinh doanh thôi thao tác. Lưu ý sản xuất và Hủy đơn đi ô riêng, Xuất hàng đi ô Xuất hàng
+  // (24/12/2026). Đơn thương mại theo đúng luật đó, ở dòng quyền của nó (26/12/2026).
+  const suaDaChot = can(laTM ? "don_ban_thuong_mai" : "don_hang_ban", "approve_exception");
+  const canCancel = duocHuyDon(order.status, canUpdate, suaDaChot);
 
   async function upConsent(f: File) { if (token) onSaved(await api.orders.uploadConsent(token, order.id, f)); }
   async function delConsent(aid: number) { if (token) onSaved(await api.orders.deleteConsent(token, order.id, aid)); }
@@ -706,14 +749,15 @@ function OrderDrawer({
   // lệnh → đang chạy. "Xong" thuộc pha THỰC THI (nhập kho thành phẩm) — chưa dựng nên luôn false,
   // đừng suy ra từ trạng thái lệnh ở lát này.
   const [lenhs, setLenhs] = useState<LsxListItem[]>([]);
+  const xemLenh = can("san_xuat", "read");
   useEffect(() => {
-    if (!token || order.status !== "ordered" || !order.san_xuat_released_at) {
+    if (!token || !xemLenh || order.status !== "ordered" || !order.san_xuat_released_at) {
       setLenhs([]);
       return;
     }
     (layLenhNapTruoc(order.id) || api.lsx.list(token, { order_id: order.id }))
       .then((r) => setLenhs(r.items)).catch(() => setLenhs([]));
-  }, [token, order.id, order.status, order.san_xuat_released_at]);
+  }, [token, xemLenh, order.id, order.status, order.san_xuat_released_at]);
   const sxReleased = !!order.san_xuat_released_at;
   // Tiến độ SX (gồm cả nhập kho) → Giao do máy chủ gộp theo sản phẩm (`/orders/{id}/tien-do`), tự tươi qua SSE.
   const { td, taiLai: taiTienDo } = useTienDoDon(order.id, order.status !== "draft" && !laTM, eventTick);
@@ -742,7 +786,7 @@ function OrderDrawer({
     : sxDone ? "xong"
     : baoThieuNguon ? `${thieuNguon} món chưa có nguồn`
     : sxState === "cho_kh" ? "chờ lệnh"
-    : soMonDongThieu > 0 ? `đóng thiếu ${soMonDongThieu} món`
+    : soMonDongThieu > 0 ? `${boKcs ? "làm thiếu" : "đóng thiếu"} ${soMonDongThieu} món`
     : td ? `kho đủ ${tt.soMonDuHang}/${tt.soMon} món` : "…";
   const soMonGiaoDu = (td?.cum ?? []).filter((c) => c.khach_nhan_du ?? c.da_giao >= c.dat).length;
   const ngayNgan = (v: string | null | undefined) => fmtDate(v ?? null).replace(/\/\d{4}$/, "");
@@ -752,7 +796,9 @@ function OrderDrawer({
       : xh.conTong > 0 ? `còn ${soVN(xh.conTong)} chưa xuất` : "chờ kho xuất")
     : giaoDone ? "đã giao đủ"
     : td && tt.giaoPct > 0 ? `đủ ${soMonGiaoDu}/${tt.soMon} món`
-    : tt.soYeuCauMo > 0 ? `${tt.soYeuCauMo} ${tatGiao ? "lần xuất" : "yêu cầu"} mở`
+    // Chỉ toàn phiếu giao hàng thì nói "chờ kho"; còn lần kiểu cũ thì giữ chữ "mở".
+    : tt.soYeuCauMo > 0 ? `${nhanDangMo(tt.yeuCauMo, coPhieu, tatGiao ? "lần xuất" : "yêu cầu")} ${
+      coPhieu && tt.yeuCauMo.every((y) => y.phieu_giao_hang_id != null) ? "chờ kho" : "mở"}`
     : order.delivery_committed_date ? `hạn ${ngayNgan(order.delivery_committed_date)}` : "—";
 
   const chotSub = order.status === "cancelled" ? "đã hủy"
@@ -780,6 +826,8 @@ function OrderDrawer({
     hanGiao: order.delivery_committed_date,
     td,
     xuat: tatGiao,
+    phieu: coPhieu,
+    boKcs,
   });
   const khungO = (k: typeof activeStep) => `dhb__chang-o${activeStep === k ? " is-mo" : ""}`;
   const CHANG: { k: typeof activeStep; nhan: string; sub: string; xong: boolean; canhBao?: boolean }[] = [
@@ -822,52 +870,66 @@ function OrderDrawer({
   const phieuCuoi = order.deposits.length > 0
     ? order.deposits.reduce((a, d) => (d.created_at > a.created_at ? d : a))
     : null;
+  // Hộp đang mở giữ phím Esc: chưa gõ gì thì đóng hộp, đã gõ thì hỏi. Bắt ở pha capture để vỏ ngăn bỏ qua.
+  const [daGo, setDaGo] = useState(false);
+  const [hoiBo, setHoiBo] = useState(false);
+  const dongHop = () => {
+    setEditing(false);
+    setCancelling(false);
+    setTraCoc(false);
+    setInYc(null);
+    setDaGo(false);
+    setHoiBo(false);
+  };
+  useEffect(() => {
+    if (!(editing || cancelling || traCoc || inYc != null)) {
+      setDaGo(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".cdlg-overlay")) return;
+      e.preventDefault();
+      if (daGo) setHoiBo(true);
+      else dongHop();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  });
   const moBaoGia = () => navigate?.(laTM ? "bao-gia-thuong-mai" : "bao-gia", { openQuoteId: order.quotation_id });
 
   return (
-    <div
-      onClick={onClose}
-      className="dhb__drawer-overlay"
-    >
-      <aside
-        onClick={(e) => e.stopPropagation()}
-        className="dhb__drawer-content"
-      >
-        <ThanhKeoNgan />
-        <header className="dhb__drawer-header">
-          <div className="dhb__drawer-headmain">
-            <div className="dhb__drawer-headtop">
-              <h2 className="dhb__drawer-title">{order.order_no}</h2>
-              <StatusBadge status={order.status} />
-              <RowFlags o={order} />
-            </div>
-            <div className="dhb__drawer-cust">
-              <span className="dhb__drawer-khach">{order.customer_name ?? "—"}</span>
-              {order.sale_name && <span>{order.sale_name} phụ trách</span>}
-            </div>
-          </div>
+    <>
+      <NganPhai
+        duongDan={tenMan}
+        tieuDe={order.order_no}
+        the={<><StatusBadge status={order.status} /><RowFlags o={order} /></>}
+        hanhDong={<>
           {isDraft && canUpdate && (
             <button className="btn btn--secondary" style={{ height: 32 }} onClick={() => (laTM && onSuaHangTM ? onSuaHangTM(order) : setEditing(true))}>Sửa</button>
           )}
           {canCancel && (
             <button className="btn btn--secondary" style={{ height: 32 }} onClick={() => setCancelling(true)}>Hủy đơn</button>
           )}
-          <button className="btn btn--ghost" style={{ height: 32 }} onClick={onClose} aria-label="Đóng"><Icon name="x" size={16} /></button>
-        </header>
-
-        <div className="dhb__drawer-tabs" role="tablist">
-          {([
-            ["overview", "Tổng quan", null],
-            ["commercial", "Hàng hoá", order.lines.length],
-            ["files", "Tệp đính kèm", order.consent_attachments.length],
-            ["history", "Nhật ký", acts.length],
-          ] as const).map(([k, nhan, dem]) => (
-            <button key={k} role="tab" aria-selected={drawerTab === k} onClick={() => setDrawerTab(k)}
-              className={`dhb__drawer-tab ${drawerTab === k ? "is-active" : ""}`}>
-              {nhan}{dem != null && <span className="dhb__drawer-tab-dem">{dem}</span>}
-            </button>
-          ))}
-        </div>
+        </>}
+        phuDe={<div className="dhb__drawer-cust">
+          <span className="dhb__drawer-khach">{order.customer_name ?? "—"}</span>
+          {order.sale_name && <span>{order.sale_name} phụ trách</span>}
+        </div>}
+        tabs={([
+          ["overview", "Tổng quan", null],
+          ["commercial", "Hàng hoá", order.lines.length],
+          ["files", "Tệp đính kèm", order.consent_attachments.length],
+          ["history", "Nhật ký", acts.length],
+        ] as const).map(([id, nhan, dem]) => ({ id, nhan, dem: dem ?? undefined }))}
+        tab={drawerTab}
+        onTab={(k) => setDrawerTab(k as typeof drawerTab)}
+        len={len}
+        xuong={xuong}
+        chan={chanPhieu || undefined}
+        onDong={onClose}
+        lop="dhb__ngan"
+      >
+        {dauPhieu}
 
         <div className="dhb__drawer-body">
           {drawerTab === "overview" && (
@@ -1080,7 +1142,7 @@ function OrderDrawer({
                               mot
                                 ? mot.o === "dong_thieu"
                                   // Lệnh đã đóng: không ai "còn phải làm" nữa — đó là phần THIẾU.
-                                  ? { nhan: "Thiếu", dien: "lệnh đã đóng", so: `${soVN(dangLam)}${dv}`, tone: "chu" }
+                                  ? { nhan: "Thiếu", dien: boKcs ? "xưởng làm xong" : "lệnh đã đóng", so: `${soVN(dangLam)}${dv}`, tone: "chu" }
                                   : { nhan: "Còn phải làm", so: `${soVN(dangLam)}${dv}` }
                                 : { nhan: "Món đủ hàng", so: `${tt.soMonDuHang} / ${tt.soMon}`, tone: tt.khoXong ? "ok" : undefined },
                             ]} />
@@ -1096,9 +1158,9 @@ function OrderDrawer({
                 </div>}
 
                 <div className={khungO("giao")}>
-                  <TheChang tieuDe={tatGiao || laTM ? "Xuất hàng" : "Giao hàng"}>
+                  <TheChang tieuDe={laTM || (tatGiao && !coPhieu) ? "Xuất hàng" : "Giao hàng"}>
                     {laTM
-                      ? <TheXuatHang order={order} canUpdate={canUpdate} xh={xh} tick={eventTick} />
+                      ? <TheXuatHang order={order} canUpdate={canUpdate} xh={xh} tick={eventTick} navigate={navigate} />
                       : <BuocGiaoHang order={order} td={td} taiLai={taiTienDo} onIn={setInYc} navigate={navigate}
                           tick={eventTick} />}
                   </TheChang>
@@ -1129,6 +1191,9 @@ function OrderDrawer({
                 </TheBen>
 
                 {/* Đơn thương mại còn nháp: Xuất hàng + Thanh toán đã chọn lúc Lưu nháp (14/11/2026). */}
+                {laTM && !isDraft && (order.delivery_contact_name || order.delivery_contact_phone || order.delivery_address) && (
+                  <TheBen tieuDe="Giao tới"><NguoiNhanTM order={order} /></TheBen>
+                )}
                 {laTM && isDraft && (() => {
                   const dk = duKienCua(order);
                   const pt = dk?.phuong_thuc;
@@ -1153,12 +1218,13 @@ function OrderDrawer({
                           )}
                         </>
                       )}
+                      <NguoiNhanTM order={order} />
                     </TheBen>
                   );
                 })()}
 
-                {/* Lưu ý sản xuất — sửa được cả khi đã chốt (đường hẹp D3 → realtime bàn Kế hoạch). */}
-                {!laTM && <ProductionHintEditor order={order} canEdit={order.status === "ordered" && canUpdate} onSaved={onSaved} />}
+                {/* Lưu ý sản xuất — đơn đã chốt vẫn sửa được nếu có ô Sửa, hủy đơn đã chốt (realtime bàn Kế hoạch). */}
+                {!laTM && <ProductionHintEditor order={order} canEdit={order.status === "ordered" && suaDaChot} onSaved={onSaved} />}
 
                 {!laTM && <TheBen tieuDe="Giao tới">
                   <div className="dhb__ben-ic"><Icon name="users" size={14} /><span>{order.delivery_contact_name || "—"}</span></div>
@@ -1331,6 +1397,9 @@ function OrderDrawer({
             </section>
           )}
         </div>
+      </NganPhai>
+      {/* Hộp thoại đứng ngoài vỏ ngăn: bấm trong hộp không tính là bấm vào ngăn. */}
+      <div onChange={() => setDaGo(true)}>
         {editing && laTM && (
           <FormDonThuongMai order={order} onClose={() => setEditing(false)}
             onSaved={(d) => { setEditing(false); onSaved(d); }} />
@@ -1363,8 +1432,10 @@ function OrderDrawer({
           />
         )}
         {inYc && <PhieuXuatBanHangPrint d={order} yc={inYc} onClose={() => setInYc(null)} />}
-      </aside>
-    </div>
+      </div>
+      <ConfirmDialog open={hoiBo} title="Bỏ nội dung đang nhập?" message="Những gì đã gõ sẽ mất."
+        cancelLabel="Nhập tiếp" confirmLabel="Bỏ" danger onCancel={() => setHoiBo(false)} onConfirm={dongHop} />
+    </>
   );
 }
 
@@ -1392,6 +1463,17 @@ function DongBen({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="dhb__ben-kv"><span>{k}</span><span>{v}</span></div>;
 }
 
+/** Người nhận của đơn thương mại (thẻ "Giao tới" là của đơn sản xuất). Chưa ghi thì không có dòng. */
+function NguoiNhanTM({ order }: { order: OrderDetail }) {
+  return (
+    <>
+      {order.delivery_contact_name && <DongBen k="Người nhận" v={order.delivery_contact_name} />}
+      {order.delivery_contact_phone && <DongBen k="Điện thoại" v={<span className="dhb__mono">{order.delivery_contact_phone}</span>} />}
+      {order.delivery_address && <DongBen k="Địa chỉ giao" v={order.delivery_address} />}
+    </>
+  );
+}
+
 function CancelDialog({ order, onClose, onSaved }: { order: OrderDetail; onClose: () => void; onSaved: (d: OrderDetail) => void }) {
   const { token } = useAuth();
   const isOrdered = order.status === "ordered";
@@ -1399,13 +1481,17 @@ function CancelDialog({ order, onClose, onSaved }: { order: OrderDetail; onClose
   const [fault, setFault] = useState("khach");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Đơn đã huỷ xong nhưng còn lệnh nằm lại xưởng: giữ hộp để người huỷ đọc rồi mới đóng.
+  const [daHuy, setDaHuy] = useState<OrderDetail | null>(null);
 
   async function submit() {
     if (!token) return;
     setBusy(true);
     setErr(null);
     try {
-      onSaved(await api.orders.cancel(token, order.id, reason, isOrdered ? fault : null));
+      const d = await api.orders.cancel(token, order.id, reason, isOrdered ? fault : null);
+      if (d.canh_bao_huy?.length) setDaHuy(d);
+      else onSaved(d);
     } catch (e: unknown) {
       setErr(String((e as Error)?.message ?? e));
     } finally {
@@ -1413,15 +1499,34 @@ function CancelDialog({ order, onClose, onSaved }: { order: OrderDetail; onClose
     }
   }
 
+  if (daHuy) {
+    return (
+      <div onClick={() => onSaved(daHuy)} className="dhb__modal-overlay" style={{ zIndex: 70 }}>
+        <div onClick={(e) => e.stopPropagation()} className="dhb__modal-content" style={{ width: 440 }} role="alertdialog" aria-label={`Đã hủy đơn ${order.order_no}`}>
+          <h3 className="dhb__modal-title" style={{ fontSize: 18 }}>Đã hủy đơn {order.order_no}</h3>
+          <p style={{ fontSize: 13, margin: "0 0 8px" }}>Còn lệnh nằm lại xưởng, cần xử lý tiếp:</p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            {daHuy.canh_bao_huy?.map((c) => <li key={c}>{c}</li>)}
+          </ul>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+            <button className="btn btn--primary" onClick={() => onSaved(daHuy)} autoFocus>Đã hiểu</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div onClick={onClose} className="dhb__modal-overlay" style={{ zIndex: 70 }}>
       <div onClick={(e) => e.stopPropagation()} className="dhb__modal-content" style={{ width: 440 }}>
         <h3 className="dhb__modal-title" style={{ fontSize: 18 }}>Hủy đơn {order.order_no}</h3>
-        <p style={{ color: "var(--ash)", fontSize: 13, marginTop: 0, marginBottom: 12 }}>
-          {isOrdered
-            ? "Đơn đã chốt — báo giá KHÔNG mở lại; cọc giữ nguyên, trả lại khách bằng nút Trả lại cọc trên đơn đã huỷ."
-            : "Đơn nháp — hủy xong báo giá vẫn dùng lại được."}
-        </p>
+        {(isOrdered || order.quotation_id != null) && (
+          <p style={{ color: "var(--ash)", fontSize: 13, marginTop: 0, marginBottom: 12 }}>
+            {isOrdered
+              ? `Đơn đã chốt.${order.quotation_id != null ? " Báo giá không mở lại." : ""} Cọc giữ nguyên, trả lại khách bằng nút Trả lại cọc trên đơn đã huỷ.`
+              : "Đơn nháp. Hủy xong báo giá vẫn dùng lại được."}
+          </p>
+        )}
         {isOrdered && (
           <Field label="Lỗi tại ai">
             <select value={fault} onChange={(e) => setFault(e.target.value)} className="dhb__select" style={{ width: "100%" }}>
@@ -1606,7 +1711,8 @@ function EditDialog({ order, onCancel, onSaved }: { order: OrderDetail; onCancel
       </Field>
       <Field label="Người nhận">
         <div className="dhb__pick-echo">
-          {[order.delivery_contact_name, order.delivery_contact_phone].filter(Boolean).join(" · ") || "—"}
+          <div>{order.delivery_contact_name || (order.delivery_contact_phone ? null : "—")}</div>
+          {order.delivery_contact_phone && <div>{order.delivery_contact_phone}</div>}
         </div>
       </Field>
       <Field label="Lưu ý sản xuất"><textarea value={productionNote} onChange={(e) => setProductionNote(e.target.value)} placeholder="Dặn tổ in / xưởng (canh màu, cấn bế, gia công…)" className="dhb__input" style={{ minHeight: 56, resize: "vertical" }} /></Field>

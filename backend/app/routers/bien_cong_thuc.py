@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ..deps import get_current_user
 from ..models.user import User
 from ..schemas.bien_cong_thuc import BienCongThucListOut
-from ..services.bien_cong_thuc import BIEN, LOAI, bien_cho
+from ..services.bien_cong_thuc import BIEN, LOAI, bien_cho, hien_thi
 
 router = APIRouter(prefix="/api/bien-cong-thuc", tags=["bien-cong-thuc"])
 
@@ -32,4 +32,4 @@ def list_bien(
     """
     if loai is not None and loai not in LOAI:
         raise HTTPException(422, f"Loại công thức không hợp lệ. Chọn: {' · '.join(LOAI)}")
-    return BienCongThucListOut(items=list(bien_cho(loai)) if loai else list(BIEN))
+    return BienCongThucListOut(items=[hien_thi(b) for b in (bien_cho(loai) if loai else BIEN)])

@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..models.bai_ghep import BaiGhepDinhKem
 from ..models.lsx import LsxDinhKem
 from ..models.user import User
 
@@ -56,3 +57,16 @@ class LsxDinhKemRepository:
     def delete(self, row: LsxDinhKem) -> None:
         self.db.delete(row)
         self.db.flush()
+
+
+class BaiGhepDinhKemRepository(LsxDinhKemRepository):
+    """Bảng `bai_ghep_dinh_kem`; phần tra tên người dùng chung với tệp của lệnh."""
+
+    def list_by_bai(self, bai_ghep_id: int) -> list[BaiGhepDinhKem]:
+        return list(self.db.execute(
+            select(BaiGhepDinhKem).where(BaiGhepDinhKem.bai_ghep_id == bai_ghep_id)
+            .order_by(BaiGhepDinhKem.tai_luc.desc(), BaiGhepDinhKem.id.desc())
+        ).scalars())
+
+    def get_bai(self, dinh_kem_id: int) -> BaiGhepDinhKem | None:
+        return self.db.get(BaiGhepDinhKem, dinh_kem_id)

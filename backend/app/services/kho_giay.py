@@ -2,6 +2,7 @@
 MỘT nơi chuẩn hoá — đừng tự min/max."""
 from __future__ import annotations
 
+from ..phan_he import chu_con
 
 #: Khoá so tồn / giữ chỗ / nhu cầu: (hang_loai, hang_id, kho_rong, kho_dai, don_vi_goc).
 #: Giấy KHÔNG còn DẠNG cuộn/tờ (chủ chốt 10/10/2026): một mã giấy tách theo KHỔ + ĐƠN VỊ GỐC của dòng.
@@ -378,7 +379,7 @@ def dong_giay_theo_dau_vao(*, don_vi_vao: str | None, so_luong_vao: float, so_lu
         kr, kd = (in_r, in_d) if tram == TRAM_TAY else (tp_r, tp_d)
         out.update(kho_rong=kr, kho_dai=kd)
         _kg(so_luong_vao, kr, kd, thieu_kho=("Chưa có khổ tờ in để tính số kg giấy." if tram == TRAM_TAY
-                                            else "Chưa có khổ thành phẩm (khổ của cái/con) để tính số kg giấy."))
+                                            else f"Chưa có khổ thành phẩm (khổ của cái/{chu_con()}) để tính số kg giấy."))
         return out
     # "—" / đơn vị ngoài dòng giấy: lượng theo thứ bước NHẢ RA.
     kr, kd = (in_r, in_d) if tram_ra == TRAM_TO and in_r and in_d else (ng_r, ng_d)
@@ -395,3 +396,13 @@ def khoa_ton_cua(obj) -> tuple:
         return (loai, hid)
     return khoa_ton(loai, hid, goc=getattr(obj, "don_vi_goc", "") or "",
                     kho_rong=getattr(obj, "kho_rong", 0) or 0, kho_dai=getattr(obj, "kho_dai", 0) or 0)
+
+
+def khoa_ton_dong(ln) -> tuple[int, int, str]:
+    """(rộng, dài, đơn vị gốc) của một dòng phiếu kho hoặc một lô: giấy tách theo khổ + đơn vị gốc, vật tư
+    theo đơn vị gốc (cùng khoá tồn — tờ với kg, thùng với kg khác thang nên không bao giờ chung một
+    dòng); hàng khác (0, 0, "") gom theo mã."""
+    if co_kho(ln.hang_loai):
+        kr, kd = chuan_kho(ln.kho_rong, ln.kho_dai)
+        return (kr, kd, (ln.don_vi_goc or "").strip().lower())
+    return (0, 0, "")

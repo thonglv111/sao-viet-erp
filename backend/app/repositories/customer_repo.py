@@ -748,6 +748,10 @@ class CustomerRepository:
             .order_by(CustomerAttachment.id.desc())
         ).scalars())
 
+    def khach_co_tep(self, url: str) -> set[int]:
+        return set(self.db.scalars(
+            select(CustomerAttachment.customer_id).where(CustomerAttachment.file_url == url)))
+
     def get_attachment(self, attachment_id: int) -> CustomerAttachment | None:
         return self.db.get(CustomerAttachment, attachment_id)
 

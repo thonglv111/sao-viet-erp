@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BaiGhepSoDo as SoDo } from "../api/client";
+import { chuCon } from "../lib/chuCon";
 import { LSX_LOAI_BUOC_META } from "../api/client";
 import "../pages/dag-routing.css";
 import { Icon, type IconName } from "./Icons";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { ChipGap, classHan, ngay, num } from "../pages/keHoachSxShared";
 import { heSoChu, nhanChang, phut } from "../pages/lsxBuoc";
 import { useNapTenDonVi } from "../pages/tenDonVi";
 
-type Node = SoDo["nhanh"][number]["buoc"][number];
 type BuocChung = SoDo["gop"][number];
-export type UngVien = Record<string, { gop_duoc: boolean; ly_do: string | null }>;
 
 const MAU_NHANH = ["#c25e38", "#2563eb", "#059669", "#7c5cbf", "#b7791f", "#be185d"];
 /** Màu của một nhánh theo chỉ số `mau` server gán. EXPORT vì tab Quy cách cũng tô theo lệnh —
@@ -31,17 +29,8 @@ export interface BaiGhepDagCanvasProps {
   chon: string | number | null;
   onChon: (val: string | number) => void;
   onMoLenh?: (lsxId: number) => void;
-  /** Gộp các bước đang chọn thành một lượt chạy chung. */
-  onGop?: (stepKeys: string[]) => Promise<unknown>;
-  /** Tách lượt chung — số riêng của từng lệnh quay lại nguyên vẹn. */
-  onTach?: (gangStepKey: string) => Promise<unknown>;
   /** Mở drawer lập kế hoạch cho lượt chung (tổ · máy · vật tư · ghi chú). */
   onMoBuocChung?: (gangStepKey: string) => void;
-  /** Hỏi server bước nào gộp thêm được — kiểm vòng TRƯỚC, nút Gộp không bao giờ bấm rồi bị từ chối. */
-  onHoiUngVien?: (stepKeys: string[]) => Promise<UngVien>;
-  /** Sửa `con/tờ` ngay trên thẻ lệnh. Đẩy lên cha — sơ đồ KHÔNG tự gọi API ghi. */
-  onSuaCon?: (thanhVienId: number, soCon: number) => void;
-  canUpdate?: boolean;
 }
 
 /** `.dag-node` ở `dag-routing.css` rộng 240px — thẻ ở đây dùng lại đúng bộ class đó để hai màn
@@ -50,28 +39,24 @@ const CARD_W = 240;
 const CARD_H = 148;
 const GANG_W = 264;
 const HDR_W = 200;
-const HDR_H = 128;
+/** Bề rộng thẻ tổng kết cuối nhánh ("vừa đủ" / "dư +100 con"). */
+const RA_W = 184;
+const HDR_H = 148;
 const GAP_X = 56;
 const ROW_H = 190;
 const PAD = 32;
 /** Đệm quanh nội dung khi căn vừa, để node ngoài cùng không dính mép khung. */
 const PAD_BIEN = 48;
-const ZOOM_MIN = 0.35;
+const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2.5;
 
 const kepZoom = (z: number) => Math.min(Math.max(z, ZOOM_MIN), ZOOM_MAX);
 
-/** Sàn RIÊNG của phép TỰ căn vừa khung khi màn hẹp (≤768px). KHÁC `ZOOM_MIN`: người dùng chủ động
- *  bấm "−" vẫn xuống được tới `ZOOM_MIN` để nhìn toàn cảnh — chỉ cấm MÁY tự thu quá tay.
- *  Vì sao 0,55: nút `.dag-node__btn` khai 44px, mà `transform: scale()` co luôn cả vùng chạm, nên
- *  ở 0,35 nó chỉ còn 15,4px trên màn — dưới cả mức AA 24px của WCAG 2.5.8. 44 × 0,55 = 24,2px,
- *  cộng phần nới của §77 (`styles/responsive.css`) là qua ngưỡng. Đổi lại sơ đồ không còn lọt trọn
- *  khung ở 375px, phải vuốt — trên điện thoại đó là chuyện thường, còn một ảnh thu nhỏ không bấm
- *  trúng nút nào thì vô dụng. */
-const SAN_CAN_VUA_HEP = 0.55;
-const MAN_HEP_PX = 768;
-const sanCanVua = () =>
-  typeof window !== "undefined" && window.innerWidth <= MAN_HEP_PX ? SAN_CAN_VUA_HEP : ZOOM_MIN;
+/** Sàn của phép TỰ căn lúc mở: dưới mức này chữ trên thẻ không đọc được, nên sơ đồ dài thì cuộn
+ *  ngang. Toàn cảnh (tới `ZOOM_MIN`) chỉ khi người dùng bấm "Căn vừa" hay "−". */
+const SAN_TU_CAN = 0.75;
+/** Phần cửa sổ dành cho đầu trang khi "Căn vừa" tính chiều cao (khung cao theo nội dung). */
+const CHUA_DAU_TRANG = 220;
 
 /** Biên nội dung theo toạ độ CHƯA nhân zoom. Dùng cho cả phép căn vừa lẫn kích thước vùng cuộn —
  *  mặt vẽ cố định thì thanh cuộn sẽ kéo vào hàng nghìn pixel trắng. */
@@ -240,17 +225,13 @@ export function BaiGhepDagCanvas({
   chon,
   onChon,
   onMoLenh,
-  onGop,
-  onTach,
   onMoBuocChung,
-  onHoiUngVien,
-  onSuaCon,
-  canUpdate = true,
 }: BaiGhepDagCanvasProps) {
   // Nhãn chặng ("tờ in", "thành phẩm") nạp một lần cho cả phiên. Màn Bài ghép mở thẳng mà không
   // gọi hook này thì chưa ai nạp bảng ⇒ thẻ in mã trần "to"/"cai" (E2E 27/09/2026).
   useNapTenDonVi();
   const containerRef = useRef<HTMLDivElement>(null);
+  const khungRef = useRef<HTMLDivElement>(null);
 
   // Viewport State — vị trí do scrollLeft/scrollTop của vùng cuộn quyết, KHÔNG còn state `pan`.
   const [zoom, setZoom] = useState(0.92);
@@ -280,17 +261,6 @@ export function BaiGhepDagCanvas({
     fn();
   }, []);
 
-  // --- Chọn để GỘP ----------------------------------------------------------
-  const [dangChon, setDangChon] = useState<string[]>([]);
-  const [ungVien, setUngVien] = useState<UngVien>({});
-  const [dangGop, setDangGop] = useState(false);
-  /** Vì sao thẻ vừa bấm không gộp được — thẻ mờ mà bấm vào không nói gì là màn hình câm. */
-  const [lyDoChan, setLyDoChan] = useState<string | null>(null);
-  /** Thẻ gộp đang mở popup xác nhận tách. */
-  const [tachTarget, setTachTarget] = useState<BuocChung | null>(null);
-  /** Số thứ tự lượt hỏi ứng viên: chỉ lượt MỚI NHẤT được ghi kết quả. */
-  const seqUngVienRef = useRef(0);
-
   const ngoaiMap = useMemo(() => new Map(sd.ngoai.map((o) => [o.step_key, o])), [sd.ngoai]);
   /** `lsx_step_key → bước chung đang đè lên nó`. */
   const deLen = useMemo(() => {
@@ -298,11 +268,6 @@ export function BaiGhepDagCanvas({
     sd.gop.forEach((g) => g.thanh_vien.forEach((tv) => m.set(tv.lsx_step_key, g)));
     return m;
   }, [sd.gop]);
-  const nodeMap = useMemo(() => {
-    const m = new Map<string, Node>();
-    sd.nhanh.forEach((n) => n.buoc.forEach((b) => m.set(b.step_key, b)));
-    return m;
-  }, [sd.nhanh]);
   /** `lsx_id → HÀNG hiển thị`. Khác thứ tự mảng `sd.nhanh`: thành viên của cùng một lượt chung
    *  được xếp liền nhau để thẻ chung không trải qua nhánh lạ (xem `sapHang`). */
   const hangCuaLsx = useMemo(() => {
@@ -397,22 +362,31 @@ export function BaiGhepDagCanvas({
       const p = positions[`gop_${g.step_key}`];
       if (p) maxY = Math.max(maxY, p.y + caoGop(g) + PAD_BIEN);
     });
-    return { w: b.w, h: maxY };
-  }, [positions, sd.gop, caoGop]);
+    // Thẻ tổng kết cuối nhánh đứng sau cột cuối, không nằm trong `positions`: không cộng vào thì
+    // "Căn vừa" xén mất mép phải.
+    let maxX = b.w;
+    sd.nhanh.forEach((n) => {
+      if (!n.toa_step_key) return;
+      const cotCuoi = Math.max(0, ...n.buoc.map((v) => cot[v.step_key] ?? 0)) + 1;
+      maxX = Math.max(maxX, xCuaCot(cotCuoi) + RA_W + PAD);
+    });
+    return { w: maxX, h: maxY };
+  }, [positions, sd.gop, sd.nhanh, cot, xCuaCot, caoGop]);
 
-  /** Căn vừa THẬT: đo khung, đo nội dung, chọn tỉ lệ nhỏ hơn giữa hai chiều rồi cuộn về góc.
-   *  Không phóng quá 100% — bài nhỏ mà kéo giãn ra thì thẻ vỡ nét.
-   *  `clientWidth/Height` ĐÃ GỒM đệm của vùng cuộn, phải trừ ra mới đúng chỗ vẽ được. */
-  const canVua = useCallback(() => {
+  /** `toanCanh`: thu cho lọt cả hai chiều (nút "Căn vừa"). Không thì chỉ thu theo bề ngang và giữ
+   *  sàn đọc được; chiều cao do khung nở theo nội dung. Không phóng quá 100%.
+   *  `clientWidth` ĐÃ GỒM đệm của vùng cuộn, phải trừ ra mới đúng chỗ vẽ được. */
+  const canVua = useCallback((toanCanh = false) => {
     const el = containerRef.current;
     if (!el || bien.w <= PAD_BIEN || bien.h <= PAD_BIEN) return;
     const cs = getComputedStyle(el);
     const rong = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const cao = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    if (rong <= 0 || cao <= 0) return;
-    // Sàn `sanCanVua()` chỉ chặn phép TỰ căn; `Math.min(…, 1)` vẫn giữ luật không phóng quá 100%.
-    setZoom(kepZoom(Math.max(Math.min(rong / bien.w, cao / bien.h, 1), sanCanVua())));
-    el.scrollTo({ left: 0, top: 0 });
+    if (!(rong > 0)) return;
+    const caoKhung = document.fullscreenElement ? el.clientHeight : window.innerHeight - CHUA_DAU_TRANG;
+    const cao = caoKhung - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const ti = toanCanh && cao > 0 ? Math.min(rong / bien.w, cao / bien.h) : rong / bien.w;
+    setZoom(kepZoom(Math.max(Math.min(ti, 1), toanCanh ? ZOOM_MIN : SAN_TU_CAN)));
+    el.scrollTo?.({ left: 0, top: 0 });
   }, [bien]);
 
   const handleResetLayout = () => {
@@ -422,8 +396,9 @@ export function BaiGhepDagCanvas({
   };
 
   const handleFitView = () => {
-    tuChinhZoomRef.current = false;
-    canVua();
+    // Đã chủ động xem toàn cảnh thì khung đổi cao theo đó không được tự căn đè lại.
+    tuChinhZoomRef.current = true;
+    canVua(true);
   };
 
   const doiZoom = (tinh: (z: number) => number) => {
@@ -448,16 +423,17 @@ export function BaiGhepDagCanvas({
     return () => ro.disconnect();
   }, [canVua]);
 
+  // Cả khung (gồm thanh công cụ) vào toàn màn hình; trạng thái nút đi theo trình duyệt vì người dùng
+  // thoát được bằng Esc mà không bấm nút.
   const handleToggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!isFullscreen) {
-      if (containerRef.current.requestFullscreen) containerRef.current.requestFullscreen();
-      setIsFullscreen(true);
-    } else {
-      if (document.exitFullscreen) document.exitFullscreen();
-      setIsFullscreen(false);
-    }
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void khungRef.current?.requestFullscreen?.();
   };
+  useEffect(() => {
+    const doi = () => setIsFullscreen(!!khungRef.current && document.fullscreenElement === khungRef.current);
+    document.addEventListener("fullscreenchange", doi);
+    return () => document.removeEventListener("fullscreenchange", doi);
+  }, []);
 
   // Lăn thường / Shift+lăn để cho chính vùng cuộn lo (cuộn hết mới nhả sang trang). Ctrl/Cmd+lăn thì
   // thu phóng — phải gắn tay với passive:false, vì onWheel của React là listener thụ động nên
@@ -475,122 +451,8 @@ export function BaiGhepDagCanvas({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  // --- Chọn / gộp -----------------------------------------------------------
-  const huyChon = useCallback(() => {
-    seqUngVienRef.current += 1;    // câu trả lời đang bay về sẽ bị bỏ, không sáng lại thẻ nào
-    setDangChon([]);
-    setUngVien({});
-    setLyDoChan(null);
-  }, []);
-
-  useEffect(() => {
-    if (!dangChon.length) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") huyChon();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dangChon.length, huyChon]);
-
-  // Sơ đồ nạp lại (gộp/tách xong) → tập đang chọn không còn nghĩa gì.
-  useEffect(() => {
-    huyChon();
-  }, [sd, huyChon]);
-
-  /** Hỏi server sau mỗi lần đổi tập chọn. Kiểm vòng ở server vì nó mới thấy cạnh chéo lệnh.
-   *
-   *  Đánh số lượt hỏi: bấm nhanh thì câu trả lời có thể về KHÔNG theo thứ tự gửi, và câu của tập
-   *  chọn cũ mà về sau sẽ sáng nhầm thẻ cho tập mới — bấm Gộp là ăn 409, đúng cái mà "kiểm TRƯỚC"
-   *  sinh ra để tránh. Chỉ lượt mới nhất được ghi kết quả.
-   */
-  const capNhatUngVien = useCallback(
-    async (keys: string[]) => {
-      const seq = ++seqUngVienRef.current;
-      if (!onHoiUngVien || !keys.length) {
-        setUngVien({});
-        return;
-      }
-      try {
-        const kq = await onHoiUngVien(keys);
-        if (seq === seqUngVienRef.current) setUngVien(kq);
-      } catch {
-        if (seq === seqUngVienRef.current) setUngVien({});   // hỏi hụt thì thà đừng sáng thẻ nào
-      }
-    },
-    [onHoiUngVien],
-  );
-
-  /** Bấm một thẻ bước = CHỌN ĐỂ GỘP, không mở popup.
-   *
-   * Trước đây bấm thẻ là mở popup chi tiết lệnh; giờ một-bấm đã mang nghĩa khác nên popup sẽ đè
-   * ngay lên thao tác đang làm. Muốn xem lệnh thì bấm thẻ lệnh đầu hàng, hoặc nháy đúp.
-   *
-   * Tính tập mới NGOÀI updater của `setDangChon`. Gọi `capNhatUngVien` bên trong updater là gửi
-   * ĐÔI request dưới StrictMode (React chạy updater hai lần để soi hàm thuần) — mỗi cú bấm hai
-   * lượt hỏi server, và hai lượt ấy còn đua nhau ghi `ungVien`.
-   */
-  const hopDieuKienGop = useCallback((node: Node) => {
-    if (!dangChon.length) return true;
-    const dau = nodeMap.get(dangChon[0]);
-    if (!dau || dau.cong_doan_id == null || dau.cong_doan_id !== node.cong_doan_id) return false;
-    const lsxDau = sd.nhanh.find((n) => n.buoc.some((b) => b.step_key === dau.step_key))?.lsx_id;
-    const lsxNode = sd.nhanh.find((n) => n.buoc.some((b) => b.step_key === node.step_key))?.lsx_id;
-    return lsxDau != null && lsxNode != null && lsxDau !== lsxNode;
-  }, [dangChon, nodeMap, sd.nhanh]);
-
-  const bamThe = useCallback(
-    (node: Node) => {
-      if (!canUpdate || !onGop || deLen.has(node.step_key)) return;
-      const truoc = dangChon;
-      let sau: string[];
-      if (truoc.includes(node.step_key)) sau = truoc.filter((k) => k !== node.step_key);
-      else if (!truoc.length) sau = [node.step_key];
-      else if (ungVien[node.step_key]?.gop_duoc && hopDieuKienGop(node)) sau = [...truoc, node.step_key];
-      else if (ungVien[node.step_key]) {
-        // Mờ vì sẽ sinh vòng: KHÔNG cho chọn, nhưng phải nói ra. Trước đây chỗ này `return` câm —
-        // người dùng bấm mãi không hiểu vì sao thẻ không nhận.
-        setLyDoChan(
-          ungVien[node.step_key].ly_do
-            ?? (!hopDieuKienGop(node) ? "Chỉ gộp bước cùng công đoạn ở một lệnh khác." : null)
-            ?? `Không gộp "${node.ten}" vào lượt đang chọn được — sẽ sinh vòng phụ thuộc.`,
-        );
-        return;
-      } else sau = [node.step_key];                          // khác công đoạn → chọn lại từ đầu
-      setLyDoChan(null);
-      setDangChon(sau);
-      void capNhatUngVien(sau);
-    },
-    [canUpdate, onGop, deLen, ungVien, dangChon, capNhatUngVien, hopDieuKienGop],
-  );
-
-  /** Nhánh nào đang được tô đậm: nhánh người bấm, hoặc nhánh của bước đầu tiên đang chọn để gộp. */
-  const lsxDangChon = useMemo(() => {
-    if (typeof chon === "number") return chon;
-    if (!dangChon.length) return null;
-    return sd.nhanh.find((n) => n.buoc.some((b) => b.step_key === dangChon[0]))?.lsx_id ?? null;
-  }, [chon, dangChon, sd.nhanh]);
-
-  const gopNgay = async () => {
-    if (!onGop || dangChon.length < 2) return;
-    setDangGop(true);
-    try {
-      await onGop(dangChon);
-      huyChon();
-    } finally {
-      setDangGop(false);
-    }
-  };
-
-  const tachNgay = (g: BuocChung) => {
-    if (!onTach) return;
-    if (g.da_lap_ke_hoach) {
-      setTachTarget(g);
-    } else {
-      void onTach(g.step_key);
-    }
-  };
-
-  const tenDangChon = dangChon.length ? nodeMap.get(dangChon[0])?.ten ?? "" : "";
+  /** Nhánh người bấm: tô đậm, các nhánh khác mờ đi. */
+  const lsxDangChon = typeof chon === "number" ? chon : null;
 
   // --- Kéo thả --------------------------------------------------------------
   const handleMouseDownCanvas = (e: React.MouseEvent) => {
@@ -598,7 +460,6 @@ export function BaiGhepDagCanvas({
     if (!el) return;
     const t = e.target as HTMLElement;
     if (t !== el && !t.classList.contains("bgsd-canvas__bg")) return;
-    huyChon();                                    // bấm nền trống = huỷ chọn
     setIsPanning(true);
     keoRef.current = { mx: e.clientX, my: e.clientY, sl: el.scrollLeft, st: el.scrollTop };
   };
@@ -679,7 +540,7 @@ export function BaiGhepDagCanvas({
   );
 
   return (
-    <div className={`bgsd-canvas-wrap ${showGrid ? "has-dot-grid" : ""}`}>
+    <div ref={khungRef} className={`bgsd-canvas-wrap ${showGrid ? "has-dot-grid" : ""}`}>
       <div className="bgsd-canvas__toolbar">
         <button type="button" className="bgsd-tb-btn" onClick={() => doiZoom((z) => z - 0.12)} title="Thu nhỏ" aria-label="Thu nhỏ sơ đồ">
           <Icon name="minus" size={14} />
@@ -712,7 +573,7 @@ export function BaiGhepDagCanvas({
           type="button"
           className="bgsd-tb-btn"
           onClick={handleToggleFullscreen}
-          title="Toàn màn hình"
+          title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
           aria-label={isFullscreen ? "Thoát toàn màn hình" : "Xem sơ đồ toàn màn hình"}
         >
           <Icon name="fullscreen" size={14} />
@@ -739,11 +600,7 @@ export function BaiGhepDagCanvas({
         <div className="bgsd-canvas__sizer" style={{ width: bien.w * zoom, height: bien.h * zoom }}>
           <div
             className="bgsd-canvas__viewport bgsd-canvas__bg"
-            // `--dag-zoom` bơm tỉ lệ thu phóng ra CSS: `scale()` co MỌI thứ bên trong, kể cả vùng
-            // chạm của nút, nên tầng CSS cần biết đang co bao nhiêu để nới bù (xem §77 trong
-            // `styles/responsive.css`). Không có biến này thì CSS không cách nào đọc được zoom.
-            style={{ width: bien.w, height: bien.h, transform: `scale(${zoom})`, transformOrigin: "0 0",
-              ["--dag-zoom" as string]: String(zoom) } as React.CSSProperties}
+            style={{ width: bien.w, height: bien.h, transform: `scale(${zoom})`, transformOrigin: "0 0" }}
           >
             <svg className="bgsd-canvas__svg">
               <defs>
@@ -846,7 +703,7 @@ export function BaiGhepDagCanvas({
               return (
                 <div
                   key={g.step_key}
-                  className={`dag-node bgsd-gang bgsd-gang--hover-act ${
+                  className={`dag-node bgsd-gang ${
                     chon === g.step_key ? "dag-node--selected" : ""
                   } ${g.thieu.length ? "dag-node--has-error" : ""}`}
                   style={{ left: p.x, top: p.y, width: GANG_W, minHeight: caoGop(g) }}
@@ -873,24 +730,6 @@ export function BaiGhepDagCanvas({
                     <span className="dag-node__type-tag dag-node__type-tag--ghep" title="Chạy chung một lượt">
                       {g.ma_bai_ghep}
                     </span>
-                    {canUpdate && onTach && (
-                      <div className="dag-node__actions">
-                        <button
-                          type="button" className="dag-node__btn" title="Lập kế hoạch cho lượt chung"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => { e.stopPropagation(); onMoBuocChung?.(g.step_key); }}
-                        >
-                          <Icon name="edit" size={12} />
-                        </button>
-                        <button
-                          type="button" className="dag-node__btn dag-node__btn--delete" title="Tách lượt chung"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => { e.stopPropagation(); void tachNgay(g); }}
-                        >
-                          <Icon name="unlink" size={12} />
-                        </button>
-                      </div>
-                    )}
                   </div>
                   <div className="dag-node__body">
                     <div className="dag-node__row">
@@ -898,7 +737,7 @@ export function BaiGhepDagCanvas({
                       {g.loai_buoc !== "thue_ngoai" && (
                         <span className="dag-node__badge">
                           <Icon name="users" size={11} />
-                          {g.to_ten ? `Tổ ${g.to_ten}` : "Chưa chọn tổ"}
+                          {g.to_ten || "Chưa có bộ phận"}
                         </span>
                       )}
                       {g.loai_buoc === "thue_ngoai" ? (
@@ -965,10 +804,12 @@ export function BaiGhepDagCanvas({
                         )}
                       </>
                     )}
-                    <div className="dag-node__row">
-                      <span className="dag-node__label">Thời lượng:</span>
-                      <span className="dag-node__value">{phut(g.tong_phut)}</span>
-                    </div>
+                    {!!g.tong_phut && (
+                      <div className="dag-node__row">
+                        <span className="dag-node__label">Thời lượng:</span>
+                        <span className="dag-node__value">{phut(g.tong_phut)}</span>
+                      </div>
+                    )}
 
                     <div className="bgsd-gang__lenh">
                       {g.thanh_vien.map((tv) => (
@@ -1041,40 +882,10 @@ export function BaiGhepDagCanvas({
                         onDoubleClick={(e) => { e.stopPropagation(); onMoLenh?.(n.lsx_id); }}>
                         {n.lsx_ma}
                       </button>
-                      {/* `con/tờ` CHỈ GHI NHẬN (bình bài bằng phần mềm khác), nhưng là khoá chia
-                          mọi thứ sau điểm toả — sản lượng và giấy đều chia theo con. Sửa TẠI CHỖ
-                          vì đây là số người cân bài chỉnh nhiều nhất; bắt mở modal cho mỗi lần
-                          đổi một con số là thừa hẳn một vòng thao tác. */}
-                      {canUpdate && onSuaCon ? (
-                        <input
-                          type="number" min={0} className="bgsd-branch__ups bgsd-branch__ups--edit"
-                          defaultValue={n.so_con_tren_to}
-                          title="Số con xếp trên tờ ghép — khoá chia sản lượng và giấy"
-                          aria-label={`Số con trên tờ của lệnh ${n.lsx_ma}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                            if (e.key === "Escape") {
-                              (e.target as HTMLInputElement).value = String(n.so_con_tren_to);
-                              (e.target as HTMLInputElement).blur();
-                            }
-                          }}
-                          onBlur={(e) => {
-                            const v = Math.max(0, Math.trunc(Number(e.target.value)));
-                            if (!Number.isFinite(v) || v === n.so_con_tren_to) {
-                              e.target.value = String(n.so_con_tren_to);
-                              return;
-                            }
-                            onSuaCon(n.thanh_vien_id, v);
-                          }}
-                        />
-                      ) : (
-                        <span className="bgsd-branch__ups" title="Số con xếp trên tờ ghép — khoá chia sản lượng và giấy">
-                          {n.so_con_tren_to} con/tờ
-                        </span>
-                      )}
+                      {/* Khoá chia mọi thứ sau điểm toả: sản lượng và giấy đều chia theo con. */}
+                      <span className="bgsd-branch__ups" title={`Số ${chuCon()} xếp trên tờ ghép — khoá chia sản lượng và giấy`}>
+                        {n.so_con_tren_to} {chuCon()}/tờ
+                      </span>
                     </div>
                     <div className="bgsd-card-branch__cust">
                       {n.lsx_ten && <span className="bgsd-branch__sp" title={n.lsx_ten}>{n.lsx_ten}</span>}
@@ -1088,7 +899,7 @@ export function BaiGhepDagCanvas({
                           cần {num(n.nhu_cau_to)} tờ
                         </span>
                       ) : (
-                        <span className="bgsd-branch__can is-warn" title="Chưa xếp con nào lên tờ">chưa xếp con</span>
+                        <span className="bgsd-branch__can is-warn" title={`Chưa xếp ${chuCon()} nào lên tờ`}>chưa xếp {chuCon()}</span>
                       )}
                       {!n.toa_step_key && (
                         <span className="bgsd-branch__du" title="Lệnh chưa gộp bước nào — chưa chung tờ với bài">
@@ -1101,9 +912,9 @@ export function BaiGhepDagCanvas({
                         <span
                           className="bgsd-branch__giay"
                           title={`Phần giấy lệnh này gánh: ${num(n.phan_giay_to)} tờ nguyên `
-                            + `(${n.ty_le_giay}% diện tích tờ, chia theo con)`}
+                            + `(${n.ty_le_giay}% diện tích tờ, chia theo ${chuCon()})`}
                         >
-                          giấy {num(n.phan_giay_to)} tờ · {n.ty_le_giay}%
+                          giấy {num(n.phan_giay_to)} tờ ({n.ty_le_giay}%)
                         </span>
                       )}
                     </div>
@@ -1121,10 +932,6 @@ export function BaiGhepDagCanvas({
                     if (deLen.has(b.step_key)) return null;     // thẻ chung đã thay nó
                     const p = positions[`node_${b.step_key}`] || { x: 0, y: 0 };
                     const meta = LSX_LOAI_BUOC_META[b.loai_buoc] ?? { label: b.loai_buoc };
-                    const daChon = dangChon.includes(b.step_key);
-                    const uv = ungVien[b.step_key];
-                    const sang = !!uv?.gop_duoc && hopDieuKienGop(b);
-                    const mo = dangChon.length > 0 && !daChon && !sang;
 
                     return (
                       <React.Fragment key={b.step_key}>
@@ -1149,28 +956,16 @@ export function BaiGhepDagCanvas({
                         })}
 
                         <div
-                          className={`dag-node bgsd-step ${isSelected ? "is-nhanh-chon" : ""} ${
-                            daChon ? "dag-node--selected is-chon-gop" : ""
-                          } ${sang ? "is-ung-vien" : ""} ${mo ? "is-mo" : ""}`}
+                          className={`dag-node bgsd-step ${isSelected ? "is-nhanh-chon" : ""}`}
                           style={{ left: p.x, top: p.y, width: CARD_W, ["--mau-nhanh" as string]: c }}
-                          title={uv && !uv.gop_duoc ? uv.ly_do ?? undefined : undefined}
-                          role="button"
-                          tabIndex={0}
+                          role="group"
                           aria-label={`Công đoạn ${b.ten}`}
-                          aria-pressed={daChon}
-                          onClick={(e) => { e.stopPropagation(); bamNeuKhongKeo(() => bamThe(b)); }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              bamThe(b);
-                            }
-                          }}
                           onDoubleClick={(e) => { e.stopPropagation(); onMoLenh?.(n.lsx_id); }}
                           onMouseDown={(e) => handleStartDragNode(`node_${b.step_key}`, e)}
                         >
                           <div className="dag-port dag-port--in" />
                           <div className="dag-node__head">
+                            <span className="bgsd__cham" style={{ background: c }} />
                             <span className="dag-node__seq">#{(i + 1) * 10}</span>
                             <span className="dag-node__title" title={b.ten}>{b.ten}</span>
                             <span className={`dag-node__type-tag dag-node__type-tag--${b.loai_buoc}`}>
@@ -1182,7 +977,7 @@ export function BaiGhepDagCanvas({
                               {b.loai_buoc !== "thue_ngoai" && (
                                 <span className="dag-node__badge">
                                   <Icon name={getStepIcon(b)} size={11} />
-                                  {b.to_ten ? `Tổ ${b.to_ten}` : "Chưa chọn tổ"}
+                                  {b.to_ten || "Chưa có bộ phận"}
                                 </span>
                               )}
                               {b.loai_buoc === "thue_ngoai"
@@ -1190,10 +985,12 @@ export function BaiGhepDagCanvas({
                                 : b.may_ten && <span className="dag-node__badge" title={`Máy: ${b.may_ten}`}><Icon name="cpu" size={11} />{b.may_ten}</span>}
                             </div>
                             <LuongSoLuong vao={b.so_luong_vao} ra={b.so_luong_ra} dvVao={b.don_vi_vao} dvRa={b.don_vi_ra} />
-                            <div className="dag-node__row">
-                              <span className="dag-node__label">Thời lượng:</span>
-                              <span className="dag-node__value">{phut(b.tong_phut)}</span>
-                            </div>
+                            {!!b.tong_phut && (
+                              <div className="dag-node__row">
+                                <span className="dag-node__label">Thời lượng:</span>
+                                <span className="dag-node__value">{phut(b.tong_phut)}</span>
+                              </div>
+                            )}
                           </div>
                           <div className="dag-port dag-port--out" />
                         </div>
@@ -1224,6 +1021,7 @@ export function BaiGhepDagCanvas({
                       style={{
                         left: xCuaCot(Math.max(0, ...n.buoc.map((b) => cot[b.step_key] ?? 0)) + 1),
                         top: yNhanh + CARD_H / 2 - 18,
+                        width: RA_W,
                       }}
                     >
                       {/* Bước gộp là bước CUỐI routing thì không còn thẻ riêng nào để treo chip
@@ -1244,7 +1042,7 @@ export function BaiGhepDagCanvas({
                       )}
                       {n.du > 0 ? (
                         <span className="bgsd-pill-status is-surplus">
-                          <Icon name="check" size={12} /> dư +{num(n.du)} con
+                          <Icon name="check" size={12} /> dư +{num(n.du)} {chuCon()}
                         </span>
                       ) : (
                         <span className="bgsd-pill-status is-exact">vừa đủ</span>
@@ -1257,48 +1055,6 @@ export function BaiGhepDagCanvas({
           </div>
         </div>
       </div>
-
-      {/* Thanh nổi khi đang chọn bước để gộp. Kiểm vòng đã chạy TRƯỚC nên nút Gộp bấm là ăn. */}
-      {dangChon.length > 0 && (
-        <div className="bgsd-selbar" role="status">
-          <span className="bgsd-selbar__info">
-            Đã chọn <b>{dangChon.length}</b> bước{tenDangChon ? ` · ${tenDangChon}` : ""}
-          </span>
-          {/* Bấm thẻ mờ vì sinh vòng: nói ngay lý do server trả về. Trước đây chỗ này im, người
-              dùng bấm mãi không hiểu vì sao thẻ không nhận. */}
-          {lyDoChan && (
-            <span className="bgsd-selbar__chan" role="alert">
-              <Icon name="alert" size={13} /> {lyDoChan}
-            </span>
-          )}
-          <button
-            type="button" className="bgsd-selbar__gop"
-            disabled={dangChon.length < 2 || dangGop}
-            onClick={() => void gopNgay()}
-          >
-            <Icon name="link" size={13} /> {dangGop ? "Đang gộp…" : `Gộp ${dangChon.length} bước`}
-          </button>
-          <button type="button" className="bgsd-selbar__huy" onClick={huyChon}>Huỷ (Esc)</button>
-        </div>
-      )}
-
-      {/* Modal xác nhận tách lượt chung */}
-      <ConfirmDialog
-        open={tachTarget !== null}
-        title={`Tách lượt chung "${tachTarget?.ten}"?`}
-        message="Kế hoạch của lượt chung sẽ mất, số riêng của từng lệnh quay lại."
-        confirmLabel="Tách lượt chung"
-        cancelLabel="Hủy"
-        danger
-        onConfirm={() => {
-          if (tachTarget && onTach) {
-            const g = tachTarget;
-            setTachTarget(null);
-            void onTach(g.step_key);
-          }
-        }}
-        onCancel={() => setTachTarget(null)}
-      />
     </div>
   );
 }

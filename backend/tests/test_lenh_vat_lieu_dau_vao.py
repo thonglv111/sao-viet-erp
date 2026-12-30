@@ -163,8 +163,8 @@ def test_doi_khi_dang_giu_cho_409(db, orders, lsx_svc, admin, customer):
     lsx = _lenh_cuon(db, orders, lsx_svc, admin, customer)
     lsx.giu_cho_bat = True
     db.commit()
-    assert "giữ chỗ" in (lsx_svc.phuong_an_vat_lieu(lsx_svc.get(lsx.id))["khoa"] or "")
-    with pytest.raises(LsxConflict, match="giữ chỗ"):
+    assert "giữ hàng" in (lsx_svc.phuong_an_vat_lieu(lsx_svc.get(lsx.id))["khoa"] or "")
+    with pytest.raises(LsxConflict, match="giữ hàng"):
         _doi(lsx_svc, lsx, admin, ve=True)
     assert _ma(db, lsx_svc.get(lsx.id))[:2] == ["CGC", "TGI"]
 
@@ -240,7 +240,7 @@ def test_sua_routing_lenh_da_xuong_xuong_409(db, orders, lsx_svc, admin, custome
     rows = _rows(lsx, db=db)
     lsx.trang_thai = tt
     db.commit()
-    with pytest.raises(LsxConflict, match="sửa routing"):
+    with pytest.raises(LsxConflict, match="sửa công đoạn"):
         lsx_svc.replace_routing(lsx_id=lsx.id, rows_in=rows, actor=admin)
 
 

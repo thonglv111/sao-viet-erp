@@ -458,9 +458,9 @@
   text-decoration: underline;
 }
 
-/* Chữ "· mặc định" sau chip tổ chọn ĐẦU của ô tổ phụ trách công đoạn (`ToMultiField` `nhanDau`). */
+/* Chữ "chọn đầu" sau chip tổ chọn ĐẦU của ô tổ phụ trách công đoạn (`ToMultiField` `nhanDau`). */
 .rc-to-multi__dau {
-  font-weight: 600;
+  font-weight: 400;
   opacity: 0.85;
 }
 

@@ -223,7 +223,7 @@ def test_phieu_thu_cua_hoa_don_da_huy_khong_bao_con_no(client):
     # Huỷ phiếu thu (nhập sai) rồi huỷ hoá đơn.
     assert client.post(f"/api/accounting/payment-receipts/{p['id']}/cancel",
                        json={"reason": "Nhập sai"}, headers=h).status_code == 200
-    assert client.post(f"/api/accounting/sales-invoices/{hd}/cancel",
+    assert client.post(f"/api/hoa-don-ban/{hd}/huy",
                        json={"reason": "Lập nhầm"}, headers=h).status_code == 200
     g = client.get(f"/api/accounting/payment-receipts/{p['id']}", headers=h)
     assert g.status_code == 200, g.text

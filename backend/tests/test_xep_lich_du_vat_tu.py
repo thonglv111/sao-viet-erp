@@ -27,6 +27,8 @@ from app.repositories.stock_request_repo import StockRequestRepository
 from app.repositories.vat_lieu_kho_repo import VatLieuKhoRepository
 from app.services.giu_cho_service import GiuChoService, xau_hon
 from app.services.ke_hoach_vat_tu_service import KeHoachVatTuService
+from app.services.lsx_tong_quan import MUC_OK, den_vat_tu_va_bang
+from app.services.xep_lich.du_vat_tu import danh_gia
 from app.services.vat_lieu_kho_service import VatLieuKhoService
 
 
@@ -180,6 +182,45 @@ def test_bai_du_nhung_buoc_rieng_cua_lenh_thieu_thi_gop_ra_thieu(db, svc, custom
     assert tot == "thieu"
 
 
+def test_den_vat_tu_cua_lenh_trong_bai_tinh_ca_phan_bai_giu(db, svc, customer):
+    """Giữ hàng của lệnh trong bài nằm ở BÀI: đèn đầu lệnh phải nói cùng một điều với Xếp lịch."""
+    g = _giay(db)
+    vt = VatTuInAn(ma="VT-KEO", ten="Keo", don_vi_gia="kg")
+    db.add(vt)
+    db.commit()
+    _ton(db, _giay_hang(g), 100_000)
+    a = _lenh(db, customer, ma="LSX-A", giay_id=g.id, so_to_nguyen=200, giay_o_buoc=False)
+    b = _lenh(db, customer, ma="LSX-B", giay_id=g.id, so_to_nguyen=200, giay_o_buoc=False)
+    bg = BaiGhep(ma="GB-001", giay_id=g.id, kho_in_dai=860, kho_in_rong=650)
+    db.add(bg)
+    db.flush()
+    db.add_all([BaiGhepThanhVien(bai_ghep_id=bg.id, lsx_id=a.id, so_con_tren_to=1),
+                BaiGhepThanhVien(bai_ghep_id=bg.id, lsx_id=b.id, so_con_tren_to=1)])
+    db.commit()
+
+    den, _ = den_vat_tu_va_bang(db, [a.id, b.id])
+    assert {d["chu"] for d in den.values()} == {"Chưa giữ hàng"}
+
+    svc.bat(bai_ghep_id=bg.id)
+    den, _ = den_vat_tu_va_bang(db, [a.id, b.id])
+    assert [den[a.id]["muc"], den[b.id]["muc"]] == [MUC_OK, MUC_OK]
+    assert {k["tinh_trang_day"] for k in danh_gia(db, [a.id, b.id]).values()} == {"du"}
+
+    # A có thêm bước riêng cần keo mà chưa giữ: A đỏ, B vẫn xanh.
+    buoc = LsxCongDoan(lsx_id=a.id, thu_tu=2, ten="Dán", loai_buoc="may", may_id=_may(db).id,
+                       don_vi_vao="to", don_vi_ra="to", so_luong_vao=200, so_luong_ra=200)
+    db.add(buoc)
+    db.flush()
+    db.add(LsxCongDoanVatTu(lsx_cong_doan_id=buoc.id, vat_tu_id=vt.id, vat_tu_ma_snapshot=vt.ma,
+                            vat_tu_ten_snapshot=vt.ten, don_vi_snapshot="kg", so_luong=5))
+    db.commit()
+    den, _ = den_vat_tu_va_bang(db, [a.id, b.id])
+    assert den[a.id]["chu"] == "Chưa giữ hàng" and den[b.id]["muc"] == MUC_OK
+    svc.bat(lsx_id=a.id)
+    den, _ = den_vat_tu_va_bang(db, [a.id, b.id])
+    assert den[a.id]["chu"] == "Mới giữ được một phần, còn thiếu 1 mặt hàng"
+
+
 def test_xau_hon_theo_thu_tu_te_dan():
     thu_tu = ["khong_can", "du", "thieu", "chua_giu", "khong_ro"]
     for i, x in enumerate(thu_tu):
@@ -263,7 +304,7 @@ def test_chua_bat_giu_cho_cung_bi_chan(mt):
     _ton(s, _giay_hang(g), 100)
     a = _lenh(s, c, ma="LSX-CHUA", giay_id=g.id, so_to_nguyen=200)
     r = client.post(f"{GOC}/phat-hanh/{a.id}", headers=h)
-    assert r.status_code == 409 and "chưa giữ chỗ" in r.json()["detail"]
+    assert r.status_code == 409 and "chưa giữ hàng" in r.json()["detail"]
     assert _trang_thai_lenh(s, a.id) == "san_sang"
 
 

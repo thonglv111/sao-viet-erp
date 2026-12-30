@@ -48,6 +48,7 @@ from ..services.kho_gia_goc_service import (
     chan_chot_khi_xuat_am,
 )
 from ..services.kho_giay import chuan_kho, co_don_vi_goc, co_kho, nhan_kho
+from ..services.kho_giay import khoa_ton_dong as _kho_nxt
 from ..services.rbac_service import AuthorizationService
 from ..services.vat_lieu_kho_service import VatLieuKhoService
 from ..schemas.stock import (
@@ -283,7 +284,7 @@ def _ly_do(v, req, co_lenh: bool) -> str:
             if req.vat_tu_tra_cong_viec_id:
                 return "nhap_tra_vat_tu"
         else:
-            if req.delivery_trip_id:
+            if req.delivery_trip_id or req.phieu_giao_hang_id:
                 return "xuat_giao_khach"
             if req.tgc_phieu_giao_id:
                 return "xuat_gia_cong"
@@ -298,6 +299,7 @@ def _nguon_dong(v, ln, req, n: NguonPhieu) -> dict:
     lsx_id = n.lsx_cua_dong.get(ln.request_line_id) or (gcn[1] if gcn else None)
     lsx = n.lsx.get(lsx_id) if lsx_id else None
     chuyen = n.chuyen_don.get(req.delivery_trip_id) if req is not None and req.delivery_trip_id else None
+    chuyen = chuyen or n.dong_phieu_giao.get(ln.request_line_id)
     don_id = (lsx[1] if lsx else None) or (chuyen[0] if chuyen else None)
     don = n.don.get(don_id) if don_id else None
     khach_id = (don[1] if don else None) or (chuyen[1] if chuyen else None)
@@ -656,16 +658,6 @@ def bao_cao_chuyen_kho(
 # CHÍNH XÁC từng kỳ. Chưa có snapshot kỳ trước (kỳ đầu tiên) → đầu kỳ dựng từ luỹ kế trước `tu`
 # (định giá BQ gộp lịch sử trước — chỉ dùng cho lần bootstrap). SL khớp tồn thật (Σ nhập − Σ xuất);
 # GT là bản dựng theo BQ. BAO GỒM điều chuyển (nhập/xuất thật của từng kho).
-
-def _kho_nxt(ln) -> tuple[int, int, str]:
-    """(rộng, dài, đơn vị gốc) của dòng phiếu trong N-X-T: giấy tách dòng theo khổ + đơn vị gốc, vật tư
-    theo đơn vị gốc (cùng khoá tồn — tờ với kg, thùng với kg khác thang nên không bao giờ chung một
-    dòng); hàng khác (0, 0, "") gom theo mã."""
-    if co_kho(ln.hang_loai):
-        kr, kd = chuan_kho(ln.kho_rong, ln.kho_dai)
-        return (kr, kd, (ln.don_vi_goc or "").strip().lower())
-    return (0, 0, "")
-
 
 def _cuoi_ky_khi_am(dau_sl: float, dau_gt: int, nhap_sl: float, nhap_gt: float,
                     xuat_sl: float) -> tuple[float | None, int] | None:
@@ -1445,14 +1437,18 @@ def _build_chuyen_xlsx(rows: list[BaoCaoChuyenKhoRow]) -> bytes:
     return buf.getvalue()
 
 
-def _build_nxt_xlsx(rows: list[BaoCaoNXTRow], *, tu: date, den: date, hien_cuoi: bool) -> bytes:
+def _build_nxt_xlsx(rows: list[BaoCaoNXTRow], *, tu: date, den: date, hien_cuoi: bool,
+                    xem_gia: bool) -> bytes:
     """Export Nhập-Xuất-Tồn theo mẫu MISA: header 2 tầng (Đầu kỳ · Nhập kho · Xuất kho · Cuối kỳ,
     mỗi cụm 2 cột Số lượng/Giá trị), gom NHÓM THEO KHO kèm dòng cộng kho — như file mẫu.
 
     `hien_cuoi=False` (kỳ chưa tính giá) → cột Giá trị CUỐI KỲ để TRỐNG, khớp đúng bảng trên màn
-    hình (cuối kỳ là số chốt, chưa bấm 'Tính giá kỳ' thì chưa có)."""
+    hình (cuối kỳ là số chốt, chưa bấm 'Tính giá kỳ' thì chưa có).
+
+    `xem_gia=False` → mỗi cụm chỉ còn cột Số lượng (bỏ hẳn Giá trị), như bảng trên màn của người đó."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
 
     wb = Workbook()
     ws = wb.active
@@ -1468,7 +1464,7 @@ def _build_nxt_xlsx(rows: list[BaoCaoNXTRow], *, tu: date, den: date, hien_cuoi:
     ws["A1"] = "BÁO CÁO NHẬP - XUẤT - TỒN"
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = f"Từ ngày {_fmt_date(tu)} đến ngày {_fmt_date(den)}"
-    if not hien_cuoi:
+    if xem_gia and not hien_cuoi:
         ws["A3"] = "(Kỳ chưa tính giá — cột Giá trị cuối kỳ để trống)"
         ws["A3"].font = Font(italic=True, color="9C5700")
 
@@ -1478,14 +1474,17 @@ def _build_nxt_xlsx(rows: list[BaoCaoNXTRow], *, tu: date, den: date, hien_cuoi:
     ws.cell(row=r0, column=3, value="ĐVT")
     for i in range(3):
         ws.merge_cells(start_row=r0, start_column=1 + i, end_row=r0 + 1, end_column=1 + i)
+    rong = 2 if xem_gia else 1          # số cột mỗi cụm
+    cuoi_cot = 3 + 4 * rong
     for j, ten in enumerate(("Đầu kỳ", "Nhập kho", "Xuất kho", "Cuối kỳ")):
-        c = 4 + j * 2
+        c = 4 + j * rong
         ws.cell(row=r0, column=c, value=ten)
-        ws.merge_cells(start_row=r0, start_column=c, end_row=r0, end_column=c + 1)
         ws.cell(row=r0 + 1, column=c, value="Số lượng")
-        ws.cell(row=r0 + 1, column=c + 1, value="Giá trị")
+        if xem_gia:
+            ws.merge_cells(start_row=r0, start_column=c, end_row=r0, end_column=c + 1)
+            ws.cell(row=r0 + 1, column=c + 1, value="Giá trị")
     for rr in (r0, r0 + 1):
-        for cc in range(1, 12):
+        for cc in range(1, cuoi_cot + 1):
             cell = ws.cell(row=rr, column=cc)
             cell.font = bold
             cell.fill = head_fill
@@ -1498,40 +1497,46 @@ def _build_nxt_xlsx(rows: list[BaoCaoNXTRow], *, tu: date, den: date, hien_cuoi:
         groups.setdefault(r.kho_ten or "— Chưa gắn kho —", []).append(r)
 
     QTY, MONEY = "#,##0.##", "#,##0"
+
+    def _cot_so(sl: list, gt: list) -> list[tuple]:
+        """(giá trị, định dạng) từ cột 4 trở đi: xen Số lượng / Giá trị, người không xem giá chỉ có Số lượng."""
+        ra: list[tuple] = []
+        for so_luong, gia_tri in zip(sl, gt):
+            ra.append((so_luong, QTY))
+            if xem_gia:
+                ra.append((gia_tri, MONEY))
+        return ra
+
     ln = r0 + 2
     for kho_ten, grs in groups.items():
-        t = [0.0, 0, 0.0, 0, 0.0, 0, 0.0, 0]      # dau_sl, dau_gt, nhap.., xuat.., cuoi..
-        for r in grs:
-            t[0] += r.dau_sl; t[1] += r.dau_gt
-            t[2] += r.nhap_sl; t[3] += r.nhap_gt
-            t[4] += r.xuat_sl; t[5] += r.xuat_gt
-            t[6] += r.cuoi_sl; t[7] += r.cuoi_gt
+        t_sl = [sum(getattr(r, o) for r in grs) for o in ("dau_sl", "nhap_sl", "xuat_sl", "cuoi_sl")]
+        t_gt = [sum(getattr(r, o) for r in grs) if xem_gia else None
+                for o in ("dau_gt", "nhap_gt", "xuat_gt", "cuoi_gt")]
+        if not hien_cuoi:
+            t_gt[3] = None
         ws.cell(row=ln, column=1, value=f"Tên kho : {kho_ten} ({len(grs)})").font = bold
-        for ci, v in enumerate(t, start=4):
-            cell = ws.cell(row=ln, column=ci, value=(None if (ci == 11 and not hien_cuoi) else v))
-            cell.number_format = QTY if ci % 2 == 0 else MONEY
+        for ci, (v, dinh_dang) in enumerate(_cot_so(t_sl, t_gt), start=4):
+            cell = ws.cell(row=ln, column=ci, value=v)
+            cell.number_format = dinh_dang
             cell.font = bold
-        for cc in range(1, 12):
+        for cc in range(1, cuoi_cot + 1):
             ws.cell(row=ln, column=cc).fill = grp_fill
             ws.cell(row=ln, column=cc).border = box
         ln += 1
 
         for r in grs:
-            vals = [
-                r.ma_hang or "", _ten_kem_kho(r) or "", r.dvt or "",
-                r.dau_sl, r.dau_gt, r.nhap_sl, r.nhap_gt,
-                r.xuat_sl, r.xuat_gt, r.cuoi_sl,
-                r.cuoi_gt if hien_cuoi else None,
-            ]
-            for ci, v in enumerate(vals, start=1):
+            for ci, v in enumerate((r.ma_hang or "", _ten_kem_kho(r) or "", r.dvt or ""), start=1):
+                ws.cell(row=ln, column=ci, value=v).border = box
+            so = _cot_so([r.dau_sl, r.nhap_sl, r.xuat_sl, r.cuoi_sl],
+                         [r.dau_gt, r.nhap_gt, r.xuat_gt, r.cuoi_gt if hien_cuoi else None])
+            for ci, (v, dinh_dang) in enumerate(so, start=4):
                 cell = ws.cell(row=ln, column=ci, value=v)
                 cell.border = box
-                if ci >= 4:
-                    cell.number_format = QTY if ci % 2 == 0 else MONEY
+                cell.number_format = dinh_dang
             ln += 1
 
-    for col, w in zip("ABCDEFGHIJK", (18, 40, 8, 12, 16, 12, 16, 12, 16, 12, 16)):
-        ws.column_dimensions[col].width = w
+    for i, w in enumerate((18, 40, 8, *((12, 16) if xem_gia else (12,)) * 4), start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = ws.cell(row=r0 + 2, column=1)
 
     buf = BytesIO()
@@ -1551,15 +1556,15 @@ def export_nxt(
     q: str | None = Query(default=None),
 ) -> Response:
     """Xuất Excel bảng Nhập-Xuất-Tồn (mẫu MISA, gom nhóm theo kho + dòng cộng) — cùng bộ lọc màn."""
-    rows = _an_tien(_nxt_rows(db, tu=tu, den=den, kho_id=kho_id, q=q),
-                    "nxt", _thay_gia(authz, user))
+    xem_gia = _thay_gia(authz, user)
+    rows = _an_tien(_nxt_rows(db, tu=tu, den=den, kho_id=kho_id, q=q), "nxt", xem_gia)
     rows = [r for r in rows if _khop_thuoc_tinh(r, loc)]
     kho_ids = [kho_id] if kho_id else None
     ky_repo = KhoKyTonRepository(db)
     # Giống màn hình: cuối kỳ chỉ ra tiền khi đã chốt, hoặc `den` nằm trong một kỳ đã tính.
     hien_cuoi = ky_repo.count_for_den(den, kho_ids) > 0 or \
         ky_repo.period_containing(den, kho_ids) is not None
-    content = _build_nxt_xlsx(rows, tu=tu, den=den, hien_cuoi=hien_cuoi)
+    content = _build_nxt_xlsx(rows, tu=tu, den=den, hien_cuoi=hien_cuoi, xem_gia=xem_gia)
     _log_export(db, user, loai_label="Nhập-Xuất-Tồn", kho_id=kho_id, tu=tu, den=den)
     return Response(
         content=content,

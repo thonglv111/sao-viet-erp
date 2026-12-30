@@ -281,3 +281,21 @@ def test_TANG_CA_da_cham_VAO_tang_ca_thi_chan_xin_huy(client):
         db.close()
     r = client.post(f"/api/overtime/{rid}/xin-huy", json={"ly_do": "về sớm"}, headers=_h(tho))
     assert r.status_code == 400 and "chấm vào tăng ca" in r.json()["detail"], r.text
+
+
+def test_loc_don_dang_xin_huy(client):
+    """Tab "Đang xin hủy": chỉ đơn có yêu cầu chờ; số đếm nằm ở `dem_theo_tab`."""
+    admin = _admin_token(client)
+    tho, _ = _tho(client, admin, ten="Thợ lọc xin hủy")
+    lead = _lead_token()
+    loai = _loai_khong_luong(client, admin)
+    t2 = _thu_hai_toi(28)
+    rid = _don_da_duyet(client, tho, lead, loai, t2, t2)
+    _don_da_duyet(client, tho, lead, loai, t2 + timedelta(days=1), t2 + timedelta(days=1))
+    r = client.post(f"/api/leaves/{rid}/xin-huy", json={"ly_do": "đổi ý"}, headers=_h(tho))
+    assert r.status_code == 200, r.text
+
+    for duong, token in (("/api/leaves", lead), ("/api/leaves/me", tho)):
+        ra = client.get(f"{duong}?status=xin_huy", headers=_h(token)).json()
+        assert [x["id"] for x in ra["items"]] == [rid] and ra["total"] == 1
+        assert ra["dem_theo_tab"]["xin_huy"] == 1 and ra["dem_theo_tab"]["tat_ca"] == 2

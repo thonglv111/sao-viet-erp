@@ -162,7 +162,6 @@ def _duyet_boi_nguoi_rieng(tien_to: str) -> None:
 
 DANH_SACH_DON = [
     "/api/purchase-requests?size=50",
-    "/api/accounting/inbox?size=50",
 ]
 
 

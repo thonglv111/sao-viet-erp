@@ -1,0 +1,77 @@
+/* Thân ngăn một đơn nhân sự. */
+.don-tt { display: grid; gap: var(--sp-2); margin: 0; }
+.don-tt > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--sp-3); }
+.don-tt dt { color: var(--ash); }
+.don-tt dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+
+.don-bao { display: grid; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-6); }
+.don-bao--do { background: var(--tt-do-bg); color: var(--tt-do-fg); }
+
+.don-huy { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--rule-soft); }
+.don-huy h3 { margin: 0; font-size: var(--fs-md); font-weight: 400; color: var(--ash); }
+
+.don-chan { display: flex; flex-wrap: wrap; gap: var(--sp-2); width: 100%; }
+.don-chan > .btn { flex: 1 1 0; justify-content: center; min-height: 44px; }
+
+/* Một dòng trên bảng khi chưa hỏi được việc đang giữ. */
+.don-loi-giu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; color: var(--tt-do-fg); }
+.don-loi-giu .btn { min-height: 36px; }
+
+/* Hàng lối tắt dưới đầu màn: sang Công việc để duyệt. */
+.don-tat { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.don-tat .btn { min-height: 36px; }
+
+@media (max-width: 767px) {
+  .don-tt > div { grid-template-columns: 112px minmax(0, 1fr); }
+  .don-tat .btn { min-height: 44px; }
+}
+
+.don-dong { cursor: pointer; }
+.don-ma { padding: 0; border: 0; background: none; color: var(--rust); font: inherit; white-space: nowrap; cursor: pointer; }
+@media (max-width: 767px) { .don-ma { min-height: 44px; } }
+
+/* Đơn không còn nút nào thì không vẽ chân ngăn trống. */
+.kt-ngan__chan:has(> .don-chan:empty) { display: none; }
+
+/* Dải "đơn sẽ đi qua ai" trong hộp lập phiếu: chừa lề như phần thân. */
+.ns-modal__box > .dy-gui { margin: 0 var(--sp-4) var(--sp-3); flex-shrink: 0; }
+
+/* Ngăn đơn: chữ thường; từ 1024 chia hai cột, thẻ trong sơ đồ rộng vừa chữ. */
+.don-ngan .kt-ngan__tieu h2 { font-weight: var(--fw-regular); }
+/* Nhãn "Kiểu vắng" đứng trên, ba nút ở dòng dưới. */
+.el-stack > .np-seg.el-stack-sm { display: flex; width: fit-content; max-width: 100%; }
+.don-ngan:not(:has(.kt-ngan__tab)) .kt-ngan__dau { padding-bottom: 14px; }
+.don-hai { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+.don-hai__trai, .don-hai__phai { display: grid; gap: var(--sp-4); min-width: 0; }
+.don-hai__trai { padding-right: var(--sp-6); border-right: 1px solid var(--rule-soft); align-self: stretch; align-content: start; }
+.don-hai__trai .don-tt > div { grid-template-columns: 104px minmax(0, 1fr); }
+
+/* Đang mở ngăn đơn thì thông báo nổi xuống đáy, không đè nút đóng và nút mở rộng. */
+body:has(.don-ngan) .apx-toastwrap { top: auto !important; bottom: 16px; }
+@media (max-width: 767px) {
+  body:has(.don-ngan) .apx-toastwrap { bottom: 132px; left: 16px; }
+}
+
+/* Tab Đi muộn: lời giải thích đủ bề ngang, nút ở dưới khi hẹp; bảng cùng khuôn đơn nghỉ. */
+.dm-dau { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.dm-dau__chu { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ash); font-size: var(--fs-md); }
+/* Bảng liền khung với thanh lọc: khung cha ở đây không có khe 10px để kéo bù. */
+.lds-loc + .lds-sheet:has(.dm-g) { margin-top: 0; }
+.dm-g td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-g td.dm-g__tt { overflow: visible; }
+.dm-g__ghi-chu { margin-left: 10px; color: var(--ash-2); font-size: var(--fs-sm); }
+.dm-g__nut { display: inline-flex; gap: 4px; justify-content: flex-end; }
+@media (max-width: 767px) {
+  .dm-dau__chu { flex-basis: 100%; }
+  .dm-dau__chu:empty { display: none; }
+  .dm-dau > button { min-height: 44px; }
+  :root:root table.dm-g[data-the][data-the] > tbody > tr > td[data-vai] { font-weight: var(--fw-regular); }
+  .dm-g__nut { flex-wrap: wrap; }
+  .dm-g__nut .rowact__tip-bubble { display: none; }
+}
+
+/* Tab con và nút của người duyệt cùng một hàng, nút dạt phải. */
+.dm-tren { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.dm-tren > .np-seg { margin: 0; }
+.dm-tren__nut { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-left: auto; }
+@media (max-width: 767px) { .dm-tren__nut > button { min-height: 44px; } }

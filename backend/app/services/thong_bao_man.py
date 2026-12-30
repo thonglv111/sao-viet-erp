@@ -6,12 +6,13 @@ MỘT điểm ghi (`bao`) cho mọi module + MỘT lượt hỏi (`trang_thai`) 
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT
+from ..phan_he import SAN_XUAT_TAI_XUONG, tat
 from ..realtime import hub
 from ..repositories.module_notification_repo import DieuKienKenh, ModuleNotificationRepository
 from ..repositories.org_scope import dept_subtree_ids
@@ -21,11 +22,12 @@ from ..repositories.org_scope import dept_subtree_ids
 KENH: dict[str, tuple[str, ...]] = {
     "thu_mua": (),
     "ke_toan": (),
-    "luong": ("approve",),
-    "nghi_phep": ("approve",),
-    "tang_ca": ("approve",),
-    "cham_cong": ("approve_late_early",),
-    "bao_gia": ("approve_exception",),
+    # Không ô duyệt nào phát rộng: người duyệt đơn được báo đích danh (`bao_nguoi_giu_viec`).
+    "luong": (),
+    "nghi_phep": (),
+    "tang_ca": (),
+    "cham_cong": (),
+    "bao_gia": (),
     "don_hang_ban": ("phieu_thu:create",),
     # Đơn mới vào hàng chờ chỉ báo người có ô Giao đơn (08/11/2026).
     "san_xuat": ("reassign",),
@@ -42,6 +44,7 @@ KENH: dict[str, tuple[str, ...]] = {
     "ky_thuat_may": (),
     "phieu_bao_tri": (),
     "khach_hang": (),
+    "thue_gia_cong": (),
 }
 TIEN_TO_TO = "to_sx_"
 
@@ -50,10 +53,57 @@ def kenh_to(department_id: int) -> str:
     return f"{TIEN_TO_TO}{int(department_id)}"
 
 
+# Tin của quy trình duyệt luôn đích danh nên không gắn ô quyền của màn nào (không nằm trong KENH).
+KENH_DUYET = "duyet"
+# Tin phân việc, cũng đích danh.
+KENH_VIEC = "phan_viec"
+# Đuôi `source_code` của dòng chỉ để bật chấm đỏ menu: chuông và Hộp thư không hiện.
+DUOI_CHI_CHAM = "#cham"
+
+
+def _chay_sau_commit(session: Session) -> None:
+    # Nhả điểm lưu (savepoint) cũng gọi `after_commit`: lúc đó dữ liệu chưa thật sự lên.
+    if session.in_nested_transaction():
+        return
+    cho = session.info.get("sau_commit", [])
+    while cho:
+        cho.pop(0)()
+
+
+def _bo_cho_commit(session: Session) -> None:
+    session.info.get("sau_commit", []).clear()
+
+
+def sau_commit(db: Session, ham: Callable[[], None]) -> None:
+    """Chạy `ham` sau khi giao dịch NGOÀI CÙNG commit; rollback thì bỏ."""
+    cho = db.info.get("sau_commit")
+    if cho is None:
+        cho = db.info["sau_commit"] = []
+        event.listen(db, "after_commit", _chay_sau_commit)
+        event.listen(db, "after_rollback", _bo_cho_commit)
+    cho.append(ham)
+
+
+def bao_nhieu(db: Session, *, kenh: str, dong: list[dict]) -> None:
+    """Nhiều tin đích danh trong một câu chèn, đi chung giao dịch đang mở. Mỗi phần tử: `loai`,
+    `nguoi_nhan`, `actor_id`, `ma`."""
+    if not dong:
+        return
+    if not kenh_hop_le(kenh):
+        raise ValueError(f"Kênh thông báo không hợp lệ: {kenh!r}")
+    ModuleNotificationRepository(db).create_nhieu([
+        {"channel": kenh, "event_type": d["loai"], "actor_user_id": d["actor_id"],
+         "recipient_user_id": d["nguoi_nhan"], "source_code": d["ma"]}
+        for d in dong
+    ])
+    nguoi = sorted({d["nguoi_nhan"] for d in dong})
+    sau_commit(db, lambda: hub.gui({"type": "thong_bao_man", "kenh": kenh}, nguoi=nguoi))
+
+
 def kenh_hop_le(kenh: str) -> bool:
     from .quyen_ke_hoach import la_khoa_ke_hoach
 
-    if kenh in KENH:
+    if kenh in KENH or kenh in (KENH_DUYET, KENH_VIEC):
         return True
     if la_khoa_ke_hoach(kenh):  # mục Kế hoạch của một bộ phận (08/11/2026)
         return True
@@ -102,7 +152,7 @@ def bao(
 
     su_kien = {"type": "thong_bao_man", "kenh": kenh}
 
-    def _day(*_a) -> None:
+    def _day() -> None:
         if ds == [None]:
             if kenh.startswith(TIEN_TO_TO):
                 hub.gui(su_kien, to=[int(kenh[len(TIEN_TO_TO):])])
@@ -115,8 +165,31 @@ def bao(
         db.commit()
         _day()
     else:
-        event.listen(db, "after_commit", _day, once=True)
+        sau_commit(db, _day)
     return len(ds)
+
+
+def bao_nguoi_giu_viec(
+    db: Session, *, kenh: str, o_mo_man: str, loai_tin: str, loai_duyet: str, ban_ghi_ids: list[int],
+    actor_id: int | None, ma: Callable[[list[int]], str],
+) -> None:
+    """Chấm đỏ màn nghiệp vụ khi có đơn chờ duyệt: chỉ người ĐANG GIỮ VIỆC mà mở được tab đơn chờ
+    (Xem màn + ô `o_mo_man`). Người giữ việc không có ô đó duyệt ở Công việc và Hộp thư, ở đó đã có số.
+    `ma` dựng mã tin từ các đơn mà người nhận đang giữ."""
+    from ..repositories.duyet_repo import DuyetRepository
+    from ..repositories.rbac_repo import RoleRepository
+    from ..repositories.user_repo import UserRepository
+    from .rbac_service import AuthorizationService
+
+    theo_nguoi: dict[int, list[int]] = {}
+    for ban_ghi, (ds, _) in DuyetRepository(db).dang_giu(loai_duyet, ban_ghi_ids).items():
+        for uid in ds:
+            theo_nguoi.setdefault(uid, []).append(ban_ghi)
+    authz, users = AuthorizationService(RoleRepository(db)), UserRepository(db)
+    for uid, don in theo_nguoi.items():
+        u = users.get_by_id(uid)
+        if u is not None and authz.can(u, kenh, "read") and authz.can(u, kenh, o_mo_man):
+            bao(db, kenh=kenh, loai=loai_tin, actor_id=actor_id, nguoi_nhan=uid, ma=ma(sorted(don)))
 
 
 def dieu_kien_cua(db: Session, authz, user) -> list[DieuKienKenh]:
@@ -141,7 +214,8 @@ def dieu_kien_cua(db: Session, authz, user) -> list[DieuKienKenh]:
         for q in (None, *cac_quyen):
             if q is None or authz.can(user, *(q.split(":", 1) if ":" in q else (kenh, q))):
                 dk.append(DieuKienKenh(kenh=kenh, quyen=q, phong_ids=phong))
-    if user.role_id is not None:
+    # Bật Sản xuất tại xưởng thì không còn màn Việc của tổ: chấm ở kênh tổ dẫn tới màn đã ẩn nên không trả.
+    if user.role_id is not None and tat(SAN_XUAT_TAI_XUONG):
         qt = quyen_to_cua(db, user)
         for to_id in sorted(qt.tron[VIEC_XEM] | qt.rieng[VIEC_XEM]):
             dk.append(DieuKienKenh(kenh=kenh_to(to_id), quyen=None, phong_ids=None))

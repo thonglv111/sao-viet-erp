@@ -17,10 +17,11 @@ import {
 } from "lucide-react";
 import type { NavigateFn } from "../../../components/AppShell";
 import { useAuth } from "../../../auth/useAuth";
-import { useCan, useSelfService } from "../../../auth/permissions";
+import { useCan, useScopeOf, useSelfService } from "../../../auth/permissions";
 import { CauHinhLuongTab } from "./cau-hinh";
 import { DiscardChangesDialog } from "../../../components/DiscardChangesDialog";
 import { docThamSoMan } from "../../ke-toan/shared/urlMan";
+import { XemMotTamUng } from "../../duyet-chi-xem/XemMotTamUng";
 import type { Tab } from "./shared/types";
 import { BangLuongTab } from "./tabs/BangLuongTab";
 import { KhoanTheoToTab } from "./tabs/KhoanTheoToTab";
@@ -36,6 +37,9 @@ export function LuongPage({
   focusEmployeeId,
   eventTick,
   openTab,
+  kyMo,
+  openDonId,
+  navSeq,
 }: {
   /** Nhảy chéo màn — tab Tạm ứng mở phiếu chi đã lập bên Kế toán. */
   navigate?: NavigateFn;
@@ -43,10 +47,16 @@ export function LuongPage({
   /** Tăng mỗi sự kiện real-time (SSE) → tab Tạm ứng đang mở tự refetch, không cần đổi màn. */
   eventTick?: number;
   /** Liên thông từ màn Phòng ban ("Sửa ở Cấu hình lương") → mở thẳng tab cấu hình. */
-  openTab?: "cauhinh" | "phieu";
+  openTab?: "cauhinh" | "phieu" | "tam-ung";
+  /** Kỳ "YYYY-MM" của Phiếu lương của tôi khi mở từ một tin. */
+  kyMo?: string;
+  /** Mở sẵn ngăn của một phiếu tạm ứng. */
+  openDonId?: number;
+  navSeq?: number;
 }) {
   const { token } = useAuth();
   const can = useCan();
+  const scopeOf = useScopeOf();
   const canManage = can("luong", "update");
   // `luong:read` (cột Xem) nay chỉ MỞ MÀN — không còn mở tab quản lý nào. Hai tab cá nhân
   // (Phiếu lương / Tạm ứng của tôi) là dữ liệu của chính người đăng nhập, không cần ô.
@@ -72,7 +82,11 @@ export function LuongPage({
   const canLuongNhanVien = can("luong", "manage_salary_profiles");
   // Tab TẠM ỨNG là danh sách phiếu của NGƯỜI KHÁC ⇒ đi theo ô "Duyệt tạm ứng" (đã có sẵn), không
   // theo cột Xem. Tạm ứng CỦA MÌNH nằm ở tab riêng bên phải, không cần ô nào.
-  const canOpenTamUng = canApproveAdvance;
+  // Người có ô Phiếu chi → Tạo cũng vào được (24/12/2026): phiếu đã duyệt chờ họ lập phiếu chi. Phạm vi
+  // Lương "Của tôi" thì máy chủ chỉ trả phiếu của chính họ, không có gì để chi nên không mở tab.
+  const canChiTamUng =
+    can("phieu_chi", "create") && can("luong", "read") && scopeOf("luong") !== "own";
+  const canOpenTamUng = canApproveAdvance || canChiTamUng;
   // Cấu hình lương là dữ liệu nhạy cảm: quyền đọc module không đủ.
   // Người có quyền sửa luôn được xem để tránh ma trận quyền cũ khóa nhầm quản trị viên.
   // Tab "Cấu hình lương" đi theo ĐÚNG ô của nó (`Xem cấu hình lương`). Trước 11/08/2026 còn
@@ -104,7 +118,16 @@ export function LuongPage({
     if (openTab === "cauhinh" && canReadConfig) setTab("cauhinh");
     // Ô "Phiếu lương" ở thanh dưới điện thoại.
     else if (openTab === "phieu" && tuPhucVu) setTab("phieu");
-  }, [openTab, canReadConfig, tuPhucVu]);
+  }, [openTab, canReadConfig, tuPhucVu, navSeq]);
+  // Mở một phiếu tạm ứng: người duyệt vào tab Tạm ứng, người đứng tên vào tab của mình.
+  useEffect(() => {
+    if (openTab === "tam-ung") setTab(canOpenTamUng ? "tamung" : "tamung-me");
+  }, [openTab, openDonId, navSeq, canOpenTamUng]);
+
+  // Không mở được tab Tạm ứng và cũng không có tab của mình: hiện đúng phiếu được giao.
+  if (openTab === "tam-ung" && openDonId && !canOpenTamUng && !tuPhucVu) {
+    return <XemMotTamUng key={openDonId} id={openDonId} navSeq={navSeq} navigate={navigate} />;
+  }
 
   return (
     <main className="ns">
@@ -154,7 +177,7 @@ export function LuongPage({
             <button
               className={`lg-tab-btn ${tab === "tamung" ? "is-active" : ""}`}
               onClick={() => go("tamung")}
-              title="Duyệt & quản lý tạm ứng"
+              title="Duyệt tạm ứng, lập phiếu chi"
             >
               <Wallet className="lg-tab-btn__icon" />
               <span>Tạm ứng</span>
@@ -220,8 +243,11 @@ export function LuongPage({
           token={token!}
           navigate={navigate}
           eventTick={eventTick}
-          canCreateAdvance={canCreateAdvance}
+          // Lập thay người khác là việc của người duyệt; người chỉ lập phiếu chi không có nút này.
+          canCreateAdvance={canCreateAdvance && canApproveAdvance}
           canApproveAdvance={canApproveAdvance}
+          openDonId={openDonId}
+          navSeq={navSeq}
         />
       )}
       {tab === "cauhinh" && canReadConfig && (
@@ -231,9 +257,10 @@ export function LuongPage({
           onDirtyChange={setCfgDirty}
         />
       )}
-      {tab === "phieu" && tuPhucVu && <PhieuLuongTab token={token!} eventTick={eventTick} />}
+      {tab === "phieu" && tuPhucVu && <PhieuLuongTab token={token!} eventTick={eventTick} kyMo={kyMo} navSeq={navSeq} />}
       {tab === "tamung-me" && tuPhucVu && (
-        <TamUngCuaToiTab token={token!} eventTick={eventTick} canCreate={canCreateAdvance} />
+        <TamUngCuaToiTab token={token!} eventTick={eventTick} canCreate={canCreateAdvance}
+          openDonId={openDonId} navSeq={navSeq} />
       )}
 
       <DiscardChangesDialog

@@ -28,13 +28,16 @@ class ThuongMaiRepository:
                    .filter(LuotXuatThuongMai.order_id == order_id).scalar() or 0)
 
     def da_dung_theo_dong(self, order_id: int) -> dict[int, int]:
+        return self.da_dung_theo_dong_nhieu_don([order_id])
+
+    def da_dung_theo_dong_nhieu_don(self, order_ids) -> dict[int, int]:
         """SL đã xuất hoặc đang chờ xuất của từng dòng đơn (lượt huỷ không tính). Lượt đã xuất tính SL
         THỰC xuất, lượt chờ tính SL đã xin."""
         rows = (
             self.db.query(LuotXuatThuongMaiDong.order_line_id, LuotXuatThuongMai.trang_thai,
                           LuotXuatThuongMaiDong.qty, LuotXuatThuongMaiDong.qty_thuc)
             .join(LuotXuatThuongMai, LuotXuatThuongMai.id == LuotXuatThuongMaiDong.luot_id)
-            .filter(LuotXuatThuongMai.order_id == order_id, LuotXuatThuongMai.trang_thai != LXTM_HUY)
+            .filter(LuotXuatThuongMai.order_id.in_(list(order_ids)), LuotXuatThuongMai.trang_thai != LXTM_HUY)
             .all()
         )
         ra: dict[int, int] = {}

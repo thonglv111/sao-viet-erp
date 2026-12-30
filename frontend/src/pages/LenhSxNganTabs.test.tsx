@@ -58,9 +58,9 @@ const NGAN = {
   dai_duoi: { loai: "ve_kho", so: null, don_vi: "cai" },
 } as unknown as LenhSxNganOut;
 
-function ve() {
+function ve(ngan: LenhSxNganOut = NGAN) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (String(url).includes("/ngan")) return new Response(JSON.stringify(NGAN), { status: 200 });
+    if (String(url).includes("/ngan")) return new Response(JSON.stringify(ngan), { status: 200 });
     return new Response(JSON.stringify([]), { status: 200 });
   }));
   return render(
@@ -75,6 +75,17 @@ describe("LenhSxNgan · phương án C", () => {
     expect(soGon(1_000_000_000)).toBe("1 tỷ");
     expect(soGon(2_500_000)).toBe("2,5 triệu");
     expect(soGon(9800)).toBe("9.800");
+  });
+
+  it.each([
+    [3000, "3.000", true],
+    [0, "—", false],
+  ])("lệnh trọn gói đã nhận về %s: ô Làm ra nói đúng số", async (da_nhan, chu, co) => {
+    ve({ ...NGAN, tron_goi: { nha_cung_cap: "In Tân Phát", xong: co, da_nhan, don_vi_ten: "thẻ" } });
+    await userEvent.click(await screen.findByRole("tab", { name: /Sản lượng/ }));
+    const o = screen.getByText("Làm ra", { selector: ".lsa-so__l" }).parentElement!;
+    expect(o).toHaveTextContent(chu);
+    expect(within(o).queryByText("nhận về từ nhà gia công") !== null).toBe(co);
   });
 
   it("bốn tab như Việc của tổ; mở ra ở Quy cách với thẻ quy cách của ngăn tổ", async () => {

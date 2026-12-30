@@ -150,6 +150,7 @@ class MonTomTatOut(BaseModel):
     ten: str | None = None
     o: str
     nhom: str
+    chua_giao: bool = False
     dat: int = 0
     don_vi: str | None = None
     kho_da_nhan: float = 0.0
@@ -234,6 +235,7 @@ class LenhCuaMonOut(BaseModel):
     xong: bool = False
     co: list[str] = []
     da_xuong: bool = False
+    chua_giao: bool = False
     tron_goi: bool = False
     nha_gia_cong: str | None = None
     buoc: str | None = None
@@ -256,6 +258,7 @@ class MonDonOut(BaseModel):
     don_vi: str | None = None
     o: str
     nhom: str
+    chua_giao: bool = False
     co: list[str] = []
     kho_da_nhan: float = 0.0
     da_giao: int = 0

@@ -1,0 +1,26 @@
+.dy-anh {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: var(--fs-2xs);
+  line-height: 1;
+}
+.dy-anh--xanh { background: var(--tt-xanh-bg); color: var(--tt-xanh-fg); }
+.dy-anh--cyan { background: var(--tt-cyan-bg); color: var(--tt-cyan-fg); }
+.dy-anh--tim { background: var(--tt-tim-bg); color: var(--tt-tim-fg); }
+.dy-anh--ngoc { background: var(--tt-ngoc-bg); color: var(--tt-ngoc-fg); }
+.dy-anh--cham { background: var(--tt-cham-bg); color: var(--tt-cham-fg); }
+.dy-anh--cam { background: var(--tt-cam-bg); color: var(--tt-cam-fg); }
+.dy-anh--la { background: var(--tt-la-bg); color: var(--tt-la-fg); }
+.dy-anh--do { background: var(--tt-do-bg); color: var(--tt-do-fg); }
+
+.dy-chuoi { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.dy-chuoi__muc { display: inline-flex; align-items: center; }
+.dy-chuoi__noi { width: 14px; height: 2px; background: var(--rule-soft); }
+.dy-chuoi__vong { display: inline-flex; padding: 1px; border: 2px solid var(--rule-soft); border-radius: 50%; }
+.dy-chuoi__vong.is-done { border-color: var(--tt-la-dot); }
+.dy-chuoi__vong.is-current { border-color: var(--tt-vang-dot); }
+.dy-chuoi__vong.is-rejected { border-color: var(--tt-do-dot); }
+.dy-chuoi__vong.is-later { opacity: 0.5; }

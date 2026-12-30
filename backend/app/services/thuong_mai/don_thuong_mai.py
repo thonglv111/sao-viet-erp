@@ -15,6 +15,7 @@ from ...models.order import (
 from ...models.vat_lieu_kho import VatTuInAn
 from ...phan_he import THUONG_MAI, tat
 from ...repositories.org_scope import chu_cua
+from ...repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
 
 
 class DonThuongMaiError(ValueError):
@@ -213,6 +214,9 @@ class DonThuongMaiService:
         if int(customer_id) != order.customer_id:
             order.customer_id = int(customer_id)
             order.sale_user_id = chu_cua(self.db, int(customer_id), None) or order.sale_user_id or actor.id
+            # Nơi giao, người nhận của khách cũ; trang đơn gửi cái mới nếu có.
+            order.delivery_address = order.delivery_contact_name = order.delivery_contact_phone = None
+        self._chan_dong_da_co_phieu(order)
         for ln in list(order.lines):
             self.db.delete(ln)
         self.db.flush()
@@ -231,6 +235,13 @@ class DonThuongMaiService:
         self.db.expire(order)
         return order
 
+    def _chan_dong_da_co_phieu(self, order: Order) -> None:
+        """Dựng lại dòng là xóa dòng cũ, mà phiếu giao hàng đang trỏ vào dòng đó."""
+        ma = PhieuGiaoHangRepository(self.db).ma_phieu_cua_don(order.id)
+        if ma:
+            raise DonThuongMaiError(
+                f"Đơn đã nằm trên phiếu giao hàng {', '.join(ma)} nên không sửa được mặt hàng.")
+
     def sua_dong(self, *, order: Order, actor, lines: list[dict]) -> Order:
         """Thay TRỌN dòng của đơn thương mại còn nháp."""
         if not la_don_thuong_mai(order):
@@ -238,6 +249,7 @@ class DonThuongMaiService:
         if order.status != STATUS_DRAFT:
             raise DonThuongMaiError("Đơn đã chốt hoặc huỷ, không sửa được.")
         dong = chuan_dong(self.db, lines)
+        self._chan_dong_da_co_phieu(order)
         for ln in list(order.lines):
             self.db.delete(ln)
         self.db.flush()

@@ -1,6 +1,6 @@
 // Ngăn CHI TIẾT ĐƠN MUA ở màn Mua hàng — phương án 3 (07/10/2026): thân ngăn là `NganDonMua` dùng
 // CHUNG với Kế toán; ở đây chỉ còn cụm nút đầu ngăn và các việc trên đợt giao của Thu mua.
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
   api,
   type MuaChoLenh,
@@ -8,7 +8,7 @@ import {
   type PurchaseRequestRow,
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
-import { useCan } from "../../../../auth/permissions";
+import { useCan, useTat } from "../../../../auth/permissions";
 import { Button } from "../../../../components/Button";
 import { Icon } from "../../../../components/Icons";
 import { NganDonMua } from "../../don-mua-chung/NganDonMua";
@@ -43,7 +43,9 @@ export function PurchaseDetailDrawer({
   setDeliveryModal,
   setDeletingDelivery,
   setCloseModal,
+  viecLam,
 }: {
+  viecLam?: { dau: ReactNode; nut: ReactNode };
   selected: PurchaseRequestRow;
   setSelectedId: Dispatch<SetStateAction<number | null>>;
   /** Thiếu = không có ô Xem màn Yêu cầu mua hàng ⇒ mã chỉ hiện dạng chữ. */
@@ -70,22 +72,9 @@ export function PurchaseDetailDrawer({
   setDeletingDelivery: Dispatch<SetStateAction<DeletingDeliveryState | null>>;
   setCloseModal: Dispatch<SetStateAction<CloseModalState | null>>;
 }) {
-  // `user` chỉ cần cho luật "Huỷ phiếu" — luật đó đang ẩn (15/08/2026), bật lại thì lấy kèm.
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const can = useCan();
-  /* Luật hiện nút "Huỷ phiếu" — BẬT LẠI 24/08/2026 (chủ chốt: "bật nút hủy lên"). Ẩn từ
-     15/08 tới 24/08; chữ dưới đây chép đúng luật của `PurchaseService.cancel`, đổi luật ở
-     máy chủ thì phải sửa cả đây, nếu không nút bày ra rồi bấm vào ăn 409. */
-  // Huỷ phiếu ĐÃ GỬI DUYỆT là quyết định của NGƯỜI DUYỆT — ô duyệt nay nằm bên Kế toán.
-  const canDuyetChi = can("ke_toan", "approve");
-  const HUY_DUOC_TRANG_THAI = [
-    "draft", "pending_approval", "approved", "purchased", "rejected",
-  ];
-  const huyPhieuDuoc = (row: PurchaseRequestRow) =>
-    HUY_DUOC_TRANG_THAI.includes(row.status) &&
-    (canDuyetChi ||
-      (canUpdate && row.status === "draft" && row.created_by_user_id === user?.id));
-
+  const khongDuyet = useTat()("duyet_don_mua");
   // "Nhập kho" nhảy sang màn Kho, tab Đề nghị nhập với form điền sẵn ⇒ hỏi đúng ô mở tab đó
   // (`kho:request`), KHÔNG phải `kho:create` — bộ phận mua hàng có `request` mà không có `create`.
   const coQuyenNhapKho = can("kho", "request");
@@ -99,7 +88,7 @@ export function PurchaseDetailDrawer({
   const credit = useHanMucNcc(token, selected);
 
   // Cụm nút đầu ngăn — cùng kiểu với ngăn Yêu cầu mua: nút thường có icon, VIỆC TIẾP THEO của đơn
-  // (Đã đặt hàng / Ghi đợt giao) tô màu và đứng cuối bên phải; In, Sửa, Huỷ để trơn.
+  // (Đã đặt hàng / Ghi đợt giao) tô màu và đứng cuối bên phải; In, Sửa, Hủy để trơn.
   // Trước 11/10/2026 dùng `RowActionButton` (nút cỡ ô bảng, padding 2px) nên đầu ngăn trông lép.
   function actionButtons(row: PurchaseRequestRow) {
     const busy = (key: string) => actionBusy === `${key}:${row.id}`;
@@ -116,10 +105,8 @@ export function PurchaseDetailDrawer({
             <Icon name="pencil" size={14} /> Sửa
           </Button>
         )}
-        {/* NÚT "HUỶ PHIẾU" — bày lại 24/08/2026 sau 9 ngày ẩn. Đây là van gỡ kẹt khi phiếu lập
-            nhầm: `POST /api/purchase-requests/{id}/cancel` chưa từng bị gỡ, chỉ là không có nút.
-            Luật hiện nút nằm ở `huyPhieuDuoc` phía trên, chép đúng `PurchaseService.cancel`. */}
-        {huyPhieuDuoc(row) && (
+        {/* Máy chủ quyết ai huỷ được, ở trạng thái nào (`PurchaseService.cancel`). */}
+        {row.duoc_huy && (
           <Button
             variant="ghost"
             loading={busy("cancel")}
@@ -127,7 +114,7 @@ export function PurchaseDetailDrawer({
               setReasonModal({ kind: "cancel", row, reason: "", error: null })
             }
           >
-            <Icon name="ban" size={14} /> Huỷ phiếu
+            <Icon name="ban" size={14} /> Hủy phiếu
           </Button>
         )}
         {/* "Đóng đơn" chỉ có nghĩa khi còn hàng chưa về: nhà cung cấp báo không giao nốt. Server đòi
@@ -154,9 +141,8 @@ export function PurchaseDetailDrawer({
               <Icon name="pencil" size={14} /> Sửa số nhận
             </Button>
           )}
-        {/* KHÔNG có nút Duyệt / Từ chối ở màn Mua hàng (chủ 04/08/2026: "phải duyệt ở phần kế
-            toán chứ"). Duyệt đơn mua là quyết định CHI TIỀN — nằm ở Kế toán thu mua → Đơn mua.
-            Nút GỬI DUYỆT dời xuống dải "Tiếp theo: gửi duyệt" (15/10/2026) để đi cùng ô cọc. */}
+        {/* Nút Trả lại, Duyệt, Rút lại nằm ở bộ duyệt theo luồng (`coDuyet` của `NganDonMua`), chỉ hiện cho
+            người đang giữ việc. Nút GỬI DUYỆT nằm ở dải "Tiếp theo: gửi duyệt" để đi cùng ô cọc. */}
         {canUpdate && row.status === "approved" && (
           <Button
             variant="accent"
@@ -192,7 +178,9 @@ export function PurchaseDetailDrawer({
       tabDau="mh"
       hanhDong={actionButtons(selected)}
       tiepTheo={
-        canUpdate && ["draft", "rejected", "pending_approval"].includes(selected.status) ? (
+        // Chờ duyệt thì khoá (muốn sửa cọc phải Rút lại); còn dải chỉ khi đơn kẹt hay bản cài không duyệt.
+        canUpdate && (["draft", "rejected"].includes(selected.status)
+          || (selected.status === "pending_approval" && (khongDuyet || selected.ket_duyet))) ? (
           <DaiGuiDuyet
             row={selected}
             credit={credit}
@@ -202,7 +190,7 @@ export function PurchaseDetailDrawer({
                 api.purchaseRequests.submit(token!, selected.id, { deposit_expected: coc }),
               )
             }
-            onDoi={updateRow}
+            onRut={() => runAction(selected, "submit", () => api.purchaseRequests.rutVeNhap(token!, selected.id))}
             onMoNcc={onMoNcc}
           />
         ) : undefined
@@ -210,6 +198,8 @@ export function PurchaseDetailDrawer({
       openYcmh={openYcmh}
       onMoLenh={onMoLenh}
       credit={credit}
+      coDuyet
+      viecLam={viecLam}
       viecDot={{
         ghiDuoc: ghiDotDuoc(selected),
         nhapKhoDuoc: canUpdate && coQuyenNhapKho,

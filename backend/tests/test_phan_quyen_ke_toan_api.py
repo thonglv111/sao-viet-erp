@@ -15,12 +15,13 @@ from app.security import create_access_token, hash_password
 
 # Màn → (khoá quyền, một đường GET chỉ màn đó mở được).
 MAN_KE_TOAN = (
-    ("Đơn mua hàng", "ke_toan", "/api/accounting/inbox"),
     ("Phiếu chi", "phieu_chi", "/api/accounting/payment-vouchers"),
     ("Phiếu thu", "phieu_thu", "/api/accounting/payment-receipts"),
     ("Công nợ phải trả", "cong_no_phai_tra", "/api/accounting/payables"),
     ("Công nợ phải thu", "cong_no_phai_thu", "/api/accounting/receivables"),
-    ("Tài khoản ngân hàng", "tk_ngan_hang", "/api/accounting/company-bank-accounts"),
+    # Danh sách trần mở cho cả người lập phiếu chọn tài khoản (24/12/2026), nên soi đường số liệu của màn.
+    ("Tài khoản ngân hàng", "tk_ngan_hang",
+     "/api/accounting/company-bank-accounts/thong-ke?tu_ngay=2026-12-01&den_ngay=2026-12-24"),
     # "Báo cáo" tách khỏi hai khoá công nợ ở trên (chủ chốt 04/09/2026: "báo cáo đó là một module
     # riêng mà") — `/khoa-so/ky` không đòi query bắt buộc, khớp khuôn "chỉ cần đúng quyền" của
     # sáu dòng kia.
@@ -121,32 +122,16 @@ def test_xem_tai_khoan_ngan_hang_khong_keo_theo_quyen_sua(client):
     assert r.status_code == 403, f"chỉ có Xem mà vẫn thêm được tài khoản: {r.text}"
 
 
-# ══════════════════════════════════════════════ Duyệt PMH — dời từ Mua hàng xuống đây (11/08/2026)
+# ══════════════════════════════════════════════ Duyệt PMH chỉ theo người đang giữ việc (26/12/2026)
 
 
-def test_duyet_pmh_doi_o_cua_man_don_mua_hang_ke_toan(client):
-    """Ô "Duyệt / từ chối PMH" nay là `ke_toan:approve`, KHÔNG còn là `thu_mua:approve`.
-
-    Vì sao dời: nút Duyệt / Từ chối chỉ có ở màn **Đơn mua hàng (Kế toán)** (chốt 04/08/2026
-    "phải duyệt ở phần kế toán chứ"). Để ô dưới phân hệ Mua hàng thì nhìn ma trận không đoán ra nó
-    tác dụng ở đâu — mà bên Mua hàng cùng cờ đó lại nuôi 3 việc khác hẳn (sửa số nhận · mở lại đơn
-    · đóng đơn), nên một ô mang hai nghĩa.
-    """
-    chi_thu_mua = _token_mot_man("thu_mua", "-duyet-cu",
-                                 can_read=True, can_create=True, can_approve=True)
-    r = client.post("/api/purchase-requests/1/approve", headers=_h(chi_thu_mua))
-    assert r.status_code == 403, f"`thu_mua:approve` vẫn duyệt được PMH: {r.status_code}"
-
-    co_o = _token_mot_man("ke_toan", "-duyet-moi", can_read=True, can_approve=True)
-    r2 = client.post("/api/purchase-requests/1/approve", headers=_h(co_o))
-    assert r2.status_code != 403, "có ô Duyệt của màn Đơn mua hàng mà vẫn bị chặn quyền"
-
-
-def test_xem_don_mua_hang_khong_keo_theo_quyen_duyet(client):
-    """Xem hộp thư đơn mua ≠ được ký duyệt cho tiền đi tiếp."""
-    chi_xem = _token_mot_man("ke_toan", "-chi-xem-duyet", can_read=True)
-    assert client.get("/api/accounting/inbox", headers=_h(chi_xem)).status_code == 200
-    assert client.post("/api/purchase-requests/1/approve",
-                       headers=_h(chi_xem)).status_code == 403
-    assert client.post("/api/purchase-requests/1/reject", json={"reason": "x"},
-                       headers=_h(chi_xem)).status_code == 403
+def test_o_quyen_khong_thay_duoc_viec_duyet_pmh(client):
+    """Không giữ việc duyệt thì có ô gì cũng không duyệt, trả lại được; ô "Đơn mua hàng" cũ thôi tác dụng."""
+    for i, (man, o) in enumerate((("thu_mua", dict(can_create=True, can_approve=True)),
+                                  ("ke_toan", dict(can_approve=True)))):
+        token = _token_mot_man(man, f"-duyet-{i}", can_read=True, **o)
+        assert client.post("/api/purchase-requests/1/approve", headers=_h(token)).status_code == 404
+        assert client.post("/api/purchase-requests/1/reject", json={"reason": "x"},
+                           headers=_h(token)).status_code == 404
+    cu = _token_mot_man("ke_toan", "-chi-xem", can_read=True)
+    assert client.get("/api/purchase-requests", headers=_h(cu)).status_code == 403

@@ -1,12 +1,13 @@
 // Màn Tăng ca (module `tang_ca`) — 2 tab:
 //   • Phiếu của tôi — NV tự gửi phiếu, theo dõi trạng thái, tự hủy khi chưa được duyệt.
-//   • Duyệt phiếu   — tổ trưởng/HCNS duyệt (chọn nhiều → duyệt cả mẻ). Scope `department` nên tổ
-//                     trưởng CHỈ thấy người trong tổ mình.
+//   • Tất cả phiếu  — tra cứu mọi phiếu trong phạm vi được xem. Quyết phiếu ở ngăn (người đang giữ
+//                     việc) hay ở Công việc, không quyết ngay trên bảng.
 // Nguyên tắc (chốt với chủ 23/07/2026): phiếu = GIẤY PHÉP + MỨC TRẦN. Lượt bấm RA mới quyết tiền,
 // nên màn này KHÔNG nhập giờ làm thực — chỉ khai khoảng được phép tăng ca.
 // (tách từ pages/TangCaPage.tsx).
+import { NutChoDuyet } from "../don/NutChoDuyet";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type OvertimeRequest, type XinHuyChoDuyet } from "../../../api/client";
+import { api, type OvertimeRequest } from "../../../api/client";
 import { useCan, useSelfService } from "../../../auth/permissions";
 import { useAuth } from "../../../auth/useAuth";
 import { Button } from "../../../components/Button";
@@ -16,31 +17,43 @@ import { ChonCot, LocNhanhTrangThai, useCauHinhLuoi } from "../../../components/
 import { ThanhLoc } from "../../thanh-loc/ThanhLoc";
 import { thamSoKy } from "../../thanh-loc/ky-danh-sach";
 import { soDaAp } from "../../thanh-loc/thanh-loc";
-import { dkTabDon, mucLocNhanh, nguoiLenUrl, nguoiTuUrl, tabTrangThai, thamSoNguoi, useLocTab } from "../dieu-kien-don";
+import { TAB_DON_HUY, dkTabDon, mucLocNhanh, nguoiLenUrl, nguoiTuUrl, tabTrangThai, thamSoNguoi, useLocTab } from "../dieu-kien-don";
 import { LOC_TC_TRONG, MAN_TANG_CA, MOC_TC, useDieuKienDuyetTangCa, type LocTangCa } from "./dieu-kien-tang-ca";
 import { RowActionButton } from "../../../components/RowActionButton";
 import { cotPhieuTc, RequestTable } from "./components/RequestTable";
 import { OvertimeFormModal } from "./modals/OvertimeFormModal";
-import { RejectModal } from "./modals/RejectModal";
+import { useDonMo } from "../don/donMo";
+import { NganDonTangCa } from "../don/NganDonTangCa";
+import { NutDonCuaToi } from "../don/NutDonCuaToi";
+import { hoiRutLai, useHoiTruoc } from "../don/hoiHuy";
 import { PAGE_SIZE } from "./shared/constants";
 import { errText, minToHhmm } from "./shared/helpers";
-import { dangXinHuy, homNayYmd, LyDoDialog, XinHuyHangDoi } from "../xin-huy/XinHuy";
+import { dangXinHuy, homNayYmd, LyDoDialog } from "../xin-huy/XinHuy";
 import { fmtDateISO } from "../../../utils/format";
 
-/** Tóm tắt một phiếu cho hàng đợi xin hủy / hộp thoại: "06/10/2026 · 18:00 → 20:00". */
+/** Tóm tắt một phiếu cho hộp thoại và hàng đợi: "ngày 06/10/2026 từ 18:00 đến 20:00". */
 const tomTat = (r: OvertimeRequest) =>
-  `${fmtDateISO(r.work_date)} · ${minToHhmm(r.from_minute)} → ${minToHhmm(r.to_minute)}`;
+  `ngày ${fmtDateISO(r.work_date)} từ ${minToHhmm(r.from_minute)} đến ${minToHhmm(r.to_minute)}`;
 import type { Tab } from "./shared/types";
 import "../../nhan-su.css";
 import "../../tang-ca.css";
 
 // --- Màn chính ---------------------------------------------------------------
 
+const LOAI_CHO = ["tang_ca", "huy_tang_ca"];
+
 export function TangCaPage({
   onChanged,
+  openDonId,
+  navSeq,
+  onMoCongViec,
   eventTick,
 }: {
   onChanged?: () => void;
+  /** Mở sẵn ngăn của phiếu này (từ Hộp thư, Công việc). */
+  openDonId?: number;
+  navSeq?: number;
+  onMoCongViec?: () => void;
   /** Tăng theo mỗi sự kiện real-time (SSE) → tải lại bảng NGAY khi bên kia duyệt/từ chối/gửi phiếu. */
   eventTick?: number;
 }) {
@@ -77,7 +90,7 @@ export function TangCaPage({
     locTrong: LOC_TC_TRONG, locTuUrl: () => LOC_TC_TRONG, locLenUrl: () => ({}),
   });
   const [locQueue, setLocQueueGoc] = useLocTab<LocTangCa>({
-    man: MAN_TANG_CA, tienToUrl: "dy", moc: MOC_TC, mocMacDinh: "tao", ttMacDinh: "pending",
+    man: MAN_TANG_CA, tienToUrl: "dy", moc: MOC_TC, mocMacDinh: "tao", ttMacDinh: "",
     locTrong: LOC_TC_TRONG, locTuUrl: nguoiTuUrl, locLenUrl: nguoiLenUrl,
   });
   const dieuKienDuyet = useDieuKienDuyetTangCa(canApprove);
@@ -98,15 +111,9 @@ export function TangCaPage({
   const [huyPhieu, setHuyPhieu] = useState<OvertimeRequest | null>(null);
   const [huyBusy, setHuyBusy] = useState(false);
   const [huyErr, setHuyErr] = useState<string | null>(null);
-  /** Số phiếu CHỜ DUYỆT trong phạm vi — đếm ở DB qua `/api/overtime/summary`, KHÔNG đếm mảng
-   *  `queue` đã tải. Sau phân trang mảng đó chỉ còn 20 dòng của trang, đếm nó ra số của trang
-   *  và cái nhãn "Duyệt phiếu (N)" thành nói dối (badge sidebar báo 47, tab báo 20). */
-  const [pendingCount, setPendingCount] = useState(0);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [creating, setCreating] = useState<null | "mine" | "for">(null);
   const [editing, setEditing] = useState<OvertimeRequest | null>(null);
-  const [rejecting, setRejecting] = useState<null | number[]>(null);
-  /** Lỗi THAO TÁC (duyệt / hủy / từ chối) → băng đỏ trên đầu màn, bảng vẫn còn dữ liệu. */
+  /** Lỗi THAO TÁC (hủy / rút lại) → băng đỏ trên đầu màn, bảng vẫn còn dữ liệu. */
   const [err, setErr] = useState<string | null>(null);
   // Hai bảng = hai lần gọi máy chủ ĐỘC LẬP ⇒ mỗi bảng một cặp "đang tải / lỗi tải" riêng.
   // Dùng chung một ô nhớ thì hàng đợi duyệt hỏng cũng làm bảng phiếu của tôi biến mất.
@@ -118,7 +125,6 @@ export function TangCaPage({
   const [xinHuyPhieu, setXinHuyPhieu] = useState<OvertimeRequest | null>(null);
   const [xinHuyBusy, setXinHuyBusy] = useState(false);
   const [xinHuyErr, setXinHuyErr] = useState<string | null>(null);
-  const [xinHuyQueue, setXinHuyQueue] = useState<XinHuyChoDuyet<OvertimeRequest>[]>([]);
 
   const load = useCallback(() => {
     const lm = ++luotMine.current;
@@ -162,15 +168,6 @@ export function TangCaPage({
         })
         .catch((e) => { if (lq === luotQueue.current) setErrQueue(errText(e)); })
         .finally(() => { if (lq === luotQueue.current) setLoadingQueue(false); });
-      api.overtime
-        .xinHuyChoDuyet(token)
-        .then((r) => setXinHuyQueue(r.items))
-        .catch(() => setXinHuyQueue([]));
-      // Số trên nút tab lấy từ CÙNG nguồn với badge sidebar ⇒ hai chỗ không bao giờ vênh nhau.
-      api.overtime
-        .summary(token)
-        .then((s) => setPendingCount(s.pending_in_scope ?? 0))
-        .catch(() => undefined);
     }
     api.overtime.markSeen(token).catch(() => undefined);
     onChanged?.(); // badge sidebar + chuông cập nhật ngay sau mỗi thao tác
@@ -188,17 +185,15 @@ export function TangCaPage({
   const setLocQueue = (t: typeof locQueue) => {
     setLocQueueGoc(t);
     setQueuePage(1);
-    setSelected(new Set());
   };
 
-  function toggle(id: number) {
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  const { hoi, hop: hopHoi } = useHoiTruoc();
+  const { don, mo, dong, taiLai } = useDonMo<OvertimeRequest>(token, "overtime", openDonId, navSeq);
+  useEffect(() => { taiLai(); }, [eventTick, taiLai]);
+  // Mở một phiếu: người quản lý xem ở "Tất cả phiếu", còn lại ở "Phiếu của tôi".
+  useEffect(() => {
+    if (openDonId) setTab(canApprove ? "approve" : "mine");
+  }, [openDonId, navSeq, canApprove]);
 
   async function guiXinHuy(lyDo: string) {
     if (!xinHuyPhieu) return;
@@ -208,6 +203,7 @@ export function TangCaPage({
       await api.overtime.xinHuy(token, xinHuyPhieu.id, lyDo);
       setXinHuyPhieu(null);
       load();
+      taiLai();
     } catch (e) {
       setXinHuyErr(errText(e));
     } finally {
@@ -223,6 +219,7 @@ export function TangCaPage({
       await api.overtime.cancel(token, huyPhieu.id, lyDo);
       setHuyPhieu(null);
       load();
+      taiLai();
     } catch (e) {
       setHuyErr(errText(e));
     } finally {
@@ -234,8 +231,8 @@ export function TangCaPage({
     setErr(null);
     try {
       await fn();
-      setSelected(new Set());
       load();
+      taiLai();
     } catch (e) {
       setErr(errText(e));
     }
@@ -248,6 +245,7 @@ export function TangCaPage({
     // tiêu đề phụ "Phiếu tăng ca của tôi" (nút chuyển đã nói), bỏ số đếm trên nút Duyệt phiếu (luật
     // không badge số trên tab — còn phiếu chờ thì chấm cam, số nằm ở "Chờ duyệt" của hàng lọc).
     <div className="ns lds tc-a">
+      {hopHoi}
       <header className="lds-dau">
         <h1 className="lds-dau__ten">Tăng ca</h1>
         {tuPhucVu && canApprove && (
@@ -257,10 +255,8 @@ export function TangCaPage({
               Phiếu của tôi
             </button>
             <button type="button" className={`lds-xem__nut${tab === "approve" ? " is-active" : ""}`}
-              aria-pressed={tab === "approve"} onClick={() => setTab("approve")}
-              title={pendingCount ? `${pendingCount} phiếu chờ duyệt` : undefined}>
-              Duyệt phiếu
-              {pendingCount > 0 && <i className="lds-xem__cham" aria-label={`${pendingCount} phiếu chờ duyệt`} />}
+              aria-pressed={tab === "approve"} onClick={() => setTab("approve")}>
+              Tất cả phiếu
             </button>
           </div>
         )}
@@ -271,9 +267,12 @@ export function TangCaPage({
               + Gửi phiếu
             </Button>
           )}
+          {tab === "approve" && canApprove && onMoCongViec && (
+            <NutChoDuyet token={token} loai={LOAI_CHO} onMo={onMoCongViec} tick={demQueue} />
+          )}
           {tab === "approve" && canApprove && (
             <Button variant="accent" onClick={() => setCreating("for")}>
-              + Tạo hộ thợ
+              + Khai hộ
             </Button>
           )}
         </div>
@@ -288,18 +287,18 @@ export function TangCaPage({
               <LocNhanhTrangThai
                 dang={locMine.tt}
                 onChon={(tt) => setLocMine({ ...locMine, tt })}
-                muc={mucLocNhanh(demMine)}
+                muc={mucLocNhanh(demMine, TAB_DON_HUY)}
               />
               <div className="lds-loc__thanh tl-thanh">
                 <ThanhLoc
                   ky={locMine.ky}
                   moc={MOC_TC}
                   onKy={(ky) => setLocMine({ ...locMine, ky })}
-                  dieuKien={dkTabDon<LocTangCa>([], tabTrangThai(demMine))}
+                  dieuKien={dkTabDon<LocTangCa>([], tabTrangThai(demMine, TAB_DON_HUY))}
                   loc={locMine}
                   onLoc={setLocMine}
                 />
-                <ChonCot cot={cotPhieuTc({ selectable: false, showEmployee: false })} {...luoiMine.chonCot} />
+                <ChonCot cot={cotPhieuTc({ showEmployee: false })} {...luoiMine.chonCot} />
               </div>
             </section>
           )}
@@ -315,9 +314,7 @@ export function TangCaPage({
               rows={mine}
               showEmployee={false}
               luoi={luoiMine}
-              selectable={false}
-              selected={selected}
-              onToggle={toggle}
+              onRowClick={mo}
               loading={loadingMine}
               listError={errMine}
               onRetry={load}
@@ -325,7 +322,7 @@ export function TangCaPage({
               emptySub={
                 mineCoLoc
                   ? "Đổi kỳ hoặc chọn tab Tất cả để xem mọi phiếu."
-                  : "Bấm “+ Gửi phiếu” để xin khoảng được phép tăng ca."
+                  : tuPhucVuGhi ? "Bấm “+ Gửi phiếu” để xin khoảng được phép tăng ca." : undefined
               }
               actions={(r) =>
                 r.status === "pending" ? (
@@ -339,9 +336,9 @@ export function TangCaPage({
                     <RowActionButton
                       dense
                       danger
-                      label="Hủy phiếu"
+                      label="Rút lại phiếu"
                       icon="x"
-                      onClick={() => run(() => api.overtime.cancel(token, r.id))}
+                      onClick={() => hoi(hoiRutLai("phiếu", () => run(() => api.overtime.cancel(token, r.id))))}
                     />
                   </>
                 ) : r.status === "approved" && dangXinHuy(r.yeu_cau_huy) ? (
@@ -390,73 +387,36 @@ export function TangCaPage({
             <LocNhanhTrangThai
               dang={queueStatus}
               onChon={(tt) => setLocQueue({ ...locQueue, tt })}
-              muc={mucLocNhanh(demQueue)}
+              muc={mucLocNhanh(demQueue, TAB_DON_HUY)}
             />
             <div className="lds-loc__thanh tl-thanh">
               <ThanhLoc
                 ky={locQueue.ky}
                 moc={MOC_TC}
                 onKy={(ky) => setLocQueue({ ...locQueue, ky })}
-                dieuKien={dkTabDon(dieuKienDuyet, tabTrangThai(demQueue))}
+                dieuKien={dkTabDon(dieuKienDuyet, tabTrangThai(demQueue, TAB_DON_HUY))}
                 loc={locQueue}
                 onLoc={setLocQueue}
               />
-              <ChonCot cot={cotPhieuTc({ selectable: true, showEmployee: true })} {...luoiQueue.chonCot} />
+              <ChonCot cot={cotPhieuTc({ showEmployee: true })} {...luoiQueue.chonCot} />
             </div>
           </section>
-          {selected.size > 0 && (
-            <div className="tc-bulkbar">
-              <span>Đã chọn {selected.size} phiếu</span>
-              <button
-                className="btn btn--primary"
-                onClick={() =>
-                  run(() => api.overtime.bulkApprove(token, [...selected]))
-                }
-              >
-                Duyệt tất cả
-              </button>
-              <button
-                className="btn btn--ghost ns-danger"
-                onClick={() => setRejecting([...selected])}
-              >
-                Từ chối tất cả
-              </button>
-            </div>
-          )}
-          <XinHuyHangDoi
-            donVi="phiếu"
-            dong={xinHuyQueue.map((x) => ({
-              yc: x.yeu_cau,
-              ten: x.don.employee_name ?? `NV#${x.don.employee_id}`,
-              don: tomTat(x.don),
-            }))}
-            onQuyet={async (yc, dongY, ghiChu) => {
-              await api.overtime.quyetXinHuy(token, yc.id, dongY, ghiChu || undefined);
-              load();
-            }}
-          />
           <RequestTable
             rows={queue}
             showEmployee
             luoi={luoiQueue}
-            selectable
-            selected={selected}
-            onToggle={toggle}
+            onRowClick={mo}
             loading={loadingQueue}
             listError={errQueue}
             onRetry={load}
-            emptyTitle={
-              queueStatus === "pending" && !queueCoLoc
-                ? "Chưa có phiếu nào trong phạm vi của bạn"
-                : "Không có phiếu nào khớp bộ lọc"
-            }
+            emptyTitle={queueCoLoc || queueStatus ? "Không có phiếu nào khớp bộ lọc" : "Chưa có phiếu nào trong phạm vi của bạn"}
             emptySub={
-              queueStatus === "pending" && !queueCoLoc
-                ? "Thợ gửi phiếu tăng ca thì việc sẽ hiện ở đây."
-                : "Chọn tab trạng thái khác, đổi kỳ hoặc bỏ bớt điều kiện lọc."
+              queueCoLoc || queueStatus
+                ? "Chọn tab trạng thái khác, đổi kỳ hoặc bỏ bớt điều kiện lọc."
+                : "Thợ gửi phiếu tăng ca thì phiếu sẽ hiện ở đây."
             }
             actions={(r) =>
-              r.status === "approved" ? (
+              r.status === "approved" && !dangXinHuy(r.yeu_cau_huy) ? (
                 // Người duyệt hủy thẳng phiếu ĐÃ DUYỆT — phải ghi lý do, thợ được báo ngay (23/09/2026).
                 <RowActionButton
                   dense
@@ -468,22 +428,6 @@ export function TangCaPage({
                     setHuyPhieu(r);
                   }}
                 />
-              ) : r.status === "pending" ? (
-                <>
-                  <RowActionButton
-                    dense
-                    label="Duyệt"
-                    icon="check"
-                    onClick={() => run(() => api.overtime.approve(token, r.id))}
-                  />
-                  <RowActionButton
-                    dense
-                    danger
-                    label="Từ chối"
-                    icon="ban"
-                    onClick={() => setRejecting([r.id])}
-                  />
-                </>
               ) : null
             }
             chan={!errQueue && queueTotal > 0 && (
@@ -493,11 +437,7 @@ export function TangCaPage({
                 donVi="phiếu"
                 onTrang={setQueuePage}
                 onSize={(n) => { setQueueSize(n); setQueuePage(1); }}
-                // "Duyệt tất cả / Từ chối tất cả" chạy trên `selected`, mà ô tick chỉ có ở dòng
-                // của trang đang xem ⇒ nói thẳng giới hạn đó, đừng để tổ trưởng tưởng đã dọn
-                // sạch cả hàng đợi.
-                ghiChu={queueTotal > queueSize ? "duyệt hàng loạt chỉ áp cho trang đang xem" : undefined}
-                ariaLabel="Phân trang phiếu tăng ca cần duyệt"
+                ariaLabel="Phân trang phiếu tăng ca"
               />
             )}
           />
@@ -509,7 +449,7 @@ export function TangCaPage({
         title="Hủy phiếu tăng ca đã duyệt"
         message={
           huyPhieu
-            ? `${huyPhieu.employee_name ?? `NV#${huyPhieu.employee_id}`} · ${tomTat(huyPhieu)}. Người lao động được báo ngay kèm lý do.`
+            ? `Phiếu tăng ca của ${huyPhieu.employee_name ?? `NV#${huyPhieu.employee_id}`} ${tomTat(huyPhieu)}. Người lao động được báo ngay kèm lý do.`
             : undefined
         }
         label="Lý do hủy"
@@ -526,7 +466,7 @@ export function TangCaPage({
         title="Xin hủy phiếu tăng ca đã duyệt"
         message={
           xinHuyPhieu
-            ? `${tomTat(xinHuyPhieu)}. Phiếu vẫn hiệu lực cho tới khi người duyệt đồng ý hủy.`
+            ? `Phiếu tăng ca ${tomTat(xinHuyPhieu)}. Phiếu vẫn hiệu lực cho tới khi người duyệt đồng ý hủy.`
             : undefined
         }
         label="Lý do xin hủy"
@@ -558,22 +498,33 @@ export function TangCaPage({
           onSaved={() => {
             setEditing(null);
             load();
+            taiLai();
           }}
         />
       )}
-      {rejecting && (
-        <RejectModal
-          count={rejecting.length}
-          onClose={() => setRejecting(null)}
-          onConfirm={(note) => {
-            const ids = rejecting;
-            setRejecting(null);
-            run(() =>
-              ids.length > 1
-                ? api.overtime.bulkReject(token, ids, note)
-                : api.overtime.reject(token, ids[0], note),
-            );
-          }}
+      {don && (
+        <NganDonTangCa
+          token={token}
+          don={don}
+          onDong={dong}
+          onThayDoi={() => { load(); taiLai(); }}
+          nut={(rutDuoc, choQuyet) => tab === "mine" ? (tuPhucVuGhi && don.cua_toi !== false ? (
+            <>
+              {don.status === "pending" && (
+                <button type="button" className="btn btn--secondary" onClick={() => setEditing(don)}>Sửa phiếu</button>
+              )}
+              <NutDonCuaToi
+                don={don} rutDuoc={rutDuoc} chuDon="phiếu" xinDuoc={don.work_date >= homNayYmd()}
+                onHuy={(r) => hoi(hoiRutLai("phiếu", () => run(() => api.overtime.cancel(token, r.id))))}
+                onXinHuy={(r) => { setXinHuyErr(null); setXinHuyPhieu(r); }}
+                onRutLai={(r) => run(() => api.overtime.rutLaiXinHuy(token, r.yeu_cau_huy!.id))}
+              />
+            </>
+          ) : null) : don.status === "approved" && !choQuyet && !dangXinHuy(don.yeu_cau_huy) ? (
+            <button type="button" className="btn btn--secondary" onClick={() => { setHuyErr(null); setHuyPhieu(don); }}>
+              Hủy phiếu đã duyệt
+            </button>
+          ) : null}
         />
       )}
     </div>

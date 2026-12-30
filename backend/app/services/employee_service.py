@@ -49,8 +49,9 @@ from ..models.employee import (
     STATUS_SUSPENDED,
     Employee,
 )
-from ..models.profile_request import REQ_CANCELLED, REQ_PENDING
+from ..models.profile_request import REQ_PENDING
 from ..config import settings
+from ..phan_he import LUONG, tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.rbac_repo import DepartmentRepository
@@ -60,6 +61,7 @@ from ..security import hash_password
 from ..shift_notify import push_shift_changes
 from .leave_service import hom_nay_vn
 from .ky_luong_guard import ly_do_ky_luong_da_khoa
+from .thong_bao_man import sau_commit
 
 # Mốc bật "tự đánh dấu HẾT THỬ VIỆC" (chủ chốt 22/08/2026). Hồ sơ có NGÀY HẾT THỬ VIỆC TRƯỚC
 # mốc này là dữ liệu tồn từ thời chưa có tính năng — máy KHÔNG đụng, để HCNS tự xử. Đụng vào là
@@ -140,6 +142,21 @@ SENSITIVE_FIELDS = (
     # `pit_mode` quyết định TIỀN THUẾ của người đó ⇒ chỉ người có quyền sửa lương mới được đổi.
     "pit_mode",
 )
+
+#: Phần "tài khoản ngân hàng" trong nhóm trên.
+O_TAI_KHOAN = ("bank_account", "bank_name")
+
+
+def bo_o_khong_duoc_ghi(fields: dict, can_edit_salary: bool) -> dict:
+    """Bỏ các ô người này không được ghi.
+
+    Phân hệ lương tắt thì ô "Sửa lương" bị ẩn, không cấp được cho ai: tài khoản ngân hàng đi theo ô
+    Thao tác của Hồ sơ nhân sự (route đã gác). Số đang bị che với người đó nên để trống KHÔNG phải là xóa."""
+    if can_edit_salary:
+        return fields
+    mo = tat(LUONG)
+    return {k: v for k, v in fields.items()
+            if k not in SENSITIVE_FIELDS or (mo and k in O_TAI_KHOAN and str(v or "").strip())}
 
 
 class EmployeeError(Exception):
@@ -443,8 +460,7 @@ class EmployeeService:
         status = self._validate_status(status)
         code = self._validate_code(code)
         # N5: thiếu quyền edit_salary → bỏ field lương/BHXH ngay khi tạo (không lưu lén).
-        if not can_edit_salary:
-            fields = {k: v for k, v in fields.items() if k not in SENSITIVE_FIELDS}
+        fields = bo_o_khong_duoc_ghi(fields, can_edit_salary)
         clean = self._clean_fields(fields)
         clean["full_name"] = self._validate_name(clean.get("full_name"))
         self._bat_buoc_ngay_het_thu_viec(status, clean.get("probation_end_date"))
@@ -510,8 +526,7 @@ class EmployeeService:
         if clean.get("pit_mode") is None:
             clean.pop("pit_mode", None)
         # N5: thiếu quyền edit_salary → bỏ field lương/BHXH khỏi bản ghi (không chặn cả request).
-        if not can_edit_salary:
-            clean = {k: v for k, v in clean.items() if k not in SENSITIVE_FIELDS}
+        clean = bo_o_khong_duoc_ghi(clean, can_edit_salary)
         clean = self._clean_fields(clean)
         if "full_name" in clean:
             clean["full_name"] = self._validate_name(clean["full_name"])
@@ -743,9 +758,22 @@ class EmployeeService:
             raise EmployeeValidationError("Không có thay đổi hợp lệ để đề nghị.")
         # date/int về dạng chuỗi để JSON lưu gọn.
         payload = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in clean.items()}
-        return self.employees.create_update_request(
-            employee_id=emp.id, changes=payload, reason=_clean(reason),
+        from .duyet.loai import _don_nhan_su as don_duyet, cap_nhat_ho_so  # noqa: F401
+        from .duyet.dang_ky import LoiDuyet
+
+        req = self.employees.create_update_request(
+            employee_id=emp.id, changes=payload, reason=_clean(reason), commit=False,
         )
+        try:
+            don_duyet.gui(self.employees.db, "cap_nhat_ho_so", req.id, actor=user)
+        except LoiDuyet as e:
+            self.employees.db.rollback()
+            raise EmployeeValidationError(e.message) from None
+        self.audit.create(actor_user_id=user.id, action="create_profile_request", target=f"employee:{emp.id}",
+                          detail=f"{emp.code} gửi đề nghị sửa hồ sơ số {req.id}", commit=False)
+        sau_commit(self.employees.db, self.audit.bao_co_dong_moi)
+        self.employees.db.commit()
+        return req
 
     def my_update_requests(self, *, user, statuses: list[str] | None = None,
                            tu_ngay=None, den_ngay=None, page: int = 1, size: int = 10):
@@ -780,14 +808,13 @@ class EmployeeService:
             raise EmployeeNotFound("Không tìm thấy đề nghị cập nhật.")
         if req.status != REQ_PENDING:
             raise EmployeeValidationError("Đề nghị đã được xử lý, không rút lại được.")
-        req = self.employees.update_update_request(
-            req, status=REQ_CANCELLED, decided_by=user.id,
-            decided_at=datetime.now(timezone.utc), commit=False,
-        )
-        self.audit.create(
-            actor_user_id=user.id, action="cancel_profile_request",
-            target=f"employee:{emp.id}", detail=f"{emp.code} rút đề nghị #{req.id}",
-        )
+        from .duyet import may
+        from .duyet.loai.cap_nhat_ho_so import LOAI
+
+        may.dong_luot(self.employees.db, "cap_nhat_ho_so", req.id, ly_do="Người đề nghị đã rút.")
+        LOAI.khi_rut(self.employees.db, req, nguoi=user)
+        self.employees.db.commit()
+        self.audit.bao_co_dong_moi()
         return req
 
     def list_update_requests(self, *, status=None, scope=None, actor=None):
@@ -801,53 +828,60 @@ class EmployeeService:
         )
         return [r for r in rows if r.employee_id in duoc_xem]
 
-    def decide_update_request(self, *, request_id: int, actor, approve: bool, scope: str,
-                              note=None, can_edit_salary: bool = True):
-        """Duyệt / từ chối yêu cầu NV xin sửa hồ sơ.
+    def mot_de_nghi(self, *, request_id: int, user):
+        """Một đề nghị cho ngăn chi tiết; không được xem thì như không có."""
+        from .duyet.luot_chay import duoc_xem_chung_tu
 
-        Chủ chốt 29/07/2026: **YC cập nhật hồ sơ do bên NHÂN SỰ duyệt**. Hiện chỉ HCNS có
-        `nhan_su.can_approve` (scope `all`) nên chốt phạm vi dưới đây không đổi hành vi hôm nay —
-        nó là lớp khoá dự phòng, để mai kia cấp quyền duyệt cho một vai scope `department` thì
-        người đó cũng chỉ duyệt được hồ sơ trong tổ mình."""
+        if not duoc_xem_chung_tu(self.employees.db, user, "cap_nhat_ho_so", request_id):
+            return None
+        return self.employees.get_update_request(request_id)
+
+    def decide_update_request(self, *, request_id: int, actor, approve: bool, scope: str, note=None):
+        """Nút Duyệt / Từ chối đề nghị sửa hồ sơ. Người bấm phải đang giữ việc duyệt (Quy trình duyệt)."""
+        from .duyet import may
+        from .duyet.dang_ky import LoiDuyet
+        from .duyet.loai import cap_nhat_ho_so  # noqa: F401 — nạp là đăng ký loại
+
         req = self.employees.get_update_request(request_id)
         if req is None:
             raise EmployeeNotFound("Không tìm thấy yêu cầu cập nhật.")
-        nv = self.employees.get_by_id(req.employee_id)
-        if nv is not None and not self.employees.can_access(employee=nv, scope=scope, actor=actor):
-            raise EmployeeForbidden("Nhân viên này ngoài phạm vi quản lý của bạn.")
-        # Không TỰ duyệt yêu cầu sửa hồ sơ của chính mình khi phạm vi chỉ là tổ (bản rà liên thông
-        # E3, 08/09/2026): đổi số tài khoản nhận lương rồi tự ký là hết một cửa kiểm.
-        if scope is not None and scope != SCOPE_ALL:
+        viec = may.viec_cua(self.employees.db, "cap_nhat_ho_so", [req.id], actor.id).get(req.id)
+        if viec is None:
+            nv = self.employees.get_by_id(req.employee_id)
+            if nv is not None and not self.employees.can_access(employee=nv, scope=scope, actor=actor):
+                raise EmployeeForbidden("Nhân viên này ngoài phạm vi quản lý của bạn.")
+            if req.status != REQ_PENDING:
+                raise EmployeeValidationError("Yêu cầu đã được xử lý.")
             me = self.employees.get_by_user_id(actor.id)
             if me is not None and me.id == req.employee_id:
                 raise EmployeeForbidden("Không tự duyệt yêu cầu sửa hồ sơ của chính mình — nhờ cấp trên duyệt.")
-        if req.status != "pending":
-            raise EmployeeValidationError("Yêu cầu đã được xử lý.")
-        if approve:
-            emp = self.employees.get_by_id(req.employee_id)
-            if emp is None:
-                raise EmployeeNotFound("Không tìm thấy nhân viên.")
-            allowed = {k: v for k, v in req.changes.items() if k in REQUESTABLE_FIELDS}
-            # N5: người duyệt thiếu quyền edit_salary → bỏ field nhạy cảm (bank...) khi áp.
-            if not can_edit_salary:
-                allowed = {k: v for k, v in allowed.items() if k not in SENSITIVE_FIELDS}
-            clean = self._clean_fields(allowed)
-            # Áp thay đổi + đồng bộ tài khoản + nhật ký + trạng thái đề nghị: MỘT commit ở dưới
-            # (bản cũ 4 commit — gãy giữa chừng là hồ sơ đã đổi mà đề nghị vẫn "chờ duyệt").
-            self.employees.update(emp, commit=False, **clean)
-            self._sync_user_from_employee(emp, commit=False)  # Đ1: duyệt đổi tên → đồng bộ tài khoản
-            self.audit.create(
-                actor_user_id=actor.id, action="approve_profile_request",
-                target=f"employee:{emp.id}", detail=f"{emp.code} duyệt yêu cầu #{req.id}",
-                commit=False,
-            )
-        req = self.employees.update_update_request(
-            req, status="approved" if approve else "rejected",
-            decided_by=actor.id, decided_at=datetime.now(timezone.utc), decision_note=_clean(note),
-        )
-        if approve:
-            self.audit.bao_co_dong_moi()
+            raise EmployeeForbidden("Yêu cầu này không chờ bạn duyệt.")
+        try:
+            may.quyet(self.employees.db, viec, actor=actor, duyet=approve, y_kien=_clean(note))
+        except LoiDuyet as e:
+            self.employees.db.rollback()
+            raise (EmployeeForbidden if e.http == 403 else EmployeeValidationError)(e.message) from None
+        self.employees.db.commit()
         return req
+
+    def ap_de_nghi(self, req, *, actor) -> None:
+        """Áp đề nghị đã được duyệt vào hồ sơ và tài khoản, ghi nhật ký. KHÔNG commit: đi chung giao dịch
+        với trạng thái đề nghị (bản cũ 4 commit, gãy giữa chừng là hồ sơ đổi mà đề nghị vẫn chờ)."""
+        emp = self.employees.get_by_id(req.employee_id)
+        if emp is None:
+            raise EmployeeNotFound("Không tìm thấy nhân viên.")
+        clean = self._clean_fields({k: v for k, v in req.changes.items() if k in REQUESTABLE_FIELDS})
+        # Đề nghị lưu ngày dạng chuỗi ISO; cột ngày của hồ sơ cần đúng kiểu ngày.
+        for k in ("date_of_birth", "national_id_date"):
+            if isinstance(clean.get(k), str):
+                clean[k] = date.fromisoformat(clean[k][:10])
+        self.employees.update(emp, commit=False, **clean)
+        self._sync_user_from_employee(emp, commit=False)  # Đ1: duyệt đổi tên → đồng bộ tài khoản
+        self.audit.create(
+            actor_user_id=getattr(actor, "id", None), action="approve_profile_request",
+            target=f"employee:{emp.id}", detail=f"{emp.code} duyệt yêu cầu #{req.id}", commit=False,
+        )
+        sau_commit(self.employees.db, self.audit.bao_co_dong_moi)
 
     # --- transitions (stage changes) ---------------------------------------
 

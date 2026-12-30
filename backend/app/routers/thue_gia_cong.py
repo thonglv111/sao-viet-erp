@@ -1,7 +1,8 @@
 """Thuê gia công — router (spec docs/superpowers/specs/2026-11-13-module-gia-cong-ngoai-design.md).
 
-Quyền module `thue_gia_cong`: Xem (`read`) · Thao tác (`create` lập đơn/phiếu giao, `update` sửa đơn,
-hoàn tất, tách việc) · Huỷ (`cancel`) · Nhận hàng (`handover`). Trọn gói đặt/huỷ từ màn LỆNH nên gác
+Màn chỉ có một danh sách việc (spec 2026-12-24): đường `/viec…`. Quyền module `thue_gia_cong`: Xem
+(`read`) · Thao tác (`create` đặt nhà, mang đi; `update` sửa giá, hẹn về, tách việc) · Huỷ (`cancel`) ·
+Nhận hàng (`handover`). Trọn gói đặt/huỷ từ màn LỆNH nên gác
 bằng quyền sửa lệnh (`san_xuat:update`) + phạm vi lệnh. Tiền gia công không gác `view_cost`
 (ngoại lệ 27/09). Mọi SSE bắn SAU commit.
 """
@@ -19,22 +20,19 @@ from ..doi_tuong_nhan import MAN_KHO, MAN_MUA_KE_TOAN, MAN_THEO_LENH
 from ..models.user import User
 from ..phan_he import THUE_GIA_CONG, chan_khi_tat
 from ..realtime import hub, phat_ban_giao
+from ..repositories.bai_ghep_repo import BaiGhepRepository
 from ..repositories.san_xuat_repo import SanXuatRepository
 from ..repositories.thue_gia_cong_repo import ThueGiaCongRepository
 from ..schemas.thue_gia_cong import (
-    DonListOut, DonOut, DonSuaIn, DonTaoIn, GoiYDonGiaOut, HangChoOut, HuyIn, HuyTronGoiIn,
-    NhaGiaCongIn, NhaGiaCongOut, PhieuGiaoIn, PhieuGiaoListOut, PhieuGiaoMoiOut, PhieuGiaoOut, PhieuNhanIn,
-    PhieuNhanListOut, PhieuNhanMoiOut, PhieuNhanOut, TrangThaiViecOut, TronGoiIn, VersionIn,
-    HangONgoaiListOut, HoanTatIn, HoanTatOut, ChoTraTienOut, DemOut,
+    ChoTraTienOut, DatNhaIn, DemOut, GoiYDonGiaOut, HuyLanIn, HuyTronGoiIn, KetQuaOut, MangDiIn, MangDiMoiOut,
+    NhaGiaCongIn, NhaGiaCongOut, NhanVeIn, NhanVeMoiOut, SuaViecIn, TrangThaiViecOut, TronGoiIn, VersionIn,
+    ViecChiTietOut, ViecListOut,
 )
 from ..services.quyen_kho import kho_duoc
 from ..services.rbac_service import AuthorizationService
-from ..services.thue_gia_cong import TgcXungDot, hang_cho, tron_goi
+from ..services import tin_dich_danh
+from ..services.thue_gia_cong import TgcXungDot, danh_sach_viec, thao_tac, tron_goi
 from ..services.thue_gia_cong import don as don_svc
-from ..services.thue_gia_cong import phieu_giao as pg_svc
-from ..services.thue_gia_cong import phieu_nhan as pn_svc
-from ..services.thue_gia_cong import hoan_tat as ht_svc
-from ..services.thue_gia_cong import so_ngoai
 from ..services.thue_gia_cong import cho_tra_tien as ctt_svc
 from ..services.thue_gia_cong import viec as viec_svc
 from ..services.thue_gia_cong import nha_gia_cong as nha_svc
@@ -85,7 +83,7 @@ def nha_gia_cong(
             for n in ThueGiaCongRepository(db).nha_gia_cong_options(ca_da_bo=ca_da_bo)]
 
 
-# Ai lập được đơn thì thêm, bỏ nhà gia công ngay ở ô Nhà gia công của hộp Lập đơn.
+# Ai đặt được nhà gia công thì thêm, bỏ nhà ngay ở ô Nhà gia công của hộp Đặt nhà.
 @router.post("/nha-gia-cong", response_model=NhaGiaCongOut, status_code=status.HTTP_201_CREATED)
 def nha_gia_cong_them(
     body: NhaGiaCongIn,
@@ -112,16 +110,140 @@ def nha_gia_cong_bo(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/hang-cho", response_model=HangChoOut)
-def hang_cho_ds(
+# --- Danh sách việc và bốn thao tác ------------------------------------------------------------
+def _phat(db: Session, kq: dict, actor_id: int) -> dict:
+    """Phát cho màn Thuê gia công, màn theo lệnh, kho, và tổ được giao / nhận hàng."""
+    for res in kq["ban_giao"]:
+        phat_ban_giao(res)
+        tin_dich_danh.ban_giao(db, res, actor_id=actor_id)
+    phat_doi(kq["lsx_ids"], viec_ids=kq["viec_ids"])
+    return kq
+
+
+def phat_cho_tra_tien() -> None:
+    """Danh sách Chờ trả tiền (kế toán, màn Thuê gia công) + badge nạp lại."""
+    hub.gui({"type": "tgc_cho_tra_tien_changed"}, quyen=MAN_MUA_KE_TOAN + (MODULE,))
+
+
+ViecIds = Annotated[list[int], Query(min_length=1, max_length=thao_tac.MAX_VIEC)]
+
+
+@router.get("/viec", response_model=ViecListOut)
+def viec_ds(
     db: Annotated[Session, Depends(get_db)],
     _: Annotated[User, Depends(require_permission(MODULE, "read"))],
+    tinh_trang: str = Query(danh_sach_viec.SONG, pattern="^(song|dat|di|ngoai|tra|xong)$"),
+    q: str | None = Query(None, max_length=200),
+    tu_ngay: date | None = Query(None),
+    den_ngay: date | None = Query(None),
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
-    q: str | None = Query(None, max_length=200),
-    tinh_trang: str | None = Query(None, pattern="^(san_sang_giao|cho_buoc_truoc|chua_dat)$"),
 ) -> dict:
-    return hang_cho.danh_sach(db, q=q, tinh_trang=tinh_trang, page=page, size=size)
+    return danh_sach_viec.danh_sach(db, tinh_trang=tinh_trang, q=q, tu_ngay=tu_ngay, den_ngay=den_ngay,
+                                    page=page, size=size)
+
+
+@router.post("/viec/dat-nha", response_model=KetQuaOut)
+def viec_dat_nha(
+    body: DatNhaIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
+) -> dict:
+    return _phat(db, _chay(lambda: thao_tac.dat_nha(
+        db, user=user, nha_cung_cap_id=body.nha_cung_cap_id, ngay_hen_ve=body.ngay_hen_ve,
+        viec=[x.model_dump() for x in body.viec])), user.id)
+
+
+@router.get("/viec/mang-di/moi", response_model=MangDiMoiOut)
+def viec_mang_di_moi(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
+    authz: Authz,
+    viec_id: ViecIds,
+) -> dict:
+    """Điền sẵn hộp Mang đi: hàng tổ trước giao sang, vật tư xưởng cấp còn thiếu, giấy trọn gói. Số
+    tồn chỉ cộng các kho người gọi được Xem (`kho_duoc`) — kho khoá không lọt vào tổng."""
+    kho_xem = kho_duoc(authz, user)
+    return _chay(lambda: thao_tac.mang_di_moi(db, viec_id, kho_xem=kho_xem))
+
+
+@router.post("/viec/mang-di", response_model=KetQuaOut)
+def viec_mang_di(
+    body: MangDiIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
+) -> dict:
+    return _phat(db, _chay(lambda: thao_tac.mang_di(db, user=user, viec=[x.model_dump() for x in body.viec])), user.id)
+
+
+# Nhận về mở cho người có ô `handover` HOẶC người Xác nhận sản lượng ở tổ bước sau (tổ bế nhận hàng cán
+# màng về) — nên hai đường này chỉ đòi đăng nhập, service gác từng việc.
+@router.get("/viec/nhan-ve/moi", response_model=NhanVeMoiOut)
+def viec_nhan_ve_moi(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    authz: Authz,
+    viec_id: ViecIds,
+) -> dict:
+    kq = _chay(lambda: thao_tac.nhan_ve_moi(db, viec_id, user=user,
+                                            co_quyen_module=authz.can(user, MODULE, "handover")))
+    # Đơn giá gia công chỉ cho người xem được màn (ngoại lệ 27/09). Tổ bước sau nhận hàng không cần số này.
+    if not authz.can(user, MODULE, "read"):
+        for v in kq["viec"]:
+            v["don_gia"] = None
+    return kq
+
+
+@router.post("/viec/nhan-ve", response_model=KetQuaOut)
+def viec_nhan_ve(
+    body: NhanVeIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    authz: Authz,
+) -> dict:
+    kq = _phat(db, _chay(lambda: thao_tac.nhan_ve(
+        db, user=user, co_quyen_module=authz.can(user, MODULE, "handover"),
+        viec=[x.model_dump() for x in body.viec])), user.id)
+    phat_cho_tra_tien()
+    return kq
+
+
+@router.get("/viec/{viec_id}", response_model=ViecChiTietOut)
+def viec_xem(
+    viec_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
+) -> dict:
+    if ThueGiaCongRepository(db).viec(viec_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Việc gia công không còn")
+    return thao_tac.chi_tiet(db, viec_id)
+
+
+@router.post("/viec/{viec_id}/sua", response_model=KetQuaOut)
+def viec_sua(
+    viec_id: int,
+    body: SuaViecIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MODULE, "update"))],
+) -> dict:
+    kq = _phat(db, _chay(lambda: thao_tac.sua(db, user=user, viec_id=viec_id, phien_ban=body.phien_ban,
+                                          don_gia=body.don_gia, ngay_hen_ve=body.ngay_hen_ve)), user.id)
+    phat_cho_tra_tien()
+    return kq
+
+
+@router.post("/viec/{viec_id}/huy-lan-cuoi", response_model=KetQuaOut)
+def viec_huy_lan_cuoi(
+    viec_id: int,
+    body: HuyLanIn,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_permission(MODULE, "cancel"))],
+) -> dict:
+    kq = _phat(db, _chay(lambda: thao_tac.huy_lan_cuoi(db, user=user, viec_id=viec_id, phien_ban=body.phien_ban,
+                                                   ly_do=body.ly_do)), user.id)
+    if kq["loai"] in (thao_tac.LAN_NHAN, thao_tac.LAN_XONG):
+        phat_cho_tra_tien()
+    return kq
 
 
 @router.post("/viec/{viec_id}/tach-theo-buoc", response_model=list[int])
@@ -156,9 +278,16 @@ def cua_lenh(
 def cua_bai_ghep(
     bai_ghep_id: int,
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission("bai_ghep_2", "read"))],
+    authz: Authz,
+    user: Annotated[User, Depends(require_permission("san_xuat", "read"))],
 ) -> list[dict]:
-    """Trạng thái chỉ đọc việc thuê gia công của bước chung bài ghép."""
+    """Trạng thái chỉ đọc việc thuê gia công của bước chung bài ghép. Cùng cửa với trang bài: phải thấy
+    được mọi lệnh trong bài."""
+    ids = BaiGhepRepository(db).lsx_ids_cua_bai(bai_ghep_id)
+    if not ids:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bài ghép")
+    for i in ids:
+        _gac_lenh(db, authz, user, i)
     return trang_thai_cua_bai_ghep(db, bai_ghep_id)
 
 
@@ -202,332 +331,17 @@ def huy_tron_goi(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# --- Đơn gia công ---------------------------------------------------------------------------
-def _don_hoac_404(db: Session, don_id: int):
-    d = ThueGiaCongRepository(db).don(don_id)
-    if d is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đơn gia công")
-    return d
-
-
-def _phat_don(db: Session, don) -> None:
-    lsx_ids = don_svc.lsx_ids_cua_dong(db, ThueGiaCongRepository(db).dong_cua_don(don.id, ca_huy=True))
-    phat_doi(lsx_ids, don_id=don.id)
-
-
-@router.get("/don", response_model=DonListOut)
-def don_ds(
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    tu_ngay: date | None = Query(None),
-    den_ngay: date | None = Query(None),
-    moc: str = Query("dat", pattern="^(dat|tao|hen)$"),
-    q: str | None = Query(None, max_length=200),
-    trang_thai: str | None = Query(None, pattern="^(" + "|".join(don_svc.TRANG_THAI) + ")$"),
-    nha_cung_cap_id: int | None = Query(None),
-    page: int = Query(1, ge=1),
-    size: int = Query(25, ge=1, le=200),
-) -> dict:
-    return don_svc.danh_sach(db, tu_ngay=tu_ngay, den_ngay=den_ngay, moc=moc, q=q,
-                             trang_thai_loc=trang_thai, nha_cung_cap_id=nha_cung_cap_id,
-                             page=page, size=size)
-
-
-@router.post("/don", response_model=DonOut)
-def don_tao(
-    body: DonTaoIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-) -> dict:
-    d = _chay(lambda: don_svc.tao(
-        db, user=user, nha_cung_cap_id=body.nha_cung_cap_id, ngay_dat=body.ngay_dat,
-        ngay_hen_ve=body.ngay_hen_ve, ghi_chu=body.ghi_chu,
-        dong=[x.model_dump() for x in body.dong], dat=body.dat))
-    _phat_don(db, d)
-    return don_svc.don_dict(db, d)
-
-
-@router.get("/don/{don_id}", response_model=DonOut)
-def don_xem(
-    don_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-) -> dict:
-    return don_svc.don_dict(db, _don_hoac_404(db, don_id))
-
-
-@router.put("/don/{don_id}", response_model=DonOut)
-def don_sua(
-    don_id: int,
-    body: DonSuaIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "update"))],
-) -> dict:
-    _don_hoac_404(db, don_id)
-    d = _chay(lambda: don_svc.sua(
-        db, user=user, don_id=don_id, expected_version=body.version,
-        nha_cung_cap_id=body.nha_cung_cap_id, ngay_dat=body.ngay_dat, ngay_hen_ve=body.ngay_hen_ve,
-        ghi_chu=body.ghi_chu, dong=[x.model_dump() for x in body.dong]))
-    _phat_don(db, d)
-    return don_svc.don_dict(db, d)
-
-
-@router.post("/don/{don_id}/dat", response_model=DonOut)
-def don_dat(
-    don_id: int,
-    body: VersionIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-) -> dict:
-    _don_hoac_404(db, don_id)
-    d = _chay(lambda: don_svc.dat(db, user=user, don_id=don_id, expected_version=body.version))
-    _phat_don(db, d)
-    return don_svc.don_dict(db, d)
-
-
-@router.post("/don/{don_id}/huy", response_model=DonOut)
-def don_huy(
-    don_id: int,
-    body: HuyIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "cancel"))],
-) -> dict:
-    _don_hoac_404(db, don_id)
-    lsx_ids = _chay(lambda: don_svc.huy(db, user=user, don_id=don_id, expected_version=body.version,
-                                        ly_do=body.ly_do))
-    phat_doi(lsx_ids, don_id=don_id)
-    return don_svc.don_dict(db, _don_hoac_404(db, don_id))
-
-
 @router.get("/goi-y-don-gia", response_model=GoiYDonGiaOut)
 def goi_y_don_gia(
     db: Annotated[Session, Depends(get_db)],
     _: Annotated[User, Depends(require_permission(MODULE, "read"))],
     nha_cung_cap_id: int = Query(...),
     ten_viec: str = Query(..., max_length=255),
-    bo_don_id: int | None = Query(None),
 ) -> dict:
-    return {"don_gia": don_svc.goi_y_don_gia(db, nha_cung_cap_id, ten_viec, bo_don_id)}
+    return {"don_gia": don_svc.goi_y_don_gia(db, nha_cung_cap_id, ten_viec)}
 
 
-# --- Phiếu giao -------------------------------------------------------------------------------
-def _pg_hoac_404(db: Session, phieu_id: int):
-    p = ThueGiaCongRepository(db).phieu_giao(phieu_id)
-    if p is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiếu giao")
-    return p
-
-
-@router.get("/don/{don_id}/phieu-giao/moi", response_model=PhieuGiaoMoiOut)
-def phieu_giao_moi(
-    don_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-    authz: Authz,
-) -> dict:
-    """Điền sẵn phiếu giao: bàn giao bước trước đang chờ, vật tư xưởng cấp còn thiếu, giấy trọn gói.
-    Số tồn chỉ cộng các kho người gọi được Xem (`kho_duoc`) — kho khoá không lọt vào tổng."""
-    _don_hoac_404(db, don_id)
-    kho_xem = kho_duoc(authz, user)
-    return _chay(lambda: pg_svc.du_lieu_moi(db, don_id, kho_xem=kho_xem))
-
-
-@router.post("/don/{don_id}/phieu-giao", response_model=PhieuGiaoOut)
-def phieu_giao_lap(
-    don_id: int,
-    body: PhieuGiaoIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
-) -> dict:
-    _don_hoac_404(db, don_id)
-    pg, ket_qua = _chay(lambda: pg_svc.lap(
-        db, user=user, don_id=don_id, expected_version=body.version, ghi_chu=body.ghi_chu,
-        dong=[x.model_dump() for x in body.dong]))
-    for res in ket_qua:
-        phat_ban_giao(res)
-    phat_doi(pg_svc.lsx_ids_cua_phieu(db, pg), don_id=don_id, phieu_giao_id=pg.id)
-    return pg_svc.nhieu_dict(db, [pg])[0]
-
-
-@router.get("/phieu-giao", response_model=PhieuGiaoListOut)
-def phieu_giao_ds(
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    tu_ngay: date | None = Query(None),
-    den_ngay: date | None = Query(None),
-    q: str | None = Query(None, max_length=200),
-    nha_cung_cap_id: int | None = Query(None),
-    con_hieu_luc: bool | None = Query(None),
-    page: int = Query(1, ge=1),
-    size: int = Query(25, ge=1, le=200),
-) -> dict:
-    return pg_svc.danh_sach(db, tu_ngay=tu_ngay, den_ngay=den_ngay, q=q, nha_cung_cap_id=nha_cung_cap_id,
-                            con_hieu_luc=con_hieu_luc, page=page, size=size)
-
-
-@router.get("/phieu-giao/{phieu_id}", response_model=PhieuGiaoOut)
-def phieu_giao_xem(
-    phieu_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-) -> dict:
-    return pg_svc.nhieu_dict(db, [_pg_hoac_404(db, phieu_id)])[0]
-
-
-@router.post("/phieu-giao/{phieu_id}/huy", response_model=PhieuGiaoOut)
-def phieu_giao_huy(
-    phieu_id: int,
-    body: HuyIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "cancel"))],
-) -> dict:
-    _pg_hoac_404(db, phieu_id)
-    pg = _chay(lambda: pg_svc.huy(db, user=user, phieu_id=phieu_id, expected_version=body.version,
-                                  ly_do=body.ly_do))
-    phat_doi(pg_svc.lsx_ids_cua_phieu(db, pg), don_id=pg.don_id, phieu_giao_id=pg.id)
-    return pg_svc.nhieu_dict(db, [pg])[0]
-
-
-# --- Phiếu nhận -------------------------------------------------------------------------------
-# Nhận hàng mở cho người có ô `handover` HOẶC người Xác nhận sản lượng ở tổ bước nhận (tổ bế nhận
-# hàng cán màng về) — nên endpoint lập chỉ đòi đăng nhập, service gác từng dòng.
-def _pn_hoac_404(db: Session, phieu_id: int):
-    p = ThueGiaCongRepository(db).phieu_nhan(phieu_id)
-    if p is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phiếu nhận")
-    return p
-
-
-def phat_cho_tra_tien(**them) -> None:
-    """Danh sách Chờ trả tiền (kế toán, màn Thuê gia công) + badge nạp lại."""
-    hub.gui({"type": "tgc_cho_tra_tien_changed", **them}, quyen=MAN_MUA_KE_TOAN + (MODULE,))
-
-
-@router.get("/don/{don_id}/phieu-nhan/moi", response_model=PhieuNhanMoiOut)
-def phieu_nhan_moi(
-    don_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser,
-    authz: Authz,
-) -> dict:
-    """Điền sẵn phiếu nhận: còn ngoài, nơi về hợp lệ, bước nhận, bảng chia bài ghép."""
-    _don_hoac_404(db, don_id)
-    return _chay(lambda: pn_svc.du_lieu_moi(db, don_id, user=user,
-                                            co_quyen_module=authz.can(user, MODULE, "handover")))
-
-
-@router.post("/don/{don_id}/phieu-nhan", response_model=PhieuNhanOut)
-def phieu_nhan_lap(
-    don_id: int,
-    body: PhieuNhanIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser,
-    authz: Authz,
-) -> dict:
-    _don_hoac_404(db, don_id)
-    pn, ket_qua, canh_bao = _chay(lambda: pn_svc.lap(
-        db, user=user, co_quyen_module=authz.can(user, MODULE, "handover"), don_id=don_id,
-        expected_version=body.version, ghi_chu=body.ghi_chu, dong=[x.model_dump() for x in body.dong]))
-    for res in ket_qua:
-        phat_ban_giao(res)
-    phat_doi(pn_svc.lsx_ids_cua_phieu(db, pn), don_id=don_id, phieu_nhan_id=pn.id)
-    phat_cho_tra_tien(phieu_nhan_id=pn.id)
-    return {**pn_svc.nhieu_dict(db, [pn])[0], "canh_bao": canh_bao}
-
-
-@router.get("/phieu-nhan", response_model=PhieuNhanListOut)
-def phieu_nhan_ds(
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    tu_ngay: date | None = Query(None),
-    den_ngay: date | None = Query(None),
-    q: str | None = Query(None, max_length=200),
-    nha_cung_cap_id: int | None = Query(None),
-    con_hieu_luc: bool | None = Query(None),
-    page: int = Query(1, ge=1),
-    size: int = Query(25, ge=1, le=200),
-) -> dict:
-    return pn_svc.danh_sach(db, tu_ngay=tu_ngay, den_ngay=den_ngay, q=q, nha_cung_cap_id=nha_cung_cap_id,
-                            con_hieu_luc=con_hieu_luc, page=page, size=size)
-
-
-@router.get("/phieu-nhan/{phieu_id}", response_model=PhieuNhanOut)
-def phieu_nhan_xem(
-    phieu_id: int,
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-) -> dict:
-    return pn_svc.nhieu_dict(db, [_pn_hoac_404(db, phieu_id)])[0]
-
-
-@router.post("/phieu-nhan/{phieu_id}/huy", response_model=PhieuNhanOut)
-def phieu_nhan_huy(
-    phieu_id: int,
-    body: HuyIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "cancel"))],
-) -> dict:
-    _pn_hoac_404(db, phieu_id)
-    pn = _chay(lambda: pn_svc.huy(db, user=user, phieu_id=phieu_id, expected_version=body.version,
-                                  ly_do=body.ly_do))
-    phat_doi(pn_svc.lsx_ids_cua_phieu(db, pn), don_id=pn.don_id, phieu_nhan_id=pn.id)
-    phat_cho_tra_tien(phieu_nhan_id=pn.id)
-    return pn_svc.nhieu_dict(db, [pn])[0]
-
-
-# --- Hoàn tất dòng đơn, hàng đang ở ngoài -----------------------------------------------------
-def _dong_don_hoac_404(db: Session, don_dong_id: int):
-    dd = ThueGiaCongRepository(db).dong_don(don_dong_id)
-    if dd is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy dòng đơn gia công")
-    return dd
-
-
-def _phat_dong(db: Session, dd) -> None:
-    from ..services.thue_gia_cong.don import lsx_ids_cua_dong
-
-    phat_doi(lsx_ids_cua_dong(db, [dd]), don_id=dd.don_id, don_dong_id=dd.id)
-
-
-@router.post("/don-dong/{don_dong_id}/hoan-tat", response_model=HoanTatOut)
-def don_dong_hoan_tat(
-    don_dong_id: int,
-    body: HoanTatIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "update"))],
-) -> dict:
-    dd = _dong_don_hoac_404(db, don_dong_id)
-    kq = _chay(lambda: ht_svc.hoan_tat(db, user=user, don_dong_id=don_dong_id, expected_version=body.version,
-                                       tra_ve=[x.model_dump() for x in body.tra_ve]))
-    _phat_dong(db, dd)
-    return kq
-
-
-@router.post("/don-dong/{don_dong_id}/mo-hoan-tat", response_model=HoanTatOut)
-def don_dong_mo_hoan_tat(
-    don_dong_id: int,
-    body: VersionIn,
-    db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(require_permission(MODULE, "update"))],
-) -> dict:
-    dd = _dong_don_hoac_404(db, don_dong_id)
-    kq = _chay(lambda: ht_svc.mo_lai(db, user=user, don_dong_id=don_dong_id, expected_version=body.version))
-    _phat_dong(db, dd)
-    return kq
-
-
-@router.get("/hang-o-ngoai", response_model=HangONgoaiListOut)
-def hang_o_ngoai(
-    db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "read"))],
-    nha_cung_cap_id: int | None = Query(None),
-    q: str | None = Query(None, max_length=200),
-    page: int = Query(1, ge=1),
-    size: int = Query(25, ge=1, le=200),
-) -> dict:
-    """Sổ số lượng nhà gia công đang giữ (bán thành phẩm + vật tư kho đã xuất), không phải kho."""
-    return so_ngoai.danh_sach(db, nha_cung_cap_id=nha_cung_cap_id, q=q, page=page, size=size)
-
+# --- Chờ trả tiền ------------------------------------------------------------------------------
 _DOC_CHO_TRA = require_any_permission(("phieu_chi", "read"), (MODULE, "read"))
 
 

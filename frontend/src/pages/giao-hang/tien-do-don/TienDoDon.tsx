@@ -7,7 +7,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import {
   api,
   type DonTienDo,
-  type DonTienDoCum,
+  type DonTienDoPhieu, DonTienDoCum,
   type DonTienDoYeuCau,
   type OrderDetail,
 } from "../../../api/client";
@@ -21,11 +21,9 @@ import { fmtDate, fmtDateTimePhut } from "../../../utils/format";
 import { NHAN_TRANG_THAI_YC } from "../giao-hang/shared/constants";
 import { CHUYEN_THAT_BAI, nhanChuyen, TONE_YC } from "../giao-hang/shared/helpers";
 import { ChipTT, type MauTT } from "../../../components/LuoiDs";
-import { giaoHangHpApi, type CachGiaoRow } from "../../../api/giaoHangHp";
+import { type CachGiaoRow } from "../../../api/giaoHangHp";
 import { OCachGiao, useCachGiaoCuaDon } from "../../giao-hang-hp/BangCachGiao";
-import {
-  boCachGiao, CACH_GIAO_TRONG, ChonCachGiao, loiCachGiao, type CachGiao,
-} from "../../giao-hang-hp/ChonCachGiao";
+import { MAU_TT, NHAN_TT } from "../phieu-giao-hang/loc";
 
 // Lời gọi tiến độ bắn SẴN lúc bấm mở đơn, chạy SONG SONG với lời gọi chi tiết đơn. Trước 06/10/2026
 // ngăn đơn chỉ hỏi tiến độ sau khi chi tiết đơn về (ngăn mới mount) ⇒ ô Sản xuất / Giao hiện trễ
@@ -109,6 +107,14 @@ export function thieuNguonCum(c: DonTienDoCum): number {
   return c.co_lenh ? 0 : Math.max(0, c.dat - coHangCum(c));
 }
 
+/** Gọi các lần đang chờ: lần xuất thuộc phiếu giao hàng thì đếm theo PHIẾU, lần kiểu cũ giữ chữ `cu`. */
+export function nhanDangMo(ds: DonTienDo["yeu_cau"], coPhieu: boolean, cu: string): string {
+  if (!coPhieu) return `${ds.length} ${cu}`;
+  const phieu = new Set(ds.map((y) => y.phieu_giao_hang_id).filter((i) => i != null)).size;
+  const soCu = ds.filter((y) => y.phieu_giao_hang_id == null).length;
+  return [phieu > 0 ? `${phieu} phiếu` : "", soCu > 0 ? `${soCu} ${cu}` : ""].filter(Boolean).join(" và ");
+}
+
 /** Tổng hợp cho ba chấm SX / Nhập kho / Giao trên thanh vòng đời. */
 export function tomTatTienDo(td: DonTienDo | null) {
   const cum = td?.cum ?? [];
@@ -126,13 +132,14 @@ export function tomTatTienDo(td: DonTienDo | null) {
   const daGiao = cum.reduce((a, c) => a + Math.min(c.dat, c.da_giao), 0);
   const giaoPct = dat > 0 ? (daGiao / dat) * 100 : 0;
   const giaoXong = cum.length > 0 && cum.every((c) => c.khach_nhan_du ?? c.da_giao >= c.dat);
+  const yeuCauMo = (td?.yeu_cau ?? []).filter((y) => y.trang_thai === "cho_len_ke_hoach" || y.trang_thai === "dang_thuc_hien");
   return {
     soLenh: lenh.length,
     lenhXong: lenh.filter((l) => l.xong).length,
     sxPct, sxXong, khoPct, khoXong, giaoPct, giaoXong,
     soMon: cum.length, soMonDuHang, thieuNguon,
     coLenh: coLenh.length > 0,
-    soYeuCauMo: (td?.yeu_cau ?? []).filter((y) => y.trang_thai === "cho_len_ke_hoach" || y.trang_thai === "dang_thuc_hien").length,
+    soYeuCauMo: yeuCauMo.length, yeuCauMo,
   };
 }
 
@@ -172,6 +179,10 @@ export function viecTiepTheo(o: {
   homNay?: Date;
   /** Bản cài tắt giao hàng: sale bấm Xuất hàng, kho xuất là xong. */
   xuat?: boolean;
+  /** Bản tắt giao hàng mà xuất bằng Phiếu giao hàng (Sao Việt Nhật). */
+  phieu?: boolean;
+  /** Bản cài không dùng KCS: xưởng gửi thẳng thành phẩm sang kho, không có thao tác đóng lệnh. */
+  boKcs?: boolean;
 }): ViecTiepTheo | null {
   if (o.trangThai === "cancelled") return null;
   if (o.trangThai === "draft") {
@@ -206,17 +217,19 @@ export function viecTiepTheo(o: {
   // Đủ hàng (kể cả nhờ tồn có sẵn của mã) thì việc kế tiếp là GIAO — không còn chờ xưởng hay KCS.
   // Lệnh của đơn mà vẫn chạy thì chạy xong sẽ ra hàng dư: nhắc một thẻ, không tự huỷ (12/10/2026).
   // Lệnh chưa xuống xưởng thì chưa "chạy": nói là chưa đóng, kẻo người đọc tưởng xưởng đang làm (04/11/2026).
+  // Bản cài không dùng KCS không có thao tác đóng lệnh ⇒ nói chưa xuống xưởng.
   const thua = tt.khoXong ? lenh.filter((l) => !l.xong) : [];
   const coLenhChay = thua.some((l) => l.da_xuong_xuong);
   const theThua: TheViec[] = thua.length === 0 ? []
-    : [{ nhan: `${thua.length === 1 ? thua[0].ma : `${thua.length} lệnh`} ${coLenhChay ? "vẫn chạy" : "chưa đóng"} dù đã đủ hàng`, tone: "warn" }];
+    : [{ nhan: `${thua.length === 1 ? thua[0].ma : `${thua.length} lệnh`} ${coLenhChay ? "vẫn chạy" : o.boKcs ? "chưa xuống xưởng" : "chưa đóng"} dù đã đủ hàng`, tone: "warn" }];
 
+  const benGui = o.boKcs ? "xưởng" : "KCS";
   const choKho = tt.khoXong ? [] : cum.filter((c) => c.cho_kho > 0);
   if (choKho.length > 0) {
     const c = choKho[0];
     const cau = choKho.length === 1
-      ? `Kho chưa nhận ${so(c.cho_kho)} ${c.don_vi ?? ""} ${c.ten} KCS đã gửi`.replace(/\s+/g, " ")
-      : `Kho chưa nhận hàng KCS đã gửi ở ${choKho.length} món`;
+      ? `Kho chưa nhận ${so(c.cho_kho)} ${c.don_vi ?? ""} ${c.ten} ${benGui} đã gửi`.replace(/\s+/g, " ")
+      : `Kho chưa nhận hàng ${benGui} đã gửi ở ${choKho.length} món`;
     return { cau, the };
   }
   const chuaXuong = tt.khoXong ? [] : lenh.filter((l) => !l.xong && !l.da_xuong_xuong);
@@ -241,22 +254,23 @@ export function viecTiepTheo(o: {
     const c = dongThieu[0];
     const co = Math.min(c.dat, coHangCum(c));
     const dv = c.don_vi ? ` ${c.don_vi}` : "";
+    const dau = o.boKcs ? "Xưởng làm xong" : "Đã đóng lệnh";
     const cau = dongThieu.length === 1
-      ? `Đã đóng lệnh khi ${c.ten} mới có ${so(co)}/${so(c.dat)}${dv}, thiếu ${so(c.dat - co)}${dv}`
-      : `Đã đóng lệnh khi ${dongThieu.length} món chưa đủ hàng`;
+      ? `${dau} khi ${c.ten} mới có ${so(co)}/${so(c.dat)}${dv}, thiếu ${so(c.dat - co)}${dv}`
+      : `${dau} khi ${dongThieu.length} món chưa đủ hàng`;
     return {
       cau,
       the: [{ nhan: "làm bù hoặc thỏa thuận giao thiếu với khách", tone: "bad" }, ...the],
     };
   }
-  if (!tt.khoXong) return { cau: "Chờ KCS gửi thành phẩm sang kho", the };
+  if (!tt.khoXong) return { cau: o.boKcs ? "Chờ gửi nhập kho" : "Chờ KCS gửi thành phẩm sang kho", the };
   if (!giaoXong) {
     const giaoDuoc = cum.reduce((a, c) => a + c.giao_duoc, 0);
     const cau = o.xuat
-      ? (tt.soYeuCauMo > 0 ? `Kho đang xuất ${tt.soYeuCauMo} lần xuất` : giaoDuoc > 0 ? "Xuất hàng" : "Chờ xuất hàng")
+      ? (tt.soYeuCauMo > 0 ? `Kho đang xuất ${nhanDangMo(tt.yeuCauMo, !!o.phieu, "lần xuất")}` : giaoDuoc > 0 ? (o.phieu ? "Lập phiếu giao hàng" : "Xuất hàng") : "Chờ xuất hàng")
       : tt.soYeuCauMo > 0 ? `Giao hàng đang xử lý ${tt.soYeuCauMo} yêu cầu`
       : giaoDuoc > 0 ? "Lập yêu cầu giao hàng" : "Chờ giao hàng";
-    return { cau, the: [...theThua, ...the], nut: { nhan: o.xuat ? "Xem xuất hàng" : "Xem giao hàng", toi: "giao" } };
+    return { cau, the: [...theThua, ...the], nut: { nhan: o.xuat && !o.phieu ? "Xem xuất hàng" : "Xem giao hàng", toi: "giao" } };
   }
   if (o.hoaDon === undefined) {
     return { cau: "Đã giao đủ", the: [], nut: { nhan: "Xem hóa đơn", toi: "hoadon" } };
@@ -431,12 +445,11 @@ export function BuocGiaoHang({
 }) {
   const { token } = useAuth();
   const can = useCan();
-  // Bản cài TẮT giao hàng (In Hà Phương): không màn Giao hàng, đơn tự "Xuất hàng" gửi thẳng kho —
-  // quyền là quyền của đơn bán, không còn yêu cầu nào để sửa / huỷ (kho huỷ phiếu là huỷ theo).
+  // Bản cài TẮT giao hàng: không màn Giao hàng, xem theo đơn bán, xuất bằng Phiếu giao hàng.
   const tat = useTat();
   const xuat = tat("giao_hang");
   const canRead = xuat ? can("don_hang_ban", "read") : can("giao_hang", "read");
-  const canWrite = xuat ? can("don_hang_ban", "update") : can("giao_hang", "create");
+  const canWrite = xuat ? can("phieu_giao_hang", "create") : can("giao_hang", "create");
   const [mo, setMo] = useState(false);
   const [sua, setSua] = useState<DonTienDoYeuCau | null>(null);
   const [huy, setHuy] = useState<DonTienDoYeuCau | null>(null);
@@ -458,17 +471,23 @@ export function BuocGiaoHang({
   // có khỏi mặt hàng có ở kho nhưng đã bị giữ. Câu cũ "Chưa có hàng của đơn này ở kho nào" nói cả
   // phần đã giữ cho lần xuất đang chờ, nên hàng nằm sẵn trong kho vẫn bị báo là không có (04/11/2026).
   const choXuat = td.cum.filter((c) => c.con_phai_giao > 0);
-  const tenCac = (cs: DonTienDoCum[]) => (td.cum.length === 1 ? "hàng của đơn" : cs.map((c) => c.ten).join(" và "));
+  // Từ ba món trở lên thì đếm: nối tên bằng "và" thành mấy dòng chữ không đọc nổi.
+  const tenCac = (cs: DonTienDoCum[]) => (td.cum.length === 1 ? "hàng của đơn"
+    : cs.length >= 3 ? `${cs.length} mặt hàng` : cs.map((c) => c.ten).join(" và "));
   const chuaCo = choXuat.filter((c) => c.ton_that <= 0);
   const biGiu = choXuat.filter((c) => c.ton_that > 0);
   const lenhCho = chuaCo.flatMap((c) => c.lenh.map((l) => l.ma)).filter((m, i, a) => a.indexOf(m) === i);
   const cauChuaXuatDuoc = [
-    chuaCo.length > 0 && `Kho chưa có ${tenCac(chuaCo)}.${lenhCho.length > 0
-      ? ` Kho nhận hàng từ ${lenhCho.join(" và ")} xong là ${xuat ? "xuất" : "giao"} được.` : ""}`,
+    chuaCo.length > 0 && `Kho chưa có ${tenCac(chuaCo)}${chuaCo.length >= 3 ? " của đơn này" : ""}.${
+      lenhCho.length === 0 ? "" : ` ${lenhCho.length >= 3 ? `${lenhCho.length} lệnh sản xuất nhập kho`
+        : `Kho nhận hàng từ ${lenhCho.join(" và ")}`} xong là ${xuat ? "xuất" : "giao"} được.`}`,
     biGiu.length > 0 && `${hoaDau(tenCac(biGiu))} có ở kho nhưng đã giữ hết cho ${
       biGiu.some((c) => (c.giu_don_khac ?? 0) > 0) ? "đơn khác của khách" : xuat ? "lần xuất đang chờ" : "yêu cầu đang chờ"}.`,
   ].filter(Boolean).join(" ");
   const motDv = td.cum.length === 1 && td.cum[0].don_vi ? ` ${td.cum[0].don_vi}` : "";
+  const dsPhieu = xuat ? td.phieu_giao ?? [] : [];
+  // Lần xuất thuộc phiếu thì bảng phiếu đã nói; bảng lần xuất chỉ còn lần kiểu cũ.
+  const lanXuat = xuat ? td.yeu_cau.filter((y) => y.phieu_giao_hang_id == null) : td.yeu_cau;
 
   const huyYc = () => {
     if (!token || !huy) return;
@@ -485,13 +504,17 @@ export function BuocGiaoHang({
     // Chỉ nói chuyện hàng giữ cho đơn khác khi chính nó làm giao được thấp hơn phần còn phải giao —
     // tồn dư đủ cho phần còn lại thì câu đó là nhiễu (13/10/2026).
     if (giu > 0 && c.giao_duoc < c.con_phai_giao) return `${so(giu)} trong ${so(ton)}${c.don_vi ? ` ${c.don_vi}` : ""} ở kho đang giữ cho đơn khác`;
-    if (c.giao_duoc > 0) return (c.ton_kho ?? []).map((r) => r.kho_ten).join(" và ");
+    if (c.giao_duoc > 0) {
+      const kho = c.ton_kho ?? [];
+      return kho.length >= 3 ? `${kho.length} kho` : kho.map((r) => r.kho_ten).join(" và ");
+    }
     if (c.con_phai_giao <= 0) return undefined;
     return c.co_lenh ? "kho chưa nhận hàng" : "kho không còn hàng";
   };
   const dv = (c: DonTienDoCum) => (c.don_vi ? ` ${c.don_vi}` : "");
-  const soYcMo = (c: DonTienDoCum) => td.yeu_cau.filter((y) => y.trang_thai === "cho_len_ke_hoach" || y.trang_thai === "dang_thuc_hien")
-    .filter((y) => y.dong.some((d) => c.order_line_ids.includes(d.order_line_id))).length;
+  const ycMo = (c: DonTienDoCum) => td.yeu_cau.filter((y) => y.trang_thai === "cho_len_ke_hoach" || y.trang_thai === "dang_thuc_hien")
+    .filter((y) => y.dong.some((d) => c.order_line_ids.includes(d.order_line_id)));
+  const nhanYcMo = (c: DonTienDoCum) => nhanDangMo(ycMo(c), xuat, xuat ? "lần xuất" : "yêu cầu");
 
   return (
     <>
@@ -503,7 +526,7 @@ export function BuocGiaoHang({
             { nhan: "Đã giao", so: `${so(c.da_giao)}${dv(c)}`, dien: c.khach_nhan_du ? "khách đã nhận đủ" : undefined,
               tone: c.khach_nhan_du ? "ok" : undefined },
             ...(c.dang_giu > 0 ? [{ nhan: xuat ? "Chờ kho xuất" : "Đang chờ giao", so: `${so(c.dang_giu)}${dv(c)}`,
-              dien: soYcMo(c) > 0 ? `${soYcMo(c)} ${xuat ? "lần xuất" : "yêu cầu"}` : undefined }] : []),
+              dien: ycMo(c).length > 0 ? nhanYcMo(c) : undefined }] : []),
             { nhan: "Còn phải giao", so: `${so(c.con_phai_giao)}${dv(c)}`, tong: true },
             { nhan: "Đang có ở kho", so: `${so(c.ton_that)}${dv(c)}` },
             { nhan: xuat ? "Xuất được ngay" : "Giao được ngay", so: `${so(c.giao_duoc)}${dv(c)}`, dien: lyDoGiaoDuoc(c) },
@@ -540,7 +563,10 @@ export function BuocGiaoHang({
 
       {(loi || cg.loi) && <div className="banner banner--error" role="alert" style={{ margin: "0 20px 8px" }}>{loi || cg.loi}</div>}
 
-      {td.yeu_cau.length > 0 && xuat && <BangLanXuat td={td} order={order} onIn={onIn}
+      {dsPhieu.length > 0 && <BangPhieuCuaDon td={td} ds={dsPhieu}
+        onMo={navigate && can("phieu_giao_hang", "read")
+          ? (id) => navigate("phieu-giao-hang", { openPhieuGiaoId: id }) : undefined} />}
+      {lanXuat.length > 0 && xuat && <BangLanXuat td={{ ...td, yeu_cau: lanXuat }} order={order} onIn={onIn}
         cachGiao={coCachGiao ? cg.ds ?? [] : null} />}
       {td.yeu_cau.length > 0 && !xuat && (
         <div className="dhb__the-bang">
@@ -621,21 +647,26 @@ export function BuocGiaoHang({
       )}
 
       {order.status === "ordered" && conPhai ? (
-        <ChanKhung chu={!canWrite ? (xuat ? "Chỉ xem: vai của bạn chưa được sửa đơn hàng bán."
+        <ChanKhung chu={!canWrite ? (xuat ? "Chỉ xem: vai của bạn chưa có ô Thao tác ở Phiếu giao hàng."
             : "Chỉ xem: vai của bạn chưa được bật ô Thao tác ở màn Giao hàng.")
           : tongGiaoDuoc > 0 ? `${xuat ? "Xuất" : "Giao"} được tối đa ${so(tongGiaoDuoc)}${motDv}.`
           : cauChuaXuatDuoc}>
-          {canWrite && (
-            <Button variant="accent" disabled={tongGiaoDuoc <= 0} onClick={() => setMo(true)}>
-              {xuat ? "Xuất hàng" : "Tạo yêu cầu giao hàng"}
+          {canWrite && (xuat ? (
+            // Phiếu nháp chưa giữ hàng nên lập trước khi kho có hàng cũng được; tồn kiểm lúc xác nhận.
+            navigate && <Button variant="accent" onClick={() => navigate("phieu-giao-hang", { lapTuDon: order.id })}>
+              Lập phiếu giao hàng
             </Button>
-          )}
+          ) : (
+            <Button variant="accent" disabled={tongGiaoDuoc <= 0} onClick={() => setMo(true)}>
+              Tạo yêu cầu giao hàng
+            </Button>
+          ))}
         </ChanKhung>
-      ) : td.yeu_cau.length === 0 ? (
-        <ChanKhung chu={xuat ? "Chưa xuất hàng lần nào." : "Chưa có yêu cầu giao hàng nào."} />
+      ) : td.yeu_cau.length === 0 && dsPhieu.length === 0 ? (
+        <ChanKhung chu={xuat ? "Chưa có phiếu giao hàng nào." : "Chưa có yêu cầu giao hàng nào."} />
       ) : null}
       {mo && (
-        <FormYeuCau order={order} td={td} navigate={navigate} xuat={xuat}
+        <FormYeuCau order={order} td={td} navigate={navigate}
           onXong={() => { setMo(false); taiLai(); }} onBo={() => setMo(false)} />
       )}
       {sua && (
@@ -643,6 +674,60 @@ export function BuocGiaoHang({
           onXong={() => { setSua(null); taiLai(); }} onBo={() => setSua(null)} />
       )}
     </>
+  );
+}
+
+/** Các phiếu giao hàng có hàng của đơn: mỗi phiếu đi số nào, đang ở bước nào; mã bấm mở phiếu. */
+function BangPhieuCuaDon({ td, ds, onMo }: {
+  td: DonTienDo;
+  ds: DonTienDoPhieu[];
+  onMo?: (id: number) => void;
+}) {
+  const nhieuHang = td.cum.length > 1;
+  const cumCua = (lineId: number) => td.cum.find((c) => c.order_line_ids.includes(lineId));
+  return (
+    <div className="dhb__the-bang">
+      <table className={`dhb__g dhb__g--lx${nhieuHang ? " dhb__g--lx-nhieu" : ""}`}>
+        <thead>
+          <tr>
+            <th>Phiếu giao hàng</th><th>Ngày giao</th>
+            {nhieuHang && <th className="dhb__lx-hang">Mặt hàng</th>}
+            <th className="dhb__text-right">Số lượng</th>
+            <th>Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ds.map((p) => {
+            const n = p.dong.length;
+            return p.dong.map((d, i) => {
+              const c = cumCua(d.order_line_id);
+              const dv = c?.don_vi ? ` ${c.don_vi}` : "";
+              return (
+                <tr key={`${p.id}-${d.order_line_id}`} className={i > 0 ? "dhb__g-tiep" : undefined}>
+                  {i === 0 && (
+                    <>
+                      <td rowSpan={n} className="dhb__g-hai dhb__lx-lan">
+                        {onMo ? <button type="button" className="dhb__td-link dhb__mono" onClick={() => onMo(p.id)}>{p.ma}</button>
+                          : <span className="dhb__mono">{p.ma}</span>}
+                      </td>
+                      <td rowSpan={n} className="dhb__mono">{fmtDate(p.ngay_giao)}</td>
+                    </>
+                  )}
+                  {nhieuHang && <td className="dhb__g-hai" data-vai-the="ten">{c?.ten ?? "Hàng"}</td>}
+                  <td className="dhb__text-right dhb__g-hai" data-nhan-the="Số lượng" data-vai-the="">
+                    <span className="dhb__mono">{`${so(d.so_luong)}${dv}`}</span>
+                    {d.so_giao != null && d.so_giao !== d.so_luong && <small>khách nhận {so(d.so_giao)}</small>}
+                  </td>
+                  {i === 0 && (
+                    <td rowSpan={n}><ChipTT mau={MAU_TT[p.trang_thai_hien]}>{NHAN_TT[p.trang_thai_hien]}</ChipTT></td>
+                  )}
+                </tr>
+              );
+            });
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -746,22 +831,16 @@ function BangLanXuat({ td, order, onIn, cachGiao }: {
  *  báo giá, báo giá chọn từ khách), đổi thì chọn trong sổ địa chỉ / người liên hệ của khách. Thiếu thì
  *  bổ sung ở hồ sơ khách hàng, một chỗ, mọi nơi khác tự lấy theo. */
 function FormYeuCau({
-  order, td, sua, onXong, onBo, navigate, xuat = false,
+  order, td, sua, onXong, onBo, navigate,
 }: {
   order: OrderDetail;
   td: DonTienDo;
   sua?: DonTienDoYeuCau;
-  /** Bản cài tắt giao hàng: lưu là gửi đề nghị xuất cho kho luôn (`api.giaoHang.xuatHang`). */
-  xuat?: boolean;
   onXong: () => void;
   onBo: () => void;
   navigate?: (id: string, params?: Record<string, unknown>) => void;
 }) {
   const { token } = useAuth();
-  // In Hà Phương (`giao_hang_hp`): Xuất hàng bắt chọn cách giao, gửi qua đường giao hàng HP.
-  const tatPh = useTat();
-  const hpGiao = xuat && !sua && !tatPh("giao_hang_hp");
-  const [cach, setCach] = useState<CachGiao>(CACH_GIAO_TRONG);
   const HOM_NAY = homNay();
   const nn = td.noi_nhan;
   const coTheoDon = Boolean(nn.dia_chi?.trim());
@@ -794,11 +873,12 @@ function FormYeuCau({
   const [soLuong, setSoLuong] = useState<Record<string, string>>(
     () => Object.fromEntries(coHang.map((c) => [c.khoa, String(c.giao_duoc)])),
   );
-  const [ghiChu, setGhiChu] = useState("");
   const [loi, setLoi] = useState<string | null>(null);
   const [dangGui, setDangGui] = useState(false);
   const ngayQuaKhu = ngay !== "" && ngay < HOM_NAY;
   const khongCoDiaChi = !coTheoDon && nn.so_dia_chi.length === 0;
+  // Người lập yêu cầu có thể không có quyền Khách hàng: nút mở màn Khách hàng chỉ hiện theo đúng quyền đó.
+  const moDuocKhach = useCan()("khach_hang", "read");
 
   const dong = coHang
     .map((c) => ({ c, qty: Number(soLuong[c.khoa] ?? 0) }))
@@ -822,8 +902,6 @@ function FormYeuCau({
     };
     const p: Promise<unknown> = sua
       ? api.giaoHang.updateRequest(token, sua.id, { ngay_can_giao: ngay, ...noiNhan })
-      : hpGiao ? giaoHangHpApi.xuatHang(token, { ...moi, ghi_chu: ghiChu.trim() || null, phuong_thuc: boCachGiao(cach) })
-      : xuat ? api.giaoHang.xuatHang(token, { ...moi, ghi_chu: ghiChu.trim() || null })
       : api.giaoHang.createRequest(token, moi);
     p.then(onXong)
       .catch((e: unknown) => setLoi(e instanceof Error ? e.message : "Không lưu được yêu cầu"))
@@ -838,15 +916,14 @@ function FormYeuCau({
     : vuot ? "Số lượng vượt phần giao được"
     : !ngay ? "Chọn ngày cần giao"
     : ngayQuaKhu ? "Ngày cần giao đã qua"
-    : hpGiao ? loiCachGiao(cach)
     : null;
   const tomTat = sua ? "Chỉ sửa ngày và nơi nhận — số lượng giữ như lúc lập"
-    : `${xuat ? "Xuất" : "Giao"} ${dong.length} sản phẩm`;
+    : `Giao ${dong.length} sản phẩm`;
 
   return (
     <DetailModal
-      kicker={xuat ? "Đơn hàng bán" : "Giao hàng"}
-      title={sua ? `Sửa yêu cầu ${sua.code}` : xuat ? "Xuất hàng" : "Tạo yêu cầu giao hàng"}
+      kicker="Giao hàng"
+      title={sua ? `Sửa yêu cầu ${sua.code}` : "Tạo yêu cầu giao hàng"}
       // Mã đơn và khách là hai mẩu riêng — khoảng cách tách, không nối bằng dấu chấm giữa.
       subtitle={<span className="dhb__yc-phude">
         {order.order_no && <span>{order.order_no}</span>}
@@ -859,7 +936,7 @@ function FormYeuCau({
           <span className={`dmodal__foot-note ${lyDoKhoa ? "is-warn" : ""}`}>{lyDoKhoa ?? tomTat}</span>
           <Button variant="ghost" onClick={onBo}>Bỏ</Button>
           <Button variant="accent" disabled={dangGui || lyDoKhoa !== null} onClick={gui}>
-            {sua ? "Lưu thay đổi" : xuat ? "Gửi kho xuất" : "Gửi yêu cầu"}
+            {sua ? "Lưu thay đổi" : "Gửi yêu cầu"}
           </Button>
         </>
       }
@@ -867,7 +944,7 @@ function FormYeuCau({
       <div className="pform">
         {!sua && (
           <section>
-            <h3 className="pform__section-title">{xuat ? "Hàng xuất đợt này" : "Hàng giao đợt này"}</h3>
+            <h3 className="pform__section-title">Hàng giao đợt này</h3>
             <div className="pform__items">
               {coHang.length === 0 && (
                 <div className="pform__item"><span className="pform__item-name">Kho chưa nhận hàng nào của đơn này.</span></div>
@@ -917,9 +994,9 @@ function FormYeuCau({
 
         {khongCoDiaChi ? (
           <div className="banner banner--error" role="alert" style={{ margin: 0 }}>
-            Khách <b>{order.customer_name ?? ""}</b> chưa có địa chỉ giao — thêm ở hồ sơ khách hàng rồi quay
-            lại chọn.{" "}
-            {navigate && (
+            Khách <b>{order.customer_name ?? ""}</b> chưa có địa chỉ giao — {moDuocKhach
+              ? "thêm ở hồ sơ khách hàng rồi quay lại chọn." : "nhờ Kinh doanh thêm ở hồ sơ khách hàng rồi quay lại chọn."}{" "}
+            {navigate && moDuocKhach && (
               <button type="button" className="dhb__td-link"
                 onClick={() => navigate("khach-hang", order.customer_id != null ? { openCustomerId: order.customer_id } : undefined)}>
                 Mở hồ sơ khách hàng ↗
@@ -964,16 +1041,6 @@ function FormYeuCau({
             <b>Lưu ý giao của đơn</b>
             <span>{luuY}</span>
           </div>
-        )}
-
-        {hpGiao && <ChonCachGiao value={cach} onChange={setCach} />}
-
-        {xuat && (
-          <label className="pform__field">
-            Ghi chú cho kho
-            <textarea className="input" rows={2} maxLength={1000} value={ghiChu}
-              onChange={(e) => setGhiChu(e.target.value)} />
-          </label>
         )}
 
         {loi && <div className="banner banner--error" role="alert" style={{ margin: 0 }}>{loi}</div>}

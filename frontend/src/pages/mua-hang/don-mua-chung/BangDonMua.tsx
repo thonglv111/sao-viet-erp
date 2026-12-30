@@ -7,12 +7,12 @@
 // Khuôn lưới `lds` (08/10/2026): cột do màn cha giữ (`useCotBang`), mỗi màn một khoá nhớ.
 import type { ReactNode } from "react";
 import type { MuaChoLenh, PurchaseRequestRow } from "../../../api/client";
-import { CuonLuoi, ngayVN, rongLuoi, soCotGhim, soVN } from "../../../components/LuoiDs";
+import { CuonLuoi, ngayVN, rongLuoi, soCotGhim, soVN, OXuong } from "../../../components/LuoiDs";
 import { PhanTrangDayDu } from "../../../components/PhanTrangDayDu";
-import { fmtDate, fmtDateTime } from "../../../utils/format";
+import { fmtDate, fmtDateTime, fmtDateTimePhut } from "../../../utils/format";
 import { OMuaCho } from "../mua-cho/OMuaCho";
 import { ChipNhan, DongRong, type CotBang, type CotMH } from "../luoi-mua-hang";
-import { ChamTT, TT_TIEN, nhanHangDon } from "../trang-thai-mua";
+import { ChamTT, TT_TIEN, nhanHangDon, coNguoiDuyet } from "../trang-thai-mua";
 import "../trang-thai-mua.css";
 
 /** Cột của lưới Đơn mua: Mã → Ngày → Nhà cung cấp → NV yêu cầu, NV mua hàng, NV duyệt → chứng từ nguồn → Mua cho → Tiền (tổng, cọc, nợ) → Hàng → Tiền (trả). */
@@ -186,7 +186,7 @@ export function BangDonMua({
                         case "ma":
                           return <td key={c.key}>{row.code}</td>;
                         case "ngay":
-                          return <td key={c.key} title={fmtDateTime(row.created_at)}>{ngayVN(row.created_at)}</td>;
+                          return <td key={c.key} title={fmtDateTime(row.created_at)}>{fmtDateTimePhut(row.created_at).split(" ").pop()}</td>;
                         case "can":
                           return (
                             <td key={c.key} title={row.needed_date ? fmtDate(row.needed_date) : undefined}>
@@ -195,32 +195,31 @@ export function BangDonMua({
                           );
                         case "ncc":
                           return (
-                            <td key={c.key} title={row.supplier_name ?? undefined}>
+                            <OXuong key={c.key} title={row.supplier_name ?? undefined}>
                               {row.supplier_name || <span className="lds-mu3">Chưa chọn</span>}
-                            </td>
+                            </OXuong>
                           );
                         case "nv_yc": {
                           // Đơn gom món của nhiều yêu cầu ⇒ có thể nhiều người: hiện người đầu, còn lại "+N".
                           const ten = [...new Set(row.sources.map((s) => s.requested_by_name).filter((t): t is string => !!t))];
                           return (
-                            <td key={c.key} title={ten.join(", ") || undefined}>
+                            <OXuong key={c.key} title={ten.join(", ") || undefined} kem={ten.length > 1 ? <span className="lds-tag">+{ten.length - 1}</span> : null}>
                               {ten[0] ?? ""}
-                              {ten.length > 1 && <span className="lds-mu3"> +{ten.length - 1}</span>}
-                            </td>
+                            </OXuong>
                           );
                         }
                         case "nguoi_lap":
                           return (
-                            <td key={c.key} title={row.created_by_name ?? undefined}>
+                            <OXuong key={c.key} title={row.created_by_name ?? undefined}>
                               {row.created_by_name || <span className="lds-mu3">Không rõ</span>}
-                            </td>
+                            </OXuong>
                           );
                         case "nguoi_duyet":
                           // Chưa duyệt thì để trống — trạng thái Hàng đã nói đơn đang ở bước nào.
                           return (
-                            <td key={c.key} title={row.approved_at ? fmtDateTime(row.approved_at) : undefined}>
-                              {row.approved_by_name ?? ""}
-                            </td>
+                            <OXuong key={c.key} title={coNguoiDuyet(row) ? [row.approved_by_name, row.approved_at ? fmtDateTimePhut(row.approved_at) : ""].filter(Boolean).join("\n") || undefined : undefined}>
+                              {coNguoiDuyet(row) ? row.approved_by_name : ""}
+                            </OXuong>
                           );
                         case "yc":
                           return (
@@ -258,7 +257,7 @@ export function BangDonMua({
                         case "tong":
                           return (
                             <td key={c.key} className="n">
-                              <span className={huy ? "mh-gach" : undefined}>{soVN(row.total_estimate)}</span>
+                              <span className={row.status === "cancelled" ? "mh-gach" : undefined}>{soVN(row.total_estimate)}</span>
                             </td>
                           );
                         case "coc":

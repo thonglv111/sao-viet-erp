@@ -20,6 +20,7 @@ from ..deps import CurrentUser, get_authorization_service, require_permission
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
 from ..models.stock_request import REQ_APPROVED, REQ_NHAP
 from ..models.user import User
+from ..phan_he import KCS, tat as tat_phan_he
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.document_sequence_repo import DocumentSequenceRepository
 from ..repositories.kho_gia_goc_repo import KhoGiaGocRepository
@@ -44,6 +45,7 @@ from ..schemas.stock import (
     StockRequestReject,
     StockRequestUpdate,
 )
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..services.delivery_notify import kho_huy_hang_giao
 from ..services.thuong_mai.luot_xuat import kho_huy_luot_xuat
 from ..services.kho_giay import (
@@ -156,6 +158,12 @@ def _ten_map(db: Session, reqs) -> dict[str, dict[int, str]]:
         # "Giao hàng" của phiếu do Giao hàng lập.
         "giao": NguonPhieuKhoRepository(db).giao_theo_chuyen(
             {getattr(r, "delivery_trip_id", None) for r in reqs}),
+        "giao_phieu": NguonPhieuKhoRepository(db).giao_theo_phieu(
+            {getattr(r, "phieu_giao_hang_id", None) for r in reqs}),
+        "nguoi_nhan": NguonPhieuKhoRepository(db).nguoi_nhan_theo_phieu(
+            {r.phieu_giao_hang_id for r in reqs if r.loai == "XUAT"}),
+        "giao_dong": NguonPhieuKhoRepository(db).don_theo_dong_phieu(
+            {getattr(ln, "phieu_giao_hang_dong_id", None) for r in reqs for ln in r.lines}),
         # Mặt hàng thành phẩm trên trang + id Kho thành phẩm: đề nghị có thành phẩm thì phiếu chỉ
         # lập ở kho đó (`kho_thanh_pham`) ⇒ `kho_bat_buoc_id`.
         "tp": hang_thanh_pham(db, {(ln.hang_loai, ln.hang_id) for r in reqs for ln in r.lines}),
@@ -352,15 +360,28 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
     dot = ten_map.get("dot", {}).get(getattr(req, "purchase_delivery_id", None))
     trip_id = getattr(req, "delivery_trip_id", None)
     giao = ten_map.get("giao", {}).get(trip_id) if trip_id else None
+    pgh_ma = None
+    if getattr(req, "phieu_giao_hang_id", None):
+        giao = ten_map.get("giao_phieu", {}).get(req.phieu_giao_hang_id)
+        if giao:
+            pgh_ma = giao[1]
+            # Phiếu gộp nhiều đơn nhưng một đề nghị (nhập trả) có thể chỉ của vài đơn: lấy theo dòng.
+            theo_dong = ten_map.get("giao_dong", {})
+            don = dict.fromkeys(theo_dong.get(ln.phieu_giao_hang_dong_id) for ln in req.lines)
+            giao = (giao[0], giao[1], [m for m in don if m], *giao[3:])
     # Cờ "được xuất vượt" do MỘT hàm ở máy chủ quyết; màn hình chỉ đọc.
     tp_set = ten_map.get("tp", set())
     for ln, ln_out in zip(req.lines, lines):
         ln_out.duoc_vuot = duoc_xuat_vuot(db, req, ln, thanh_pham=tp_set)
+        if getattr(ln, "phieu_giao_hang_dong_id", None):
+            ln_out.don_ban_ma = ten_map.get("giao_dong", {}).get(ln.phieu_giao_hang_dong_id)
     return StockRequestOut(
         id=req.id, ma=req.ma, loai=req.loai,
         duoc_xuat_vuot=any(x.duoc_vuot for x in lines),
         nguoi_tao_id=req.nguoi_tao_id,
         nguoi_tao_ten=ten_map["user"].get(req.nguoi_tao_id),
+        nguoi_giao_nhan=(ten_map.get("nguoi_nhan", {}).get(req.phieu_giao_hang_id)
+                         if req.loai == "XUAT" else None),
         bo_phan_id=req.bo_phan_id, bo_phan_ten=ten_map["dept"].get(req.bo_phan_id),
         kho_id=req.kho_id, kho_ten=ten_map["kho"].get(req.kho_id),
         ngay_can=req.ngay_can, uu_tien=req.uu_tien,
@@ -381,7 +402,9 @@ def _serialize(req, *, db: Session, can_view_stock: bool, can_view_cost: bool,
         delivery_trip_id=trip_id,
         giao_luot_ma=giao[0] if giao else None,
         giao_yeu_cau_ma=giao[1] if giao else None,
-        giao_don_ma=giao[2] if giao else None,
+        giao_don_mas=giao[2] if giao else [],
+        phieu_giao_hang_id=req.phieu_giao_hang_id if pgh_ma else None,
+        phieu_giao_hang_ma=pgh_ma,
         giao_khach_ten=giao[3] if giao else None,
         giao_xe_bien_so=giao[4] if giao else None,
         giao_tai_xe_ten=giao[5] if giao else None,
@@ -698,7 +721,9 @@ def loc_nguon(
     for n in NGUON_YEU_CAU:
         so = svc.requests.dem(nguon=[n], **nen)
         if so:
-            ra.append({"id": n, "ten": _NHAN_NGUON[n], "so": so})
+            # Bản cài bỏ KCS (In Hà Phương): thành phẩm do xưởng gửi; chữ "Xưởng" để khỏi lẫn với nguồn Lệnh sản xuất.
+            ten = "Xưởng" if n == "kcs" and tat_phan_he(KCS) else _NHAN_NGUON[n]
+            ra.append({"id": n, "ten": ten, "so": so})
     return ra
 
 
@@ -778,6 +803,7 @@ def create_request(
     except StockRequestError as e:
         raise _err(e) from None
     levels, on_hand = _levels(svc, req)
+    _ghi_yeu_cau_kho(db, user, "kho_yeu_cau_tao", req)
     return _serialize(req, db=db, can_view_stock=xem_ton_kho(db, authz, user, req.kho_id),
                       can_view_cost=authz.can(user, MODULE, "view_cost"),
                       levels=levels, on_hand=on_hand)
@@ -812,13 +838,19 @@ def update_request(
         req = svc.update(req, lines=lines, kho_to_bat_buoc=True, **data)
     except StockRequestError as e:
         raise _err(e) from None
+    _ghi_yeu_cau_kho(db, user, "kho_yeu_cau_sua", req)
     return _serialize(req, db=db, can_view_stock=xem_ton_kho(db, authz, user, req.kho_id),
                       can_view_cost=authz.can(user, MODULE, "view_cost"),
                       levels=None, on_hand=None)
 
 
+def _ghi_yeu_cau_kho(db: Session, user: User, action: str, req, them: str = "") -> None:
+    cau = f"Yêu cầu {req.ma}"
+    ghi_thao_tac(db, user, action, f"stock_request:{req.id}", f"{cau}. {them}" if them else cau, commit=True)
+
+
 def _act(svc: StockRequestService, request_id: int, user: User, authz: AuthorizationService,
-         db: Session, fn, *, bao_nguoi_tao: bool = False) -> StockRequestOut:
+         db: Session, fn, *, action: str, them: str = "", bao_nguoi_tao: bool = False) -> StockRequestOut:
     req = svc.requests.get_with_lines(request_id)
     if req is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy yêu cầu")
@@ -826,6 +858,7 @@ def _act(svc: StockRequestService, request_id: int, user: User, authz: Authoriza
         req = fn(req)
     except StockRequestError as e:
         raise _err(e) from None
+    _ghi_yeu_cau_kho(db, user, action, req, them)
     # Yêu cầu nhập thành phẩm từ KCS: màn KCS / hồ sơ lệnh đọc ngược yêu cầu này ⇒ đẩy ngay.
     phat_su_kien_kho(req, bao_nguoi_tao=bao_nguoi_tao)
     return _serialize(req, db=db, can_view_stock=xem_ton_kho(db, authz, user, req.kho_id),
@@ -836,7 +869,7 @@ def _act(svc: StockRequestService, request_id: int, user: User, authz: Authoriza
 @router.post("/{request_id}/trinh-duyet", response_model=StockRequestOut)
 def submit(request_id: int, svc: Service, db: Db, authz: Authz,
            user: Annotated[User, Depends(require_permission(MODULE, "request"))]):
-    return _act(svc, request_id, user, authz, db, svc.submit)
+    return _act(svc, request_id, user, authz, db, svc.submit, action="kho_yeu_cau_gui")
 
 
 # Yêu cầu BỎ BƯỚC DUYỆT (chủ 06/08/2026): tạo là 'approved' luôn (xem service.create). Không còn
@@ -851,7 +884,7 @@ def cancel(request_id: int, svc: Service, db: Db, authz: Authz,
     if req is not None and req.nguoi_tao_id != user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Chỉ người tạo mới hủy được yêu cầu")
-    ra = _act(svc, request_id, user, authz, db, svc.cancel)
+    ra = _act(svc, request_id, user, authz, db, svc.cancel, action="kho_yeu_cau_huy")
     kho_huy_luot_xuat(db, request_id)  # đơn thương mại (In Hà Phương)
     return ra
 
@@ -862,8 +895,8 @@ def cancel_kho(request_id: int, payload: StockRequestReject, svc: Service, db: D
     """Kho HỦY yêu cầu (quyết định KHÔNG lập phiếu) — kèm lý do; gate bằng `create` (quyền lập
     phiếu), KHÔNG cần là người tạo. Yêu cầu chuyển 'Đã hủy'; số đã cấp bởi phiếu đã ghi sổ (nếu
     có) vẫn giữ nguyên trong kho."""
-    ra = _act(svc, request_id, user, authz, db, lambda r: svc.cancel_by_kho(r, payload.ly_do),
-              bao_nguoi_tao=True)
+    ra = _act(svc, request_id, user, authz, db, lambda r: svc.cancel_by_kho(r, payload.ly_do, actor=user),
+              action="kho_yeu_cau_kho_huy", them=f"Lý do: {payload.ly_do}", bao_nguoi_tao=True)
     # Đề nghị xuất của chuyến giao: chuyến rời "Chờ kho xuất", Giao hàng được báo (#32).
     kho_huy_hang_giao(db, request_id, actor=user)
     kho_huy_luot_xuat(db, request_id)  # đơn thương mại (In Hà Phương)
@@ -875,13 +908,13 @@ def receive(request_id: int, svc: Service, db: Db, authz: Authz,
             user: Annotated[User, Depends(require_permission(MODULE, "create"))]):
     """Kho bấm 'Tiếp nhận'. Gate bằng `create` (= quyền lập phiếu) chứ không phải `approve`
     — kho KHÔNG duyệt, chỉ nhận việc (BRD §2.6 b8)."""
-    return _act(svc, request_id, user, authz, db, svc.mark_received)
+    return _act(svc, request_id, user, authz, db, svc.mark_received, action="kho_yeu_cau_tiep_nhan")
 
 
 @router.post("/{request_id}/chuan-bi", response_model=StockRequestOut)
 def prepare(request_id: int, svc: Service, db: Db, authz: Authz,
             user: Annotated[User, Depends(require_permission(MODULE, "create"))]):
-    return _act(svc, request_id, user, authz, db, svc.mark_preparing)
+    return _act(svc, request_id, user, authz, db, svc.mark_preparing, action="kho_yeu_cau_chuan_bi")
 
 
 @router.get("/goi-y/so-luong")

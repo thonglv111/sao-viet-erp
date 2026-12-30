@@ -154,7 +154,24 @@
 /* Bảng phiếu tăng ca — lưới kiểu bảng tính (08/10/2026), cùng dáng bảng đơn Nghỉ phép. */
 .tc-g td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-g td.tc-g__tt { overflow: visible; }
+/* Lý do dài: tối đa hai dòng rồi mới "…", rê chuột xem đủ. */
+.tc-g td.tc-g__lydo { white-space: normal; }
+.tc-g__2dong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .tc-g td.tc-g__tt .xh-nhan { display: inline-flex; margin-left: 6px; vertical-align: middle; }
 .tc-g__ghi-chu { margin-left: 10px; color: var(--ash-2); font-size: 12px; }
 .tc-g__nut { display: inline-flex; gap: 4px; justify-content: flex-end; }
 .tc-g td.c input { vertical-align: middle; }
+
+/* Điện thoại: thẻ phiếu để chữ thường, nút trên thẻ ghi rõ việc sẽ làm thay vì chỉ một dấu. */
+@media (max-width: 767px) {
+  :root:root table.tc-g[data-the][data-the] > tbody > tr > td[data-vai] { font-weight: var(--fw-regular); }
+  .tc-g__nut { flex-wrap: wrap; }
+  .tc-g__nut .rowact__tip-bubble { display: none; }
+}
+
+/* Hai chip (trạng thái, đang xin hủy) không đủ chỗ thì xuống dòng, không đè sang cột bên. */
+.lds-g td.tc-g__tt { white-space: normal; height: auto; }
+.lds-g td.tc-g__tt > * { margin: 1px 4px 1px 0; }
+
+/* Hộp Gửi phiếu tăng ca: nhãn ô chữ thường (dự án không dùng chữ đậm). */
+.tc-gui .ns-field__label, .tc-gui .ns-field__label .tc-muted { font-weight: 400; }

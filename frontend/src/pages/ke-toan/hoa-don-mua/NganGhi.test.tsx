@@ -1,5 +1,5 @@
 /** Ngăn ghi hóa đơn mua một màn: chọn nhà cung cấp là có bảng hàng tích sẵn. Ba số của thẻ tổng chỉ thành ô gõ
- *  khi bấm "Hóa đơn giấy ghi khác"; ô chưa sửa theo số máy cộng, xoá trắng thì về số máy, gõ 0 vẫn là 0, gõ khác
+ *  khi bấm "Hóa đơn giấy ghi khác"; ô chưa sửa theo số máy cộng, ô đã xoá trắng thì báo thiếu ngay tại ô và chưa ghi, gõ 0 vẫn là 0, gõ khác
  *  thì báo chênh và Lệch nhưng vẫn ghi được; mở sửa hóa đơn đang lệch thì ô gõ mở sẵn. */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -59,6 +59,18 @@ async function dienVaGhi(u: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("NganGhi hóa đơn mua", () => {
+  it("mở từ việc: chỉ tích dòng của đợt đó, khoá nhà cung cấp, bày dải việc và nút ở chân", async () => {
+    render(<NganGhi nccSan={NCC} dotSan={32} dauPhieu={<p>dải việc</p>} nutTra={<button type="button">Trả lại việc</button>}
+      onDong={() => {}} onDaGhi={() => {}} />);
+    expect(await screen.findByRole("checkbox", { name: nep })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: giayIn })).not.toBeChecked();
+    expect(screen.getByText("dải việc")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Trả lại việc" })).toBeInTheDocument();
+    // Khoá thì là chữ thường: không nút, không mũi tên mở danh sách.
+    expect(screen.queryByRole("button", { name: /Hồng Hà/ })).toBeNull();
+    expect(screen.getByText(NCC.name)).toBeInTheDocument();
+  });
+
   it("một màn: mọi dòng tích sẵn, đơn vị hiện tên, không dải bước, chưa gõ gì thì không Lệch", async () => {
     await mo(userEvent.setup());
     expect(screen.getByRole("checkbox", { name: giayIn })).toBeChecked();
@@ -117,13 +129,45 @@ describe("NganGhi hóa đơn mua", () => {
     expect(lech()).not.toBeInTheDocument();
   });
 
-  it("xoá trắng rồi rời ô thì về số máy; gõ 0 vẫn là 0 và gửi 0", async () => {
+  const THIEU = {
+    "Tiền trước thuế": "Nhập tiền trước thuế trên hóa đơn.",
+    "Tiền thuế GTGT": "Nhập tiền thuế trên hóa đơn, không có thì gõ 0.",
+    "Tổng thanh toán": "Nhập tổng thanh toán trên hóa đơn.",
+  } as const;
+
+  it.each(Object.entries(THIEU))("xoá trắng ô %s: ở nguyên ô trống, báo tại ô, bấm ghi hay Enter đều chưa gửi", async (ten, cau) => {
     const u = await mo(userEvent.setup());
     await moO(u);
-    await u.clear(o("Tiền thuế GTGT"));
-    expect(o("Tiền thuế GTGT")).toHaveValue("");
+    await u.clear(o(ten));
     await u.tab();
-    expect(o("Tiền thuế GTGT")).toHaveValue("1.050.000");
+    expect(o(ten)).toHaveValue("");
+    expect(o(ten)).toHaveAttribute("aria-invalid", "true");
+    expect(the().getByText(cau)).toBeInTheDocument();
+    await dienVaGhi(u);
+    await waitFor(() => expect(o(ten)).toHaveFocus());
+    await u.keyboard("{Enter}");
+    expect(goi.tao).not.toHaveBeenCalled();
+  });
+
+  it("xoá cả ba ô: ba câu báo, con trỏ về ô đầu; lấy theo số máy cộng thì ghi được", async () => {
+    const u = await mo(userEvent.setup());
+    await moO(u);
+    for (const ten of Object.keys(THIEU)) await u.clear(o(ten));
+    for (const cau of Object.values(THIEU)) expect(the().getByText(cau)).toBeInTheDocument();
+    await dienVaGhi(u);
+    await waitFor(() => expect(o("Tiền trước thuế")).toHaveFocus());
+    expect(goi.tao).not.toHaveBeenCalled();
+    await u.click(screen.getByRole("button", { name: "Lấy theo số máy cộng" }));
+    await u.click(screen.getByRole("button", { name: "Ghi hóa đơn mua" }));
+    await waitFor(() => expect(goi.tao).toHaveBeenCalled());
+    expect(goi.tao.mock.calls[0][1]).toMatchObject({
+      tien_truoc_thue_go: 10_500_000, tien_thue_go: 1_050_000, tong_go: 11_550_000,
+    });
+  });
+
+  it("gõ 0 vẫn là 0 và gửi 0", async () => {
+    const u = await mo(userEvent.setup());
+    await moO(u);
     await go(u, "Tiền thuế GTGT", "0");
     await u.tab();
     expect(o("Tiền thuế GTGT")).toHaveValue("0");
@@ -178,6 +222,17 @@ describe("NganGhi hóa đơn mua", () => {
     expect(screen.getByRole("checkbox", { name: nep })).not.toBeChecked();
     khongCoO();
     expect(lech()).not.toBeInTheDocument();
+  });
+
+  it("đang sửa mà xoá trắng một ô: báo tại ô, chưa lưu", async () => {
+    const u = userEvent.setup();
+    const hd = hoaDonMuaMau({ lines: [daGhi] as never, tong_go: 11_001_600, lech: true });
+    render(<NganGhi sua={hd} onDong={() => {}} onDaGhi={() => {}} />);
+    await screen.findByRole("checkbox", { name: giayIn });
+    await u.clear(o("Tổng thanh toán"));
+    await u.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(the().getByText("Nhập tổng thanh toán trên hóa đơn.")).toBeInTheDocument();
+    expect(goi.sua).not.toHaveBeenCalled();
   });
 
   it("sửa hóa đơn lệch: ô gõ mở sẵn với số đã lưu, lưu giữ nguyên số đó", async () => {

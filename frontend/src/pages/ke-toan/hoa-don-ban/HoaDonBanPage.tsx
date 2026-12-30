@@ -21,6 +21,8 @@ import type { NavigateFn } from "../../../components/AppShell";
 import { Button } from "../../../components/Button";
 import { ChonCot, LocNhanhTrangThai, OTim, useCauHinhLuoi, type MucLocNhanh } from "../../../components/LuoiDs";
 import type { KhachDaChon } from "../../../components/ChonKhachHang";
+import { DaiViec, NutTraViec, useViecTrenPhieu } from "../../../components/phan-viec/DaiViec";
+import { nhacHopThu } from "../../../lib/demHopThu";
 import { ThanhLoc } from "../../thanh-loc/ThanhLoc";
 import { GoiYPhim } from "../shared/BangPhieu";
 import { useKyKeToan } from "../shared/kyKeToan";
@@ -40,12 +42,16 @@ import "./hoa-don-ban.css";
 const PAGE_SIZE = 25;
 
 export function HoaDonBanPage({
+  navigate,
+  viecId = null,
   eventTick = 0,
   locDon = null,
   ghiKhach = null,
   moMa = null,
 }: {
   navigate?: NavigateFn;
+  /** Việc được giao đang làm: mở sẵn ngăn ghi cho đơn của việc. */
+  viecId?: number | null;
   eventTick?: number;
   /** Liên thông: lọc sẵn theo đơn này, kỳ Tất cả. */
   locDon?: { id: number; ma: string | null } | null;
@@ -54,7 +60,7 @@ export function HoaDonBanPage({
   /** Liên thông: mở ngăn chi tiết của hoá đơn có mã này. */
   moMa?: string | null;
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const can = useCan();
   const coGhi = can("hoa_don_ban", "create");
   const coSua = can("hoa_don_ban", "update");
@@ -79,7 +85,7 @@ export function HoaDonBanPage({
   const [loading, setLoading] = useState(true);
   const [loi, setLoi] = useState<string | null>(null);
   const [mo, setMo] = useState<HoaDonBan | null>(null);
-  const [moGhi, setMoGhi] = useState<{ khach: KhachDaChon | null } | null>(null);
+  const [moGhi, setMoGhi] = useState<{ khach: KhachDaChon | null; donViec?: number } | null>(null);
   const [moHangCho, setMoHangCho] = useState(false);
   const [hangCho, setHangCho] = useState<HoaDonBanHangCho[] | null>(null);
   const [loiHangCho, setLoiHangCho] = useState<string | null>(null);
@@ -185,6 +191,30 @@ export function HoaDonBanPage({
     setMoGhi({ khach: { id: k.customer_id, name: k.customer_name } });
   }, [ghiKhach, coGhi, hangCho]);
 
+  // Mở từ việc được giao: khách của đơn chọn sẵn, chỉ lượt của đơn đó được tích.
+  const viec = useViecTrenPhieu(token, MAN, viecId);
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec.du;
+  useEffect(() => {
+    if (!duViec || daLapViec.current === duViec.item.id) return;
+    const { item, actions, duong } = duViec;
+    const khachId = duong.source.customerId;
+    if (item.source.type !== "don_hang_ban" || item.status !== "assigned" || !actions.create || khachId == null) return;
+    daLapViec.current = item.id;
+    setMoGhi({ khach: { id: khachId, name: item.summary.party ?? "" }, donViec: item.source.id });
+  }, [duViec]);
+  const trongNgan = moGhi?.donViec != null;
+  const daiViec = <DaiViec viec={viec} toiId={user?.id ?? null} onMo={navigate} />;
+  const roiViec = () => {
+    setMoGhi(null);
+    viec.bo();
+    navigate?.("cong-viec");
+  };
+  const dongGhi = () => {
+    if (trongNgan) viec.bo();
+    setMoGhi(null);
+  };
+
   const luoi = useCauHinhLuoi(MAN);
   const cotHien = luoi.rongHien(luoi.xep(COT_HDB).filter((c) => !luoi.an.has(c.key)));
   const dieuKien = useMemo(() => dieuKienHDB(facets), [facets]);
@@ -229,6 +259,8 @@ export function HoaDonBanPage({
           )}
         </div>
       </header>
+
+      {!trongNgan && (viec.du || viec.loi) && daiViec}
 
       <section className="lds-loc">
         <LocNhanhTrangThai muc={muc} dang={loc.trang_thai ?? "tat_ca"}
@@ -308,8 +340,12 @@ export function HoaDonBanPage({
       {moGhi && (
         <NganGhi
           khachSan={moGhi.khach}
-          onDong={() => setMoGhi(null)}
+          donSan={moGhi.donViec}
+          dauPhieu={trongNgan ? daiViec : null}
+          nutTra={trongNgan && token ? <NutTraViec token={token} viec={viec} onXong={roiViec} /> : null}
+          onDong={dongGhi}
           onDaGhi={(hd) => {
+            if (trongNgan) nhacHopThu(); // dải trên đầu màn đọc lại: việc đã xong chưa
             setMoGhi(null);
             setMo(hd);
             load();

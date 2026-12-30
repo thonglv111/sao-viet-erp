@@ -88,6 +88,16 @@ class BaiGhep(Base):
     # Nguồn giấy của BÀI (mg 0447, spec 2026-10-24-chuan-bi-giay §8): cùng bốn giá trị `lsx.nguon_giay`,
     # chọn theo tồn trên giấy + khổ của bài; lệnh thành viên dựng khâu chuẩn bị theo nguồn này.
     nguon_giay: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # Khổ giấy đang lấy ở kho của bài (mg 0552): tờ = rộng × dài, cuộn = rộng cuộn với dài 0; NULL = chưa
+    # chọn (bài cũ, đọc theo khổ nguyên của lệnh thành viên). `tay` = người chọn, máy không tự đổi.
+    giay_kho_rong: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    giay_kho_dai: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    giay_kho_tay: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=sa_false(), default=False
+    )
+    # Công đoạn cuối còn chạy chung (spec 2026-12-23 mục 6.2 luật 6). NULL = tự động: chung tới hết
+    # bước đầu tiên đổi từ tờ sang con; chọn tách ngay sau In thì ghi mã công đoạn In.
+    tach_sau_cong_doan_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # → users.id
     created_at: Mapped[datetime] = mapped_column(
@@ -99,6 +109,8 @@ class BaiGhep(Base):
 
     # Để SQLAlchemy tự xoá thành viên khi xoá bài (đúng trên cả SQLite lẫn Postgres); `ondelete`
     # dưới FK là lớp chặn cuối ở DB. KHÔNG `passive_deletes` (SQLite dev mặc định tắt PRAGMA FK).
+    dinh_kems: Mapped[list["BaiGhepDinhKem"]] = relationship(
+        "BaiGhepDinhKem", cascade="all, delete-orphan", order_by="BaiGhepDinhKem.id")
     thanh_viens: Mapped[list["BaiGhepThanhVien"]] = relationship(
         "BaiGhepThanhVien",
         back_populates="bai_ghep",
@@ -138,3 +150,22 @@ class BaiGhepThanhVien(Base):
     buoc_in_step_key: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     bai_ghep: Mapped["BaiGhep"] = relationship("BaiGhep", back_populates="thanh_viens")
+
+
+class BaiGhepDinhKem(Base):
+    """Tệp đính kèm của MỘT bài ghép, trước hết là file bình thật do người bình bài làm.
+
+    Cùng luật tệp với `lsx_dinh_kem`; bytes nằm ở `san-xuat/bai-ghep/<bai_ghep_id>/…`."""
+
+    __tablename__ = "bai_ghep_dinh_kem"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bai_ghep_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("bai_ghep.id", ondelete="CASCADE"), index=True, nullable=False)
+    ten_tep: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    kich_thuoc: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Soft → users.id. Máy chủ chốt từ tài khoản đang đăng nhập.
+    nguoi_tai_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tai_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

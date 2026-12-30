@@ -175,7 +175,8 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}     # production: KHÔNG seed dữ liệu demo
       # Sao Việt Nhật không dùng giao hàng: đơn bán Xuất hàng thẳng sang kho (docs/prd-tat-phan-he-theo-ban-cai.md).
       # Tài sản & CCDC ẩn (01/12/2026, chủ dự án yêu cầu): thanh bên không hiện, API trả 403, bảng giữ nguyên.
-      PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
+      # KCS ẩn (23/12/2026, chủ dự án yêu cầu): thành phẩm sang kho bằng nút Gửi nhập kho ở bước cuối trong Việc của tổ.
+      PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san,kcs}
       # App điện thoại (06/12/2026): chỉ STAGING bật (deploy.yml đặt true khi nhánh dev), production false = ẩn.
       APP_DIEN_THOAI: ${APP_DIEN_THOAI:-false}
       # Chấm công ảnh khuôn mặt (08/12/2026): deploy.yml bật ở cả staging lẫn production; không đặt = tắt.
@@ -259,7 +260,7 @@ services:
       # Một vòng lặp duy nhất: giữ ít kết nối, phần còn lại của max_connections là của web.
       DB_POOL_SIZE: 2
       DB_MAX_OVERFLOW: 1
-      PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san}
+      PHAN_HE_TAT: ${PHAN_HE_TAT:-giao_hang,tai_san,kcs}
       KHUON_MAT: ${KHUON_MAT:-false}
       KHUON_MAT_NHAN_GIA: ${KHUON_MAT_NHAN_GIA:-false}
       MINIO_ENDPOINT: http://minio:9000

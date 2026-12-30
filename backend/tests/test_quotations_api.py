@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh
+from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh, giay_mau
 from app.db import SessionLocal
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuTinhGia
 
@@ -47,7 +47,7 @@ def _mk_ptg(*, products=(("Catalogue A4", 1000, 1_000_000),)) -> int:
         db.add(ptg)
         db.flush()
         for i, (ten, sl, von) in enumerate(products):
-            db.add(PhieuThanhPhan(
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
                 phieu_id=ptg.id, thu_tu=i, ten=ten, so_luong=sl, gia_von_tp=von,
                 loai_thanh_phan="to_roi",
             ))

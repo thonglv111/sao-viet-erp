@@ -4,12 +4,17 @@
 // Máy chủ vẫn quyết định: nút hiện theo `quyen` máy chủ trả, lý do chặn và trần ghi do máy chủ báo.
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, type SxWorkItemChiTiet } from "../../api/client";
-import type { BuocXuong } from "../../api/sanXuatXuong";
+import type { BuocXuong, InChungBuoc, NhapKhoBuoc } from "../../api/sanXuatXuong";
+import { useTat } from "../../auth/permissions";
 import { useAuth } from "../../auth/useAuth";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icons";
+import { chuKichThuoc } from "../../lib/loaiKhuon";
 import { num } from "../keHoachSxShared";
 import { nhanChangLenh } from "../lsxBuoc";
+import { CacLanGhi } from "./CacLanGhi";
 import { GhiSanLuongTaiCho } from "./HopGhiSanLuongXuong";
+import { GhiTungNguoi, type KhoNhap } from "./GhiTungNguoi";
 import { KcsCuaBuoc } from "./KcsCuaBuoc";
 import type { HanhDongXuong } from "./useHanhDongXuong";
 
@@ -54,11 +59,6 @@ export function buocMacDinh(buoc: BuocXuong[], quyen: { run_order?: boolean; con
   return dich?.cong_viec_id ?? null;
 }
 
-function ngayNgan(ymd: string | null | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd ?? "");
-  return m ? `${m[3]}/${m[2]}` : "—";
-}
-
 /** Chi tiết MỘT công đoạn (đã có sẵn ở `/api/san-xuat/work-items/{id}`): quyền, phiên bản, lần ghi, trần. */
 export function useCtBuoc(cvId: number | null, tick: number) {
   const { token } = useAuth();
@@ -81,6 +81,7 @@ export function ChuoiCongDoan({ buoc, chon, onChon }: {
   chon: number | null;
   onChon: (id: number) => void;
 }) {
+  const boKcs = useTat()("kcs");
   const ref = useRef<HTMLOListElement>(null);
   const [tran, setTran] = useState({ trai: false, phai: false });
   const doTran = useCallback(() => {
@@ -125,7 +126,7 @@ export function ChuoiCongDoan({ buoc, chon, onChon }: {
                 </span>
                 <span className="sxx-tram__ten">{b.ten}</span>
                 {chu && <span className="sxx-tram__tt">{chu}</span>}
-                {b.so_loi_chua_xem > 0 && <span className="sxx-tram__cham" title="Có lỗi KCS chưa xem" />}
+                {!boKcs && b.so_loi_chua_xem > 0 && <span className="sxx-tram__cham" title="Có lỗi KCS chưa xem" />}
               </button>
             </li>
           </Fragment>
@@ -135,20 +136,122 @@ export function ChuoiCongDoan({ buoc, chon, onChon }: {
   );
 }
 
-/** Phần của bước đang chọn: tên + tổ + mốc giờ và nút thao tác một hàng, dặn dò, số liệu, ô ghi sản lượng tại
- *  chỗ, các lần ghi, lỗi KCS. Mục trống không vẽ. */
-export function PhanCuaBuoc({ buoc, ct, tick, hd, donViTinhLenh, ngayGhi, onNgayGhi, onDaKetThuc }: {
+/** Một hàng ở bước cuối, thế chỗ khối KCS khi bản cài không dùng KCS: nút gửi ghi sẵn số máy chủ tính, rồi số đã
+ *  gửi và số kho đã nhận. Không có số nào thì không vẽ. `phu`: bước chưa xong, còn nút khác thì nút gửi chỉ là nút viền. */
+function HangNhapKho({ congViecId, nhapKho, donVi, duocGui, phu, hd }: {
+  congViecId: number;
+  nhapKho: NhapKhoBuoc;
+  donVi: string;
+  duocGui: boolean;
+  phu: boolean;
+  hd: HanhDongXuong;
+}) {
+  // Gửi xong mà số mới chưa về thì nút vẫn khoá, khỏi bấm lần hai theo số cũ.
+  const [daBam, setDaBam] = useState<NhapKhoBuoc | null>(null);
+  const hienNut = duocGui && nhapKho.con_gui > 0;
+  if (!hienNut && nhapKho.da_gui <= 0) return null;
+  const gui = async () => { if (await hd.guiNhapKho(congViecId)) setDaBam(nhapKho); };
+  return (
+    <div className="sxx-nk">
+      {hienNut && (
+        <button type="button" className={`sxx-nut${phu ? "" : " sxx-nut--toi"}`}
+          disabled={hd.busy || daBam === nhapKho} onClick={() => void gui()}>
+          <Icon name="warehouse" size={15} /><span>Gửi nhập kho {num(nhapKho.con_gui)} {donVi}</span>
+        </button>
+      )}
+      {nhapKho.da_gui > 0 && <span><span className="sxx-mu">Đã gửi kho</span>{num(nhapKho.da_gui)} {donVi}</span>}
+      {nhapKho.da_gui > 0 && <span><span className="sxx-mu">Kho đã nhận</span>{num(nhapKho.da_nhan)} {donVi}</span>}
+    </div>
+  );
+}
+
+/** Hàng Khuôn của bước, cùng luật với Việc của tổ (`thsx/ThsxCotPhai`) và đúng cổng máy chủ: "Đã nhận khuôn" cần
+ *  Điều hành, "Yêu cầu xuất khuôn" cần Xin vật tư, "Trả khuôn" cần Xin vật tư nếu khuôn lấy từ kho. */
+function HangKhuon({ cv, xong, dieuHanh, kho, hd }: {
+  cv: SxWorkItemChiTiet["cong_viec"];
+  xong: boolean;
+  dieuHanh: boolean;
+  kho: boolean;
+  hd: HanhDongXuong;
+}) {
+  const ds = cv.khuons ?? [];
+  if (ds.length === 0) return null;
+  const yc = cv.khuon_yeu_cau;
+  const choXuat = !cv.khuon_da_nhan && yc?.loai === "XUAT";
+  let nut: { chu: string; lam: (cvId: number) => Promise<boolean> } | null = null;
+  if (!cv.khuon_da_nhan && !choXuat) {
+    if (ds.some((k) => k.trong_kho)) {
+      if (kho) nut = { chu: "Yêu cầu xuất khuôn", lam: hd.yeuCauXuatKhuon };
+    } else if (dieuHanh) {
+      nut = { chu: ds.length > 1 ? "Đã nhận đủ khuôn" : "Đã nhận khuôn", lam: hd.nhanKhuon };
+    }
+  } else if (cv.khuon_da_nhan && !cv.khuon_da_tra && xong && (cv.khuon_tra_can_kho ? kho : dieuHanh)) {
+    nut = { chu: "Trả khuôn", lam: hd.traKhuon };
+  }
+  const tt = cv.khuon_da_tra ? "Đã trả" : cv.khuon_da_nhan ? "Đã nhận" : choXuat || nut ? null : "Chưa nhận";
+  return (
+    <div className="sxx-nk sxx-khuon">
+      <span className="sxx-mu">Khuôn</span>
+      {ds.map((k, i) => {
+        const kt = chuKichThuoc(k.dai_cm, k.rong_cm);
+        return (
+          <span key={k.id ?? k.ma ?? i} className="sxx-khuon__mot">
+            {k.ma && <span>{k.ma}</span>}
+            {k.ten && <span>{k.ten}</span>}
+            {kt && <span className="sxx-khuon__phu">{kt}</span>}
+            {k.dang_o && <span className="sxx-khuon__phu">Đang ở {k.dang_o}</span>}
+          </span>
+        );
+      })}
+      {tt && <span className={cv.khuon_da_nhan ? "sxx-khuon__co" : "sxx-khuon__chua"}>{tt}</span>}
+      {yc && <span className="sxx-khuon__phu">{yc.loai === "XUAT" ? "Chờ kho xuất theo yêu cầu" : "Chờ kho nhập lại theo yêu cầu"} {yc.ma}</span>}
+      {nut && (
+        <button type="button" className="sxx-nut" disabled={hd.busy} onClick={() => void nut.lam(cv.id)}>
+          <span>{nut.chu}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Dòng báo ngay trên ô ghi: bước này chạy chung với lệnh khác trong một bài ghép, số ghi là của cả bài. */
+function KhoiInChung({ c, dv }: { c: InChungBuoc; dv: string }) {
+  const con = c.ke_hoach != null ? Math.max(0, c.ke_hoach - c.da_ghi) : null;
+  return (
+    <div className="sxx-chung" role="note">
+      <p className="sxx-chung__tieu"><Icon name="info" size={14} />Bài ghép {c.bai_ghep_ma}</p>
+      {c.cung_lenh.length > 0 && <p>Làm chung với {c.cung_lenh.join(" và ")}</p>}
+      <p>Ghi ở lệnh nào cũng được, chỉ ghi một lần.</p>
+      <p>
+        Cả bài đã ghi {num(c.da_ghi)} {dv}
+        {con != null ? `. Còn lại theo kế hoạch của bài ${num(con)} ${dv}.` : "."}
+      </p>
+    </div>
+  );
+}
+
+/** Phần của bước đang chọn: tên + tổ + mốc giờ và nút thao tác một hàng, dặn dò, khuôn, số liệu, ô ghi sản lượng tại
+ *  chỗ, các lần ghi, lỗi KCS (hoặc hàng Gửi nhập kho khi không dùng KCS). Mục trống không vẽ. */
+export function PhanCuaBuoc({ buoc, ct, tick, hd, duocGhi, donViTinhLenh, ngayGhi, onNgayGhi, onDaKetThuc, khoNhap }: {
   buoc: BuocXuong;
   ct: SxWorkItemChiTiet | null;
   tick: number;
   hd: HanhDongXuong;
+  /** Quyền Ghi sản lượng của người đang xem, đọc ở lệnh: bước đã Kết thúc vẫn gửi kho được. */
+  duocGhi?: boolean;
   donViTinhLenh: string | null;
   /** Ngày làm của lần ghi trước trong phiên: nhập liền nhiều tờ cùng ngày khỏi chọn lại. */
   ngayGhi: string | undefined;
   onNgayGhi: (ngay: string) => void;
   /** Kết thúc xong: trang chọn sang bước cần làm tiếp. */
   onDaKetThuc: () => void;
+  /** Số đang gõ dở của dải ghi từng người, theo công đoạn. */
+  khoNhap?: KhoNhap;
 }) {
+  const tat = useTat();
+  const boKcs = tat("kcs");
+  const tungNguoi = !tat("san_luong_tung_nguoi");
+  const [hoiKetThuc, setHoiKetThuc] = useState<number | null>(null);
   const q = (ct?.quyen ?? {}) as Record<string, boolean | undefined>;
   const luuY = buoc.luu_y.filter((m) => m.noi_dung);
   const lan = ct?.san_luong.batches ?? [];
@@ -176,16 +279,34 @@ export function PhanCuaBuoc({ buoc, ct, tick, hd, donViTinhLenh, ngayGhi, onNgay
   const hienBatDau = !!ct && !!q.run_order && !xong && !dangChay;
   // Ghi được khi đã bắt đầu (máy chủ chặn bước chưa bắt đầu); bước xong không ghi thêm.
   const hienGhi = !!ct && !!q.confirm_output && (dangChay || tamDung);
-  const khoaBatDau = hd.busy || (!tamDung && !!chan);
-  const lyBatDau = hienBatDau && !tamDung && chan ? chan : null;
+  // Khuôn đứng sau vật tư và hàng chưa nhận; máy chủ chặn cả khi Tiếp tục nên không bỏ qua lúc tạm dừng.
+  const chuaKhuon = (ct?.cong_viec.khuons?.length ?? 0) > 0 && !ct?.cong_viec.khuon_da_nhan;
+  // Khuôn còn trong kho mà người đang xem không xin xuất được thì phải nói nhờ ai, không bỏ lửng.
+  const nhoXuat = !q.warehouse && ct?.cong_viec.khuon_yeu_cau?.loai !== "XUAT"
+    && !!ct?.cong_viec.khuons?.some((k) => k.trong_kho);
+  const lyDoKhuon = nhoXuat ? "Chưa nhận khuôn. Nhờ người có quyền Xin vật tư bấm Yêu cầu xuất khuôn." : "Chưa nhận khuôn";
+  const lyDoChan = (!tamDung && chan) || (chuaKhuon ? lyDoKhuon : null);
+  const khoaBatDau = hd.busy || !!lyDoChan;
+  const lyBatDau = hienBatDau ? lyDoChan : null;
   const choQuanDoc = !!ct && !!q.confirm_output && !q.run_order && chuaBatDau;
 
   const batDau = () => { if (ct) void hd.batDau(buoc.cong_viec_id, ct.version, tamDung); };
+  // Kết thúc rồi không mở lại được nên hỏi lại trước (27/12/2026). Không thêm điều kiện chặn.
   const ketThuc = async () => {
+    setHoiKetThuc(null);
     if (!ct) return;
     if (await hd.ketThuc(buoc.cong_viec_id, ct.version)) onDaKetThuc();
   };
 
+  const daGhi = buoc.in_chung ? buoc.in_chung.da_ghi : buoc.da_lam;
+  const hopKetThuc = (
+    <ConfirmDialog open={hoiKetThuc === buoc.cong_viec_id} title={`Kết thúc ${buoc.ten}?`} confirmLabel="Kết thúc" busy={hd.busy}
+      onConfirm={() => void ketThuc()} onCancel={() => setHoiKetThuc(null)}>
+      <p>{daGhi ? `${buoc.in_chung ? "Cả bài đã ghi" : "Đã ghi"} ${num(daGhi)} ${nhanChangLenh(buoc.don_vi, donViTinhLenh)}.` : "Chưa ghi sản lượng."}
+        <br />
+        Kết thúc rồi thì không mở lại được.</p>
+    </ConfirmDialog>
+  );
   const vao = nhanChangLenh(buoc.don_vi_vao ?? buoc.don_vi, donViTinhLenh);
   const ra = nhanChangLenh(buoc.don_vi, donViTinhLenh);
   const k = kieuThe(buoc);
@@ -196,10 +317,98 @@ export function PhanCuaBuoc({ buoc, ct, tick, hd, donViTinhLenh, ngayGhi, onNgay
   if (k === "xong" || k === "dang") so.push({ nhan: "Đã làm", so: buoc.da_lam, dv: ra });
   if (buoc.hong > 0) so.push({ nhan: "Hỏng", so: buoc.hong, dv: ra, hong: true });
 
+  // Bản ghi từng người (17/12/2026, vẽ lại gọn): tuyến ở trên đã nói tên bước nên không lặp lại. Đang ghi thì chỉ có
+  // chỗ gõ, các lần ghi và nút Kết thúc; tổ, số đã nhận, giờ bắt đầu hiện ở các trạng thái còn lại.
+  if (tungNguoi) {
+    const nhan = so[0]?.nhan.endsWith("nhận") ? so[0] : null;
+    const thongTin = (nhan || buoc.to || bd || kt) ? (
+      <dl className="sxx-gn__tt">
+        {buoc.to && <div><dt>Tổ</dt><dd>{buoc.to}</dd></div>}
+        {nhan && <div><dt>{nhan.nhan}</dt><dd>{num(nhan.so)} {nhan.dv}</dd></div>}
+        {bd && <div><dt>Bắt đầu</dt><dd>{bd}</dd></div>}
+        {kt && <div><dt>Kết thúc</dt><dd>{kt}</dd></div>}
+      </dl>
+    ) : null;
+    // Đang gõ thì nút phụ (nền trắng), còn lại là nút chính của trạng thái.
+    const toi = hienGhi ? "" : " sxx-nut--toi";
+    const nut = (hienBatDau || hienKetThuc || choQuanDoc) ? (
+      <div className="sxx-gn__kt">
+        {lyBatDau && <p className="sxx-ly" role="status"><Icon name="lock" size={13} />{lyBatDau}</p>}
+        {choQuanDoc && <p className="sxx-ly">Chờ quản đốc bấm Bắt đầu rồi mới ghi sản lượng được.</p>}
+        {hienBatDau && (
+          <button type="button" className={`sxx-nut${toi}`} disabled={khoaBatDau} onClick={batDau}
+            aria-label={`${tamDung ? "Tiếp tục" : "Bắt đầu"} ${buoc.ten}`}>
+            {!hienGhi && <Icon name="play" size={15} />}<span>{tamDung ? "Tiếp tục" : "Bắt đầu"}</span>
+          </button>
+        )}
+        {hienKetThuc && (
+          <button type="button" className={`sxx-nut${toi}`} disabled={hd.busy} onClick={() => setHoiKetThuc(buoc.cong_viec_id)}
+            aria-label={`Kết thúc ${buoc.ten}`}>
+            <span>Kết thúc</span>
+          </button>
+        )}
+      </div>
+    ) : null;
+    const nhapKho = boKcs && buoc.nhap_kho ? (
+      <HangNhapKho key={`nk-${buoc.cong_viec_id}`} congViecId={buoc.cong_viec_id} nhapKho={buoc.nhap_kho} donVi={ra}
+        duocGui={!!duocGhi} phu={buoc.trang_thai !== "completed"} hd={hd} />
+    ) : null;
+    const lanGhi = lan.length > 0 ? (
+      <CacLanGhi
+        key={`lan-${buoc.cong_viec_id}`} lan={lan} rong={boKcs} congViecId={buoc.cong_viec_id}
+        donVi={ct?.cong_viec.don_vi_ra ?? ct?.cong_viec.don_vi_vao ?? null} donViTinhLenh={donViTinhLenh}
+        conGhi={ct?.tran_ghi?.con_ghi_duoc ?? null} duocSua={!!duocGhi} tungNguoi hd={hd}>
+        {nhapKho}
+      </CacLanGhi>
+    ) : null;
+    return (
+      <div className="sxx-gn">
+        {hopKetThuc}
+        <h3 className="sxx-an">{buoc.ten}</h3>
+        {luuY.map((m) => (
+          <p key={m.loai} className="sxx-luuy">
+            <Icon name="info" size={14} />
+            <span className="sxx-mu">{m.loai}</span>
+            <span className="sxx-luuy__nd">{m.noi_dung}</span>
+            {m.nguoi && <span className="sxx-luuy__ng">{m.nguoi}{m.luc ? ` lúc ${mocNgayGio(m.luc) ?? m.luc}` : ""}</span>}
+          </p>
+        ))}
+        {ct && <HangKhuon cv={ct.cong_viec} xong={xong} dieuHanh={!!q.run_order} kho={!!q.warehouse} hd={hd} />}
+        {buoc.in_chung && <KhoiInChung c={buoc.in_chung} dv={ra} />}
+        {hienGhi && ct ? (
+          <div className="sxx-gn__khung">
+            {nut}
+            <GhiTungNguoi
+              key={buoc.cong_viec_id}
+              congViecId={buoc.cong_viec_id}
+              donVi={ct.cong_viec.don_vi_ra ?? ct.cong_viec.don_vi_vao ?? null} donViTinhLenh={donViTinhLenh}
+              conGhi={ct.tran_ghi?.con_ghi_duoc ?? null}
+              chung={buoc.in_chung ? { daGhi: buoc.in_chung.da_ghi, keHoach: buoc.in_chung.ke_hoach } : null} ngayMacDinh={ngayGhi} hd={hd} onDaGhi={onNgayGhi}
+              khoNhap={khoNhap}
+            />
+            {lanGhi}
+          </div>
+        ) : lanGhi ? (
+          <div className="sxx-gn__khung sxx-gn__khung--xem">{thongTin}{nut}{lanGhi}</div>
+        ) : (
+          <div className="sxx-gn__mot">{thongTin}{nut}</div>
+        )}
+        {!lanGhi && nhapKho}
+        {!boKcs && (
+          <KcsCuaBuoc
+            congViecId={buoc.cong_viec_id} kcsTick={tick} donViTinh={donViTinhLenh}
+            onXem={q.xem_loi_kcs ? (ids) => void hd.daXemLoi(ids) : undefined}
+          />
+        )}
+      </div>
+    );
+  }
+
   // Một hàng đầu gói tên bước, số liệu và nút (nút không nhắc lại tên bước, tên đã đứng đầu hàng); dưới là dải ghi sản lượng; cuối là các lần ghi và KCS, màn rộng
   // thì hai cột cạnh nhau để không bỏ trống nửa phải.
   return (
     <div className="sxx-pb">
+      {hopKetThuc}
       <div className="sxx-pb__dau">
         <div className="sxx-pb__ten">
           <h3>{buoc.ten}</h3>
@@ -227,7 +436,7 @@ export function PhanCuaBuoc({ buoc, ct, tick, hd, donViTinhLenh, ngayGhi, onNgay
               </button>
             )}
             {hienKetThuc && (
-              <button type="button" className={`sxx-nut${hienGhi ? "" : " sxx-nut--toi"}`} disabled={hd.busy} onClick={() => void ketThuc()}
+              <button type="button" className={`sxx-nut${hienGhi ? "" : " sxx-nut--toi"}`} disabled={hd.busy} onClick={() => setHoiKetThuc(buoc.cong_viec_id)}
                 aria-label={`Kết thúc ${buoc.ten}`}>
                 <Icon name="badgeCheck" size={15} /><span>Kết thúc</span>
               </button>
@@ -245,35 +454,40 @@ export function PhanCuaBuoc({ buoc, ct, tick, hd, donViTinhLenh, ngayGhi, onNgay
         </p>
       ))}
 
+      {ct && <HangKhuon cv={ct.cong_viec} xong={xong} dieuHanh={!!q.run_order} kho={!!q.warehouse} hd={hd} />}
+
+      {buoc.in_chung && <KhoiInChung c={buoc.in_chung} dv={ra} />}
+
       {hienGhi && ct && (
         <GhiSanLuongTaiCho
           key={buoc.cong_viec_id}
           congViecId={buoc.cong_viec_id}
           donVi={ct.cong_viec.don_vi_ra ?? ct.cong_viec.don_vi_vao ?? null} donViTinhLenh={donViTinhLenh}
-          conGhi={ct.tran_ghi?.con_ghi_duoc ?? null} ngayMacDinh={ngayGhi} hd={hd} onDaGhi={onNgayGhi}
+          conGhi={ct.tran_ghi?.con_ghi_duoc ?? null}
+          chung={buoc.in_chung ? { daGhi: buoc.in_chung.da_ghi, keHoach: buoc.in_chung.ke_hoach } : null} ngayMacDinh={ngayGhi} hd={hd} onDaGhi={onNgayGhi}
         />
       )}
       {choQuanDoc && <p className="sxx-pb__ghi">Chờ quản đốc bấm Bắt đầu rồi mới ghi sản lượng được.</p>}
 
+      {boKcs && buoc.nhap_kho && (
+        <HangNhapKho key={`nk-${buoc.cong_viec_id}`} congViecId={buoc.cong_viec_id} nhapKho={buoc.nhap_kho} donVi={ra}
+          duocGui={!!duocGhi} phu={buoc.trang_thai !== "completed"} hd={hd} />
+      )}
+
       <div className="sxx-pb__than">
         {lan.length > 0 && (
-          <div className="sxx-lan">
-            <h4>Các lần ghi</h4>
-            {lan.map((b) => (
-              <div key={b.id} className="sxx-lan__dong">
-                <span className="sxx-lan__ngay">{ngayNgan(b.ngay_lam ?? b.bat_dau)}</span>
-                <span><span className="sxx-mu">Tốt</span>{num(b.tot)}</span>
-                <span>{b.hong > 0 ? <><span className="sxx-mu">Hỏng</span><span className="sxx-do">{num(b.hong)}</span></> : null}</span>
-                <span className="sxx-lan__gc">{b.ghi_chu ?? ""}</span>
-                <span className="sxx-lan__ng">{b.nguoi_nhap ?? ""}</span>
-              </div>
-            ))}
-          </div>
+          <CacLanGhi
+            key={buoc.cong_viec_id} lan={lan} rong={boKcs} congViecId={buoc.cong_viec_id}
+            donVi={ct?.cong_viec.don_vi_ra ?? ct?.cong_viec.don_vi_vao ?? null} donViTinhLenh={donViTinhLenh}
+            conGhi={ct?.tran_ghi?.con_ghi_duoc ?? null} duocSua={!!duocGhi} tungNguoi={false} hd={hd}
+          />
         )}
-        <KcsCuaBuoc
-          congViecId={buoc.cong_viec_id} kcsTick={tick} donViTinh={donViTinhLenh}
-          onXem={q.xem_loi_kcs ? (ids) => void hd.daXemLoi(ids) : undefined}
-        />
+        {!boKcs && (
+          <KcsCuaBuoc
+            congViecId={buoc.cong_viec_id} kcsTick={tick} donViTinh={donViTinhLenh}
+            onXem={q.xem_loi_kcs ? (ids) => void hd.daXemLoi(ids) : undefined}
+          />
+        )}
       </div>
     </div>
   );

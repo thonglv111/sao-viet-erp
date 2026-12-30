@@ -16,7 +16,9 @@ from ..models.leave import (
     LeaveType,
 )
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
-from .loc_don_nhan_su import LocDon, dem_theo_trang_thai, dk_ky, dk_nguoi, lua_chon_nguoi_duyet, lua_chon_nhan_vien, lua_chon_phong
+from ..models.yeu_cau_huy import LOAI_NGHI_PHEP
+from .nap_truoc import cat, co_san
+from .loc_don_nhan_su import LocDon, loc_trang_thai, dk_ky, dk_nguoi, lua_chon_nguoi_duyet, lua_chon_nhan_vien, lua_chon_phong
 from .org_scope import dept_subtree_ids
 
 COT_MOC = {"tao": (LeaveRequest.created_at, False)}
@@ -59,21 +61,31 @@ class LeaveRepository:
 
     # --- leave_requests -----------------------------------------------------
 
-    def create_request(self, **fields) -> LeaveRequest:
+    def create_request(self, *, commit: bool = True, **fields) -> LeaveRequest:
         r = LeaveRequest(**fields)
         self.db.add(r)
-        self.db.commit()
-        self.db.refresh(r)
+        if commit:
+            self.db.commit()
+            self.db.refresh(r)
+        else:
+            self.db.flush()
         return r
+
+    def khoa_don(self, request_id: int) -> LeaveRequest | None:
+        """`SELECT ... FOR UPDATE`: đơn gốc sắp bị sửa khi đồng ý hủy."""
+        return self.db.get(LeaveRequest, request_id, with_for_update=True, populate_existing=True)
 
     def get_request(self, request_id: int) -> LeaveRequest | None:
         return self.db.get(LeaveRequest, request_id)
 
-    def update_request(self, r: LeaveRequest, **fields) -> LeaveRequest:
+    def update_request(self, r: LeaveRequest, *, commit: bool = True, **fields) -> LeaveRequest:
         for key, value in fields.items():
             setattr(r, key, value)
-        self.db.commit()
-        self.db.refresh(r)
+        if commit:
+            self.db.commit()
+            self.db.refresh(r)
+        else:
+            self.db.flush()
         return r
 
     def list_all(self, *, status: str | None = None, limit: int = 200) -> list[LeaveRequest]:
@@ -127,9 +139,7 @@ class LeaveRepository:
              offset: int) -> tuple[list[LeaveRequest], int, dict]:
         M = LeaveRequest
         dk = self._dk_loc(cond, loc)
-        dem = dem_theo_trang_thai(self.db, M, dk)
-        if status is not None:
-            dk.append(M.status == status)
+        dk, dem = loc_trang_thai(self.db, M, dk, status, LOAI_NGHI_PHEP)
         base = select(M).join(Employee, M.employee_id == Employee.id).where(*dk)
         total = int(self.db.execute(select(func.count()).select_from(base.subquery())).scalar_one())
         rows = list(self.db.execute(
@@ -232,6 +242,14 @@ class LeaveRepository:
             ).scalars()
         )
 
+    def nap_don_da_duyet(self, ids: list[int], *, tu: date) -> None:
+        """Đơn đã duyệt còn phủ từ `tu` của cả lô, trong `nap_truoc.chi_doc`."""
+        theo: dict[int, list[LeaveRequest]] = {i: [] for i in ids}
+        for d in self.approved_for_employees(set(ids), tu=tu):
+            theo[d.employee_id].append(d)
+        for i, ds in theo.items():
+            cat(self.db, ("nghi_duyet", i), ds)
+
     def approved_for_employees(
         self, employee_ids: set[int], *, tu: date, den: date | None = None
     ) -> list[LeaveRequest]:
@@ -239,6 +257,10 @@ class LeaveRepository:
         xuất đọc để hiện "nghỉ phép" ở ô chọn người và chặn giao việc/hỗ trợ đúng ngày nghỉ."""
         if not employee_ids:
             return []
+        san = [co_san(self.db, ("nghi_duyet", i)) for i in employee_ids]
+        if all(x is not None for x in san):
+            return sorted((d for ds in san for d in ds if d.end_date >= tu and (den is None or d.start_date <= den)),
+                          key=lambda d: (d.employee_id, d.start_date))
         stmt = select(LeaveRequest).where(
             LeaveRequest.employee_id.in_(employee_ids),
             LeaveRequest.status == STATUS_APPROVED,

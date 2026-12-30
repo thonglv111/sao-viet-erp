@@ -18,6 +18,17 @@ from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
 from . import kiem_version
 
 
+def co_buoc_truoc(repo: ThueGiaCongRepository, cv) -> bool:
+    """Công việc đầu của việc có tổ bước trước phải giao hàng sang không."""
+    if cv is None:
+        return False
+    if cv.lsx_cong_doan_id:
+        return repo.co_buoc_truoc(cv.lsx_cong_doan_id)
+    if cv.bai_ghep_cong_doan_id:
+        return not repo.bai_ghep_buoc_dau(cv.bai_ghep_cong_doan_id)
+    return False
+
+
 def _cap_ke_tiep_bai_ghep(db: Session, buoc_chungs: list) -> set[tuple[int, int]]:
     """Cặp (bước chung x, bước chung y) LIỀN NHAU ở MỌI lệnh thành viên — bước lệnh x phủ có cạnh
     DAG sang bước lệnh y phủ (routing không khai cạnh ⇒ so `thu_tu` liền kề). Chỉ một lệnh có bước
@@ -109,7 +120,7 @@ def _tao_viec(db: Session, audit: AuditLogRepository, *, dai: list, cv_by_step: 
         cv.department_id = None
         cv.may_id = None
     audit.create(actor_user_id=uid, action="tgc_viec_sinh", target=f"tgc_viec:{viec.id}",
-                 detail=f"Phát hành: việc {viec.ten_viec} vào Hàng chờ", commit=False)
+                 detail=f"Phát hành: việc {viec.ten_viec} vào màn Thuê gia công", commit=False)
     return viec
 
 
@@ -166,8 +177,8 @@ def sinh_khi_phat_hanh(db: Session, *, lsx_ids: set[int], bai_ghep_ids: set[int]
 
 def _chan_da_dat(viec: TgcViec, ma_don: str, cvs: list) -> ValueError:
     ten = cvs[0].ten_cong_doan if cvs else viec.ten_viec
-    return ValueError(f"Bước “{ten}” đang nằm trong đơn {ma_don} — huỷ dòng đơn trước rồi phát "
-                      "hành lại.")
+    return ValueError(f"Bước “{ten}” đã đặt nhà gia công ({ma_don}) — huỷ đặt ở màn Thuê gia công "
+                      "trước rồi phát hành lại.")
 
 
 def _dong_bo_mot(db: Session, audit: AuditLogRepository, tgc: ThueGiaCongRepository,
@@ -222,7 +233,7 @@ def _dong_bo_mot(db: Session, audit: AuditLogRepository, tgc: ThueGiaCongReposit
     _tra_ve_xuong(mo_coi, cd_by_step)
     db.flush()
     for v in bo:
-        _xoa_viec(db, audit, v, uid, "Phát hành cập nhật — routing đổi, gom lại việc.")
+        _xoa_viec(db, audit, v, uid, "Phát hành cập nhật — công đoạn đổi, gom lại việc.")
 
 
 def dong_bo_khi_cap_nhat(db: Session, *, lsx_ids: set[int], bai_ghep_ids: set[int] | None = None,
@@ -256,8 +267,8 @@ def chan_thu_hoi(db: Session, *, goi_id: int) -> str | None:
     da_dat = tgc.dong_song_cua_viec([v.id for v in viecs])
     for v in viecs:
         if v.id in da_dat:
-            return (f"Việc “{v.ten_viec}” đang nằm trong đơn gia công {da_dat[v.id]} — huỷ dòng "
-                    "đơn trước rồi thu hồi.")
+            return (f"Việc “{v.ten_viec}” đã đặt nhà gia công ({da_dat[v.id]}) — huỷ đặt ở màn Thuê "
+                    "gia công trước rồi thu hồi.")
     return None
 
 
@@ -294,7 +305,7 @@ def tach_theo_buoc(db: Session, *, user, viec_id: int, expected_version: int | N
         raise ValueError("Việc trọn gói không tách theo bước được.")
     da_dat = tgc.dong_song_cua_viec([viec.id])
     if viec.id in da_dat:
-        raise ValueError(f"Việc đã nằm trong đơn {da_dat[viec.id]} — huỷ dòng đơn trước rồi tách.")
+        raise ValueError(f"Việc đã đặt nhà gia công ({da_dat[viec.id]}) — huỷ đặt trước rồi tách.")
     cvs = tgc.cong_viec_cua_viec(viec.id)
     buoc: list[str] = []
     theo: dict[str, list] = {}

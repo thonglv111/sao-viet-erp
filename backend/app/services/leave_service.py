@@ -29,6 +29,9 @@ from ..models.yeu_cau_huy import (
     TT_RUT_LAI,
 )
 from .bien_che import ly_do_ngoai_bien_che
+from .duyet.dang_ky import LoiDuyet
+from .duyet.loai import _don_nhan_su as don_duyet
+from .duyet.loai import huy_nghi_phep, nghi_phep  # noqa: F401 — nạp là đăng ký loại với bộ máy duyệt
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.leave_repo import LeaveRepository
@@ -119,6 +122,14 @@ class LeaveService:
         # YeuCauHuyRepository | None — xin hủy đơn ĐÃ DUYỆT (23/09/2026). None (unit test dựng tối
         # giản) ⇒ không có đường xin hủy, đường hủy thẳng vẫn siết như dưới.
         self._yc = yeu_cau_huy
+
+    def _may(self, ham, *a, **kw) -> None:
+        """Gọi bộ máy duyệt; lỗi của nó đổi sang lỗi của màn đơn nghỉ. Không commit."""
+        try:
+            ham(self.leaves.db, *a, **kw)
+        except LoiDuyet as e:
+            self.leaves.db.rollback()
+            raise (LeaveForbidden if e.http == 403 else LeaveValidationError)(e.message) from None
 
     def _chan_phep_co_luong_khoan(self, emp, lt) -> None:
         """GỠ 20/10/2026 — người khối Sản xuất / Giao hàng ĐƯỢC dùng nghỉ phép có lương (chủ chọn cách
@@ -274,10 +285,11 @@ class LeaveService:
                 )
 
         r = self.leaves.create_request(
-            employee_id=emp.id, leave_type_id=leave_type_id, start_date=start_date,
+            commit=False, employee_id=emp.id, leave_type_id=leave_type_id, start_date=start_date,
             end_date=end_date, days=days, reason=_clean(reason), status=STATUS_PENDING,
             created_by=actor.id,
         )
+        self._may(don_duyet.gui, "nghi_phep", r.id, actor=actor)
         self.audit.create(actor_user_id=actor.id, action="create_leave_request",
                           target=f"leave_request:{r.id}",
                           detail=f"{emp.code} {lt.name} {start_date}→{end_date} ({days}n)")
@@ -423,45 +435,23 @@ class LeaveService:
                 "ngày đó ra."
             )
 
-    def _decide(self, *, actor, request_id, new_status, note, scope: str) -> LeaveRequest:
+    def _decide(self, *, actor, request_id, duyet: bool, note, scope: str) -> LeaveRequest:
         r = self.leaves.get_request(request_id)
         if r is None:
             raise LeaveNotFound("Không tìm thấy đơn nghỉ.")
-        self._guard_scope(r.employee_id, scope=scope, actor=actor)
-        # Không TỰ duyệt đơn của mình khi phạm vi chỉ là tổ (07/09/2026): tổ trưởng cũng là NV
-        # trong tổ mình. Phạm vi toàn công ty (HCNS/GĐ) là cấp duyệt cuối nên vẫn được.
-        if scope != SCOPE_ALL:
-            me = self.employees.get_by_user_id(actor.id)
-            if me is not None and me.id == r.employee_id:
-                raise LeaveForbidden("Không tự duyệt đơn nghỉ của chính mình — nhờ cấp trên duyệt.")
-        if r.status != STATUS_PENDING:
-            raise LeaveValidationError("Chỉ duyệt/từ chối được đơn đang chờ.")
-        # TỪ CHỐI thì không chặn: đơn chờ vốn không tính vào bảng công, từ chối nó chẳng đổi số nào.
-        # DUYỆT mới đổi — đó là lúc ngày nghỉ thành công (có lương hoặc không lương).
-        if new_status == STATUS_APPROVED:
-            emp = self.employees.get_by_id(r.employee_id)
-            if emp is not None:
-                self._chan_ngoai_bien_che(emp, r.start_date, r.end_date)
-                self._chan_da_cham_cong(emp, r)
-            self._chan_neu_ky_cong_da_chot(r, "duyệt đơn nghỉ")
-        self.leaves.update_request(
-            r, status=new_status, decided_by=actor.id,
-            decided_at=datetime.now(timezone.utc), decision_note=_clean(note),
-        )
-        self.audit.create(actor_user_id=actor.id, action=f"leave_{new_status}",
-                          target=f"leave_request:{r.id}", detail=f"→ {new_status}")
+        self._may(don_duyet.quyet, "nghi_phep", r.id, actor=actor, duyet=duyet, y_kien=_clean(note),
+                  con_cho=r.status == STATUS_PENDING, employee_id=r.employee_id, scope=scope)
+        self.leaves.db.commit()
         return r
 
     def approve(self, *, actor, request_id, scope: str, note=None) -> LeaveRequest:
-        return self._decide(actor=actor, request_id=request_id, new_status=STATUS_APPROVED,
-                            note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=True, note=note, scope=scope)
 
     def reject(self, *, actor, request_id, scope: str, note=None) -> LeaveRequest:
         note = _clean(note)
         if not note:
             raise LeaveValidationError("Cần nhập lý do từ chối.")
-        return self._decide(actor=actor, request_id=request_id, new_status=STATUS_REJECTED,
-                            note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=False, note=note, scope=scope)
 
     def bulk_approve(self, *, actor, ids: list[int], scope: str) -> dict:
         """Duyệt hàng loạt: bỏ qua (skip) đơn không-chờ HOẶC ngoài phạm vi, thay vì vỡ cả mẻ.
@@ -486,8 +476,7 @@ class LeaveService:
         done, skipped = [], []
         for i in ids:
             try:
-                self._decide(actor=actor, request_id=i, new_status=STATUS_REJECTED, note=note,
-                             scope=scope)
+                self._decide(actor=actor, request_id=i, duyet=False, note=note, scope=scope)
                 done.append(i)
             except LeaveError:
                 skipped.append(i)
@@ -526,7 +515,7 @@ class LeaveService:
         """Hủy THẲNG. Đơn đang chờ: người đứng tên / người tạo tự hủy, hoặc người duyệt hủy hộ.
         Đơn ĐÃ DUYỆT: chỉ người có quyền duyệt (trong phạm vi), và phải ghi lý do — người lao động
         đi đường XIN hủy (`xin_huy`)."""
-        r = self.leaves.get_request(request_id)
+        r = self.leaves.khoa_don(request_id)
         if r is None:
             raise LeaveNotFound("Không tìm thấy đơn nghỉ.")
         quan_ly = self._quan_ly_duoc(r, actor, is_hr=is_hr, scope=scope)
@@ -548,17 +537,20 @@ class LeaveService:
                 raise LeaveValidationError("Hủy đơn đã duyệt phải ghi lý do để người lao động biết.")
             # Hủy một đơn ĐÃ DUYỆT của tháng đã chốt = GỠ công đã đóng băng ⇒ hai màn lệch nhau.
             self._chan_neu_ky_cong_da_chot(r, "hủy đơn nghỉ đã duyệt")
-        self.leaves.update_request(r, status=STATUS_CANCELLED)
+        self.leaves.update_request(r, commit=False, status=STATUS_CANCELLED)
+        if not da_duyet:
+            self._may(don_duyet.dong, "nghi_phep", r.id, "Đơn đã hủy.")
         if da_duyet and self._yc is not None:
             # Lý do hủy thẳng có chỗ lưu + người lao động đọc được. Yêu cầu xin hủy đang chờ (nếu có)
             # coi như được đồng ý bằng chính lần hủy này.
             cho = self._yc.get_cho(LOAI_NGHI_PHEP, r.id)
             bay_gio = datetime.now(timezone.utc)
             if cho is not None:
-                self._yc.update(cho, trang_thai=TT_DONG_Y, decided_by=actor.id, decided_at=bay_gio,
-                                ly_do_quyet=ly_do)
+                self._yc.update(cho, commit=False, trang_thai=TT_DONG_Y, decided_by=actor.id,
+                                decided_at=bay_gio, ly_do_quyet=ly_do)
+                self._may(don_duyet.dong, "huy_nghi_phep", cho.id, "Đơn đã được hủy thẳng.")
             else:
-                self._yc.create(loai=LOAI_NGHI_PHEP, request_id=r.id, employee_id=r.employee_id,
+                self._yc.create(commit=False, loai=LOAI_NGHI_PHEP, request_id=r.id, employee_id=r.employee_id,
                                 ly_do=ly_do, trang_thai=TT_DONG_Y, truc_tiep=True,
                                 created_by=actor.id, decided_by=actor.id, decided_at=bay_gio,
                                 ly_do_quyet=ly_do)
@@ -608,13 +600,16 @@ class LeaveService:
             if loi:
                 raise LeaveValidationError(loi)
         dang_do = huy_tu > r.start_date
-        yc = yc_repo.create(loai=LOAI_NGHI_PHEP, request_id=r.id, employee_id=r.employee_id,
+        yc = yc_repo.create(commit=False, loai=LOAI_NGHI_PHEP, request_id=r.id, employee_id=r.employee_id,
                             ly_do=ly_do, trang_thai=TT_CHO,
                             huy_tu_ngay=huy_tu if dang_do else None, created_by=actor.id)
         self.audit.create(actor_user_id=actor.id, action="leave_cancel_requested",
-                          target=f"leave_request:{r.id}",
+                          target=f"leave_request:{r.id}", commit=False,
                           detail=(f"xin hủy từ {huy_tu:%d/%m/%Y}" if dang_do else "xin hủy cả đơn")
                           + f" — {ly_do}")
+        self._may(don_duyet.gui, "huy_nghi_phep", yc.id, actor=actor)
+        self.leaves.db.commit()
+        self.audit.bao_co_dong_moi()
         return r, yc
 
     def rut_lai_xin_huy(self, *, actor, yc_id):
@@ -627,7 +622,8 @@ class LeaveService:
             raise LeaveForbidden("Bạn chỉ rút lại được yêu cầu của mình.")
         if yc.trang_thai != TT_CHO:
             raise LeaveValidationError("Yêu cầu này đã được xử lý, không rút lại được.")
-        yc_repo.update(yc, trang_thai=TT_RUT_LAI, decided_at=datetime.now(timezone.utc))
+        yc_repo.update(yc, commit=False, trang_thai=TT_RUT_LAI, decided_at=datetime.now(timezone.utc))
+        self._may(don_duyet.dong, "huy_nghi_phep", yc.id, "Người xin đã rút lại.")
         self.audit.create(actor_user_id=actor.id, action="leave_cancel_request_withdrawn",
                           target=f"leave_request:{yc.request_id}", detail="rút lại yêu cầu hủy")
         return self.leaves.get_request(yc.request_id), yc
@@ -642,50 +638,13 @@ class LeaveService:
         r = self.leaves.get_request(yc.request_id)
         if r is None:
             raise LeaveNotFound("Không tìm thấy đơn nghỉ.")
-        self._guard_scope(r.employee_id, scope=scope, actor=actor)
-        if scope != SCOPE_ALL:
-            me = self.employees.get_by_user_id(actor.id)
-            if me is not None and me.id == r.employee_id:
-                raise LeaveForbidden("Không tự duyệt yêu cầu hủy đơn của chính mình — nhờ cấp trên.")
-        if yc.trang_thai != TT_CHO:
-            raise LeaveValidationError("Yêu cầu hủy này đã được xử lý.")
         ghi_chu = _clean(ghi_chu)
-        bay_gio = datetime.now(timezone.utc)
-        if not dong_y:
-            if not ghi_chu:
-                raise LeaveValidationError("Giữ nguyên đơn phải ghi lý do để người lao động biết.")
-            yc_repo.update(yc, trang_thai=TT_GIU_NGUYEN, decided_by=actor.id, decided_at=bay_gio,
-                           ly_do_quyet=ghi_chu)
-            self.audit.create(actor_user_id=actor.id, action="leave_cancel_request_rejected",
-                              target=f"leave_request:{r.id}", detail=f"giữ nguyên đơn — {ghi_chu}")
-            return r, yc
-        if r.status != STATUS_APPROVED:
-            raise LeaveValidationError("Đơn không còn ở trạng thái đã duyệt — không cần hủy nữa.")
-        huy_tu = yc.huy_tu_ngay
-        giu_den = (huy_tu - timedelta(days=1)) if huy_tu is not None and huy_tu > r.start_date else None
-        # Phần giữ lại rơi hết vào ngày nghỉ (vd nghỉ từ T7, xin hủy từ T2) thì chẳng còn ngày phép
-        # nào để giữ ⇒ hủy cả đơn cho sạch, đừng để lại một đơn "nghỉ" toàn ngày không đi làm.
-        if giu_den is not None and self._wd(r.start_date, giu_den) == 0:
-            giu_den = None
-        if self._attendance is not None:
-            loi = ly_do_ky_cong_da_chot(self._attendance, huy_tu if giu_den else r.start_date,
-                                        r.end_date, viec="đồng ý hủy đơn nghỉ")
-            if loi:
-                raise LeaveValidationError(loi)
-        if giu_den is not None:
-            den_cu = r.end_date
-            self.leaves.update_request(r, end_date=giu_den, days=(giu_den - r.start_date).days + 1)
-            yc_repo.update(yc, trang_thai=TT_DONG_Y, decided_by=actor.id, decided_at=bay_gio,
-                           ly_do_quyet=ghi_chu, den_ngay_cu=den_cu)
-            viec = f"rút ngắn đơn còn {r.start_date:%d/%m}–{giu_den:%d/%m/%Y} (gốc tới {den_cu:%d/%m/%Y})"
-        else:
-            self.leaves.update_request(r, status=STATUS_CANCELLED)
-            yc_repo.update(yc, trang_thai=TT_DONG_Y, decided_by=actor.id, decided_at=bay_gio,
-                           ly_do_quyet=ghi_chu)
-            viec = "hủy cả đơn"
-        self.audit.create(actor_user_id=actor.id, action="leave_cancel_request_approved",
-                          target=f"leave_request:{r.id}",
-                          detail=viec + (f" — {ghi_chu}" if ghi_chu else ""))
+        if not dong_y and not ghi_chu and yc.trang_thai == TT_CHO:
+            raise LeaveValidationError("Giữ nguyên đơn phải ghi lý do để người lao động biết.")
+        self._may(don_duyet.quyet, "huy_nghi_phep", yc.id, actor=actor, duyet=dong_y, y_kien=ghi_chu,
+                  con_cho=yc.trang_thai == TT_CHO, employee_id=r.employee_id, scope=scope,
+                  het_cho="Yêu cầu hủy này đã được xử lý.")
+        self.leaves.db.commit()
         return r, yc
 
     def xin_huy_cho_duyet(self, *, scope: str, actor) -> list:

@@ -355,3 +355,35 @@ describe("LenhSanXuatPage · danh sách tra cứu", () => {
     expect(await screen.findByText("Tab «Đã giao đủ» hiện không có lệnh nào.")).toBeInTheDocument();
   });
 });
+
+describe("LenhSanXuatPage · số đơn trong hồ sơ lệnh", () => {
+  const moHoSoCoDon = (xemDon: boolean) => {
+    HOSO_BY_ID[88] = {
+      ...HOSO_77,
+      thong_tin: { ...HOSO_77.thong_tin, id: 88, ma: "LSX26-0088", order_id: 17, order_no: "DH017" },
+    };
+    stubApi();
+    const caps = buildCapabilities(xemDon
+      ? [{ module_key: "don_hang_ban", scope: "all", can_read: true } as ModuleCapability]
+      : []);
+    render(
+      <AuthContext.Provider value={AUTH}>
+        <PermissionsProvider caps={caps}>
+          <LenhSanXuatPage openHoSoId={88} navigate={vi.fn()} />
+        </PermissionsProvider>
+      </AuthContext.Provider>,
+    );
+  };
+
+  it("không có quyền xem đơn thì số đơn chỉ là chữ", async () => {
+    moHoSoCoDon(false);
+    await screen.findByText("LSX26-0088");
+    expect(screen.getByText(/Đơn DH017/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Đơn DH017/ })).toBeNull();
+  });
+
+  it("có quyền xem đơn thì bấm được", async () => {
+    moHoSoCoDon(true);
+    expect(await screen.findByRole("button", { name: /Đơn DH017/ })).toBeInTheDocument();
+  });
+});

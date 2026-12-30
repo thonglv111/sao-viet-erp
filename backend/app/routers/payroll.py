@@ -34,7 +34,8 @@ from ..models.user import User
 from ..models.role import SCOPE_ALL
 from ..doi_tuong_nhan import MAN_NHAN_SU
 from ..realtime import hub
-from ..services.thong_bao_man import bao
+from ..services.tin_don_nhan_su import ma_tin_cho
+from ..services.thong_bao_man import bao_nguoi_giu_viec
 from ._tra_json import tra_json
 from ..services.payroll_component_service import (
     ComponentError,
@@ -410,39 +411,10 @@ def _bao_khoan_doi() -> None:
 
 
 def _cham_tam_ung_moi(employees: EmployeeRepository, outs, actor_id: int) -> None:
-    """Chấm đỏ Lương cho người DUYỆT theo phòng của người đứng tên (một dòng mỗi phòng)."""
-    theo_phong: dict[int | None, list] = {}
-    for o in outs:
-        theo_phong.setdefault(o.department_id, []).append(o)
-    for phong, ds in theo_phong.items():
-        bao(employees.db, kenh="luong", loai="tam_ung_moi", actor_id=actor_id, quyen="approve",
-            phong_id=phong, ma=str(ds[0].id) if len(ds) == 1 else None)
-
-
-def _notify_advance_decisions(advs, employees: EmployeeRepository, decision: str,
-                              actor_id: int | None = None) -> None:
-    """Như `_notify_advance_decision` cho NHIỀU phiếu — nạp hồ sơ MỘT lần (sau commit, hồ sơ trong
-    phiên đã hết hạn: tra từng người là 1000 câu SELECT khi duyệt 1000 phiếu)."""
-    nv = employees.map_by_ids({a.employee_id for a in advs})
-    nhan: list[int] = []
-    for a in advs:
-        emp = nv.get(a.employee_id)
-        if emp is not None and emp.user_id is not None:
-            nhan.append(emp.user_id)
-            hub.publish(emp.user_id, {"type": "advance_decision", "decision": decision,
-                                      "code": emp.full_name})
-    bao(employees.db, kenh="luong", loai="tam_ung_quyet_dinh", actor_id=actor_id, nguoi_nhan=nhan)
-
-
-def _notify_advance_decision(a, employees: EmployeeRepository, decision: str,
-                             actor_id: int | None = None) -> None:
-    """Kế toán duyệt/từ chối → đẩy tới ĐÚNG nhân viên đề nghị (nếu tài khoản đã gắn hồ sơ)."""
-    emp = employees.get_by_id(a.employee_id)
-    if emp is not None and emp.user_id is not None:
-        hub.publish(emp.user_id, {"type": "advance_decision", "decision": decision,
-                                  "code": emp.full_name})
-        bao(employees.db, kenh="luong", loai="tam_ung_quyet_dinh", actor_id=actor_id,
-            nguoi_nhan=emp.user_id, ma=str(a.id))
+    """Chấm đỏ Lương cho người đang giữ việc duyệt các đề nghị vừa lập (mỗi người một dòng)."""
+    bao_nguoi_giu_viec(employees.db, kenh="luong", o_mo_man="approve", loai_tin="tam_ung_moi",
+                       loai_duyet="tam_ung", ban_ghi_ids=[o.id for o in outs], actor_id=actor_id,
+                       ma=lambda ids: ma_tin_cho(employees.db, "tam_ung", ids))
 
 
 # --- cấu hình: params + quy tắc ---------------------------------------------
@@ -782,14 +754,25 @@ def list_advances(svc: Service, employees: Employees, departments: Departments, 
         items=_adv_out(trang, employees, departments, pc),
         total=len(loc), page=page, size=size, dem_theo_tab=kq["dem_theo_tab"],
         to_loc=kq["to_loc"], ids_tab=kq["ids_tab"], ids_loc=[a.id for a in loc],
+        ids_cho_toi=svc.phieu_cho_toi([a.id for a in advs], user),
         tong_da_duyet=sum(float(a.amount or 0) for a in advs
                           if a.status in ("approved", "paid")))
+
+
+def _chan_lap_ho(authz: AuthorizationService, user: User, employees, ids: list[int]) -> None:
+    """Lập tạm ứng đứng tên người khác đòi ô "Quản lý tạm ứng"; tự xin cho mình thì ô Thao tác là đủ."""
+    if authz.can(user, MODULE, "approve"):
+        return
+    minh = employees.get_by_user_id(user.id)
+    if minh is None or any(i != minh.id for i in ids):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Lập tạm ứng hộ người khác cần ô Quản lý tạm ứng.")
 
 
 @router.post("/advances", response_model=AdvanceOut, status_code=status.HTTP_201_CREATED)
 def create_advance(body: AdvanceIn, svc: Service, employees: Employees, departments: Departments,
                    authz: Authz,
                    user: Annotated[User, Depends(require_permission(MODULE, "create"))]) -> AdvanceOut:
+    _chan_lap_ho(authz, user, employees, [body.employee_id])
     try:
         a = svc.create_advance(employee_id=body.employee_id, actor=user, period_year=body.period_year,
                                scope=_emp_scope_for(authz, user),
@@ -812,6 +795,8 @@ def ung_vien_tam_ung(svc: Service, authz: Authz, departments: Departments,
                      advance_date: date = Query(...),
                      kind: str = Query(default="tam_ung", pattern="^(tam_ung|luong_dot_1)$"),
                      ) -> UngVienTamUngListOut:
+    if not authz.can(user, MODULE, "approve"):  # danh sách này chỉ để lập hộ
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Lập tạm ứng hộ người khác cần ô Quản lý tạm ứng.")
     try:
         out = UngVienTamUngListOut(**svc.ung_vien_tam_ung(
             period_year=year, period_month=month, advance_date=advance_date, kind=kind,
@@ -829,6 +814,7 @@ def create_advances_bulk(body: AdvanceBulkIn, svc: Service, employees: Employees
                          departments: Departments, authz: Authz,
                          user: Annotated[User, Depends(require_permission(MODULE, "create"))]
                          ) -> AdvancesOut:
+    _chan_lap_ho(authz, user, employees, [i.employee_id for i in body.items])
     try:
         rows = svc.create_advances_bulk(
             actor=user, scope=_emp_scope_for(authz, user), period_year=body.period_year,
@@ -864,46 +850,41 @@ def export_advances_xlsx(svc: Service, authz: Authz,
                           f"ck-luong-ung-{year}-{month:02d}.xlsx")
 
 
+# Ba đường quyết không đòi ô duyệt: ai được quyết do luồng duyệt chọn, service chặn người không giữ việc.
 @router.post("/advances/bulk-decision", response_model=AdvancesOut)
 def decide_advances_bulk(body: AdvanceBulkDecisionIn, svc: Service, employees: Employees,
                          departments: Departments, authz: Authz,
-                         user: Annotated[User, Depends(require_permission(MODULE, "approve"))]
+                         user: Annotated[User, Depends(get_current_user)]
                          ) -> AdvancesOut:
     try:
         rows = svc.decide_advances_bulk(advance_ids=body.ids, actor=user, approve=body.approve,
                                         note=body.note, scope=_emp_scope_for(authz, user))
     except PayrollError as exc:
         _raise(exc)
-    # Mỗi người nhận ĐÚNG thông báo của phiếu mình (real-time), như duyệt lẻ.
-    _notify_advance_decisions(rows, employees, "approved" if body.approve else "rejected",
-                              user.id)
-    _notify_advance_pending()
     return AdvancesOut(items=_adv_out(rows, employees, departments))
 
 
 @router.post("/advances/{advance_id}/approve", response_model=AdvanceOut)
 def approve_advance(advance_id: int, body: AdvanceDecisionIn, svc: Service, employees: Employees,
                     departments: Departments, authz: Authz,
-                    user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> AdvanceOut:
+                    user: Annotated[User, Depends(get_current_user)]) -> AdvanceOut:
     try:
         a = svc.decide_advance(advance_id=advance_id, actor=user, approve=True, note=body.note,
                                scope=_emp_scope_for(authz, user))
     except PayrollError as exc:
         _raise(exc)
-    _notify_advance_decision(a, employees, "approved", user.id)
     return _adv_out([a], employees, departments)[0]
 
 
 @router.post("/advances/{advance_id}/reject", response_model=AdvanceOut)
 def reject_advance(advance_id: int, body: AdvanceDecisionIn, svc: Service, employees: Employees,
                    departments: Departments, authz: Authz,
-                   user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> AdvanceOut:
+                   user: Annotated[User, Depends(get_current_user)]) -> AdvanceOut:
     try:
         a = svc.decide_advance(advance_id=advance_id, actor=user, approve=False, note=body.note,
                                scope=_emp_scope_for(authz, user))
     except PayrollError as exc:
         _raise(exc)
-    _notify_advance_decision(a, employees, "rejected", user.id)
     return _adv_out([a], employees, departments)[0]
 
 
@@ -915,6 +896,7 @@ def cancel_advance(advance_id: int, svc: Service, employees: Employees, departme
         a = svc.cancel_advance(advance_id=advance_id, actor=user, scope=_emp_scope_for(authz, user))
     except PayrollError as exc:
         _raise(exc)
+    _notify_advance_pending()
     return _adv_out([a], employees, departments)[0]
 
 
@@ -972,6 +954,17 @@ def advance_notify_summary(svc: Service, authz: Authz, user: SelfUser) -> dict:
     Chỉ >0 với người có quyền duyệt (luong:approve); nhân viên thường → 0 (chỉ nhận toast quyết định)."""
     can_approve = authz.can(user, MODULE, "approve")
     return {"pending_approval_count": svc.count_pending_advances() if can_approve else 0}
+
+
+@router.get("/advances/{advance_id}", response_model=AdvanceOut)
+def get_advance(advance_id: int, svc: Service, employees: Employees, departments: Departments,
+                user: Annotated[User, Depends(get_current_user)]) -> AdvanceOut:
+    """Một phiếu cho ngăn chi tiết. Ai được xem do loại duyệt quyết: người giữ việc, người gửi, người
+    vốn xem được màn."""
+    a = svc.mot_phieu(advance_id=advance_id, user=user)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu tạm ứng.")
+    return _adv_out([a], employees, departments, svc.phieu_chi_theo_tam_ung([a.id]))[0]
 
 
 # --- bảng lương tháng -------------------------------------------------------

@@ -104,6 +104,12 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; height: 34px; text-align: left;
   font-weight: 400; color: var(--ink); vertical-align: middle; }
 .lds-g th:last-child, .lds-g td:last-child { border-right: 0; }
+/* Ô mang tên (khách, sản phẩm, người): dài thì xuống dòng chứ không cắt đuôi. */
+.lds-g td.lds-xuong { white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
+.lds-ten { display: flex; align-items: center; min-width: 0; }
+.lds-ten > .lds-tag { flex: none; }
+.lds-2d { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.lds-1d { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lds-g th { background: var(--paper); color: var(--ash-2); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--rule-soft); height: 32px; }
 .lds-g th.n, .lds-g td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .lds-g th.c, .lds-g td.c { text-align: center; }
@@ -231,6 +237,9 @@ th.n .lds-sx { flex-direction: row-reverse; }
 .lds-cuon[data-ghim="6"].is-cuon-ngang :is(thead tr, tbody tr.lds-dong) > :nth-child(6) {
   box-shadow: inset -1px 0 0 var(--rule-soft), 6px 0 8px -6px rgba(15, 23, 42, .22);
 }
+
+/* Chưa cuộn hết bên phải: mép phải mờ dần, biết là còn cột. Dùng mặt nạ nên phủ đều cả tiêu đề lẫn dòng có nền. */
+.lds-cuon.is-con-phai { -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, .12), #000 36px); mask-image: linear-gradient(to left, rgba(0, 0, 0, .12), #000 36px); }
 
 /* Dòng nhóm trải ngang (td colSpan, vd tên lệnh trên các dòng mặt hàng): bọc nhãn trong `.lds-dinh-trai`
    để nhãn đứng yên bên trái khi cuộn ngang. Ô phải `overflow: visible` — ô `overflow: hidden` thành khung

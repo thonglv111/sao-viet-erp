@@ -473,6 +473,8 @@ def test_ngan_ban_to_hien_bao_hong_cua_may_den_khi_xu_ly_xong(db, cv_dang_chay, 
     phieu, _ = svc.tao_phieu_tu_yeu_cau(yc.id, actor_id=to_truong.id)
     [d] = _hong()
     assert (d["loai"], d["ma"], d["trang_thai"], d["may_dung"]) == ("phieu", phieu.ma, "cho_sua", True)
+    # Người báo hỏng còn có tin Hộp thư đẩy đích danh (`thong_bao_man`), không tính ở đây.
+    gui[:] = [(ev, k) for ev, k in gui if ev["type"] != "thong_bao_man"]
     [(ev, k)] = gui
     assert ev["type"] == "san_xuat_cong_viec_changed" and ev["may_id"] == cv_dang_chay.may_id
     assert k["to"] == [cv_dang_chay.department_id]

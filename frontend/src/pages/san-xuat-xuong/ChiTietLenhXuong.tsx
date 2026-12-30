@@ -16,6 +16,7 @@ import { ngayDayDu } from "../loc-san-xuat/ngay";
 import { nhanDonVi } from "../lsxBuoc";
 import { VatTuSection, vtTinhTrang } from "../ThsxExecPanels";
 import { ChuoiCongDoan, PhanCuaBuoc, buocMacDinh, useCtBuoc } from "./BuocDangChon";
+import type { NhapTungNguoi } from "./GhiTungNguoi";
 import { useHanhDongXuong } from "./useHanhDongXuong";
 
 /** Hạn giao so với hôm nay, chỉ đếm ngày lịch: số ngày âm là đã quá hạn. */
@@ -27,9 +28,11 @@ export function soNgayConLai(han: string | null, homNay = new Date()): number | 
 }
 
 export function ChiTietLenhXuong({
-  lsxId, loc, eventTick, onMo, onXemCongViec,
+  lsxId, banGiay, loc, eventTick, onMo, onXemCongViec,
 }: {
   lsxId: number;
+  /** Phiên bản in trên phiếu giấy vừa quét. */
+  banGiay?: number;
   loc: LocLenhXuong;
   eventTick?: number;
   /** Mở lệnh khác (id) hoặc về danh sách (null). */
@@ -46,6 +49,8 @@ export function ChiTietLenhXuong({
   const [loiIn, setLoiIn] = useState<string | null>(null);
   const [soTep, setSoTep] = useState<number | null>(null);
   const [ngayGhi, setNgayGhi] = useState<string | undefined>(undefined);
+  const khoNhap = useState<Record<number, NhapTungNguoi>>({});
+  const xoaNhap = khoNhap[1];
   const daChon = useRef<number | null>(null);
   // Vừa Kết thúc một bước: lần nạp lại kế tiếp chọn sang bước cần làm tiếp.
   const chonLai = useRef(false);
@@ -60,7 +65,7 @@ export function ChiTietLenhXuong({
   const hd = useHanhDongXuong(xong);
   const { ct } = useCtBuoc(chon, tick + (eventTick ?? 0));
 
-  useEffect(() => { daChon.current = null; setLenh(null); setChon(null); setSoTep(null); }, [lsxId]);
+  useEffect(() => { daChon.current = null; setLenh(null); setChon(null); setSoTep(null); xoaNhap({}); }, [lsxId, xoaNhap]);
   useEffect(() => { void nap(); }, [nap, tick, eventTick]);
   useEffect(() => {
     onXemCongViec?.(chon);
@@ -109,7 +114,8 @@ export function ChiTietLenhXuong({
   if (loi) {
     return (
       <section className="sxx-ct">
-        <Button variant="ghost" onClick={() => onMo(null)}>Về danh sách</Button>
+        {/* Bọc lại: khối là cột flex, để trần thì nút kéo hết bề ngang. */}
+        <div><Button variant="ghost" onClick={() => onMo(null)}>Về danh sách</Button></div>
         <p className="lds-do">{loi}</p>
       </section>
     );
@@ -216,13 +222,21 @@ export function ChiTietLenhXuong({
         </div>
       </header>
 
+      {banGiay != null && lenh.phien_ban != null && banGiay < lenh.phien_ban && (
+        <div className="banner banner--warn" role="status">
+          Phiếu giấy là bản {banGiay}, lệnh nay là bản {lenh.phien_ban}. In lại phiếu trước khi ghi.
+        </div>
+      )}
+
       <section className="sxx-khoi sxx-cdk" aria-label="Công đoạn">
         <h2 className="sxx-khoi__tieu">Công đoạn</h2>
-        <ChuoiCongDoan buoc={lenh.buoc} chon={chon} onChon={setChon} />
+        {lenh.buoc.length === 0
+          ? <p className="lds-mu3">Lệnh này chưa xuống xưởng.</p>
+          : <ChuoiCongDoan buoc={lenh.buoc} chon={chon} onChon={setChon} />}
         {buoc && (
           <PhanCuaBuoc buoc={buoc} ct={ct && ct.cong_viec.id === chon ? ct : null} tick={tick + (eventTick ?? 0)} hd={hd}
-            donViTinhLenh={dvLenh} ngayGhi={ngayGhi} onNgayGhi={setNgayGhi}
-            onDaKetThuc={() => { chonLai.current = true; }} />
+            duocGhi={lenh.quyen.confirm_output} donViTinhLenh={dvLenh} ngayGhi={ngayGhi} onNgayGhi={setNgayGhi}
+            khoNhap={khoNhap} onDaKetThuc={() => { chonLai.current = true; }} />
         )}
       </section>
 

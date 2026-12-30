@@ -1,0 +1,53 @@
+.dy-quyet { display: flex; min-width: 0; flex-direction: column; gap: var(--sp-2); }
+.dy-quyet--day { padding: 12px var(--sp-4) calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule-soft); background: var(--canvas); }
+.dy-quyet__hang { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.dy-quyet__truoc { margin-right: auto; }
+.dy-quyet__o { display: flex; flex-direction: column; gap: 4px; }
+.dy-quyet__chu { width: 100%; resize: vertical; font-family: var(--ff-sans); }
+.dy-quyet__nhap { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.dy-quyet__hop { display: flex; align-items: center; gap: 8px; }
+
+/* Trả lại: đỏ nhạt, không tô đặc như một nút chính. */
+.btn.dy-quyet__tra { border-color: transparent; background: var(--tt-do-bg); color: var(--tt-do-fg); }
+.btn.dy-quyet__tra:hover:not(:disabled) { border-color: var(--tt-do-fg); }
+/* Duyệt khi đã có nút chính "Duyệt và sang việc kế tiếp": viền màu, nền trắng. */
+.btn.dy-quyet__phu { border-color: var(--rust); background: var(--canvas); color: var(--rust); }
+.btn.dy-quyet__phu:hover:not(:disabled) { background: var(--rule-hair); }
+
+.dy-quyet__menu { display: flex; flex-direction: column; }
+.dy-quyet__menu button {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-3);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dy-quyet__menu button:hover,
+.dy-quyet__menu button:focus-visible { background: var(--rule-hair); }
+
+@media (max-width: 767px) {
+  .dy-quyet .btn,
+  .dy-quyet__menu button { min-height: 44px; }
+  .dy-quyet--day .dy-quyet__hang > .btn { flex: 1 1 auto; }
+  .dy-quyet__truoc { flex: 1 1 100%; }
+  .dy-quyet__truoc > * { width: 100%; }
+  .dy-quyet__ke { flex-basis: 100% !important; }
+}
+
+/* Người khác đã quyết trong lúc mình đang gõ. */
+.dy-quyet__vuot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.dy-quyet__vuot > p { margin: 0; color: var(--tt-cam-fg); }
+.dy-quyet__canh { margin: 0; color: var(--tt-cam-fg); }
+.dy-quyet__vuot .dy-quyet__o { align-self: stretch; }
+
+/* Hộp Duyệt mở từ dòng danh sách: khối tóm tắt chứng từ đứng trên các ô phải điền. */
+.dy-quyet__dang { display: grid; gap: 8px; margin-bottom: 12px; }
+.dy-quyet__dang p { margin: 0; }

@@ -14,6 +14,7 @@ import type {
   HangLoai,
   TonKhoaRow,
 } from "../../../../api/client";
+import { useDuocHoiTon } from "../../../../auth/permissions";
 import { api } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
 import { Button } from "../../../../components/Button";
@@ -28,6 +29,7 @@ import { SOURCE_TYPE_LABELS } from "../shared/constants";
 import { chuanKho, coDonViGoc, coKho } from "../../../../lib/khoGiay";
 import { congNgay as congNgayVN } from "../../../../utils/ky";
 import { emptyLine, laGiayDong, phieuCoDuLieu, todayInputValue } from "../shared/helpers";
+import "../../../rebuild-catalog.css";
 import "../../../ke-toan/ke-toan.css";
 import "../../../kho-ngan-a.css";
 import "./yc-form-a.css";
@@ -47,6 +49,7 @@ const CHON_NHANH: { nhan: string; ngay: number }[] = [
 /** Tồn toàn xưởng theo khoá của từng mặt hàng — nạp một lần mỗi mã. `null` = không có quyền xem. */
 function useTonKhoa(token: string | null, lines: DepartmentPurchaseRequestLineInput[]) {
   const [ton, setTon] = useState<Record<string, TonKhoaRow[] | null>>({});
+  const duoc = useDuocHoiTon(token);
   const khoa = useMemo(
     () => [...new Set(lines.filter((l) => l.hang_loai && l.hang_id).map((l) => `${l.hang_loai}:${l.hang_id}`))],
     [lines],
@@ -54,8 +57,9 @@ function useTonKhoa(token: string | null, lines: DepartmentPurchaseRequestLineIn
   useEffect(() => {
     if (!token) return;
     for (const k of khoa) {
-      if (k in ton) continue;
+      if (k in ton && !(duoc && ton[k] === null)) continue; // quyền tới muộn (nạp xong danh sách kho) thì hỏi lại
       const [loai, id] = k.split(":");
+      if (!duoc) { setTon((c) => ({ ...c, [k]: null })); continue; }
       setTon((c) => ({ ...c, [k]: [] }));
       api.kho.phieu
         .tonKhoa(token, loai as "giay" | "vat_tu", Number(id))
@@ -64,7 +68,7 @@ function useTonKhoa(token: string | null, lines: DepartmentPurchaseRequestLineIn
     }
     // `ton` cố ý vắng: chỉ nạp mã mới thêm.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, khoa]);
+  }, [token, khoa, duoc]);
   return ton;
 }
 
@@ -267,7 +271,7 @@ export function RequestFormDrawer({
               </span>
               <span className="ycf3-loai__goi">
                 {form.loai_mua === "mua_ton"
-                  ? "Hàng về vào kho chung, lệnh nào cần thì giữ chỗ"
+                  ? "Hàng về vào kho chung, lệnh nào cần thì giữ hàng"
                   : "Mua theo nhu cầu của bộ phận, không gắn lệnh sản xuất"}
               </span>
             </>

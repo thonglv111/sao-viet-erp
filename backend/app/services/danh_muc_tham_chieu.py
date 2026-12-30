@@ -164,6 +164,7 @@ def _khuon_be(db: Session, obj) -> ThamChieu:
     sản xuất", đúng câu người kế hoạch cần đọc. Bảng `lsx_cong_doan_khuon` là nguồn chính (mg 0515);
     cột cũ `lsx_cong_doan.khuon_be_id` còn được đếm để dòng chưa chép sang không lọt.
     """
+    from ..models.bai_ghep_cong_doan import BaiGhepCongDoanKhuon
     from ..models.lsx import LsxCongDoan, LsxCongDoanKhuon
 
     qua_bang = select(LsxCongDoan.lsx_id).join(
@@ -180,6 +181,7 @@ def _khuon_be(db: Session, obj) -> ThamChieu:
     # Khuôn còn là mặt hàng của kho (`hang_loai="khuon"`): còn tồn hay đã có phiếu thì chỉ ngừng dùng.
     return ThamChieu(chan=_gom(
         _cau(n, "lệnh sản xuất"),
+        _cau(_dem(db, BaiGhepCongDoanKhuon, BaiGhepCongDoanKhuon.khuon_be_id == obj.id), "bài ghép"),
         _cau(_dem(db, StockLot, StockLot.hang_loai == "khuon", StockLot.hang_id == obj.id,
                   StockLot.sl_con_lai > 0), "lô còn tồn trong kho"),
         _cau(_dem(db, StockRequestLine, StockRequestLine.hang_loai == "khuon",

@@ -5,7 +5,7 @@ vòng ba nút) mà dựng bằng fixture DB sẽ rất đắt.
 """
 from __future__ import annotations
 
-from app.services.bai_ghep_graph import Buoc, CanhGoc, co_do_thi, kiem_gop, ung_vien_gop
+from app.services.bai_ghep_graph import Buoc, CanhGoc, co_do_thi, kiem_gop
 
 # Hai lệnh, mỗi lệnh: CTP → In → Cán màng → Cắt.
 CD_CTP, CD_IN, CD_CAN, CD_CAT, CD_EP = 1, 2, 3, 4, 5
@@ -109,38 +109,7 @@ def test_canh_cheo_lenh_khong_bi_bo_qua():
     assert vong is not None, "cạnh chéo lệnh phải được tính vào đồ thị"
 
 
-def test_ung_vien_chi_sang_khi_cung_cong_doan_va_khong_sinh_vong():
-    buocs, canhs = _hai_lenh([CD_CAN, CD_EP], [CD_EP, CD_CAN])
-    b3, c3 = _lenh("6003", [CD_CAN, CD_EP])
-    buocs, canhs = buocs + b3, canhs + c3
-
-    ket = ung_vien_gop(buocs, canhs, nhom_hien_co=[], dang_chon=["6001-3"])
-
-    # Chỉ các bước CÙNG công đoạn (cán màng) ở lệnh KHÁC mới có mặt.
-    assert set(ket) == {"6002-3", "6003-3"}
-    assert ket["6002-3"] is None and ket["6003-3"] is None   # chưa gộp gì thì đều sáng
-
-    # Đã gộp ép kim trước → gộp cán màng với 6002 sẽ sinh vòng, thẻ đó phải tắt.
-    ket2 = ung_vien_gop(
-        buocs, canhs, nhom_hien_co=[["6001-5", "6002-5"]], dang_chon=["6001-3"]
-    )
-    assert ket2["6002-3"] is not None
-    assert ket2["6003-3"] is None                            # lệnh 6003 xuôi chiều, vẫn gộp được
-
-
-def test_buoc_ngoai_bai_khong_phai_ung_vien_nhung_van_tinh_vao_do_thi():
+def test_buoc_ngoai_bai_van_tinh_vao_do_thi():
     b_in_bai, c_in_bai = _lenh("6001", [CD_IN, CD_CAN])
     b_ngoai, c_ngoai = _lenh("6009", [CD_IN, CD_CAN], trong_bai=False)
-    buocs, canhs = b_in_bai + b_ngoai, c_in_bai + c_ngoai
-
-    assert set(ung_vien_gop(buocs, canhs, [], ["6001-2"])) == set()
-    assert co_do_thi(buocs, canhs, []).dai_dien.get("6009-2") == "6009-2"
-
-
-def test_buoc_da_gop_roi_khong_hien_lam_ung_vien_lan_nua():
-    buocs, canhs = _hai_lenh([CD_IN, CD_CAT], [CD_IN, CD_CAT])
-    b3, c3 = _lenh("6003", [CD_IN, CD_CAT])
-    buocs, canhs = buocs + b3, canhs + c3
-
-    ket = ung_vien_gop(buocs, canhs, nhom_hien_co=[["6001-2", "6002-2"]], dang_chon=["6003-2"])
-    assert set(ket) == set(), "bước đã nằm trong nhóm gộp khác thì không chọn lại được"
+    assert co_do_thi(b_in_bai + b_ngoai, c_in_bai + c_ngoai, []).dai_dien.get("6009-2") == "6009-2"

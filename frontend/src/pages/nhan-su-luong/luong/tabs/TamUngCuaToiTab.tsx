@@ -8,6 +8,11 @@ import { RowActionButton } from "../../../../components/RowActionButton";
 import { fmtDate } from "../../../../utils/format";
 import { advPrintData, money } from "../shared/helpers";
 import { MyAdvanceModal } from "../modals/MyAdvanceModal";
+import { SU_KIEN_HOP_THU } from "../../../../lib/demHopThu";
+import { useDonMo } from "../../don/donMo";
+import { NganDonTamUng } from "../../don/NganDonTamUng";
+import type { SalaryAdvance } from "../../../../api/client";
+import "../../don/don.css";
 // Nhãn trạng thái / loại DÙNG CHUNG với tab Tạm ứng — bản riêng cũ thiếu "Đã chi" nên hiện mã "paid".
 import { KIND, STATUS } from "./TamUngHanhDong";
 
@@ -17,9 +22,13 @@ export function TamUngCuaToiTab({
   token,
   eventTick,
   canCreate,
+  openDonId,
+  navSeq,
 }: {
   token: string;
   eventTick?: number;
+  openDonId?: number;
+  navSeq?: number;
   /** Ô THAO TÁC của màn Lương. Không có ô thì KHÔNG bày nút — bày ra mà bấm ăn 403 thì
    *  trông như hệ thống hỏng, chứ không như "anh không có quyền" (chủ chốt 15/08/2026). */
   canCreate: boolean;
@@ -44,6 +53,12 @@ export function TamUngCuaToiTab({
   useEffect(() => {
     load();
   }, [load, eventTick]);
+  const { don, mo, dong, taiLai } = useDonMo<SalaryAdvance>(token, "luong/advances", openDonId, navSeq);
+  useEffect(() => {
+    const doi = () => { load(); taiLai(); };
+    window.addEventListener(SU_KIEN_HOP_THU, doi);
+    return () => window.removeEventListener(SU_KIEN_HOP_THU, doi);
+  }, [load, taiLai]);
 
   if (!data && loi) return <EmptyState trangThai="loi" loi={loi} onThuLai={load} />;
   if (!data) return <EmptyState trangThai="dang-tai" />;
@@ -91,7 +106,7 @@ export function TamUngCuaToiTab({
         )}
         <span className="cc-card__hint">
           {canCreate
-            ? "Đề nghị gửi tới kế toán duyệt; bấm “In phiếu” để ký & nộp."
+            ? "Đề nghị được gửi theo quy trình duyệt. Bấm “In phiếu” để ký và nộp."
             : "Chỉ xem — vai của bạn chưa được bật ô Thao tác ở màn Lương nên không gửi đề nghị được."}
         </span>
       </div>
@@ -102,7 +117,7 @@ export function TamUngCuaToiTab({
           </div>
           <span className="lg-table-empty-title">Chưa có đề nghị tạm ứng</span>
           <span className="lg-table-empty-desc">
-            Nhấp “+ Đề nghị tạm ứng” để lập phiếu gửi kế toán.
+            Nhấp “+ Đề nghị tạm ứng” để lập phiếu và gửi duyệt.
           </span>
         </div>
       ) : (
@@ -129,8 +144,9 @@ export function TamUngCuaToiTab({
                 ];
                 const [kLabel, kCls] = KIND[a.kind] ?? KIND.tam_ung;
                 return (
-                  <tr key={a.id}>
-                    <td>{a.code ?? "—"}</td>
+                  <tr key={a.id} className="don-dong"
+                    onClick={(e) => { if (!(e.target as HTMLElement).closest("button,td.lg-rowact")) mo(a); }}>
+                    <td><button type="button" className="don-ma" onClick={() => mo(a)}>{a.code ?? "Xem"}</button></td>
                     <td>
                       <span className={`ns-badge ${kCls}`}>{kLabel}</span>
                     </td>
@@ -157,6 +173,9 @@ export function TamUngCuaToiTab({
             </tbody>
           </table>
         </div>
+      )}
+      {don && (
+        <NganDonTamUng token={token} don={don} onDong={dong} onThayDoi={() => { load(); taiLai(); }} />
       )}
       {adding && (
         <MyAdvanceModal

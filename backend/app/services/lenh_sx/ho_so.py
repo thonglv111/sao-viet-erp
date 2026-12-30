@@ -197,7 +197,7 @@ def _tien_do(bc: BoiCanh, lsx_id: int, bay_gio: datetime, tinh: dict) -> dict:
     }
 
 
-def _thong_so(lsx: Lsx) -> dict:
+def _thong_so(lsx: Lsx, so_con: int) -> dict:
     """Thông số kỹ thuật thợ cần trước khi chạm vào việc: giấy · khổ nguyên · khổ tờ in · khổ thành
     phẩm · cách in · mực · số con · số tờ · số kẽm.
 
@@ -235,9 +235,10 @@ def _thong_so(lsx: Lsx) -> dict:
         "so_kem": qc.get("so_kem"),
         "so_manh_xa": qc.get("so_manh_xa"),
         "ghi_chu_ky_thuat": qc.get("ghi_chu_ky_thuat"),
-        # Bốn số DẪN XUẤT nằm trên cột thật của `lsx` (không trong JSON) — chuỗi ngược của engine
+        # Con / tờ đang dùng: lệnh trong bài ghép là số trên tờ bài, đúng số tính khoán.
+        "so_con": so_con,
+        # Ba số DẪN XUẤT nằm trên cột thật của `lsx` (không trong JSON) — chuỗi ngược của engine
         # ghi vào đó, và bảng vật tư/bình bài đọc chính chúng.
-        "so_con": lsx.so_con,
         "so_to_ke_hoach": lsx.so_to_ke_hoach,
         "so_to_nguyen": lsx.so_to_nguyen,
         "don_vi_tinh": lsx.don_vi_tinh,
@@ -375,6 +376,8 @@ def _routing(bc: BoiCanh, lsx_id: int, buocs: list[LsxCongDoan], ten_to: dict[in
             to_id = (cv.department_id if cv is not None else None) or b.department_id
         nodes.append({
             "id": b.id,
+            # Tổ của bước (bước chung của bài nếu bị phủ): phiếu giấy in tên người theo tổ này.
+            "to_id": to_id,
             "thu_tu": b.thu_tu,
             "lop": lop[b.id],
             "phu_thuoc": sorted(truoc[b.id]),
@@ -386,6 +389,7 @@ def _routing(bc: BoiCanh, lsx_id: int, buocs: list[LsxCongDoan], ten_to: dict[in
             "cong_viec_id": cv.id if cv is not None else None,
             "la_buoc_ghep": la_ghep,
             "bai_ghep_ma": bai_ma,
+            "bai_ghep_id": phu.bai_ghep_id if phu is not None else None,
             "la_buoc_hien_tai": cv is not None and hien_tai is not None and cv.id == hien_tai.id,
             "trang_thai": cv.trang_thai if cv is not None else None,
             "may": may.ten if may is not None else None,
@@ -398,10 +402,11 @@ def _routing(bc: BoiCanh, lsx_id: int, buocs: list[LsxCongDoan], ten_to: dict[in
             "du_kien_bat_dau": lich_hien_thi(cv.du_kien_bat_dau) if cv is not None else None,
             "du_kien_ket_thuc": lich_hien_thi(cv.du_kien_ket_thuc) if cv is not None else None,
             "hoan_thanh_luc": thuc_te_hien_thi(cv.hoan_thanh_luc) if cv is not None else None,
-            "so_luong_vao": _f(b.so_luong_vao),
-            "so_luong_ra": _f(b.so_luong_ra),
-            "don_vi_vao": b.don_vi_vao,
-            "don_vi_ra": b.don_vi_ra,
+            # Bước làm chung: kế hoạch là số CỦA BÀI, cùng thang với số làm ra ("cả bài" trên màn).
+            "so_luong_vao": _f((phu or b).so_luong_vao),
+            "so_luong_ra": _f((phu or b).so_luong_ra),
+            "don_vi_vao": (phu or b).don_vi_vao,
+            "don_vi_ra": (phu or b).don_vi_ra,
             # Khuôn/khung của bước — mã · tên. Ra tới đây vì cả màn hồ sơ
             # LẪN phiếu công nghệ giấy đều cần: thợ cầm tờ giấy đi lấy dao chứ không mở màn hình.
             "can_khuon": b.id in can_khuon,
@@ -768,7 +773,7 @@ def _giao_hang(db: Session, bc: BoiCanh, lsx_id: int, *, nhom_id: int | None) ->
 
 
 # --- Phiên bản + timeline -------------------------------------------------------------------------
-def _goi_id(db: Session, bc: BoiCanh, lsx_id: int) -> int | None:
+def goi_id_hien_tai(db: Session, bc: BoiCanh, lsx_id: int) -> int | None:
     """Gói phát hành ĐANG HIỆU LỰC của lệnh — đi qua `cong_viec.goi_id`, đường DUY NHẤT.
 
     `san_xuat_goi_phat_hanh` không neo `lsx_id` (một gói ôm nhiều lệnh + nhiều bài trong một lần
@@ -1085,7 +1090,7 @@ def ho_so(
         _nhan_luc(db, bc, lsx_id, cv_ids=cv_ids, ten_to=ten_to)
         if can_nhan_luc else {"hien_tai": [], "lich_su": []}
     )
-    goi_id = _goi_id(db, bc, lsx_id) if can & {"phien_ban", "timeline"} else None
+    goi_id = goi_id_hien_tai(db, bc, lsx_id) if can & {"phien_ban", "timeline"} else None
     goi = db.get(SanXuatGoiPhatHanh, goi_id) if goi_id is not None else None
     giao_hang = None
     if can & {"giao_hang", "kho"}:
@@ -1098,7 +1103,9 @@ def ho_so(
     if "tien_do" in can:
         ra["tien_do"] = _tien_do(bc, lsx_id, bay_gio, tinh)
     if "thong_so" in can:
-        ra["thong_so"] = _thong_so(lsx)
+        from ...repositories.bai_ghep_repo import so_con_cua_lenh
+
+        ra["thong_so"] = _thong_so(lsx, so_con_cua_lenh(db, lsx_id))
     if "routing" in can:
         ra["routing"] = _routing(
             bc, lsx_id, buocs, ten_to, _khuon_buoc(db, buocs), _buoc_can_khuon(db, buocs), chung
@@ -1186,9 +1193,26 @@ def ngan(db: Session, lsx_id: int, *, sale_ids: set[int] | None, bay_gio: dateti
         ra["tron_goi"] = {
             "nha_cung_cap": tron[lsx_id],
             "xong": lsx.trang_thai == _DONG or ra["tien_do"]["khau"] != trang_thai.KHAU_DANG_SX,
+            **_da_nhan_tron_goi(db, lsx_id),
         }
     ra["quy_cach"], ra["dai_duoi"] = _cua_ban_to(db, lsx_id)
     return ra
+
+
+def _da_nhan_tron_goi(db: Session, lsx_id: int) -> dict:
+    """Số ĐẠT đã nhận về của lệnh trọn gói (phiếu nhận còn sống). Xưởng không ghi mẻ nào cho lệnh
+    này nên đây là số "Làm ra" duy nhất có thật."""
+    from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
+    from ..thue_gia_cong import nhan_dv_chang
+
+    repo = ThueGiaCongRepository(db)
+    viec = repo.tron_goi_cua_lenh([lsx_id])[lsx_id]
+    cap = repo.dong_song_cua_nhieu_viec([viec.id]).get(viec.id)
+    if cap is None:
+        return {"da_nhan": 0.0, "don_vi_ten": None}
+    dong = cap[0]
+    return {"da_nhan": sum(_f(x.sl_dat) for x in repo.nhan_dong_song([dong.id])),
+            "don_vi_ten": nhan_dv_chang(DonViDoRepository(db).ten_theo_ma(), dong.don_vi) or None}
 
 
 def _cua_ban_to(db: Session, lsx_id: int) -> tuple[dict | None, dict | None]:
@@ -1199,9 +1223,9 @@ def _cua_ban_to(db: Session, lsx_id: int) -> tuple[dict | None, dict | None]:
     Ô đuôi chỉ có khi lệnh đã phát hành: chưa có gói thì chưa có công việc nào để hỏi."""
     from ...repositories.san_xuat_repo import SanXuatRepository
     from ..san_xuat import routing_dai
-    from ..san_xuat.snapshot import _SoPhatHanh, the_quy_cach
+    from ..san_xuat.snapshot import _SoPhatHanh
 
-    the = the_quy_cach(_SoPhatHanh(db).quy_cach(lsx_id=lsx_id))
+    the = _SoPhatHanh(db).the(lsx_id=lsx_id)
     repo = SanXuatRepository(db)
     goi = repo.goi_hien_tai_cua({lsx_id}, set())
     if goi is None:

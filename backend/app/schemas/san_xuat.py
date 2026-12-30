@@ -8,10 +8,11 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 from .loc_danh_sach import LuaChonLoc
 from .lsx import LsxDinhKemOut
+from .san_xuat_xuong import NhapKhoBuocOut
 from .xep_lich import CaXuongOut, NgayDacBietOut
 
 
@@ -116,6 +117,8 @@ class WorkItemOut(BaseModel):
     nhan_luc: datetime | None = None
     so_luong_vao: float | None = None
     so_luong_ra: float | None = None
+    # Số kế hoạch đang là số điền tạm (lệnh nhập từ sổ) — hai ô số trên trả về trống.
+    chua_co_ke_hoach: bool = False
     don_vi_vao: str | None = None
     don_vi_ra: str | None = None
     # Bước NGOÀI dòng giấy (ghi kẽm đếm bản, đóng thùng đếm thùng): vào = ra nên cột "SL vào → ra"
@@ -158,6 +161,8 @@ class WorkItemOut(BaseModel):
     khuon_da_tra: bool = False
     #: Yêu cầu xuất / trả khuôn đang mở của việc: `{ma, loai, trang_thai}` hoặc None.
     khuon_yeu_cau: dict | None = None
+    #: Khuôn đã xuất từ kho cho việc này: trả khuôn đòi quyền Kho thay vì Thực hiện lệnh.
+    khuon_tra_can_kho: bool = False
     # Người xem giữ Thực hiện lệnh trên việc này (máy chủ tính theo dòng quyền tổ) — nút chạy nhanh
     # trên dòng bảng hiện theo cờ này.
     chay_duoc: bool = False
@@ -517,6 +522,18 @@ class NguoiThamGiaBatchOut(BaseModel):
     la_ho_tro: bool = False
     # Số làm được của riêng người này (chỉ In Hà Phương ghi từng người); None = lần ghi theo số tổng.
     so_luong: float | None = None
+    # Số hỏng + mã nhân viên của người đó (17/12/2026, màn xưởng In Hà Phương). None thì KHÔNG in khoá:
+    # Sao Việt Nhật và lần ghi cũ giữ nguyên JSON.
+    hong: float | None = None
+    ma: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _bo_khoa_trong(self, goc: SerializerFunctionWrapHandler):
+        d = goc(self)
+        for k in ("hong", "ma"):
+            if d.get(k) is None:
+                d.pop(k, None)
+        return d
 
 
 class ViecNganOut(BaseModel):
@@ -595,6 +612,7 @@ class SlToCongDoanOut(BaseModel):
 class SlToKhoOut(BaseModel):
     dai: float
     rong: float
+    cao: float | None = None   # chỉ con (hộp) mới có chiều cao
 
 
 class SlToQuyCachOut(BaseModel):
@@ -742,6 +760,7 @@ class BatchOut(BaseModel):
     # Mẻ đã đi theo một lần bàn giao chưa (`san_xuat_ban_giao_batch`) — form bàn giao chỉ liệt kê
     # mẻ chưa giao.
     da_ban_giao: bool = False
+    ban_giao_toa: list[int] = []
     # VIỆC KHOÁN của mẻ + ảnh chụp lúc ghi (mg `0318`). `viec_khoan_id = None` = mẻ ghi TRƯỚC
     # 18/09/2026 — bày "chưa khai việc khoán", KHÔNG đoán hộ.
     viec_khoan_id: int | None = None
@@ -789,6 +808,7 @@ class BanGiaoOut(BaseModel):
     nguon_to: str | None = None
     dich_cong_doan: str | None = None
     dich_to: str | None = None
+    dich_lsx_ma: str | None = None         # chỉ có khi việc của bài giao sang bước riêng của một lệnh
     cung_to: bool
     so_luong: float
     don_vi: str
@@ -804,6 +824,7 @@ class BanGiaoOut(BaseModel):
 
 
 class BanGiaoChangSauOut(BaseModel):
+    lsx_ma: str | None = None
     """CHẶNG SAU theo routing lệnh — đích bàn giao hợp lệ duy nhất (§11.2). Nhiều dòng khi bước
     sau tách lần chạy hoặc routing rẽ nhánh; rỗng = bước cuối lệnh (không bàn giao — thành phẩm qua KCS)."""
     cong_viec_id: int
@@ -820,6 +841,7 @@ class BanGiaoChangSauOut(BaseModel):
 
 class GiaCongChoVeOut(BaseModel):
     """Bước trước thuê gia công đang chờ hàng về (đơn đã đặt, dòng chưa hoàn tất)."""
+    viec_id: int
     don_id: int
     don_dong_id: int
     ma_don: str
@@ -1053,6 +1075,18 @@ class GhiChuKeHoachOut(BaseModel):
     luc: datetime | None = None
 
 
+class LenhTrongBaiOut(BaseModel):
+    """Một lệnh trong bài ghép. `da_in`/`con_thieu` chỉ có ở bước bài tách ra từng lệnh."""
+
+    lsx_id: int
+    lsx_ma: str
+    ten: str
+    con: int
+    can: int
+    da_in: float | None = None
+    con_thieu: float | None = None
+
+
 class WorkItemChiTietOut(BaseModel):
     cong_viec: WorkItemOut
     trang_thai: str
@@ -1060,6 +1094,11 @@ class WorkItemChiTietOut(BaseModel):
     # Dải công đoạn đầy đủ của lệnh (cùng hình ô `SxLenhNhom.routing`) — rỗng khi lệnh một bước
     # hoặc bài ghép.
     routing: list[RoutingBuocOut] = []
+    # Việc là điểm tách của bài ghép: mỗi lần ghi tự chia số sang các lệnh trong bài.
+    chia_sang_lenh: bool = False
+    lenh_trong_bai: list[LenhTrongBaiOut] | None = None
+    # Bước cuối tự làm khi `kcs` tắt (Sao Việt Nhật): khối Gửi nhập kho. None = không có khối.
+    nhap_kho: NhapKhoBuocOut | None = None
     # Ô đuôi của dải: làm xong bước cuối thì hàng đi đâu — None khi không có dải.
     dai_duoi: DaiDuoiOut | None = None
     # Báo hỏng còn mở của máy đang làm việc này (11/10/2026) — rỗng khi việc không gắn máy.
@@ -1125,6 +1164,8 @@ class BatchIn(BaseModel):
     # Số làm được của từng người `{employee_id: số}` (chỉ In Hà Phương, cờ `san_luong_tung_nguoi`):
     # `tot` phải bằng tổng các số, người làm lấy theo khoá. None = ghi theo số tổng.
     so_luong_nguoi: dict[int, float] | None = None
+    # Số hỏng từng người (màn xưởng In Hà Phương): `hong` phải bằng tổng các số.
+    hong_nguoi: dict[int, float] | None = None
     # Giá trị tuỳ chọn khi ghi `{ma: giá trị}` (Đợt 2); thiếu mã ⇒ 0.
     tuy_chon: dict[str, float] = {}
     # Lệnh in AB: mặt máy chạy ở lần ghi này ("a" / "b") — bậc giá theo số màu mặt đó.
@@ -1195,6 +1236,7 @@ class KhoanCongDoanThucThiOut(BaseModel):
 
 class KetQuaNhanhOut(BaseModel):
     lsx_id: int
+    lsx_ma: str = ""
     so_luong: float
     don_vi: str
     ban_giao_id: int | None = None
@@ -1232,6 +1274,8 @@ class SuaSoMeIn(BaseModel):
     expected_version: int | None = None
     nguoi_ids: list[int] | None = None  # người làm lần đó, kể cả tổ khác; None = không đổi
     so_luong_nguoi: dict[int, float] | None = None  # số từng người (cờ `san_luong_tung_nguoi`); None = không đổi
+    hong: float | None = None           # hỏng mới của lần ghi; None = không đổi
+    hong_nguoi: dict[int, float] | None = None  # số hỏng từng người (màn xưởng)
     tuy_chon: dict[str, float] | None = None  # tuỳ chọn khi ghi (Đợt 2); None = không đổi
 
 

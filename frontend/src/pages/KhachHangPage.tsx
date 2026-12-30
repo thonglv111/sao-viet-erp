@@ -1490,9 +1490,11 @@ function ObjectHeader({
               <FilePlus2 size={15} /> Lập phiếu tính giá
             </button>
           )}
-          <button type="button" className="kh__hd-btn" onClick={onEdit}>
-            <PencilLine size={15} /> Sửa thông tin
-          </button>
+          {canUpdate && (
+            <button type="button" className="kh__hd-btn" onClick={onEdit}>
+              <PencilLine size={15} /> Sửa thông tin
+            </button>
+          )}
           {canUpdate && (
             <button type="button" className="kh__hd-btn" onClick={onHen}>
               <CalendarPlus size={15} /> Hẹn chăm sóc

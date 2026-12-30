@@ -5,12 +5,14 @@
 // khi phiếu còn nháp) hoặc update(pid) — BE replace-all + tính lại + snapshot → refresh từ Out.
 // LƯU = TÍNH, và phiếu KHÔNG vào DB cho tới lần lưu đầu tiên (chống phiếu rỗng bỏ lại).
 import { MA_LOAI_KHUON, chuLoaiKhuon } from "../lib/loaiKhuon";
+import { chuCon } from "../lib/chuCon";
 import { PtgKhoiKhuon } from "./PtgKhoiKhuon";
 import { boKhuonCoSan, goiKhuon, khuonTuMayChu, type BuocKhuon } from "./ptgKhuon";
 import BuocVatTu, {
   chipsCua, khoaVatTu, soOChipTrong, type BuocVatTuDong, type DinhMuc,
 } from "./BuocVatTu";
 import { OGiaySong } from "./OGiaySong";
+import { lyDoThieu } from "./phieu-tinh-gia-thieu";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   api,
@@ -834,9 +836,6 @@ export function fromComponent(c: ThanhPhanOut): EditableComponent {
   };
 }
 
-/** Sản phẩm đã có giấy chưa — giấy chọn ở sản phẩm (mục Giấy nguyên). */
-const coGiay = (c: EditableComponent): boolean => c.giay_id != null;
-
 export function toThanhPhanIn(c: EditableComponent): ThanhPhanIn {
   return {
     loai_thanh_phan: c.loai_thanh_phan,
@@ -1310,11 +1309,15 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
 }) {
   const { token } = useAuth();
   const can = useCan();
-  // Ô chi tiết "Xem chi tiết giá vốn" (`tinh_gia_thanh:view_cost`). Thiếu nó: vẫn mở được phiếu,
-  // vẫn thấy giá vốn tổng + đơn giá bình quân (đủ đi chào khách), nhưng KHÔNG thấy bảng diễn giải
-  // và KHÔNG mở được thẻ sản phẩm — chỗ khai giấy/khổ/công đoạn. Máy chủ cũng cắt phần đó khỏi
-  // phản hồi, nên đây chỉ là cho giao diện khỏi bày ô trống.
+  // Hai ô tiền tách khỏi quyền khai phiếu (29/12/2026). Máy chủ đã cắt số tiền khỏi phản hồi; ba cờ này
+  // chỉ để giao diện không bày ô trống.
+  //   · xemRuotGia: bảng Chi tiết dòng giá vốn, khối Giá vốn và khối Số tờ trong thẻ sản phẩm.
+  //   · xemTong: cột Giá vốn, Đơn giá, thẻ đen tổng, nút Báo giá. Không có thì nút chính là "Lưu".
+  //   · moTheDuoc: mở thẻ sản phẩm — ai khai được phiếu thì mở được, không cần thấy tiền.
   const xemRuotGia = can("tinh_gia_thanh", "view_cost");
+  const xemTong = xemRuotGia || can("tinh_gia_thanh", "view_cost_total");
+  const moTheDuoc =
+    xemRuotGia || can("tinh_gia_thanh", "create") || can("tinh_gia_thanh", "update");
   // Nhãn đơn vị ở bảng phân rã bù hao + danh sách ĐVT cho ô ĐVT của từng sản phẩm (modal) VÀ ô ĐVT
   // của dải nhóm (bảng) — cùng MỘT chuyến nạp danh mục Đơn vị cho cả phiên.
   const dvtOpts = useDanhMucDonVi();
@@ -1346,8 +1349,8 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
   const [ktv, setKtv] = useState<string | null>(null);
   const [ngay, setNgay] = useState<string | null>(null);
   const [tongGiaVon, setTongGiaVon] = useState<number | null>(null);
-  // Hai thứ dưới đây CHỈ dùng khi vai thiếu "Xem chi tiết giá vốn": không gọi được /preview nên
-  // `result` rỗng, số phải lấy từ ẢNH CHỤP mà BE đã lưu cùng phiếu.
+  // Hai thứ dưới đây CHỈ dùng khi vai thiếu "Xem chi tiết giá vốn": `result` lúc đó rỗng hoặc đã lọc hết
+  // tiền, số phải lấy từ ẢNH CHỤP mà BE đã lưu cùng phiếu.
   const [giaVonDonLuu, setGiaVonDonLuu] = useState<number | null>(null);
   const [nhomTongLuu, setNhomTongLuu] = useState<{ ten: string; tong: number }[]>([]);
 
@@ -1701,7 +1704,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
       thanh_phans: comps.map(toThanhPhanIn),
     };
     if (pid == null && comps.length === 0) {
-      setErr("Thêm ít nhất 1 sản phẩm rồi mới tính giá — phiếu trống không được lưu.");
+      setErr("Thêm ít nhất 1 sản phẩm — phiếu trống không được lưu.");
       return;
     }
     setCalcing(true);
@@ -1725,7 +1728,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
         applyOut(out);
         loadActs(out.id); // phản ánh ngay dòng "Lập phiếu" / "Cập nhật phiếu" vừa ghi.
       })
-      .catch((e) => setErr(e instanceof ApiError ? e.message : "Không tính được giá. Thử lại."))
+      .catch((e) => setErr(e instanceof ApiError ? e.message : "Không lưu được phiếu. Thử lại."))
       .finally(() => setCalcing(false));
   }, [token, pid, khoThanhPham, comps, applyOut, loadActs, khach, ghiChuPhieu]);
 
@@ -1857,9 +1860,8 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
     }
   }
 
-  // Thiếu ô chi tiết giá vốn ⇒ engine không chạy phía này; thẻ đen đọc ảnh chụp đã lưu. Tổng và
-  // đơn giá bình quân VẪN phải hiện — đó là hai con số đi chào khách, ô quyền chỉ giấu CÁCH RA.
-  const grand = result ? result.grand_total : xemRuotGia ? null : tongGiaVon;
+  // Thiếu ô chi tiết giá vốn ⇒ `result` không mang tiền; thẻ đen đọc tổng máy chủ gửi kèm phiếu.
+  const grand = xemRuotGia ? (result?.grand_total ?? null) : tongGiaVon;
   // Đơn giá BÌNH QUÂN (nhiều SP khác SL) — ưu tiên meta engine; fallback grand/ΣSL.
   const tongSoLuong = result?.meta?.tong_so_luong ?? 0;
   // Số SẢN PHẨM khách mua, không phải số dòng thành phần: ruột + bìa cùng nhóm báo giá là một
@@ -1869,7 +1871,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
   const perPiece =
     result?.meta?.gia_von_don != null && result.meta.gia_von_don > 0
       ? Math.round(result.meta.gia_von_don)
-      : result && tongSoLuong > 0
+      : xemRuotGia && result && tongSoLuong > 0
         ? Math.round(result.grand_total / tongSoLuong)
         : !xemRuotGia && giaVonDonLuu != null && giaVonDonLuu > 0
           ? Math.round(giaVonDonLuu)
@@ -1913,14 +1915,15 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
   }, [result]);
 
   const summaryRows = useMemo(() => {
-    if (!result) {
-      // Ba rổ của bản rút gọn: chỉ tên + tổng, không có dòng nào cộng vào đó.
-      if (xemRuotGia || nhomTongLuu.length === 0) return [];
+    if (!xemRuotGia) {
+      // Ba rổ của bản không kèm diễn giải: chỉ tên + tổng, không có dòng nào cộng vào đó.
+      if (nhomTongLuu.length === 0) return [];
       return [
         ...nhomTongLuu.map((g) => ({ label: g.ten, value: `${fmt(g.tong)} đ`, total: false })),
         { label: "Tổng giá vốn", value: `${fmt(tongGiaVon ?? 0)} đ`, total: true },
       ];
     }
+    if (!result) return [];
     return [
       ...result.groups.map((g) => ({ label: g.name, value: `${fmt(g.subtotal)} đ`, total: false })),
       { label: "Tổng giá vốn", value: `${fmt(result.grand_total)} đ`, total: true },
@@ -2018,9 +2021,11 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
           <button type="button" className="tg-back" onClick={thoat}>
             <BackIcon /> Danh sách
           </button>
-          <div className="eyebrow tg-head__eyebrow">
-            <LockIcon /> Giá vốn nội bộ
-          </div>
+          {xemTong && (
+            <div className="eyebrow tg-head__eyebrow">
+              <LockIcon /> Giá vốn nội bộ
+            </div>
+          )}
           <div className="tg-head__titlerow">
             <h1 className="tg-head__title">{ma || (loading ? "Đang tải…" : "Phiếu mới")}</h1>
             {/* Nói thẳng phiếu chưa nằm trong sổ — mã PTG chỉ được cấp khi lưu thật. */}
@@ -2044,12 +2049,12 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                 ? "Bạn chỉ được xem phiếu này — không có quyền lưu"
                 : !daLuu && comps.length === 0
                   ? "Thêm sản phẩm trước — phiếu trống không được lưu"
-                  : "Lưu phiếu & tính lại giá vốn"
+                  : xemTong ? "Lưu phiếu & tính lại giá vốn" : "Lưu phiếu"
             }
           >
-            {daLuu ? "Tính giá" : "Tính giá & lưu"}
+            {!xemTong ? "Lưu" : daLuu ? "Tính giá" : "Tính giá & lưu"}
           </Button>
-          {onMoPhieu && daLuu && xemRuotGia && can("tinh_gia_thanh", "create") && (
+          {onMoPhieu && daLuu && can("tinh_gia_thanh", "create") && (
             <Button
               variant="secondary"
               onClick={nhanBan}
@@ -2061,7 +2066,8 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
             </Button>
           )}
           {/* #53: đã có báo giá thì chỉ mở xem (ô Xem Báo giá); chưa có thì lập mới — máy chủ đòi ô Tạo. */}
-          {navigate && can("bao_gia", baoGiaCo ? "read" : "create") && (
+          {/* Không thấy giá vốn thì không có nút này: báo giá bày giá vốn ngay cạnh giá bán. */}
+          {xemTong && navigate && can("bao_gia", baoGiaCo ? "read" : "create") && (
             <Button
               variant="primary"
               onClick={openOrCreateQuote}
@@ -2096,7 +2102,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
         chonSan={id == null ? khachMoi : undefined}
         khoa={loading || luuKhach}
         chan={
-          khach.customer_id == null ? (
+          !xemTong ? undefined : khach.customer_id == null ? (
             <>
               <Info size={13} aria-hidden="true" />
               <span>Chưa chọn khách nên nút Báo giá đang khoá. Phiếu vẫn lưu và tính giá bình thường.</span>
@@ -2132,8 +2138,8 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
           style={{ marginTop: "var(--sp-4)" }}
         >
           <span>
-            <b>Danh mục đã đổi sau lần tính {fmtActDateTime(danhMucDoi.luc)}</b> — phiếu đang giữ số
-            và tên của lần tính đó.{" "}
+            <b>Danh mục đã đổi sau lần {xemTong ? "tính" : "lưu"} {fmtActDateTime(danhMucDoi.luc)}</b> — phiếu đang giữ số
+            và tên của lần đó.{" "}
             {[
               dmXoa.length ? `Đã xoá khỏi danh mục: ${keTen(dmXoa)}` : "",
               dmNgung.length ? `Đã ngừng dùng: ${keTen(dmNgung)}` : "",
@@ -2156,7 +2162,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
             ) : null}
           </span>
           <Button variant="secondary" onClick={calc} loading={calcing} disabled={!token}>
-            Tính giá lại
+            {xemTong ? "Tính giá lại" : "Lưu lại"}
           </Button>
         </div>
       ) : null}
@@ -2207,8 +2213,8 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                         <th style={{ width: "44px" }}>#</th>
                         <th>Tên</th>
                         <th className="num">SL</th>
-                        <th className="num">Giá vốn</th>
-                        <th className="num">Đơn giá</th>
+                        {xemTong && <th className="num">Giá vốn</th>}
+                        {xemTong && <th className="num">Đơn giá</th>}
                         <th className="num" style={{ width: "84px" }} aria-label="Hành động" />
                       </tr>
                     </thead>
@@ -2222,17 +2228,17 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                           const sl = c.so_luong > 0 ? c.so_luong : phieuSL;
                           // Không có ruột giá thì cũng không có giấy/khổ để mà thiếu — bản rút
                           // gọn KHÔNG trả các field đó, nên cảnh báo sẽ đỏ oan mọi dòng.
-                          const thieu =
-                            xemRuotGia &&
-                            (!coGiay(c) || c.dai_thanh_pham <= 0 || c.rong_thanh_pham <= 0);
+                          const thieu = moTheDuoc
+                            ? lyDoThieu(c, meta?.co_giay, result?.warnings ?? [])
+                            : [];
                           return (
                             <tr
                               key={c.uid}
                               className={`prow${con ? " prow--con" : ""}${cuoi ? " prow--conCuoi" : ""}`}
-                              // Thiếu "Xem chi tiết giá vốn" thì hàng KHÔNG mở thẻ sản phẩm —
-                              // thẻ đó chính là chỗ bày giấy/khổ/công đoạn.
-                              style={xemRuotGia ? undefined : { cursor: "default" }}
-                              onClick={() => { if (xemRuotGia) setEditingUid(c.uid); }}
+                              // Vai chỉ Xem thì hàng KHÔNG mở thẻ sản phẩm — máy chủ không gửi cấu hình
+                              // giấy/khổ/công đoạn cho họ.
+                              style={moTheDuoc ? undefined : { cursor: "default" }}
+                              onClick={() => { if (moTheDuoc) setEditingUid(c.uid); }}
                             >
                               <td className="prow__pick" onClick={(e) => e.stopPropagation()}>
                                 <input
@@ -2247,26 +2253,31 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                               <td className="mono">{i + 1}</td>
                               <td>
                                 <span className="pname">{c.ten || "(chưa đặt tên)"}</span>
-                                {thieu && (
-                                  <span
-                                    className="tg-warn-chip"
-                                    title="Chưa đủ khổ thành phẩm hoặc chưa chọn giấy — số con/giá vốn chưa chính xác."
-                                  >
-                                    <WarnIcon /> thiếu khổ/giấy
+                                {thieu.length > 0 && (
+                                  <span className="tg-thieu">
+                                    {thieu.map((ly) => (
+                                      <span key={ly} className="tg-warn-chip">
+                                        <WarnIcon /> {ly}
+                                      </span>
+                                    ))}
                                   </span>
                                 )}
                               </td>
                               <td className="num mono">{sl > 0 ? fmt(sl) : "—"}</td>
-                              <td className="num strong">
-                                {c.gia_von_tp > 0 ? `${fmt(c.gia_von_tp)} đ` : "—"}
-                              </td>
-                              <td className="num rust-num">
-                                {meta && meta.gia_von_don > 0
-                                  ? `${fmt(meta.gia_von_don)} đ`
-                                  : !xemRuotGia && c.gia_von_tp > 0 && sl > 0
-                                    ? `${fmt(Math.round(c.gia_von_tp / sl))} đ`
-                                    : "—"}
-                              </td>
+                              {xemTong && (
+                                <td className="num strong">
+                                  {c.gia_von_tp > 0 ? `${fmt(c.gia_von_tp)} đ` : "—"}
+                                </td>
+                              )}
+                              {xemTong && (
+                                <td className="num rust-num">
+                                  {meta && meta.gia_von_don > 0
+                                    ? `${fmt(meta.gia_von_don)} đ`
+                                    : !xemRuotGia && c.gia_von_tp > 0 && sl > 0
+                                      ? `${fmt(Math.round(c.gia_von_tp / sl))} đ`
+                                      : "—"}
+                                </td>
+                              )}
                               <td className="prow__act" onClick={(e) => e.stopPropagation()}>
                                 {suaDuoc && (
                                   <>
@@ -2412,16 +2423,20 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                             <td className="num mono">
                               {lechNhom ? "—" : slNhom > 0 ? fmt(slNhom) : "—"}
                             </td>
-                            <td className="num strong">
-                              {tongVon > 0 ? `${fmt(tongVon)} đ` : "—"}
-                            </td>
-                            <td className="num rust-num">
-                              {lechNhom
-                                ? "—"
-                                : tongVon > 0 && slNhom > 0
-                                  ? `${fmt(Math.round(tongVon / slNhom))} đ/${dvt}`
-                                  : "—"}
-                            </td>
+                            {xemTong && (
+                              <td className="num strong">
+                                {tongVon > 0 ? `${fmt(tongVon)} đ` : "—"}
+                              </td>
+                            )}
+                            {xemTong && (
+                              <td className="num rust-num">
+                                {lechNhom
+                                  ? "—"
+                                  : tongVon > 0 && slNhom > 0
+                                    ? `${fmt(Math.round(tongVon / slNhom))} đ/${dvt}`
+                                    : "—"}
+                              </td>
+                            )}
                             <td className="prow__act">
                               <button
                                 type="button"
@@ -2563,7 +2578,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
           {/* ============ RIGHT (sticky) ============ */}
           <aside className="tg-side">
             {/* Dark card: TỔNG GIÁ VỐN · nội bộ */}
-            <div className="dk">
+            {xemTong && <div className="dk">
               <div className="dk__hd">
                 <div className="dk__eyebrow"><LockIcon /> Tổng giá vốn <span>nội bộ</span></div>
               </div>
@@ -2588,7 +2603,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
                   ))}
                 </div>
               ) : null}
-            </div>
+            </div>}
 
 
             {/* Hoạt động — ai làm gì · khi nào (dữ liệu THẬT; empty-state khi chưa có) */}
@@ -2650,6 +2665,7 @@ export function PhieuTinhGiaDetailView({ id, khachMoi, onBack, onMoPhieu, naviga
           liveGia={editGia}
           phieuSL={phieuSL}
           suaDuoc={suaDuoc}
+          xemRuotGia={xemRuotGia}
           onClose={closeEditor}
           onRemove={() => {
             removeComp(editing.uid);
@@ -2694,6 +2710,7 @@ function ComponentModal({
   liveGia,
   phieuSL,
   suaDuoc,
+  xemRuotGia,
   onClose,
   onRemove,
   patchComp,
@@ -2718,6 +2735,8 @@ function ComponentModal({
   phieuSL: number;
   /** false = vai chỉ được XEM phiếu: thẻ này vẫn mở để đọc cấu hình, nhưng bỏ nút xóa sản phẩm. */
   suaDuoc: boolean;
+  /** false = không có ô "Xem chi tiết giá vốn": bỏ khối Số tờ và khối Giá vốn, phần khai giữ nguyên. */
+  xemRuotGia: boolean;
   onClose: () => void;
   onRemove: () => void;
   patchComp: (uid: string, patch: Partial<EditableComponent>) => void;
@@ -3330,7 +3349,7 @@ function ComponentModal({
                       <span>Trang mỗi mặt</span>
                       <span
                         className="tg-tag tg-tag--auto"
-                        title="Sách gấp nguyên tờ, không cắt rời — không có số con"
+                        title={`Sách gấp nguyên tờ, không cắt rời — không có số ${chuCon()}`}
                       >
                         <AutoIcon /> theo tay
                       </span>
@@ -3348,7 +3367,7 @@ function ComponentModal({
                 ) : (
                 <div className="tg-field tg-span-6">
                   <span className="tg-microlabel">
-                    <span>Số con</span>
+                    <span>Số {chuCon()}</span>
                     {c.con_auto ? (
                       canBinhBai ? (
                         <span className="tg-tag tg-tag--auto">
@@ -3382,7 +3401,7 @@ function ComponentModal({
                   />
                   {!c.con_auto && (
                     <span className="tg-hint" style={{ marginTop: "2px" }}>
-                      Đang ĐÈ số con — engine không bình bài lại. Xoá ô để tính tự động.
+                      Đang ĐÈ số {chuCon()} — engine không bình bài lại. Xoá ô để tính tự động.
                     </span>
                   )}
                 </div>
@@ -3820,8 +3839,14 @@ function ComponentModal({
               />
             </div>
 
+            {/* Không bày khối số tờ thì vẫn phải nói chuỗi đứt đơn vị: lỗi này chặn lưu phiếu. */}
+            {!xemRuotGia && (liveMeta?.loi_chuoi?.length ?? 0) > 0 && (
+              <div className="tg-sheetbox">
+                <LoiChuoiDonVi loi={liveMeta?.loi_chuoi} />
+              </div>
+            )}
             {/* SỐ TỜ (tính LIVE qua /preview) + ô Bù / Hao nhập tay */}
-            <div className="tg-sheetbox">
+            {xemRuotGia && <div className="tg-sheetbox">
               <div className="tg-sheetbox__title">
                 Số tờ <span className="tg-sheetbox__hint">máy tự tính</span>
               </div>
@@ -3851,7 +3876,7 @@ function ComponentModal({
                         {fmt(liveMeta.so_luong)} {c.don_vi_tinh || "cái"}
                         {(liveMeta.so_to_per_sp ?? 1) > 1 ? ` × ${fmt(liveMeta.so_to_per_sp ?? 1)} tờ` : ""}
                         {" ÷ "}
-                        {fmt(liveMeta.con)} con
+                        {fmt(liveMeta.con)} {chuCon()}
                       </em>
                     ) : null)}
                 </span>
@@ -4020,12 +4045,12 @@ function ComponentModal({
                       ))
                   : "Nhập đủ khổ + số lượng để tính"}
               </div>
-            </div>
+            </div>}
 
             {/* GIÁ THÀNH: mạch tiền nối tiếp mạch số tờ ở trên. Cùng một vòng /preview, không
                 gọi thêm request nào. Chi tiết TỪNG bước nằm trong phân rã "Bù hao công đoạn" —
                 ở đây chỉ chốt tổng, để khối không dài gấp đôi vì lặp lại tên 6 công đoạn. */}
-            {liveMeta && !chuoiDut && (
+            {xemRuotGia && liveMeta && !chuoiDut && (
               <div className="tg-sheetbox tg-sheetbox--tien">
                 <div className="tg-sheetbox__title">
                   Giá vốn <span className="tg-sheetbox__hint">sản phẩm này</span>

@@ -423,18 +423,6 @@ export function chaoGiaChoMatHang(
 ): ChaoGia[] {
   const ten = normalizeItemName(line.item_name);
   if (!ten && !line.hang_id) return [];
-  // KHUÔN (12/12/2026): chỉ nhà có tick "Nhà làm khuôn", không có bảng giá nên không có giá để lấy:
-  // chọn nhà là xong, đơn giá để người lập gõ. Giấy và vật tư thì loại nhà làm khuôn ra.
-  if (line.hang_loai === "khuon") {
-    return suppliers
-      .filter((n) => n.status === "active" && n.lam_khuon)
-      .map((n) => ({
-        supplier_id: n.id, supplier_name: n.name, supplier_item_id: 0,
-        unit_price: 0, vat_percent: 0, unit: line.unit ?? "",
-        gia_quy_doi: null, gia_dong: null, cung_ho: true, dung_kho: true,
-      }));
-  }
-  suppliers = suppliers.filter((n) => !n.lam_khuon);
   // Cùng MÃ: dòng có mặt hàng gốc thì khớp theo cặp (loại, id), dòng cũ chỉ có tên thì khớp tên.
   const cungMa = (i: DongGia) =>
     line.hang_loai && line.hang_id && i.hang_id

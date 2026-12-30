@@ -17,9 +17,11 @@ from app.models.role import SCOPE_ALL
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.che_do_cu import dung_lai_luong
 
 
 def _headers(client) -> dict[str, str]:
+    _token_duyet()  # người duyệt phải có trong luồng TRƯỚC khi đơn được gửi
     login = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
@@ -117,13 +119,7 @@ def _purchase(client, headers, supplier_id: int, *, coc: int = 2_200_000) -> tup
     return client.get(f"/api/purchase-requests/{body['id']}", headers=headers).json(), source_body
 
 
-def _duyet(client, purchase_id: int) -> None:
-    """Duyệt PMH bằng tài khoản KHÁC người lập.
-
-    Từ 04/08/2026: (a) đường gộp "duyệt + lập phiếu chi một cú bấm" đã bỏ — kế toán chỉ lập phiếu
-    chi cho PMH ĐÃ DUYỆT; (b) người lập không tự duyệt được phiếu của mình. Nên test phải có người
-    duyệt riêng, đúng như ngoài đời: giám đốc duyệt, kế toán mới viết phiếu chi.
-    """
+def _token_duyet() -> str:
     db = SessionLocal()
     try:
         users = UserRepository(db)
@@ -141,9 +137,20 @@ def _duyet(client, purchase_id: int) -> None:
             u = users.create(username="acct-approver", name="GD Duyet",
                              password_hash=hash_password("x"))
             users.set_assignment(u, department_id=bgd.id, role_id=role.id, is_active=True)
-        token = create_access_token(str(u.id))
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
+        return create_access_token(str(u.id))
     finally:
         db.close()
+
+
+def _duyet(client, purchase_id: int) -> None:
+    """Duyệt PMH bằng tài khoản KHÁC người lập.
+
+    Từ 04/08/2026: (a) đường gộp "duyệt + lập phiếu chi một cú bấm" đã bỏ — kế toán chỉ lập phiếu
+    chi cho PMH ĐÃ DUYỆT; (b) người lập không tự duyệt được phiếu của mình. Nên test phải có người
+    duyệt riêng, đúng như ngoài đời: giám đốc duyệt, kế toán mới viết phiếu chi.
+    """
+    token = _token_duyet()
     r = client.post(f"/api/purchase-requests/{purchase_id}/approve",
                     headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
@@ -1065,7 +1072,7 @@ def test_accounting_approve_permission_also_allows_voucher_creation(client):
     reader_headers = {"Authorization": f"Bearer {_accounting_user_token(approve=False)}"}
     approver_headers = {"Authorization": f"Bearer {_accounting_user_token(approve=True)}"}
 
-    assert client.get("/api/accounting/inbox", headers=reader_headers).status_code == 200
+    assert client.get(f"/api/purchase-requests/{purchase['id']}", headers=reader_headers).status_code == 200
     assert (
         client.post(
             "/api/accounting/payment-vouchers",

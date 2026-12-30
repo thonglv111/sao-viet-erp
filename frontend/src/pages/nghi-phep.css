@@ -1301,6 +1301,13 @@
   color: var(--rust);
 }
 
+.cc-form-loi {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--tt-do-fg);
+}
+
 .cc-form-hint {
   font-size: 11.5px;
   color: var(--ash-2);
@@ -1411,7 +1418,6 @@
   gap: 12px;
   background: rgba(248, 250, 252, 0.95);
   border: 1px solid var(--rule-soft);
-  border-left: 3px solid var(--rule);
   border-radius: var(--r-4);
   padding: 12px 14px;
 }
@@ -1695,3 +1701,14 @@
 .np-don__ghi-chu { margin-left: 10px; color: var(--ash-2); font-size: 12px; }
 .np-don__nut { display: inline-flex; gap: 4px; justify-content: flex-end; }
 .np-don th.c input, .np-don td.c input { vertical-align: middle; }
+
+/* Điện thoại: thẻ đơn để chữ thường, nút trên thẻ ghi rõ việc sẽ làm thay vì chỉ một dấu. */
+@media (max-width: 767px) {
+  :root:root table.np-don[data-the][data-the] > tbody > tr > td[data-vai] { font-weight: var(--fw-regular); }
+  .np-don__nut { flex-wrap: wrap; }
+  .np-don__nut .rowact__tip-bubble { display: none; }
+}
+
+/* Hai chip (trạng thái, đang xin hủy) không đủ chỗ thì xuống dòng, không đè sang cột bên. */
+.lds-g td.np-don__tt { white-space: normal; height: auto; }
+.lds-g td.np-don__tt > * { margin: 1px 4px 1px 0; }

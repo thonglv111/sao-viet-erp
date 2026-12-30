@@ -21,6 +21,9 @@ from ..models.stock_request import (
     StockRequest,
     StockRequestLine,
 )
+from ..models.delivery import DeliveryRequest, DeliveryTrip
+from ..models.order import Order
+from ..models.phieu_giao_hang import PhieuGiaoHang, PhieuGiaoHangDong
 from ..models.stock_voucher import VOUCHER_POSTED, StockVoucher, StockVoucherLine
 from ..services.kho_giay import chuan_kho, co_don_vi_goc, co_kho
 from .loc_danh_sach import dk_khoang_ngay
@@ -95,7 +98,9 @@ _HEADER_FIELDS = ("bo_phan_id", "kho_id", "ngay_can", "can_luc", "uu_tien", "ghi
                   # KHUÔN CỦA TỔ (mg 0518): tổ yêu cầu xuất / trả khuôn của công việc.
                   "khuon_cong_viec_id",
                   # LƯỢT XUẤT ĐƠN THƯƠNG MẠI (mg 0462, chỉ In Hà Phương).
-                  "luot_xuat_tm_id")
+                  "luot_xuat_tm_id",
+                  # PHIẾU GIAO HÀNG (mg 0544): một đề nghị cho cả phiếu.
+                  "phieu_giao_hang_id")
 
 
 def _build_line(ln: dict, loai: str) -> StockRequestLine:
@@ -124,6 +129,7 @@ def _build_line(ln: dict, loai: str) -> StockRequestLine:
         ghi_chu=ln.get("ghi_chu"),
         lo_goc_id=ln.get("lo_goc_id") if loai == "NHAP" else None,
         quy_doi=ln.get("quy_doi") if loai == "NHAP" else None,
+        phieu_giao_hang_dong_id=ln.get("phieu_giao_hang_dong_id"),
     )
 
 
@@ -159,13 +165,32 @@ _COT_MOC = {
 NGUON_YEU_CAU = ("mua_hang", "dieu_chuyen", "giao_hang", "gia_cong", "kcs", "san_xuat", "khong")
 
 
+def _dk_tim_truy_vet(like: str) -> list:
+    """Ô tìm bắt cả chứng từ liên quan: số phiếu kho đã lập, số phiếu giao hàng sinh ra yêu cầu và số
+    đơn bán của hàng trên yêu cầu (đơn theo từng DÒNG: nhập trả có thể chỉ của vài đơn trong phiếu)."""
+    don = select(Order.id).where(func.lower(Order.order_no).like(like))
+    return [
+        StockRequest.id.in_(select(StockVoucher.request_id).where(func.lower(StockVoucher.ma).like(like))),
+        StockRequest.phieu_giao_hang_id.in_(
+            select(PhieuGiaoHang.id).where(func.lower(PhieuGiaoHang.ma).like(like))),
+        StockRequest.id.in_(
+            select(StockRequestLine.request_id)
+            .join(PhieuGiaoHangDong, PhieuGiaoHangDong.id == StockRequestLine.phieu_giao_hang_dong_id)
+            .where(PhieuGiaoHangDong.order_id.in_(don))),
+        # Yêu cầu của chuyến giao (Hà Phương, dữ liệu cũ) không gắn dòng phiếu: đơn đi theo chuyến.
+        StockRequest.delivery_trip_id.in_(
+            select(DeliveryTrip.id).join(DeliveryRequest, DeliveryRequest.id == DeliveryTrip.request_id)
+            .where(DeliveryRequest.order_id.in_(don))),
+    ]
+
+
 def _dk_nguon(nguon: str):
     """Một giá trị "Nguồn" → điều kiện SQL. Các giá trị LOẠI TRỪ nhau theo thứ tự `NGUON_YEU_CAU`
     nên tổng số theo nguồn đúng bằng số yêu cầu, và mỗi yêu cầu khớp đúng nhãn ô Nguồn đang hiện."""
     rieng = [
         StockRequest.purchase_delivery_id.is_not(None),
         StockRequest.dieu_chuyen.is_(True),
-        StockRequest.delivery_trip_id.is_not(None),
+        or_(StockRequest.delivery_trip_id.is_not(None), StockRequest.phieu_giao_hang_id.is_not(None)),
         or_(StockRequest.tgc_phieu_giao_id.is_not(None), StockRequest.tgc_phieu_nhan_id.is_not(None),
             StockRequest.tgc_don_dong_id.is_not(None)),
         and_(StockRequest.loai == REQ_NHAP, StockRequest.san_xuat_cong_viec_id.is_not(None)),
@@ -194,6 +219,21 @@ class StockRequestRepository:
         self.db.execute(
             select(StockRequest.id).where(StockRequest.id == request_id).with_for_update()
         ).first()
+
+    @staticmethod
+    def cau_khoa(ids):
+        """SELECT … FOR UPDATE nhiều yêu cầu theo thứ tự id, đọc đè số mới lên cả yêu cầu lẫn dòng."""
+        return (select(StockRequest).options(selectinload(StockRequest.lines))
+                .where(StockRequest.id.in_(ids)).order_by(StockRequest.id)
+                .with_for_update().execution_options(populate_existing=True))
+
+    def khoa_nhieu(self, ids) -> dict[int, StockRequest]:
+        """KHOÁ các yêu cầu sắp kiểm trần / cộng trừ `sl_da_ung` rồi đọc lại số. Khoá giữ tới khi commit."""
+        ids = sorted({int(i) for i in ids if i})
+        if not ids:
+            return {}
+        self.db.flush()   # `populate_existing` đè lên bản trong phiên
+        return {y.id: y for y in self.db.execute(self.cau_khoa(ids)).scalars()}
 
     def co_voucher(self, request_id: int | None) -> bool:
         """Yêu cầu đã có BẤT KỲ phiếu nào chưa — kể cả nháp, kể cả đã huỷ. Dùng để chặn sửa/hủy
@@ -256,7 +296,19 @@ class StockRequestRepository:
         )
         if loai is not None:
             stmt = stmt.where(StockRequest.loai == loai)
-        return self.db.execute(stmt.order_by(StockRequest.id.desc())).scalars().first()
+        rieng = self.db.execute(stmt.order_by(StockRequest.id.desc())).scalars().first()
+        if rieng is not None or loai != "XUAT":
+            return rieng
+        from ..models.delivery import DeliveryTrip
+
+        # Chuyến của phiếu giao hàng: đề nghị xuất chung của cả phiếu.
+        return self.db.execute(
+            select(StockRequest)
+            .join(DeliveryTrip, DeliveryTrip.phieu_giao_hang_id == StockRequest.phieu_giao_hang_id)
+            .where(DeliveryTrip.id == trip_id, StockRequest.loai == loai,
+                   StockRequest.trang_thai.notin_([REQ_CANCELLED, REQ_REJECTED]))
+            .order_by(StockRequest.id.desc())
+        ).scalars().first()
 
     def don_giao_cua_yeu_cau(self, request_id: int | None) -> dict | None:
         """Yêu cầu XUẤT do Giao hàng gửi → `{order_id, order_ma, customer_id, khach_hang}` của đơn đang
@@ -266,6 +318,7 @@ class StockRequestRepository:
         from ..models.customer import Customer
         from ..models.delivery import DeliveryRequest, DeliveryTrip
         from ..models.order import Order
+        from ..models.phieu_giao_hang import PhieuGiaoHang, PhieuGiaoHangDong
 
         r = self.db.execute(
             select(Order.id, Order.order_no, Order.customer_id, Customer.name)
@@ -276,6 +329,18 @@ class StockRequestRepository:
             .outerjoin(Customer, Customer.id == Order.customer_id)
             .where(StockRequest.id == request_id)
         ).first()
+        if r is None:
+            # Đề nghị chung của phiếu giao hàng: một khách, lấy một đơn làm tên gọi trong câu báo.
+            r = self.db.execute(
+                select(Order.id, Order.order_no, PhieuGiaoHang.customer_id, Customer.name)
+                .select_from(StockRequest)
+                .join(PhieuGiaoHang, PhieuGiaoHang.id == StockRequest.phieu_giao_hang_id)
+                .join(PhieuGiaoHangDong, PhieuGiaoHangDong.phieu_id == PhieuGiaoHang.id)
+                .join(Order, Order.id == PhieuGiaoHangDong.order_id)
+                .outerjoin(Customer, Customer.id == PhieuGiaoHang.customer_id)
+                .where(StockRequest.id == request_id)
+                .order_by(PhieuGiaoHangDong.id)
+            ).first()
         if r is None:
             return None
         return {"order_id": r[0], "order_ma": r[1], "customer_id": r[2], "khach_hang": r[3]}
@@ -482,6 +547,7 @@ class StockRequestRepository:
             conds.append(or_(
                 func.lower(StockRequest.ma).like(like),
                 func.lower(func.coalesce(StockRequest.ghi_chu, "")).like(like),
+                *_dk_tim_truy_vet(like),
             ))
         return conds
 

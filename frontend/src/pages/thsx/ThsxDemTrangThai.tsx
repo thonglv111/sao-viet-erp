@@ -1,3 +1,4 @@
+import { useTat } from "../../auth/permissions";
 import type { ThsxChoLoai, ThsxTrangThaiLoc } from "../loc-san-xuat/dieu-kien-ban-to";
 
 // Hàng chip trạng thái dưới thanh lọc bàn tổ (mockup ban-to-ngan-A-tinh-chinh): chính nó là bộ chọn
@@ -29,6 +30,7 @@ export function ThsxDemTrangThai({ dem, chon, onChon, cho }: {
   onChon: (v: ThsxTrangThaiLoc[]) => void;
   cho?: { so: Record<ThsxChoLoai, number>; chon: ThsxChoLoai[]; onChon: (v: ThsxChoLoai[]) => void };
 }) {
+  const boKcs = useTat()("kcs");
   return (
     <div className="thsx-dem" role="group" aria-label="Lọc theo trạng thái">
       <button type="button" className="thsx-dem__chip" aria-pressed={chon.length === 0} onClick={() => onChon([])}>
@@ -44,7 +46,7 @@ export function ThsxDemTrangThai({ dem, chon, onChon, cho }: {
           </button>
         );
       })}
-      {cho && CHO_LOAI.map(([k, chu, mau]) => {
+      {cho && CHO_LOAI.filter(([k]) => k !== "kcs" || !boKcs).map(([k, chu, mau]) => {
         const on = cho.chon.includes(k);
         const so = cho.so[k] ?? 0;
         if (so === 0 && !on) return null;

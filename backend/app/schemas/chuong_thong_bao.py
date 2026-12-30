@@ -20,6 +20,8 @@ class ChuongDong(BaseModel):
     luc: datetime
     chua_xem: bool
     dich: ChuongDich
+    so_lan: int = 1  # tin giống nhau trong ngày gộp một dòng, như Hộp thư
+    ma_tin: list[str] = []  # mọi tin gộp vào dòng này; đọc dòng là đọc hết
 
 
 class ChuongOut(BaseModel):

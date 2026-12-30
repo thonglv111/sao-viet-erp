@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from ..phan_he import CHU_BAT, tat
 from ..db import Base
 from .khuon_be import LOAI_KHUON
 
@@ -71,6 +72,16 @@ CD_HE_THONG: dict[str, dict] = {
     "BBTĐ": dict(ten="Bồi Duplex với Krap bán TĐ", nhom="finishing", don_vi_vao="to", don_vi_ra="to"),
 }
 O_KHOA_HE_THONG = ("ma", "ten", "nhom", "don_vi_vao", "don_vi_ra")
+#: Tên riêng của bản cài bật chữ "bát" (`phan_he.CHU_BAT`, In Hà Phương).
+TEN_KHI_CHU_BAT = {CD_TE_GIAY_IN: "Cắt giấy trước in"}
+
+
+def cong_doan_he_thong(ma: str) -> dict:
+    """Khai báo của công đoạn hệ thống theo MÃ, tên theo bản cài."""
+    d = dict(CD_HE_THONG[ma])
+    if ma in TEN_KHI_CHU_BAT and not tat(CHU_BAT):
+        d["ten"] = TEN_KHI_CHU_BAT[ma]
+    return d
 
 
 def la_cong_doan_he_thong(ma: str | None) -> bool:

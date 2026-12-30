@@ -20,8 +20,11 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from ..nhat_ky_thao_tac import ghi_thao_tac
+from ...phan_he import KCS, tat
 from ...models.san_xuat import BUOC_THUE_NGOAI, CV_DANG_CHAY, CV_HOAN_THANH, CV_TAM_DUNG
 from ...models.san_xuat_san_luong import (
+    BG_DE_XUAT,
     BG_XAC_NHAN,
     SanXuatBanGiao,
     SanXuatBatch,
@@ -29,11 +32,21 @@ from ...models.san_xuat_san_luong import (
     SanXuatKetQuaNhanh,
 )
 from ...repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
+from ...repositories.san_xuat_repo import SanXuatRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ..gio_xuong import moc_tu_client, ve_gio_xuong, ve_utc_that
 from ..ky_luong_guard import ly_do_ky_luong_da_khoa
 from .dau_vao import _so, bang_dv_viec, kiem_giam_buoc_sau, kiem_tran_ghi, tran_buoc_sau
-from .nguoi_ghi import chot_nguoi, chuan_so_luong_nguoi, dat_so_luong, ghi_nguoi, sua_nguoi
+from .nguoi_ghi import (
+    chot_nguoi,
+    chot_nguoi_xuong,
+    chuan_so_luong_nguoi,
+    dat_so_luong,
+    ghi_nguoi,
+    ghi_tung_nguoi_o_xuong,
+    sua_nguoi,
+    sua_nguoi_xuong,
+)
 from .nguoi_trong_me import ngay_cua_me
 from . import quyen_xuong
 from .thuc_thi import _gate, _kiem_version, _moc
@@ -81,14 +94,79 @@ def he_so_nhanh_toa(canh) -> float:
     điểm toả (tờ ghép vào Cắt thành phẩm) ⇒ × 1: tờ → con là việc của chính bước đó, hệ số của nó
     đã là số con/tờ ghép (`snapshot.dung_diem_toa`). Nhân ở đây nữa là nhân hai lần — E2E 27/09/2026
     ra "10.320 tờ" cho 2.580 tờ ghép và trần ghi mẻ 41.280 con."""
+    if canh.he_so_chia is not None:
+        return float(canh.he_so_chia)
     nguon = (canh.don_vi_nguon or "").strip()
     if nguon and nguon == (canh.don_vi_dich or "").strip():
         return 1.0
     return float(canh.ty_le_ghep or 0)
 
 
+def chia_theo_nhanh(tot: float, canhs: list) -> dict[int, float]:
+    """`{canh.id: phần của nhánh}` từ `tot` đơn vị RA của bước chung — hàm DUY NHẤT tính phần này.
+
+    Hệ số ≥ 1 (hay gói cũ) nhân thẳng. Hệ số < 1 là tỷ lệ chia số ra cho các lệnh (spec 6.5): chia
+    phần dư lớn nhất để cộng lại đúng `tot`, bằng nhau thì cạnh id nhỏ hơn được trước."""
+    ra = {c.id: round(tot * he_so_nhanh_toa(c), 3) for c in canhs}
+    w = {c.id: float(c.he_so_chia) for c in canhs
+         if c.he_so_chia is not None and float(c.he_so_chia) < 1}
+    if not w:
+        return ra
+    buoc = 1.0 if abs(tot - round(tot)) < _EPS else 0.001
+    don = tot / buoc
+    tong_w = sum(w.values())
+    # Đủ mặt mọi lệnh thì chia trọn `tot`; thiếu nhánh (lệnh toả ở chỗ khác) thì chỉ chia phần của chúng.
+    du_mat = tong_w > 1 - 1e-4
+    tho = {i: don * x / (tong_w if du_mat else 1.0) for i, x in w.items()}
+    phai = round(don) if du_mat else int(don * tong_w + 1e-6)
+    nguyen = {i: int(v + 1e-6) for i, v in tho.items()}
+    for i in sorted(w, key=lambda i: (-round(tho[i] - nguyen[i], 6), i))[:phai - sum(nguyen.values())]:
+        nguyen[i] += 1
+    ra.update({i: round(n * buoc, 3) for i, n in nguyen.items()})
+    return ra
+
+
+def _chia_lai(db: Session, repo: SanXuatSanLuongRepository, *, cv, batch, tot: float, actor) -> None:
+    """Số của mẻ điểm toả đổi ⇒ chia lại TẠI CHỖ: giữ nguyên dòng kết quả và lần giao của từng nhánh
+    (phiếu giao gia công trỏ vào lần giao), chỉ thêm / xoá khi phần của nhánh từ 0 lên hay về 0.
+    KHÔNG commit."""
+    from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
+
+    canh = repo.canh_toa_di_tu(cv.id)
+    phan = chia_theo_nhanh(tot, canh) if tot > 0 else {}
+    moi_cua_dich = {c.dich_cong_viec_id: phan.get(c.id, 0.0) for c in canh}
+    tgc = ThueGiaCongRepository(db)
+    da_co: set[int] = set()
+    for kq in repo.ket_qua_nhanh_cua_batch(batch.id):
+        bg = db.get(SanXuatBanGiao, kq.ban_giao_id) if kq.ban_giao_id else None
+        sl = moi_cua_dich.get(bg.dich_cong_viec_id, 0.0) if bg is not None else 0.0
+        if repo.da_dung_nhanh(batch.id, kq.lsx_id) > sl + _EPS:
+            raise ValueError("Bước sau đã lấy nhiều hơn phần chia mới của lệnh — không giảm xuống số này được.")
+        if bg is not None:
+            phieu = tgc.phieu_giao_song_cua_ban_giao(bg.id)
+            da_giao = sum(so for _ma, so in phieu)
+            if da_giao > sl + _EPS:
+                raise ValueError(
+                    f"Đã mang đi gia công ({', '.join(sorted({ma for ma, _so in phieu}))}) "
+                    f"{da_giao:g}, phần chia mới chỉ còn {sl:g} — huỷ lần mang đi ở màn Thuê gia công trước.")
+        if sl <= 0:
+            repo.delete(kq)
+            repo.flush()
+            if bg is not None:
+                repo.delete(bg)
+            continue
+        da_co.add(bg.dich_cong_viec_id)
+        if abs(float(kq.so_luong) - sl) > _EPS:
+            kq.so_luong = sl
+            bg.so_luong = sl
+            bg.version += 1
+    repo.flush()
+    _toa_san_luong(db, repo, cv=cv, batch=batch, tot=tot, actor=actor, bo_qua=da_co)
+
+
 def _toa_san_luong(
     db: Session, repo: SanXuatSanLuongRepository, *, cv, batch: SanXuatBatch, tot: float, actor,
+    bo_qua: set[int] = frozenset(),
 ) -> list[dict]:
     """Tự TOẢ sản lượng TỐT của một batch điểm-toả sang các nhánh LSX riêng (§ điểm toả bài ghép).
 
@@ -104,14 +182,19 @@ def _toa_san_luong(
         return []
     ket_qua: list[dict] = []
     now = _moc()
+    phan = chia_theo_nhanh(tot, canh)
+    dich = {c.dich_cong_viec_id: repo.cong_viec(c.dich_cong_viec_id) for c in canh}
+    ma = SanXuatRepository(db).lsx_nhan({d.lsx_id for d in dich.values() if d is not None and d.lsx_id})
     for c in canh:
-        dich_cv = repo.cong_viec(c.dich_cong_viec_id)
-        if dich_cv is None or dich_cv.lsx_id is None or not c.ty_le_ghep:
+        dich_cv = dich[c.dich_cong_viec_id]
+        if dich_cv is None or dich_cv.lsx_id is None or not c.ty_le_ghep or dich_cv.id in bo_qua:
             continue
-        sl_nhanh = round(tot * he_so_nhanh_toa(c), 3)
+        sl_nhanh = phan[c.id]
         if sl_nhanh <= 0:
             continue
         don_vi_nhanh = c.don_vi_dich or dich_cv.don_vi_vao or batch.don_vi
+        # Bước nhận thuê ngoài: bán thành phẩm CHỜ mang đi — phiếu giao gia công nhận và nối vào đúng lần này.
+        cho_mang_di = dich_cv.tgc_viec_id is not None
         kq = SanXuatKetQuaNhanh(
             batch_id=batch.id, lsx_id=dich_cv.lsx_id, so_luong=sl_nhanh, don_vi=don_vi_nhanh,
         )
@@ -122,17 +205,17 @@ def _toa_san_luong(
             cung_to=False,
             so_luong=sl_nhanh,
             don_vi=don_vi_nhanh,
-            trang_thai=BG_XAC_NHAN,
+            trang_thai=BG_DE_XUAT if cho_mang_di else BG_XAC_NHAN,
             de_xuat_by_id=getattr(actor, "id", None),
             de_xuat_luc=now,
-            xac_nhan_by_id=getattr(actor, "id", None),
-            xac_nhan_luc=now,
+            xac_nhan_by_id=None if cho_mang_di else getattr(actor, "id", None),
+            xac_nhan_luc=None if cho_mang_di else now,
         )
         repo.add(bg)
         repo.flush()
         kq.ban_giao_id = bg.id
         ket_qua.append({
-            "lsx_id": dich_cv.lsx_id, "so_luong": sl_nhanh, "don_vi": don_vi_nhanh,
+            "lsx_id": dich_cv.lsx_id, "lsx_ma": ma.get(dich_cv.lsx_id, ("",))[0], "so_luong": sl_nhanh, "don_vi": don_vi_nhanh,
             "ban_giao_id": bg.id,
         })
     return ket_qua
@@ -248,6 +331,7 @@ def tao_batch(
     tu_giao: bool = True,
     so_luong_nguoi: dict[int, float] | None = None,
     ngay_lam: date | None = None,
+    hong_nguoi: dict[int, float] | None = None,
 ) -> dict:
     """Ghi MỘT batch sản lượng (§11.1) + lot đầu vào (§10.3) + việc khoán & phát sinh (§7.1).
 
@@ -265,17 +349,20 @@ def tao_batch(
     if cv is None:
         raise ValueError("Không tìm thấy công việc.")
     if cv.tgc_viec_id is not None:
-        from ..thue_gia_cong import CHAN_XUONG
+        from ..thue_gia_cong import cau_chan_xuong
 
-        raise ValueError(CHAN_XUONG)
+        raise ValueError(cau_chan_xuong())
     _gate(db, user, cv, xuong=quyen_xuong.GHI_SAN_LUONG)
     # Sản xuất tại xưởng (In Hà Phương): kế toán nhập hộ từ tờ giấy ⇒ không chọn người, không việc khoán, giờ do
     # máy chủ ghi; thêm Ngày làm theo tờ giấy.
     xuong = quyen_xuong.dang_bat()
+    # Bật thêm `san_luong_tung_nguoi`: tờ giấy ghi Tốt, Hỏng cạnh từng tên nên nhận đúng hai bộ số đó.
+    tung_nguoi = ghi_tung_nguoi_o_xuong()
     if xuong:
         bat_dau = ket_thuc = None
         nguoi_ids = None
-        so_luong_nguoi = None
+        if not tung_nguoi:
+            so_luong_nguoi = hong_nguoi = None
         phat_sinh = None
         tuy_chon = None
         mat_in = None
@@ -299,7 +386,7 @@ def tao_batch(
     if abs(tong_f - (tot_f + hong_f)) > _EPS:
         raise ValueError("Tổng số lượng phải bằng Tốt + Hỏng.")
     # In Hà Phương ghi số từng người: tốt = tổng các số, người làm = người có ô số.
-    sl_nguoi = chuan_so_luong_nguoi(so_luong_nguoi, tot_f)
+    sl_nguoi = chuan_so_luong_nguoi(so_luong_nguoi, tot_f, hong_nguoi, hong_f, xuong=tung_nguoi)
     if sl_nguoi is not None:
         nguoi_ids = list(sl_nguoi)
 
@@ -328,7 +415,7 @@ def tao_batch(
     da_co = repo.me_vua_ghi(
         cong_viec_id=cv.id, created_by=getattr(user, "id", None),
         bat_dau=None if tu_lay_gio else bat_dau, ket_thuc=None if tu_lay_gio else ket_thuc,
-        tong=tong_f, tot=tot_f, hong=hong_f, ngay_lam=ngay_lam,
+        tong=tong_f, tot=tot_f, hong=hong_f, ngay_lam=ngay_lam, so_nguoi=sl_nguoi,
         # Giờ THẬT, không phải `_moc()`: so với `created_at` — cột này luôn ghi giờ thật.
         tu_luc=datetime.now(timezone.utc) - _CHONG_GHI_LAI,
     )
@@ -372,7 +459,7 @@ def tao_batch(
         # Không tính khoán: các cột ảnh chụp khoán để trống như công đoạn chưa cấu hình Khoán.
         o_khoan, cac_phat_sinh = chuan_hoa_khi_ghi(
             db, khoan=None, ten_cong_doan=None, phat_sinh=None, department_id=cv.department_id)
-        nguoi = []
+        nguoi = chot_nguoi_xuong(db, cv, nguoi_ids, ngay_lam) if sl_nguoi is not None else []
     else:
         khoan, ten_cong_doan = repo.khoan_cua_cong_viec(cv)
         o_khoan, cac_phat_sinh = chuan_hoa_khi_ghi(
@@ -467,6 +554,8 @@ def sua_so_me(
     nguoi_ids: list[int] | None = None,
     tuy_chon: dict[str, float] | None = None,
     so_luong_nguoi: dict[int, float] | None = None,
+    hong=None,
+    hong_nguoi: dict[int, float] | None = None,
 ) -> dict:
     """Sửa SỐ LÀM ĐƯỢC của một mẻ đã ghi (10/10/2026) — thay "Điều chỉnh số" trên lần giao: chủ
     xưởng *"bỏ điều chỉnh số ở các lần giao, sửa số ở chỗ lần mẻ ấy"*.
@@ -479,7 +568,7 @@ def sua_so_me(
       đó đã ghi mẻ (`dau_vao.kiem_giam_buoc_sau`).
     - Mẻ đã giao: số lần giao đổi theo phần chênh. Lần giao đã xác nhận mà khác tổ ⇒ xoá ai nhận,
       lúc nào — bên nhận xác nhận lại. Mẻ đã giao không sửa về 0 (lần giao còn gì mà nhận).
-    - Mẻ điểm toả bài ghép đã chia số cho từng lệnh ⇒ không sửa.
+    - Mẻ điểm toả bài ghép: chia lại cho từng lệnh theo số mới (`_chia_lai`); sửa về 0 là huỷ lần ghi.
 
     Lịch sử: audit `san_xuat_sua_batch` trên mẻ; mẻ đã giao thì thêm `san_xuat_ban_giao_theo_me`
     trên lần giao để bước nhận cũng thấy trong Lịch sử của nó.
@@ -488,7 +577,10 @@ def sua_so_me(
     audit `san_xuat_sua_nguoi_batch`.
 
     Cũng đổi được TUỲ CHỌN KHI GHI (Đợt 2, `tuy_chon`, None = không đụng): chụp lại theo khai hiện
-    tại của công đoạn; chỉ đổi tuỳ chọn cũng là một lần sửa, ghi vào audit `san_xuat_sua_batch`."""
+    tại của công đoạn; chỉ đổi tuỳ chọn cũng là một lần sửa, ghi vào audit `san_xuat_sua_batch`.
+
+    Màn xưởng ghi từng người (`ghi_tung_nguoi_o_xuong`): bắt buộc gửi số từng người, kiểm hai tổng như
+    cửa ghi; `hong` None = hỏng của lần ghi không đổi."""
     from ...repositories.audit_repo import AuditLogRepository
     from ...repositories.san_xuat_kcs_repo import SanXuatKcsRepository
     from ..quyen_to import VIEC_XAC_NHAN
@@ -501,9 +593,9 @@ def sua_so_me(
     if cv is None:
         raise ValueError("Không tìm thấy công việc của lần ghi sản lượng.")
     if cv.tgc_viec_id is not None:
-        from ..thue_gia_cong import CHAN_XUONG
+        from ..thue_gia_cong import cau_chan_xuong
 
-        raise ValueError(CHAN_XUONG)
+        raise ValueError(cau_chan_xuong())
     _gate(db, user, cv, VIEC_XAC_NHAN)
     from .dong_lenh import chan_neu_da_dong
 
@@ -517,7 +609,15 @@ def sua_so_me(
 
     moi = _so_khong_am(tot, "Số lượng làm được")
     cu = float(batch.tot)
-    sl_nguoi = chuan_so_luong_nguoi(so_luong_nguoi, moi)
+    tung_nguoi = ghi_tung_nguoi_o_xuong()
+    hong_cu = float(batch.hong or 0)
+    hong_moi = hong_cu
+    if tung_nguoi and hong is not None:
+        hong_moi = _so_khong_am(hong, "Số lượng hỏng")
+    sl_nguoi = chuan_so_luong_nguoi(so_luong_nguoi, moi, hong_nguoi, hong_moi, xuong=tung_nguoi)
+    # Ngoài xưởng không có ô hỏng: gửi `hong` mà bản cài không ghi từng người thì chặn như `hong_nguoi`.
+    if hong is not None and not tung_nguoi:
+        chuan_so_luong_nguoi(None, moi, {}, 0.0)
     if sl_nguoi is not None:
         nguoi_ids = list(sl_nguoi)
     tc_moi = None
@@ -529,9 +629,9 @@ def sua_so_me(
     if abs(moi - cu) <= _EPS:
         if nguoi_ids is None and tc_moi is None:
             raise ValueError("Số mới trùng số đang ghi.")
-        return _sua_nguoi_me(db, user, batch, cv, nguoi_ids, ly_do, tc_moi, sl_nguoi)
-    if repo.co_ket_qua_nhanh(batch.id):
-        raise ValueError("Lần ghi này đã chia số cho từng lệnh trong bài ghép — không sửa số được.")
+        return _sua_nguoi_me(db, user, batch, cv, nguoi_ids, ly_do, tc_moi, sl_nguoi, hong_moi)
+    # Công việc điểm toả: kể cả lần ghi đang không còn nhánh nào (đã sửa về 0) cũng chia lại được.
+    da_toa = bool(repo.canh_toa_di_tu(cv.id))
     repo.khoa_cong_viec(cv.id)
     bg = repo.ban_giao_cua_me(batch.id)
     if bg is not None and moi <= _EPS:
@@ -542,19 +642,37 @@ def sua_so_me(
     truoc: dict = {}
     if moi > cu:
         kiem_tran_ghi(db, repo, cv, moi, bo_qua=cu)
+    elif tat(KCS) and cv.la_kcs_cuoi:
+        # Bỏ KCS (In Hà Phương): số đã gửi nhập kho thay cho số KCS đã kiểm đạt. Khoá việc ở trên rồi mới đọc,
+        # nên bấm Gửi nhập kho cùng lúc cũng không lọt. Lỗi KCS cũ (nếu có) vẫn trừ khỏi tổng Tốt.
+        from .kho import dong_nhap_kho_cua_cong_viec, so_da_de_nghi_kcs
+
+        da_gui = so_da_de_nghi_kcs(dong_nhap_kho_cua_cong_viec(db, [cv.id]).get(cv.id, []))
+        loi_cu = SanXuatKcsRepository(db).tong_kiem_nhieu([cv.id]).get(cv.id, (0, 0.0, 0.0))[2]
+        con = repo.tong_tot(cv.id) - cu + moi - loi_cu
+        if con < da_gui - _EPS:
+            raise ValueError(
+                f"Đã gửi nhập kho {_so(da_gui)} {dv} ở bước này — tổng sản lượng không xuống dưới số "
+                f"đó được (sửa thế thì còn {_so(con)})."
+            )
+        truoc = tran_buoc_sau(db, repo, cv)
     else:
         da_dat = sum(float(k.so_luong_dat or 0) for k in SanXuatKcsRepository(db).cac_kcs_batch(cv.id))
         con = repo.tong_tot(cv.id) - cu + moi
         if con < da_dat - _EPS:
             raise ValueError(
-                f"KCS đã kiểm đạt {_so(da_dat)} {dv} ở bước này — tổng sản lượng không xuống dưới số "
+                f"{'Đã' if tat(KCS) else 'KCS đã'} kiểm đạt {_so(da_dat)} {dv} ở bước này — tổng sản lượng không xuống dưới số "
                 f"đó được (sửa thế thì còn {_so(con)})."
             )
+        truoc = tran_buoc_sau(db, repo, cv)
+    if da_toa and moi > cu:
+        # Chia lại theo phần dư lớn nhất: tổng tăng mà một nhánh vẫn có thể bớt một đơn vị.
         truoc = tran_buoc_sau(db, repo, cv)
 
     tc_cu = batch.tuy_chon_khoan
     batch.tot = moi
-    batch.tong = moi + float(batch.hong or 0)
+    batch.hong = hong_moi
+    batch.tong = moi + hong_moi
     if tc_moi is not None:
         batch.tuy_chon_khoan = tc_moi
         chup_lai_bac(db, batch, khoan, cv)
@@ -567,16 +685,23 @@ def sua_so_me(
         sl_bg_cu = float(bg.so_luong)
         bg.so_luong = round(max(0.0, sl_bg_cu + moi - cu), 3)
         bg.version += 1
-        # Đã xác nhận ⇒ bên nhận xác nhận lại số mới; trừ cùng tổ và bước thuê gia công (không tổ nào nhận).
+        # Đã xác nhận ⇒ bên nhận xác nhận lại số mới; trừ cùng tổ, bước thuê gia công (không tổ nào nhận) và
+        # xưởng (một người nhập hộ, bàn giao luôn tự xác nhận như lần ghi đầu).
         cho_nhan_lai = (bg.trang_thai == BG_XAC_NHAN and not bg.cung_to and dich_cv is not None
-                        and dich_cv.tgc_viec_id is None)
+                        and dich_cv.tgc_viec_id is None and not quyen_xuong.dang_bat())
         if cho_nhan_lai:
             bg.xac_nhan_by_id = None
             bg.xac_nhan_luc = None
-    doi_nguoi = sua_nguoi(db, batch, cv, nguoi_ids) if nguoi_ids is not None else None
+    doi_nguoi = _doi_nguoi(db, batch, cv, nguoi_ids)
     doi_sl = dat_so_luong(db, batch.id, sl_nguoi)
     repo.flush()
-    if moi < cu:
+    if da_toa:
+        try:
+            _chia_lai(db, repo, cv=cv, batch=batch, tot=moi, actor=user)
+        except ValueError:
+            db.rollback()
+            raise
+    if moi < cu or da_toa:
         try:
             kiem_giam_buoc_sau(db, repo, cv, truoc)
         except ValueError:
@@ -590,7 +715,7 @@ def sua_so_me(
         _audit_nguoi(audit, uid, batch, doi_nguoi, ly)
     audit.create(
         actor_user_id=uid, action="san_xuat_sua_batch", target=f"san_xuat_batch:{batch.id}",
-        detail=(f"tot={cu:g}->{moi:g} ban_giao={bg.id if bg else '-'}"
+        detail=(f"tot={cu:g}->{moi:g}{_doi_hong(hong_cu, hong_moi)} ban_giao={bg.id if bg else '-'}"
                 f"{' cho_nhan_lai' if cho_nhan_lai else ''}" + _doi_tuy_chon(tc_cu, tc_moi)
                 + _doi_so_nguoi(doi_sl) + (f" | {ly}" if ly else "")),
         commit=False,
@@ -621,6 +746,19 @@ def sua_so_me(
     return ra
 
 
+def _doi_nguoi(db: Session, batch: SanXuatBatch, cv, nguoi_ids: list[int] | None):
+    """Đổi người của lần ghi theo luật của màn đang dùng. None = không đổi."""
+    if nguoi_ids is None:
+        return None
+    if not ghi_tung_nguoi_o_xuong():
+        return sua_nguoi(db, batch, cv, nguoi_ids)
+    return sua_nguoi_xuong(db, batch, cv, nguoi_ids, batch.ngay_lam or ngay_cua_me(batch.bat_dau))
+
+
+def _doi_hong(cu: float, moi: float) -> str:
+    return f" hong={cu:g}->{moi:g}" if abs(cu - moi) > _EPS else ""
+
+
 def _audit_nguoi(audit, uid, batch: SanXuatBatch, doi: tuple[list[str], list[str]], ly: str) -> None:
     bot, them = doi
     audit.create(
@@ -646,25 +784,33 @@ def _doi_so_nguoi(doi: list[str]) -> str:
 
 def _sua_nguoi_me(db: Session, user, batch: SanXuatBatch, cv, nguoi_ids: list[int] | None,
                   ly_do: str | None, tc_moi: list | None = None,
-                  sl_nguoi: dict[int, float] | None = None) -> dict:
+                  sl_nguoi: dict | None = None, hong_moi: float | None = None) -> dict:
     """Nhánh của `sua_so_me` khi số tổng giữ nguyên: đổi người làm, số từng người (chia lại giữa
     người với nhau) và/hoặc tuỳ chọn khi ghi."""
     from ...repositories.audit_repo import AuditLogRepository
 
-    doi = sua_nguoi(db, batch, cv, nguoi_ids) if nguoi_ids is not None else None
+    hong_cu = float(batch.hong or 0)
+    hong_moi = hong_cu if hong_moi is None else hong_moi
+    if sl_nguoi is not None and ghi_tung_nguoi_o_xuong():
+        SanXuatSanLuongRepository(db).khoa_cong_viec(cv.id)
+    doi = _doi_nguoi(db, batch, cv, nguoi_ids)
     doi_sl = dat_so_luong(db, batch.id, sl_nguoi)
-    if doi is None and tc_moi is None and not doi_sl:
+    doi_h = _doi_hong(hong_cu, hong_moi)
+    if doi is None and tc_moi is None and not doi_sl and not doi_h:
         raise ValueError("Số và người làm đều chưa đổi gì.")
+    if doi_h:
+        batch.hong = hong_moi
+        batch.tong = float(batch.tot) + hong_moi
     audit = AuditLogRepository(db)
     uid = getattr(user, "id", None)
     ly = (ly_do or "").strip()[:300]
     if doi is not None:
         _audit_nguoi(audit, uid, batch, doi, ly)
-    if doi_sl and tc_moi is None:
+    if (doi_sl or doi_h) and tc_moi is None:
         f = float(batch.tot)
         audit.create(
             actor_user_id=uid, action="san_xuat_sua_batch", target=f"san_xuat_batch:{batch.id}",
-            detail=f"tot={f:g}->{f:g}" + _doi_so_nguoi(doi_sl) + (f" | {ly}" if ly else ""),
+            detail=f"tot={f:g}->{f:g}" + doi_h + _doi_so_nguoi(doi_sl) + (f" | {ly}" if ly else ""),
             commit=False,
         )
     if tc_moi is not None:
@@ -718,5 +864,7 @@ def them_lot(
     )
     lot.batch_id = batch.id
     repo.add(lot)
+    ghi_thao_tac(db, user, "san_xuat_them_lot_dau_vao", f"san_xuat_batch:{batch.id}",
+                 f"Bổ sung lô đầu vào {float(so_luong):g} {don_vi or ''} cho một lần ghi sản lượng".replace("  ", " "))
     db.commit()
     return _ket_qua_batch(cv, batch)

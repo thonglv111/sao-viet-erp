@@ -203,7 +203,7 @@ export function LsxVatTuPanel({ ke }: { ke: BangKeVatTu }) {
       <div className="khsx-vtke__foot">
         <Icon name="alert" size={14} />
         <span>
-          Đây là tổng số cần theo định mức kỹ thuật. Kiểm tra tồn kho, giữ chỗ và cấp phát tại Kế
+          Đây là tổng số cần theo định mức kỹ thuật. Kiểm tra tồn kho, giữ hàng và cấp phát tại Kế
           hoạch vật tư.
         </span>
       </div>

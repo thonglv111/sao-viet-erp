@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { XlDongBan } from "../api/client";
-import { COT_CHO_DAY, XlBan, chipVatTu } from "./XlBan";
+import { COT_CHO_DAY, XlBan, chipTinhTrang, tenMon } from "./XlBan";
 import { idCuaCum } from "./XepLichPage";
 
 function dong(p: Partial<XlDongBan> = {}): XlDongBan {
@@ -22,24 +22,42 @@ function ve(ds: XlDongBan[], onChon = vi.fn(), coChon = true) {
 }
 
 describe("lưới Xếp lịch", () => {
-  it("lệnh gấp có chip Gấp", () => {
-    ve([dong({ is_rush: true })]);
-    expect(screen.getByText("Gấp")).toHaveClass("xh-chip--gap");
+  it("lệnh gấp có thẻ Gấp, lệnh trong cụm có thẻ Cụm ghi rõ đi cùng lệnh nào", () => {
+    ve([dong({ is_rush: true, cum_lsx: [{ id: 1, ma: "LSX-001", trang_thai: "san_sang" }, { id: 2, ma: "LSX-002", trang_thai: "san_sang" }] })]);
+    expect(screen.getByText("Gấp")).toBeInTheDocument();
+    expect(screen.getByText("Cụm 2")).toHaveAttribute("title", "Đẩy cùng lúc với LSX-002");
   });
 
-  it("chip vật tư theo tình trạng, kể cả Không cần vật tư màu xám", () => {
-    expect(chipVatTu(dong({ tinh_trang_day: "khong_can" }))).toEqual({ lop: "xam", chu: "Không cần vật tư" });
-    expect(chipVatTu(dong({ tinh_trang_day: "du" }))?.chu).toBe("Đủ");
-    expect(chipVatTu(dong({ tinh_trang_day: "chua_giu" }))?.chu).toBe("Chưa giữ chỗ");
+  it("một chip tình trạng cho mỗi ca, các ca khác màu nhau", () => {
     const t = { ten: "Keo", kho_rong: null, kho_dai: null, so: 3, don_vi: "kg" };
-    expect(chipVatTu(dong({ tinh_trang_day: "thieu", thieu: [t, t] }))?.chu).toBe("Thiếu 2 món");
+    const ca = [
+      dong(),
+      dong({ can_tick: false, tinh_trang_day: "thieu", thieu: [t, t] }),
+      dong({ can_tick: false, tinh_trang_day: "chua_giu" }),
+      dong({ can_tick: false, tinh_trang_day: "khong_ro" }),
+      dong({ can_tick: false, tinh_trang_day: "du", ly_do_khong_tick: "Chờ LSX-002 đủ vật tư" }),
+    ].map(chipTinhTrang);
+    expect(ca.map((c) => c.chu)).toEqual(["Đẩy được", "Thiếu 2 món", "Chưa giữ hàng", "Chưa quy đổi", "Chờ cùng cụm"]);
+    expect(new Set(ca.map((c) => c.mau)).size).toBe(5);
   });
 
-  it("dòng không tick được thì ô tick tắt và có lý do khi rê chuột", () => {
-    ve([dong({ can_tick: false, tinh_trang_day: "thieu", ly_do_khong_tick: "Còn thiếu Keo 3 kg" })]);
-    const o = screen.getByRole("checkbox", { name: "Chọn LSX-001" });
-    expect(o).toBeDisabled();
-    expect(o).toHaveAttribute("title", "Còn thiếu Keo 3 kg");
+  it("lệnh chưa đẩy được thì không có ô tick", () => {
+    ve([dong({ can_tick: false, tinh_trang_day: "chua_giu" }), dong({ lsx_id: 2, ma: "LSX-002" })]);
+    expect(screen.queryByRole("checkbox", { name: "Chọn LSX-001" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Chọn LSX-002" })).toBeEnabled();
+  });
+
+  it("phím cách trên dòng là tick, Enter là mở ngăn; dòng chưa đẩy được thì phím cách không làm gì", () => {
+    const onChon = vi.fn();
+    const onMo = vi.fn();
+    render(<XlBan dong={[dong(), dong({ lsx_id: 2, ma: "LSX-002", can_tick: false, tinh_trang_day: "chua_giu" })]} tab="cho_day" cot={COT_CHO_DAY}
+      coChon chon={new Set()} chonId={null} onChon={onChon} onChonTrang={vi.fn()} onMo={onMo} />);
+    const [, d1, d2] = screen.getAllByRole("row");
+    fireEvent.keyDown(d1, { key: " " });
+    fireEvent.keyDown(d2, { key: " " });
+    expect(onChon).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(d2, { key: "Enter" });
+    expect(onMo).toHaveBeenCalledWith(2);
   });
 
   it("tick một dòng báo cho màn cha nguyên dòng", async () => {
@@ -60,15 +78,55 @@ describe("lưới Xếp lịch", () => {
     expect(screen.getByText("còn 1 ngày")).toBeInTheDocument();
   });
 
-  it("ô Còn thiếu: tên một thẻ, khổ một thẻ, số thiếu chữ đỏ, ngày về; một dòng có gợi ý đủ chữ", () => {
+  it("ô Còn vướng ghi món đầu và số thiếu, các món sau vào thẻ +N; ngày hàng về ở cột riêng", () => {
     const t = { ten: "Couche 200", kho_rong: 780, kho_dai: 905, so: 300, don_vi: "tờ" };
-    ve([dong({ can_tick: false, tinh_trang_day: "thieu", thieu: [t], ve: { ngay: "2026-12-18", ma_mua: "MH0042" },
-      cum_lsx: [{ id: 1, ma: "A", trang_thai: "san_sang" }, { id: 2, ma: "B", trang_thai: "san_sang" }] })]);
-    expect(screen.getByText("Couche 200")).toHaveClass("xh-the");
-    expect(screen.getByText("780 × 905")).toHaveClass("xh-the");
-    expect(screen.getByText("thiếu 300 tờ")).toHaveClass("xh-so-thieu");
-    const o = screen.getByText("về 18/12 theo MH0042").closest(".xh-thieu");
-    expect(o).toHaveAttribute("title", expect.stringContaining("Cụm 2 lệnh; Couche 200 780 × 905 thiếu 300 tờ; về 18/12 theo MH0042"));
+    const k = { ten: "Keo", kho_rong: null, kho_dai: null, so: 3, don_vi: "kg" };
+    ve([dong({ can_tick: false, tinh_trang_day: "thieu", thieu: [t, k], ve: { ngay: "2026-12-18", ma_mua: "MH0042" } })]);
+    expect(screen.getByText("Couche 200 780×905")).toBeInTheDocument();
+    expect(screen.getByText("300 tờ")).toHaveClass("lds-do");
+    expect(screen.getByText("+1")).toHaveAttribute("title", "Keo thiếu 3 kg");
+    expect(screen.getByText("18/12")).not.toHaveClass("lds-do");
+    expect(screen.getByText("18/12")).toHaveAttribute("title", "Phiếu mua MH0042");
+    expect(screen.getByText("Couche 200 780×905")).toHaveAttribute("title", "Couche 200 780×905 thiếu 300 tờ");
+  });
+
+  it("hàng về sau hạn giao thì ngày về màu đỏ; thiếu mà chưa có phiếu ghi ngày về thì nói rõ", () => {
+    const t = { ten: "Keo", kho_rong: null, kho_dai: null, so: 3, don_vi: "kg" };
+    ve([
+      dong({ can_tick: false, tinh_trang_day: "thieu", thieu: [t], ve: { ngay: "2026-12-28", ma_mua: null } }),
+      dong({ lsx_id: 2, ma: "LSX-002", can_tick: false, tinh_trang_day: "thieu", thieu: [t] }),
+    ]);
+    expect(screen.getByText("28/12")).toHaveClass("lds-do");
+    expect(screen.getByText("28/12")).toHaveAttribute("title", "Về sau hạn giao 20/12");
+    expect(screen.getByText("Chưa có")).toBeInTheDocument();
+  });
+
+  it("chưa giữ chỗ thì ghi số cần, không ghi là thiếu; đủ mà chờ cụm thì ghi chờ lệnh nào", () => {
+    const t = { ten: "Duplex", kho_rong: null, kho_dai: null, so: 720, don_vi: "tờ" };
+    ve([
+      dong({ can_tick: false, tinh_trang_day: "chua_giu", thieu: [t] }),
+      dong({ lsx_id: 2, ma: "LSX-002", can_tick: false, tinh_trang_day: "du", ly_do_khong_tick: "Chờ LSX-009 đủ vật tư" }),
+    ]);
+    expect(screen.getByText("cần 720 tờ")).not.toHaveClass("lds-do");
+    expect(screen.getByText("Chờ LSX-009 đủ vật tư")).toBeInTheDocument();
+  });
+
+  it("chưa quy đổi được thì ô Còn vướng nói hệ quả, không chép lại lý do của chip", () => {
+    ve([dong({ can_tick: false, tinh_trang_day: "khong_ro", ly_do_khong_tick: "Có vật tư chưa quy đổi được đơn vị" })]);
+    expect(screen.getByText("Chưa quy đổi")).toBeInTheDocument();
+    expect(screen.getByText("Chưa tính được số cần")).toBeInTheDocument();
+    expect(screen.queryByText("Có vật tư chưa quy đổi được đơn vị")).toBeNull();
+  });
+
+  it("tên sản phẩm có title để rê chuột đọc đủ khi bị cắt", () => {
+    ve([dong({ san_pham: "Tờ hướng dẫn sử dụng A4 (1 màu 2 mặt)" })]);
+    expect(screen.getByText("Tờ hướng dẫn sử dụng A4 (1 màu 2 mặt)")).toHaveAttribute("title", "Tờ hướng dẫn sử dụng A4 (1 màu 2 mặt)");
+  });
+
+  it("tên món đã ghi sẵn khổ (mm hay cm) thì không ghi khổ lần nữa", () => {
+    expect(tenMon({ ten: "Couché 150 79×109", kho_rong: 790, kho_dai: 1090 })).toBe("Couché 150 79×109");
+    expect(tenMon({ ten: "Couché 150 790x1090", kho_rong: 790, kho_dai: 1090 })).toBe("Couché 150 790x1090");
+    expect(tenMon({ ten: "Duplex 300", kho_rong: 790, kho_dai: 1090 })).toBe("Duplex 300 790×1090");
   });
 
   it("tick cụm lấy cả thành viên ở trang khác", () => {

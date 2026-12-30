@@ -81,8 +81,8 @@ class CustomerDisplayOut(BaseModel):
 
 
 class DuyetTomTat(BaseModel):
-    """Cột "Người duyệt" của danh sách. `trang_thai`: `cho` (đang chờ — `nguoi` là những người có
-    thể duyệt, `luc` là lúc trình), `da_duyet` / `tu_choi` (`nguoi` là người quyết, `luc` lúc quyết,
+    """Cột "Người duyệt" của danh sách. `trang_thai`: `cho` (đang chờ — `nguoi` là những người
+    đang giữ việc duyệt, `luc` là lúc trình), `da_duyet` / `tu_choi` (`nguoi` là người quyết, `luc` lúc quyết,
     `y_kien` lời người duyệt), `khong_can` (báo giá thường, tới tay khách không qua duyệt)."""
     trang_thai: str
     nguoi: list[str] = []
@@ -103,6 +103,7 @@ class QuotationRow(BaseModel):
     version_count: int = 1
     sent_at: datetime | None = None          # tính tuổi phiếu "đã gửi N ngày"
     margin_percent: float | None = None      # % biên dòng đầu (hiển thị markup)
+    thieu_gia_von: bool = False             # báo giá thương mại có hàng chưa có giá vốn (chỉ người xem vốn)
     product_summary: str | None = None       # "Catalogue A4 + 2 SP khác"
     updated_at: datetime | None = None
     salesperson_name: str | None = None
@@ -119,6 +120,10 @@ class QuotationRow(BaseModel):
     don_hang_trang_thai: str | None = None
     # "in_an" | "thuong_mai" (docs/design-ha-phuong-30-11-2026.md phần 3, chỉ In Hà Phương).
     loai: str = "in_an"
+    # Nháp vì người duyệt trả lại, chưa trình lại.
+    bi_tra_lai: bool = False
+    # "Từ chối" do người duyệt (không phải khách từ chối).
+    bi_tu_choi: bool = False
 
 
 class QuotationListOut(BaseModel):
@@ -198,6 +203,9 @@ class QuotationDetailOut(BaseModel):
 
     id: int
     code: str  # maps to quote_number
+    bi_tra_lai: bool = False
+    # "Từ chối" do người duyệt (không phải khách từ chối).
+    bi_tu_choi: bool = False
     version: int  # maps to current version_number
     customer_id: int | None
     customer: CustomerDisplayOut | None = None

@@ -37,6 +37,7 @@ from ...repositories.rbac_repo import RoleRepository
 from ..ky_thuat_may_service import MODULE_SUA_CHUA, KyThuatMayError, KyThuatMayService
 from ..quyen_to import VIEC_XAC_NHAN, VIEC_XEM, gate_to_tron, quyen_cua_uid
 from ..rbac_service import AuthorizationService
+from .. import tin_dich_danh
 from . import thuc_thi
 from .su_co import MAX_LY_DO_PHIEN
 from .tinh_trang_nguoi import hom_nay
@@ -375,6 +376,7 @@ def _bao_to_khac(repo: DungMayRepository, khac: list, *, department_id: int, may
                      "message": f"{to.name if to else 'Tổ khác'} vừa báo máy {ten_may} hư"
                                 f"{f' ({ma})' if ma else ''} — việc {viec} của tổ bạn đang chạy trên máy này."},
                     to=[cv.department_id])   # chỉ người xem được bàn tổ đó — câu nói "tổ bạn"
+        tin_dich_danh.may_hu_to_khac(repo.db, [cv.department_id for cv, _ in khac], ma)
     except Exception:
         pass
 

@@ -40,7 +40,8 @@ export function locTGLenUrl(loc: LocTinhGia): GiaTriUrl {
   return { khach: soLenUrl(loc.khach), gv_tu: soLenUrl(loc.gv_tu), gv_den: soLenUrl(loc.gv_den), bg: loc.bao_gia };
 }
 
-export function useDieuKienTinhGia(): DieuKien<LocTinhGia>[] {
+/** `xemTong` = có ô "Xem tổng giá vốn"; không có thì bỏ điều kiện lọc theo tiền (máy chủ cũng bỏ qua). */
+export function useDieuKienTinhGia(xemTong: boolean): DieuKien<LocTinhGia>[] {
   const khach = useLuaChonLoc(api.phieuTinhGia.khachLoc);
   return [
     {
@@ -53,10 +54,10 @@ export function useDieuKienTinhGia(): DieuKien<LocTinhGia>[] {
       doc: (l) => l.bao_gia,
       ghi: (l, v) => ({ ...l, bao_gia: v as LocTinhGia["bao_gia"] }),
     },
-    {
+    ...(xemTong ? [{
       khoa: "gv", nhan: "Tổng giá vốn", icon: Banknote, kieu: "khoang", donVi: "đ",
       doc: (l) => [l.gv_tu, l.gv_den],
       ghi: (l, tu, den) => ({ ...l, gv_tu: tu, gv_den: den }),
-    },
+    } satisfies DieuKien<LocTinhGia>] : []),
   ];
 }

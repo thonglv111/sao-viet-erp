@@ -69,11 +69,12 @@ export function sxNguonIcon(nguonLoai: string): IconName {
 export function slText(w: SxWorkItem): string {
   if (w.ngoai_dong) {
     const dv = nhanChangLenh(w.don_vi_ra || w.don_vi_vao, w.don_vi_tinh);
-    return `${num(w.so_luong_ra)}${dv ? ` ${dv}` : ""}`;
+    return w.so_luong_ra ? `${num(w.so_luong_ra)}${dv ? ` ${dv}` : ""}` : "—";
   }
-  const vao = `${num(w.so_luong_vao)}${w.don_vi_vao ? ` ${nhanChangLenh(w.don_vi_vao, w.don_vi_tinh)}` : ""}`;
-  const ra = `${num(w.so_luong_ra)}${w.don_vi_ra ? ` ${nhanChangLenh(w.don_vi_ra, w.don_vi_tinh)}` : ""}`;
-  return `${vao} → ${ra}`;
+  // Bên không mang số lượng (0 / trống) thì bỏ, không ghi "0 con → 0 cái".
+  const ben = (so: number | null | undefined, dv: string | null | undefined) =>
+    so ? `${num(so)}${dv ? ` ${nhanChangLenh(dv, w.don_vi_tinh)}` : ""}` : "";
+  return [ben(w.so_luong_vao, w.don_vi_vao), ben(w.so_luong_ra, w.don_vi_ra)].filter(Boolean).join(" → ") || "—";
 }
 
 /** Ô khối lượng trên bảng / lịch của tổ — luật 27/09/2026: NHẬN bao nhiêu, TỐT bao nhiêu, bấm
@@ -110,7 +111,7 @@ export function tienDoThucTe(w: SxWorkItem): { pct: number; tot: number; nhan: n
  *  (lỗi #28: ghi đủ 1.250 cần ra mà ngăn việc chấm 89% trên 1.400 tờ giấy nhận). Chỉ khi bước
  *  không khai số cần ra mới lùi về số nhận quy ra. Trần ghi sản lượng vẫn theo giấy cấp (máy chủ). */
 export function mocTienDo(w: SxWorkItem): number | null {
-  return w.muc_tieu ?? w.so_luong_ra ?? w.nhan_ra ?? null;
+  return (w.muc_tieu ?? w.so_luong_ra ?? w.nhan_ra) || null;
 }
 
 /** "Còn phải làm" của ngăn việc = mốc − tốt (sàn 0); đã Kết thúc hoặc không có mốc ⇒ null. */

@@ -13,19 +13,23 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import require_permission
+from ..deps import get_authorization_service, require_any_permission
 from ..models.phieu_tinh_gia import PhieuTinhGia
 from ..models.user import User
 from ..schemas.phieu_tinh_gia import PhieuTinhGiaCreate
+from ..services.ptg_an_tien import ket_qua_khong_tien
+from ..services.rbac_service import AuthorizationService
 from ..services.thanh_phan_engine import binh_bai_layout, chua_theo_chieu, dien_tich_tam_mm2
 from ..services.tinh_gia_service import compute_phieu_snapshot
 from .phieu_tinh_gia import _build_thanh_phan
 
 router = APIRouter(prefix="/api/tinh-gia", tags=["tinh-gia"])
 MODULE = "tinh_gia_thanh"
-#: Cả hai đường ở đây đều bày RUỘT GIÁ (bình bài trả số con/layout; preview trả `result`
-#: đầy đủ từng dòng), nên gác bằng ô chi tiết "Xem chi tiết giá vốn" chứ không phải `read`:
-#: vai chỉ được xem giá vốn TỔNG mà gọi thẳng /preview là lấy lại đúng phần vừa bị giấu.
+#: /preview trả `result` đầy đủ từng dòng tức là RUỘT GIÁ: chỉ người có ô "Xem chi tiết giá vốn" nhận đủ, người
+#: khai phiếu (Tạo / Sửa) mà thiếu ô đó nhận bản đã lọc hết tiền, vai chỉ Xem thì 403. /binh-bai chỉ nhận khổ
+#: và trả hình học, không có số tiền, nên thêm người xem được lệnh sản xuất (cùng ô `san_xuat:read` mà
+#: GET /api/lsx/{id} đòi) để xưởng thấy sơ đồ bình khổ.
+_KHAI_PHIEU = ((MODULE, "view_cost"), (MODULE, "create"), (MODULE, "update"))
 
 
 class BinhBaiIn(BaseModel):
@@ -51,7 +55,7 @@ class BinhBaiIn(BaseModel):
 @router.post("/binh-bai")
 def binh_bai(
     payload: BinhBaiIn,
-    _: Annotated[User, Depends(require_permission(MODULE, "view_cost"))],
+    _: Annotated[User, Depends(require_any_permission(*_KHAI_PHIEU, ("san_xuat", "read")))],
 ) -> dict:
     """Bình bài live: trả số con + LAYOUT (cols/rows/rotated/usable) để FE vẽ sơ đồ đúng engine + hiệu suất."""
     chua_d, chua_r = payload.chua_dai_mm, payload.chua_rong_mm
@@ -81,7 +85,8 @@ def binh_bai(
 def preview(
     payload: PhieuTinhGiaCreate,
     db: Annotated[Session, Depends(get_db)],
-    _: Annotated[User, Depends(require_permission(MODULE, "view_cost"))],
+    user: Annotated[User, Depends(require_any_permission(*_KHAI_PHIEU))],
+    authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
 ) -> dict:
     """Xem-trước LIVE: chạy ĐÚNG engine (`compute_phieu_snapshot`) trên dữ liệu phiếu CHƯA lưu →
     trả `result` đầy đủ (mỗi thành phần: con, tờ vào máy/sau in, bù hao tự, kẽm, giá vốn). KHÔNG ghi DB.
@@ -92,5 +97,6 @@ def preview(
     for i, tp_in in enumerate(payload.thanh_phans or []):
         phieu.thanh_phans.append(_build_thanh_phan(tp_in, i))
     result = compute_phieu_snapshot(db, phieu)
+    xem = authz.can(user, MODULE, "view_cost")
     db.rollback()
-    return result
+    return result if xem else ket_qua_khong_tien(result)

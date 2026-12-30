@@ -25,7 +25,7 @@ from .kho_giay import co_don_vi_goc
 CAC_COT_NGUON_CHAN = (
     "delivery_trip_id", "luot_xuat_tm_id", "tgc_phieu_giao_id", "tgc_phieu_nhan_id",
     "tgc_don_dong_id", "khuon_cong_viec_id", "san_xuat_cong_viec_id", "vat_tu_tra_cong_viec_id",
-    "purchase_delivery_id", "xuat_voucher_id", "kho_nguon_id",
+    "purchase_delivery_id", "xuat_voucher_id", "kho_nguon_id", "phieu_giao_hang_id",
 )
 
 

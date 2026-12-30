@@ -8,6 +8,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .phan_he import chu_he_thong
 from .models.cong_doan import CD_HE_THONG, CongDoan
 from .models.don_vi_do import DonViDo, DonViQuyDoi
 from .models.khuon_be import KhuonBe
@@ -88,7 +89,8 @@ def seed_don_vi_do(db: Session) -> None:
     """
     co = {d.ma for d in db.execute(select(DonViDo)).scalars()}
     moi = [
-        DonViDo(ma=ma, ten=ten, ho=ho, ghi_chu=gc or None)
+        DonViDo(ma=ma, ten=chu_he_thong(ten) if ma == "con" else ten, ho=ho,
+                ghi_chu=(chu_he_thong(gc) if ma == "con" else gc) or None)
         for ma, ten, ho, gc in _DON_VI_SEED if ma not in co
     ]
     if moi:
@@ -105,7 +107,7 @@ def seed_don_vi_do(db: Session) -> None:
     for d in db.execute(select(DonViDo)).scalars():
         cu = (d.ghi_chu or "").strip()
         if nghia.get(d.ma) and (not cu or cu == _GHI_CHU_LOI_THOI.get(d.ma)):
-            d.ghi_chu = nghia[d.ma]
+            d.ghi_chu = chu_he_thong(nghia[d.ma]) if d.ma == "con" else nghia[d.ma]
             them += 1
     if them:
         db.commit()

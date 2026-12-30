@@ -26,6 +26,7 @@ from ..doi_tuong_nhan import MAN_NHAN_SU
 from ..realtime import hub
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.loc_don_nhan_su import LocDon
+from ..repositories.yeu_cau_huy_repo import YeuCauHuyRepository
 from ..schemas.loc_danh_sach import LuaChonLoc
 from ..schemas.leave import (
     HuyDonIn,
@@ -48,7 +49,10 @@ from ..schemas.leave import (
     LeaveTypesOut,
     MyLeaveOut,
 )
-from ..services.thong_bao_man import bao
+from ..services.duyet import luot_chay
+from ..services.duyet.loai._don_nhan_su import duoc_xem, la_cua_toi
+from ..services.thong_bao_man import bao, bao_nguoi_giu_viec
+from ..services.tin_don_nhan_su import ma_tin_don
 from ..services.leave_service import (
     LeaveError,
     LeaveForbidden,
@@ -170,10 +174,17 @@ def _notify_pending_changed() -> None:
 
 
 def _cham_cho_duyet(r, employees: EmployeeRepository, loai: str, actor_id: int) -> None:
-    """Chấm đỏ Nghỉ phép cho người DUYỆT trong phạm vi phòng của người đứng tên đơn."""
-    emp = employees.get_by_id(r.employee_id)
-    bao(employees.db, kenh="nghi_phep", loai=loai, actor_id=actor_id, quyen="approve",
-        phong_id=emp.department_id if emp else None, ma=str(r.id))
+    """Chấm đỏ Nghỉ phép cho người đang giữ việc duyệt đơn (hay yêu cầu hủy) này."""
+    huy = loai == "nghi_phep_xin_huy"
+    ban_ghi = r.id
+    if huy:
+        yc = YeuCauHuyRepository(employees.db).moi_nhat_theo_don("nghi_phep", [r.id]).get(r.id)
+        if yc is None:
+            return
+        ban_ghi = yc.id
+    bao_nguoi_giu_viec(employees.db, kenh="nghi_phep", o_mo_man="approve", loai_tin=loai,
+                       loai_duyet="huy_nghi_phep" if huy else "nghi_phep", ban_ghi_ids=[ban_ghi], actor_id=actor_id,
+                       ma=lambda _: ma_tin_don(employees.db, "nghi_phep", r.id, huy=huy))
 
 
 def _notify_decision(r, employees: EmployeeRepository, decision: str,
@@ -185,7 +196,9 @@ def _notify_decision(r, employees: EmployeeRepository, decision: str,
         hub.publish(emp.user_id, {"type": "leave_decision", "decision": decision,
                                   "code": emp.full_name})
         bao(employees.db, kenh="nghi_phep", loai="nghi_phep_quyet_dinh", actor_id=actor_id,
-            nguoi_nhan=emp.user_id, ma=str(r.id))
+            nguoi_nhan=emp.user_id,
+            ma=str(r.id) if decision == "cancelled" else ma_tin_don(
+                employees.db, "nghi_phep", r.id, huy=decision.startswith("huy_"), nguoi_nhan=emp.user_id))
     _notify_pending_changed()
 
 
@@ -289,8 +302,12 @@ def my_requests(svc: Service, employees: Employees,
     emp = employees.get_by_user_id(user.id)
     name = emp.full_name if emp is not None else None
     quotas = svc.my_quotas(user=user, year=date.today().year)
+    items = _resolve(svc, employees, reqs)
+    rut = luot_chay.rut_duoc_nhieu(employees.db, user, "nghi_phep", [r.id for r in reqs if r.status == "pending"])
+    for dong in items:
+        dong.rut_duoc = dong.id in rut
     return MyLeaveOut(has_employee=True, employee_name=name,
-                      items=_resolve(svc, employees, reqs), quotas=quotas,
+                      items=items, quotas=quotas,
                       total=total, page=page, size=size, dem_theo_tab=dem)
 
 
@@ -388,7 +405,7 @@ def rut_lai_xin_huy(yc_id: int, svc: Service, employees: Employees,
 @router.post("/xin-huy/{yc_id}/quyet", response_model=LeaveRequestOut)
 def quyet_xin_huy(yc_id: int, body: QuyetXinHuyIn, svc: Service, employees: Employees,
                   authz: Authz,
-                  user: Annotated[User, Depends(require_permission(MODULE, "approve"))]
+                  user: CurrentUser
                   ) -> LeaveRequestOut:
     try:
         r, yc = svc.quyet_xin_huy(actor=user, yc_id=yc_id, dong_y=body.dong_y,
@@ -452,7 +469,7 @@ def loc_lua_chon(truong: Annotated[str, Path(pattern="^(nhan_vien|phong|nguoi_du
 @router.post("/{request_id}/approve", response_model=LeaveRequestOut)
 def approve_request(request_id: int, body: LeaveDecisionIn, svc: Service, employees: Employees,
                     authz: Authz,
-                    user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> LeaveRequestOut:
+                    user: CurrentUser) -> LeaveRequestOut:
     try:
         r = svc.approve(actor=user, request_id=request_id, note=body.note,
                         scope=_scope(authz, user))
@@ -465,7 +482,7 @@ def approve_request(request_id: int, body: LeaveDecisionIn, svc: Service, employ
 @router.post("/{request_id}/reject", response_model=LeaveRequestOut)
 def reject_request(request_id: int, body: LeaveDecisionIn, svc: Service, employees: Employees,
                    authz: Authz,
-                   user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> LeaveRequestOut:
+                   user: CurrentUser) -> LeaveRequestOut:
     try:
         r = svc.reject(actor=user, request_id=request_id, note=body.note,
                        scope=_scope(authz, user))
@@ -477,7 +494,7 @@ def reject_request(request_id: int, body: LeaveDecisionIn, svc: Service, employe
 
 @router.post("/bulk-approve", response_model=LeaveBulkResultOut)
 def bulk_approve(body: LeaveBulkIn, svc: Service, employees: Employees, authz: Authz,
-                 user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> LeaveBulkResultOut:
+                 user: CurrentUser) -> LeaveBulkResultOut:
     res = svc.bulk_approve(actor=user, ids=body.ids, scope=_scope(authz, user))
     for rid in res["done"]:
         r = svc.get_request(rid)
@@ -488,7 +505,7 @@ def bulk_approve(body: LeaveBulkIn, svc: Service, employees: Employees, authz: A
 
 @router.post("/bulk-reject", response_model=LeaveBulkResultOut)
 def bulk_reject(body: LeaveBulkRejectIn, svc: Service, employees: Employees, authz: Authz,
-                user: Annotated[User, Depends(require_permission(MODULE, "approve"))]) -> LeaveBulkResultOut:
+                user: CurrentUser) -> LeaveBulkResultOut:
     try:
         res = svc.bulk_reject(actor=user, ids=body.ids, note=body.note,
                               scope=_scope(authz, user))
@@ -499,3 +516,16 @@ def bulk_reject(body: LeaveBulkRejectIn, svc: Service, employees: Employees, aut
         if r is not None:
             _notify_decision(r, employees, "rejected", user.id)
     return LeaveBulkResultOut(**res)
+
+
+# Đứng CUỐI tệp: khai sớm hơn thì "/{request_id}" nuốt mất các đường GET có tên.
+@router.get("/{request_id}", response_model=LeaveRequestOut)
+def get_one(request_id: int, svc: Service, employees: Employees,
+    user: SelfUser) -> LeaveRequestOut:
+    """Một đơn cho ngăn chi tiết (mở từ Hộp thư, Công việc, hay bấm dòng)."""
+    if not duoc_xem(employees.db, user, "nghi_phep", request_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn.")
+    r = svc.get_request(request_id)
+    ra = _resolve(svc, employees, [r])[0]
+    ra.cua_toi = la_cua_toi(employees.db, user, r)
+    return ra

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ...models.department import Department
 from ...models.lsx import TT_DA_DONG, TT_DA_PHAT_HANH
 from ...models.san_xuat import CV_DANG_CHAY, CV_HOAN_THANH, NHOM_DANG_SX, NHOM_DONG, SanXuatNhom
+from ...phan_he import KCS, tat
 from ...repositories.audit_repo import AuditLogRepository
 from ...repositories.san_xuat_kcs_repo import SanXuatKcsRepository
 from ...repositories.san_xuat_repo import SanXuatRepository
@@ -24,6 +25,11 @@ from .kcs import _EPS, _authz, gate_kcs
 
 CHAN_DA_DONG = "Lệnh đã đóng — KCS mở lại nếu cần ghi thêm."
 THIEU_QUYEN_DONG_THIEU = "Cần quyền Đóng lệnh thiếu"
+
+
+def cau_chan_da_dong() -> str:
+    """`CHAN_DA_DONG` theo bản cài: `kcs` tắt thì không còn ai "mở lại" và không nhắc KCS."""
+    return "Lệnh đã đóng, không ghi thêm được." if tat(KCS) else CHAN_DA_DONG
 
 
 def duoc_dong_thieu(db: Session, user) -> bool:
@@ -193,4 +199,4 @@ def chan_neu_da_dong(db: Session, cv, *, cho_viec_dang_chay: bool = False) -> No
     if cho_viec_dang_chay and cv.trang_thai == CV_DANG_CHAY:
         return
     if nhom_da_dong(db, cv):
-        raise ValueError(CHAN_DA_DONG)
+        raise ValueError(cau_chan_da_dong())

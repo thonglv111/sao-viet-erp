@@ -12,7 +12,7 @@
  *  thu). Nút đầu trang lập khoản thu khác.
  */
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ApiError, api, type HoaDonChoThu, type PaymentReceiptRow, type PaymentVoucherRow, type ReceivableItemRow,
@@ -20,15 +20,18 @@ import {
 import { useAuth } from "../../../auth/useAuth";
 import { useCan } from "../../../auth/permissions";
 import type { NavigateFn } from "../../../components/AppShell";
+import { DaiViec, NutTraViec, useViecTrenPhieu } from "../../../components/phan-viec/DaiViec";
+import { nhacHopThu } from "../../../lib/demHopThu";
 import { Button } from "../../../components/Button";
 import {
   ChonCot, LocNhanhTrangThai, OTim, useCauHinhLuoi, type MucLocNhanh,
 } from "../../../components/LuoiDs";
 import { GoiYPhim } from "../shared/BangPhieu";
+import { ViecTrongForm } from "../shared/KhungFormPhieu";
 import { soPhieuCong } from "../shared/PhieuGon";
 import { useTrangPhieu, type CauHinhTrangPhieu } from "../shared/trangPhieu";
 import { ThuTienHoaDon } from "../cong-no-phai-thu/components/ThuTienHoaDon";
-import { COT_CHO_THU, HangChoThuDon, gopDongChoThu, type DongChoThu } from "./components/HangChoThuDon";
+import { COT_CHO_THU, HangChoThuDon, gopDongChoThu, khoanThuGop, type DongChoThu } from "./components/HangChoThuDon";
 import { LapPhieuThuGop, type KhoanThuGop } from "./components/LapPhieuThuGop";
 import { ReceiptsDrawer } from "./components/ReceiptsDrawer";
 import { COT_PHIEU_THU, ReceiptsTable } from "./components/ReceiptsTable";
@@ -61,13 +64,16 @@ export function PaymentReceiptsPage({
   navigate,
   eventTick = 0,
   focusQuery = null,
+  viecId = null,
 }: {
   navigate: NavigateFn;
+  /** Việc "Lập phiếu thu" đang làm: mở sẵn form của đúng các khoản còn phải thu trên đơn đó. */
+  viecId?: number | null;
   eventTick?: number;
   /** Liên thông từ Phiếu chi / Đơn hàng bán / Công nợ phải thu: điền sẵn ô tìm (mã phiếu). */
   focusQuery?: string | null;
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const can = useCan();
   // Khoá RIÊNG của màn Phiếu thu. `create` = LẬP/SỬA phiếu + gán chứng từ.
   const coLap = can("phieu_thu", "create");
@@ -104,6 +110,43 @@ export function PaymentReceiptsPage({
   useEffect(() => {
     taiDh();
   }, [taiDh]);
+
+  const viec = useViecTrenPhieu(token, MAN, viecId);
+  const [lapViec, setLapViec] = useState(false); // form đang mở là của việc
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec.du;
+  useEffect(() => {
+    if (!duViec || dh == null || daLapViec.current === duViec.item.id) return;
+    const { item, actions } = duViec;
+    if (item.source.type !== "don_hang_ban" || item.status !== "assigned" || !actions.create) return;
+    const ds = dh.filter((d) => d.r.order_id === item.source.id && d.r.customer_id != null);
+    if (ds.length === 0) return;
+    daLapViec.current = item.id;
+    setLapViec(true);
+    if (ds.length === 1) setLapDh(ds[0]!);
+    else {
+      const { customer_id, customer_name } = ds[0]!.r;
+      setLapGop({ khach: { id: customer_id!, ten: customer_name ?? "" }, khoan: ds.map(khoanThuGop) });
+    }
+  }, [duViec, dh]);
+  const daiViec = <DaiViec viec={viec} toiId={user?.id ?? null} onMo={navigate} />;
+  const roiViec = () => {
+    setLapDh(null);
+    setLapGop(null);
+    setLapViec(false);
+    viec.bo();
+    navigate("cong-viec");
+  };
+  const trongForm = lapViec && token
+    ? { dau: daiViec, nut: <NutTraViec token={token} viec={viec} onXong={roiViec} /> }
+    : null;
+  /** Đóng form chưa lập = rời việc; lập rồi thì giữ dải để thấy việc đã xong chưa. */
+  const hetForm = (daLap = false) => {
+    if (!lapViec) return;
+    setLapViec(false);
+    if (daLap) nhacHopThu();
+    else viec.bo();
+  };
 
   // Nối dây trang sổ (kỳ, thẻ, lọc, URL, tải + cùng kỳ, SSE, liên thông, ngăn): khuôn chung. Ngăn tự
   // nạp bản mới nhất của phiếu đang mở (route đọc MỘT phiếu thu).
@@ -228,6 +271,8 @@ export function PaymentReceiptsPage({
           )}
         </div>
       </header>
+
+      {!lapViec && (viec.du || viec.loi) && daiViec}
       {loiMo && <p className="kt-o__loi" role="alert">{loiMo}</p>}
 
       <section className="lds-loc">
@@ -304,61 +349,66 @@ export function PaymentReceiptsPage({
           }}
         />
       )}
-      {lapDh?.loai === "coc" && lapDh.r.customer_id != null && (
-        <DepositReceiptDialog
-          order={{
-            id: lapDh.r.order_id, order_no: lapDh.r.order_code, customer_id: lapDh.r.customer_id,
-            customer_name: lapDh.r.customer_name ?? "", deposit_pct: lapDh.r.deposit_pct,
-            deposit_required: lapDh.r.can_thu, deposit_received: lapDh.r.da_thu,
-          }}
-          coTheTaiTep={coLap}
-          onClose={() => setLapDh(null)}
-          onSaved={() => {
-            setLapDh(null);
-            load();
-            taiDh();
-          }}
-        />
-      )}
-      {lapGop && (
-        <LapPhieuThuGop
-          customerId={lapGop.khach.id}
-          customerName={lapGop.khach.ten}
-          khoan={lapGop.khoan}
-          onClose={() => setLapGop(null)}
-          onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
-          onSaved={(saved) => {
-            setLapGop(null);
-            setLanGop((n) => n + 1);
-            setMo(saved);
-            load();
-            taiDh();
-          }}
-        />
-      )}
-      {lapDh?.loai === "hoa_don" && lapDh.r.customer_id != null && (
-        <ThuTienHoaDon
-          key={khoaPhan(lapDh.r)}
-          item={hoaDonThanhDongCongNo(lapDh.r)}
-          customerId={lapDh.r.customer_id}
-          customerName={lapDh.r.customer_name ?? ""}
-          coNganKhach={false}
-          onDong={() => setLapDh(null)}
-          onDaLap={(saved) => {
-            setLapDh(null);
-            setMo(saved);
-            load();
-            taiDh();
-          }}
-          onMoDon={moDon}
-          onMoPhieu={(code) => {
-            setLapDh(null);
-            setThe("tat_ca");
-            sp.setTim(code);
-          }}
-          onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
-        />
-      )}
+      <ViecTrongForm.Provider value={trongForm}>
+        {lapDh?.loai === "coc" && lapDh.r.customer_id != null && (
+          <DepositReceiptDialog
+            order={{
+              id: lapDh.r.order_id, order_no: lapDh.r.order_code, customer_id: lapDh.r.customer_id,
+              customer_name: lapDh.r.customer_name ?? "", deposit_pct: lapDh.r.deposit_pct,
+              deposit_required: lapDh.r.can_thu, deposit_received: lapDh.r.da_thu, con_thieu: lapDh.r.con_thieu,
+            }}
+            coTheTaiTep={coLap}
+            onClose={() => { hetForm(); setLapDh(null); }}
+            onSaved={() => {
+              hetForm(true);
+              setLapDh(null);
+              load();
+              taiDh();
+            }}
+          />
+        )}
+        {lapGop && (
+          <LapPhieuThuGop
+            customerId={lapGop.khach.id}
+            customerName={lapGop.khach.ten}
+            khoan={lapGop.khoan}
+            onClose={() => { hetForm(); setLapGop(null); }}
+            onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
+            onSaved={(saved) => {
+              hetForm(true);
+              setLapGop(null);
+              setLanGop((n) => n + 1);
+              setMo(saved);
+              load();
+              taiDh();
+            }}
+          />
+        )}
+        {lapDh?.loai === "hoa_don" && lapDh.r.customer_id != null && (
+          <ThuTienHoaDon
+            key={khoaPhan(lapDh.r)}
+            item={hoaDonThanhDongCongNo(lapDh.r)}
+            customerId={lapDh.r.customer_id}
+            customerName={lapDh.r.customer_name ?? ""}
+            coNganKhach={false}
+            onDong={() => { hetForm(); setLapDh(null); }}
+            onDaLap={(saved) => {
+              hetForm(true);
+              setLapDh(null);
+              setMo(saved);
+              load();
+              taiDh();
+            }}
+            onMoDon={moDon}
+            onMoPhieu={(code) => {
+              setLapDh(null);
+              setThe("tat_ca");
+              sp.setTim(code);
+            }}
+            onMoTaiKhoan={() => navigate("ke-toan-tai-khoan-ngan-hang")}
+          />
+        )}
+      </ViecTrongForm.Provider>
       {sua && (
         <PaymentReceiptDialog
           key={sua.receipt.id}

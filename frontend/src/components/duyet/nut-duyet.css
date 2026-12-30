@@ -1,0 +1,15 @@
+/* Chip trạng thái và cụm nút duyệt ở đầu ngăn chứng từ (chân ngăn trên điện thoại). */
+.dy-chip { display: inline-block; padding: 2px var(--sp-2); border-radius: var(--r-6); font-size: var(--fs-sm); line-height: 1.5; }
+.dy-chip--vang { background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
+.dy-chip--la { background: var(--tt-la-bg); color: var(--tt-la-fg); }
+.dy-chip--do { background: var(--tt-do-bg); color: var(--tt-do-fg); }
+.dy-chip--slate { background: var(--tt-slate-bg); color: var(--tt-slate-fg); }
+
+.dy-nut { display: inline-flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.dy-nut__bao { color: var(--ash); font-size: var(--fs-md); }
+
+@media (max-width: 767px) {
+  .dy-nut { display: flex; width: 100%; }
+  .dy-nut .dy-quyet { flex: 1 1 100%; }
+  .dy-nut .dy-quyet__hang > .btn, .dy-nut__rut { flex: 1 1 0; justify-content: center; min-height: 44px; }
+}

@@ -15,6 +15,9 @@ import { RequestAdjustModal } from "../modals/RequestAdjustModal";
 import { HE_SO_NGAY_MAC_DINH } from "../shared/constants";
 import { docONgay, fmtDateTime, fmtDateVN, soCong } from "../shared/helpers";
 import { useLaDienThoai } from "../../../../utils/dienThoai";
+import { useKhiTickDoi } from "../../../../hooks/useKhiTickDoi";
+import { fmtDateISO } from "../../../../utils/format";
+import { gioCuaDon } from "./gioCuaDon";
 
 // --- Tab: Công của tôi (self-service timesheet) -----------------------------
 
@@ -91,8 +94,16 @@ function ChiTietNgay({
   );
 }
 
-export function MyTimesheetTab({ token }: { token: string }) {
+export function MyTimesheetTab({ token, eventTick = 0, onMoDon, thangMo, navSeq }: {
+  token: string;
+  /** Mở từ một tin (ngày công bị thu hồi…): tháng "YYYY-MM" cần xem. */
+  thangMo?: string;
+  navSeq?: number;
+  eventTick?: number;
+  onMoDon: (id: number) => void;
+}) {
   const [ym, setYm] = useState(() => {
+    if (thangMo) return thangMo;
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
@@ -102,18 +113,21 @@ export function MyTimesheetTab({ token }: { token: string }) {
   const [quota, setQuota] = useState<AdjustQuota | null>(null);
   const [reqDate, setReqDate] = useState<string | null>(null); // ngày đang xin chỉnh (mở modal)
   const [year, month] = ym.split("-").map(Number);
+  useEffect(() => {
+    if (thangMo) setYm(thangMo);
+  }, [thangMo, navSeq]);
   // Điện thoại: lịch 7 cột chỉ đủ chỗ cho số ngày + số công ⇒ chạm ô là CHỌN ngày, chi tiết ngày
   // hiện ở thẻ dưới lịch (kèm nút xin chỉnh công). Máy lớn giữ nếp cũ: chạm ô là mở form xin chỉnh.
   const laDT = useLaDienThoai();
   const [chonNgay, setChonNgay] = useState<number | null>(null);
   useEffect(() => setChonNgay(null), [ym]);
 
-  const taiBieuCong = useCallback(() => {
-    setLoading(true);
+  const taiBieuCong = useCallback((im = false) => {
+    if (!im) setLoading(true);
     api.attendance
       .myTimesheet(token, year, month)
       .then(setData)
-      .catch(() => setData(null))
+      .catch(() => { if (!im) setData(null); })
       .finally(() => setLoading(false));
   }, [token, year, month]);
 
@@ -136,6 +150,11 @@ export function MyTimesheetTab({ token }: { token: string }) {
   useEffect(() => {
     loadReqs();
   }, [loadReqs]);
+  // Đơn được duyệt, từ chối hay rút thì danh sách và lịch công tự nạp lại.
+  useKhiTickDoi(eventTick, () => {
+    loadReqs();
+    taiBieuCong(true);
+  });
 
   // Hộp thư "ca của tôi vừa bị đổi" — CHỈ tin CHƯA ĐỌC.
   //
@@ -307,7 +326,7 @@ export function MyTimesheetTab({ token }: { token: string }) {
         <EmptyState
           trangThai="loi"
           loi="Không tải được biểu công tháng này."
-          onThuLai={taiBieuCong}
+          onThuLai={() => taiBieuCong()}
           inline
         />
       )}
@@ -497,14 +516,14 @@ export function MyTimesheetTab({ token }: { token: string }) {
 
       {reqs.length > 0 && (
         <div style={{ marginTop: 24 }}>
-          <h4 className="ns-section__title">
+          <h4 className="ns-section__title" style={{ display: "flex", flexWrap: "wrap", columnGap: 20, rowGap: 4 }}>
             Yêu cầu chỉnh công đã gửi
             {quota && quota.limit > 0 && (
               <span
                 className="cc-note"
-                style={{ marginLeft: 8, fontWeight: 400 }}
+                style={{ fontWeight: 400 }}
               >
-                · tháng {quota.month}: {quota.used}/{quota.limit} ngày, còn{" "}
+                Tháng {quota.month}: {quota.used}/{quota.limit} ngày, còn{" "}
                 {quota.remaining} lần
               </span>
             )}
@@ -515,7 +534,7 @@ export function MyTimesheetTab({ token }: { token: string }) {
                 <tr>
                   <th>Ngày</th>
                   <th>Chấm</th>
-                  <th>Giờ đề xuất</th>
+                  <th>Giờ</th>
                   <th>Lý do</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
@@ -523,16 +542,18 @@ export function MyTimesheetTab({ token }: { token: string }) {
               </thead>
               <tbody>
                 {reqs.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.work_date}</td>
+                  <tr key={r.id} className="cc-dong-mo" tabIndex={0} aria-label={`Mở yêu cầu ngày ${fmtDateISO(r.work_date)}`}
+                    onClick={() => onMoDon(r.id)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onMoDon(r.id); }}>
+                    <td>{fmtDateISO(r.work_date)}</td>
                     <td>{r.check_type === "in" ? "VÀO" : "RA"}</td>
                     <td>
-                      {r.suggested_time ?? "—"}
-                      {r.suggested_next_day ? " (+1)" : ""}
+                      {gioCuaDon(r).gio}
+                      {gioCuaDon(r).homSau ? " (+1)" : ""}
                     </td>
                     <td>
                       {r.reason}
-                      {r.decision_note ? ` · (${r.decision_note})` : ""}
+                      {r.decision_note && <div className="cc-decision-note-sub">{r.decision_note}</div>}
                     </td>
                     <td>{statusBadge(r.status)}</td>
                     <td>
@@ -540,11 +561,10 @@ export function MyTimesheetTab({ token }: { token: string }) {
                         <button
                           className="btn btn--ghost ns-danger"
                           style={{ padding: "2px 8px" }}
-                          onClick={() =>
-                            api.attendance
-                              .cancelAdjustRequest(token, r.id)
-                              .then(loadReqs)
-                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void api.attendance.cancelAdjustRequest(token, r.id).then(loadReqs);
+                          }}
                         >
                           Hủy
                         </button>

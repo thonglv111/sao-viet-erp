@@ -31,6 +31,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
+from ..phan_he import chu_he_thong
 
 # Họ quy đổi GỢI Ý — không phải whitelist (form MỞ, giống `may_thiet_bi.loai_may`): xưởng có họ lạ
 # (cuộn, kiện…) thì gõ thêm. Service chuẩn hoá `strip().lower()` khi lưu để hai lần gõ cùng nghĩa
@@ -119,7 +120,10 @@ def nhan_tram(ma: str | None, *, ngan: bool = False) -> str | None:
     khối chú thích trên vừa kể.
     """
     k = (ma or "").strip().lower()
-    return (TRAM_NHAN_NGAN if ngan else TRAM_NHAN).get(k)
+    ra = (TRAM_NHAN_NGAN if ngan else TRAM_NHAN).get(k)
+    return chu_he_thong(ra) if ra else ra
+
+
 # CẦU giữa hai trạm — dòng giấy chảy MỘT CHIỀU và chỉ qua những nhịp CÓ HỆ SỐ:
 #     tờ nguyên ──(số mảnh xả)──▶ tờ in ──┬─(con/tờ)─▶ con ─(1/số con)─▶ thành phẩm
 #                                         ├─(1)──────▶ tay ─(số tay)──▶ thành phẩm   (khâu sách)

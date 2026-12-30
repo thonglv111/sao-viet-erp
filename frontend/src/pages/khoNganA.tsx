@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 import { AlertTriangle, Check, Clock, FileText, Package, Plus, X } from "lucide-react";
 
 import type { StockRequest, StockRequestLine, StockVoucher } from "../api/client";
-import { useTat } from "../auth/permissions";
+import { useCan, useTat } from "../auth/permissions";
 import { fmtDateTime } from "../utils/format";
+import { useDieuHuongDanhMuc } from "./danh-muc/dieuHuong";
 import { fmtGioCan, fmtQty } from "./khoShared";
 import { tenDonVi } from "./tenDonVi";
 import "./kho-ngan-a.css";
@@ -139,9 +140,30 @@ export function nguonSanXuat(r: StockRequest): "gia_cong" | "kcs" | null {
   return tuKcs(r) ? "kcs" : null;
 }
 
+/** Số các đơn của đề nghị giao: mỗi đơn một thẻ (đề nghị của phiếu giao hàng gộp nhiều đơn). */
+function TheDon({ ds }: { ds?: string[] }) {
+  return <>{ds?.map((so) => <span key={so} className="kna-tag kna-tag--ma">{so}</span>)}</>;
+}
+
+/** Số phiếu giao đã sinh ra yêu cầu: người có Xem ở Phiếu giao hàng bấm mở đúng phiếu, người khác chỉ
+ *  thấy chữ. Nút đứng trong dòng bấm được nên chặn click và phím để không mở luôn ngăn yêu cầu. */
+function SoPhieuGiao({ r }: { r: StockRequest }) {
+  const can = useCan();
+  const navigate = useDieuHuongDanhMuc();
+  const id = r.phieu_giao_hang_id;
+  if (id == null || !navigate || !can("phieu_giao_hang", "read")) return <span>{r.phieu_giao_hang_ma}</span>;
+  return (
+    <button type="button" className="lds-lk" onKeyDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); navigate("phieu-giao-hang", { openPhieuGiaoId: id }); }}>
+      {r.phieu_giao_hang_ma}
+    </button>
+  );
+}
+
 /** Ô "Nguồn" ở danh sách: đơn mua + đợt, KCS + lệnh, điều chuyển từ kho nào, giao hàng (lượt xe +
  *  đơn), hoặc lệnh SX. */
 export function NguonA({ r }: { r: StockRequest }) {
+  const boKcs = useTat()("kcs");
   const tatGiao = useTat()("giao_hang");
   if (r.don_mua_ma) {
     return (
@@ -158,12 +180,21 @@ export function NguonA({ r }: { r: StockRequest }) {
   if (r.nhap_tay) {
     return <span className="kna-nguon"><span className="kna-tag">Nhập tay</span></span>;
   }
+  if (r.phieu_giao_hang_ma) {
+    return (
+      <span className="kna-nguon">
+        <span className="kna-tag">Phiếu giao</span>
+        <SoPhieuGiao r={r} />
+        <TheDon ds={r.giao_don_mas} />
+      </span>
+    );
+  }
   if (r.giao_yeu_cau_ma && tatGiao) {
     // Bản cài tắt giao hàng: đề nghị sinh từ "Xuất hàng" ở đơn bán, chuyến ẩn không có gì để kho xem.
     return (
       <span className="kna-nguon">
         <span className="kna-tag">Đơn bán</span>
-        {r.giao_don_ma && <span className="kna-tag kna-tag--ma">{r.giao_don_ma}</span>}
+        <TheDon ds={r.giao_don_mas} />
       </span>
     );
   }
@@ -171,10 +202,10 @@ export function NguonA({ r }: { r: StockRequest }) {
     // Giao hàng lập (12/10/2026): mã lượt cho kho biết các phiếu lên CÙNG một xe; chuyến cũ ngoài
     // lượt thì lùi về mã yêu cầu giao. Rê chuột thấy đủ cả hai mã.
     return (
-      <span className="kna-nguon" title={[r.giao_luot_ma, r.giao_yeu_cau_ma, r.giao_don_ma].filter(Boolean).join("\n")}>
+      <span className="kna-nguon" title={[r.giao_luot_ma, r.giao_yeu_cau_ma, ...(r.giao_don_mas ?? [])].filter(Boolean).join("\n")}>
         <span className="kna-tag">Giao hàng</span>
         <span>{r.giao_luot_ma ?? r.giao_yeu_cau_ma}</span>
-        {r.giao_don_ma && <span className="kna-tag kna-tag--ma">{r.giao_don_ma}</span>}
+        <TheDon ds={r.giao_don_mas} />
       </span>
     );
   }
@@ -184,7 +215,7 @@ export function NguonA({ r }: { r: StockRequest }) {
   if (!lenh.length && !nguon) return <span className="kna-mo">—</span>;
   return (
     <span className="kna-nguon">
-      {nguon === "kcs" && <span className="kna-tag">KCS</span>}
+      {nguon === "kcs" && <span className="kna-tag">{boKcs ? "Xưởng" : "KCS"}</span>}
       {nguon === "gia_cong" && <span className="kna-tag">Gia công</span>}
       {/* Hệ thống tự lập lúc phát hành lệnh (18/10/2026) — không phải tổ bấm xin. */}
       {r.san_xuat_tu_lap && <span className="kna-tag">Tự lập khi phát hành</span>}
@@ -201,14 +232,18 @@ export function NguonA({ r }: { r: StockRequest }) {
  *  xe bên Giao hàng là khối này đổi theo. Đề nghị khác (sản xuất, điều chuyển) không hiện. */
 export function TheGiaoHang({ r }: { r: StockRequest }) {
   const tatGiao = useTat()("giao_hang");
-  if (r.loai !== "XUAT" || !r.giao_yeu_cau_ma) return null;
-  if (tatGiao) {
+  const tuPhieu = !!r.phieu_giao_hang_ma;
+  // Khách trả hàng của phiếu giao cũng là việc của giao hàng: hiện cả đề nghị NHẬP sinh từ phiếu.
+  if (!tuPhieu && (r.loai !== "XUAT" || !r.giao_yeu_cau_ma)) return null;
+  const phieu = tuPhieu ? (["Phiếu giao", <SoPhieuGiao r={r} />] as [ReactNode, ReactNode]) : null;
+  if (tatGiao || r.loai !== "XUAT") {
     return (
-      <TheA tieuDe="Xuất hàng">
+      <TheA tieuDe={r.loai === "XUAT" ? "Xuất hàng" : "Khách trả hàng"}>
         <div className="kna-the__than">
           <KvA dong={[
             ["Khách hàng", r.giao_khach_ten ?? "—"],
-            r.giao_don_ma ? ["Đơn bán", <span className="kna-tag kna-tag--ma">{r.giao_don_ma}</span>] : null,
+            r.giao_don_mas?.length ? ["Đơn bán", <TheDon ds={r.giao_don_mas} />] : null,
+            phieu,
           ]} />
         </div>
       </TheA>
@@ -219,8 +254,8 @@ export function TheGiaoHang({ r }: { r: StockRequest }) {
       <div className="kna-the__than">
         <KvA dong={[
           ["Khách hàng", r.giao_khach_ten ?? "—"],
-          r.giao_don_ma ? ["Đơn bán", <span className="kna-tag kna-tag--ma">{r.giao_don_ma}</span>] : null,
-          ["Yêu cầu giao", r.giao_yeu_cau_ma],
+          r.giao_don_mas?.length ? ["Đơn bán", <TheDon ds={r.giao_don_mas} />] : null,
+          phieu ?? ["Yêu cầu giao", r.giao_yeu_cau_ma],
           r.giao_luot_ma ? ["Lượt xe", r.giao_luot_ma] : null,
           ["Xe", r.giao_xe_bien_so ?? <span className="kna-mo">Chưa gán xe</span>],
           ["Tài xế tới lấy", r.giao_tai_xe_ten ?? "—"],
@@ -231,6 +266,7 @@ export function TheGiaoHang({ r }: { r: StockRequest }) {
 }
 
 export function TheNguonHang({ r, khach }: { r: StockRequest; khach?: string | null }) {
+  const boKcs = useTat()("kcs");
   if (r.loai !== "NHAP") return null;
   if (r.don_mua_ma) {
     return (
@@ -252,7 +288,7 @@ export function TheNguonHang({ r, khach }: { r: StockRequest; khach?: string | n
     <TheA tieuDe="Nguồn hàng">
       <div className="kna-the__than">
         <KvA dong={[
-          ["Từ", nguon === "gia_cong" ? "Nhà gia công giao thành phẩm" : "KCS gửi thành phẩm"],
+          ["Từ", nguon === "gia_cong" ? "Nhà gia công giao thành phẩm" : boKcs ? "Xưởng gửi thành phẩm" : "KCS gửi thành phẩm"],
           r.san_xuat_cong_doan_ten ? ["Công đoạn", r.san_xuat_cong_doan_ten] : null,
           lenh.length > 0 && ["Lệnh sản xuất", <span className="kna-nguon" style={{ justifyContent: "flex-end" }}>{lenh.map((m) => <span key={m} className="kna-tag kna-tag--ma">{m}</span>)}</span>],
           don.length > 0 && ["Đơn bán", <span className="kna-nguon" style={{ justifyContent: "flex-end" }}>{don.map((m) => <span key={m} className="kna-tag kna-tag--ma">{m}</span>)}</span>],

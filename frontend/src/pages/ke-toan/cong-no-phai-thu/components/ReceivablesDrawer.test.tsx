@@ -140,10 +140,10 @@ describe("ReceivablesDrawer — đầu ngăn", () => {
     expect(within(muc("Còn nợ tới 05/10/2026")).getByText("186.000.000 đ")).toHaveStyle({ fontSize: "18px" });
     expect(within(muc("Quá hạn")).getByText("36.000.000 đ")).toHaveClass("kt-do");
     expect(muc("Hạn sớm nhất")).toHaveTextContent("20/08/2026trễ 46 ngày");
-    expect(muc("Hạn mức")).toHaveTextContent("250.000.000 đđã dùng 74%");
+    expect(muc("Hạn mức")).toHaveTextContent("250.000.000 đ đã dùng 74%");
     expect(within(muc("Hạn mức")).getByText("đã dùng 74%")).not.toHaveClass("kt-do");
     expect(muc("Cho nợ")).toHaveTextContent("30 ngày sau mỗi hoá đơn");
-    expect(muc("Người liên hệ")).toHaveTextContent("Lê Thu Trang0912 345 678");
+    expect(muc("Người liên hệ")).toHaveTextContent("Lê Thu Trang 0912 345 678");
     expect(muc("Phụ trách")).toHaveTextContent("Nguyễn Thị Huyền");
     expect(within(cot).queryByText("Tài khoản nhận tiền")).toBeNull();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Còn nợ3", "Sao kê", "Lịch sử"]);
@@ -175,7 +175,9 @@ describe("ReceivablesDrawer — đầu ngăn", () => {
     await moNgan();
     const cot = screen.getByRole("complementary", { name: "Thuộc tính" });
     expect(within(cot).queryByText("Hạn mức")).toBeNull();
-    expect(within(cot).getByText("Hạn mức và cho nợ").nextElementSibling).toHaveTextContent("chưa đặtĐặt trong hồ sơ");
+    expect(within(cot).getByText("Hạn mức và cho nợ").nextElementSibling).toHaveTextContent("chưa đặt Đặt trong hồ sơ");
+    // Nút xuống dòng phải thẳng lề trái: không đẩy bằng lề, chỉ cách bằng dấu cách.
+    expect(within(cot).getByRole("button", { name: "Đặt trong hồ sơ" })).not.toHaveClass("kt-ncn-ben");
     const dong = screen.getByText("0001251").closest("tr")!;
     expect(dong.querySelectorAll("td")[3].textContent).toBe("–");
     expect(screen.queryByText(/chưa đặt hạn/)).toBeNull();

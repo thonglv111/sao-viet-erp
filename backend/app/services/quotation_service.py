@@ -32,18 +32,23 @@ from ..models.quotation import (
     VERSION_STATUS_CANCELLED,
 )
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT
-from ..phan_he import KE_GIA, bao_gia_phai_duyet, tat
+from ..phan_he import KE_GIA, tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.quotation_repo import LocBaoGia, QuotationRepository
 from ..services import quotation_ports
 from ..services.exception_gate import (
     DECISIONS as _EXC_DECISIONS,
     DECISION_APPROVED as _EXC_APPROVED,
+    DECISION_REJECTED as _EXC_REJECTED,
     approval_status as _exc_approval_status,
     evaluate as _exc_evaluate,
     evaluate_quote as _exc_evaluate_quote,
 )
+from ..services.tinh_gia_service import thieu_tien_giay_theo_phieu
 from ..services.sequence_service import SequenceService
+from .duyet.loai import bao_gia as _loai_duyet  # noqa: F401  (đăng ký loại chứng từ)
+from .duyet import may
+from .duyet.dang_ky import LoiDuyet
 
 
 _QUY_CACH_IN_NHAN = {
@@ -110,15 +115,26 @@ def _giay_cac_buoc(tp) -> list[int]:
     return [g for g in (getattr(tp, "giay_id", None), getattr(tp, "song_id", None)) if g is not None]
 
 
+def _dong_tinh_lai(items, status: str) -> list:
+    da_chot = status in (STATUS_ACCEPTED, STATUS_CONVERTED_TO_ORDER)
+    return [i for i in items if i.accepted] if da_chot and any(i.accepted for i in items) else list(items)
+
+
+def thieu_gia_von(items, status: str) -> bool:
+    """Báo giá thương mại có dòng chưa có giá vốn (hàng chưa từng nhập, lưu 0): không tính lãi, vì lấy
+    0 để tính thì ra hàng nghìn phần trăm."""
+    return any(i.product_type == "thuong_mai" and not float(i.total_cost_snapshot or 0)
+               for i in _dong_tinh_lai(items, status))
+
+
 def markup_binh_quan(items, status: str) -> float | None:
     """Markup bình quân của báo giá = lợi nhuận ÷ (giá vốn + chiết khấu), cộng số đã làm tròn từng
     dòng — ĐÚNG công thức khối "Giá bán đề xuất" ở chi tiết (`bao-gia-tong.ts`). Cột "Lãi" của danh
     sách dùng hàm này (#11, 18/10/2026: trước đó lấy markup dòng đầu, trước chiết khấu).
 
     Khách chốt một phần ⇒ chỉ dòng khách lấy; chưa chốt, hoặc chốt trước khi có cờ, ⇒ mọi dòng."""
-    da_chot = status in (STATUS_ACCEPTED, STATUS_CONVERTED_TO_ORDER)
-    dong = [i for i in items if i.accepted] if da_chot and any(i.accepted for i in items) else list(items)
-    if not dong:
+    dong = _dong_tinh_lai(items, status)
+    if not dong or thieu_gia_von(items, status):
         return None
     cost = sum(round(float(i.total_cost_snapshot or 0)) for i in dong)
     ck = sum(round(float(i.discount_amount or 0)) for i in dong)
@@ -214,6 +230,9 @@ class QuotationConflict(QuotationError):
 class QuotationLocked(QuotationError):
     """Attempt to edit a locked quotation."""
     pass
+
+
+LOAI_DUYET = "bao_gia"
 
 
 class QuotationService:
@@ -433,6 +452,7 @@ class QuotationService:
             version.items.remove(it)       # delete-orphan xoá dòng
         _giay = self._nap_giay([tp for tp in tps if tp.id not in hien])  # noqa: F841 — giữ trong identity map
         vat_mac_dinh = next((float(i.vat_percent) for i in version.items), 10.0)
+        thieu_giay = thieu_tien_giay_theo_phieu(self.quotations.db, ptg)
         for pos, tp in enumerate(tps):
             qty, cost = self._sl_sp(tp, ptg), float(tp.gia_von_tp or 0)
             it = hien.get(tp.id)
@@ -449,6 +469,7 @@ class QuotationService:
             elif int(it.quantity) != qty or abs(float(it.total_cost_snapshot or 0) - cost) > 0.5:
                 self._gia_dong(it, cost=cost, qty=qty)
             it.line_no = pos + 1
+            it.thieu_giay = thieu_giay[tp.id]
             it.product_type = tp.loai_thanh_phan or "san_pham"
             it.product_name = tp.ten or ptg.ten_san_pham or f"Sản phẩm {pos + 1}"
             it.product_spec_text = _kho_tp(tp)
@@ -492,6 +513,7 @@ class QuotationService:
                 unit=item.unit,
                 dvt_nhom=item.dvt_nhom,
                 total_cost_snapshot=item.total_cost_snapshot,
+                thieu_giay=item.thieu_giay,
                 margin_percent=item.margin_percent,
                 selling_price=item.selling_price,
                 gia_go_tay=item.gia_go_tay,
@@ -655,20 +677,16 @@ class QuotationService:
     def dem_theo_nguoi(self, *, scope: str, actor) -> dict[int, int]:
         return self.quotations.dem_theo_nguoi(scope=scope, actor=actor)
 
-    def pending_approval_count(self, *, scope: str, actor, can_approve: bool) -> int:
-        """Badge 'chờ tôi duyệt': CHỈ người có quyền duyệt đặc thù mới có số; người khác = 0."""
-        if not can_approve:
-            return 0
-        return self.quotations.count_pending_approval(scope=scope, actor=actor)
+    def pending_approval_count(self, *, actor) -> int:
+        """Số 'chờ tôi duyệt' = số việc duyệt báo giá người này đang giữ, cùng nguồn với Công việc."""
+        return may.so_viec_cho_toi(self.quotations.db, LOAI_DUYET, actor.id)
 
-    def notify_summary(self, *, scope: str, actor, can_approve: bool) -> dict:
+    def notify_summary(self, *, actor) -> dict:
         """Số nuôi real-time badge/toast luồng gửi duyệt (SSE snapshot + REST fallback):
-        - `pending_approval_count`: số chờ TÔI duyệt (chỉ người duyệt mới có số).
-        - `my_decided_unseen`: số báo giá của TÔI (người soạn) vừa được GĐ quyết mà tôi chưa xem."""
+        - `pending_approval_count`: số việc duyệt báo giá TÔI đang giữ.
+        - `my_decided_unseen`: số báo giá của TÔI (người soạn) vừa được quyết mà tôi chưa xem."""
         return {
-            "pending_approval_count": self.pending_approval_count(
-                scope=scope, actor=actor, can_approve=can_approve
-            ),
+            "pending_approval_count": self.pending_approval_count(actor=actor),
             "my_decided_unseen": self.quotations.count_my_decided_unseen(actor.id),
         }
 
@@ -886,6 +904,7 @@ class QuotationService:
         (thu_tu, id) cho ổn định — khớp cách engine sắp xếp."""
         tps = self._sp_phieu(ptg)
         _giay = self._nap_giay(tps)  # noqa: F841 — giữ trong identity map
+        thieu_giay = thieu_tien_giay_theo_phieu(self.quotations.db, ptg)
         for pos, tp in enumerate(tps):
             i = pos + 1
             qty = int(tp.so_luong) or int(ptg.so_luong) or 1     # 0 = lấy SL mặc định phiếu
@@ -914,6 +933,7 @@ class QuotationService:
                 unit=_dvt_dong(tp),
                 dvt_nhom=_dvt_nhom_dong(tp),
                 total_cost_snapshot=cost,
+                thieu_giay=thieu_giay[tp.id],
                 margin_percent=margin,
                 selling_price=pricing["selling_price"],
                 unit_price=pricing["unit_price"],
@@ -973,6 +993,7 @@ class QuotationService:
             )
             return quote, "draft_synced"
 
+        may.dong_luot(db, LOAI_DUYET, quote.id, ly_do=f"Đồng bộ lại từ phiếu tính giá {ptg.ma}")
         current.status = VERSION_STATUS_SUPERSEDED
         new_version = QuoteVersion(
             quote_id=quote.id,
@@ -1042,6 +1063,8 @@ class QuotationService:
             ln["ban"] = ln.get("ban", 0.0) + float(it.selling_price or 0)   # rào kê: % trên GIÁ BÁN
             ln["ke"] = ln.get("ke", 0.0) + float(it.ke_gia or 0)
         return _exc_evaluate_quote(
+            thieu_giay=list(dict.fromkeys(
+                it.product_name for it in sorted(version.items, key=lambda x: x.line_no) if it.thieu_giay)),
             subtotal=subtotal_net, total_gross=total_gross, cost=cost,
             discount_amount=discount, subtotal_gross=subtotal_net,   # gốc %CK = giá bán trước kê
             discount_lines=list(sp.values()),
@@ -1058,12 +1081,26 @@ class QuotationService:
         )
 
     def phai_duyet_moi(self, quote: Quote) -> bool:
-        """Bản Sao Việt Nhật: MỌI báo giá in ấn phải trình duyệt, kể cả báo giá không dính điều kiện đặc
-        thù. Hà Phương (công tắc tắt) và báo giá thương mại: như cũ, chỉ đặc thù mới phải duyệt."""
-        return bao_gia_phai_duyet() and getattr(quote, "loai", None) != LOAI_THUONG_MAI
+        """Theo luồng duyệt đang chạy, báo giá này có phải trình duyệt trước khi gửi khách không."""
+        return may.phai_qua_duyet(self.quotations.db, LOAI_DUYET, quote)
+
+    def bi_tra_lai(self, quotes: list[Quote]) -> set[int]:
+        """Báo giá đang nháp vì người duyệt trả lại: một câu cho cả trang."""
+        return may.co_ket_cuc(self.quotations.db, LOAI_DUYET,
+                              [q.id for q in quotes if q.status == STATUS_DRAFT], "returned")
+
+    def bi_tu_choi(self, quotes: list[Quote]) -> set[int]:
+        """Báo giá "Từ chối" do người duyệt. Khách từ chối thì lượt duyệt gần nhất là đã duyệt."""
+        return may.co_ket_cuc(self.quotations.db, LOAI_DUYET,
+                              [q.id for q in quotes if q.status == STATUS_REJECTED], "rejected")
+
+    def ket_duyet(self, quote: Quote) -> bool:
+        """Chờ duyệt mà không có lượt duyệt nào (chờ từ trước khi có luồng và không mở được lượt)."""
+        return quote.status == STATUS_PENDING_APPROVAL and bool(
+            may.khong_co_luot(self.quotations.db, LOAI_DUYET, [quote.id]))
 
     def da_qua_duyet(self, quote: Quote) -> bool:
-        """Được in / xuất PDF hay chưa. Công tắc tắt ⇒ luôn được (hành vi cũ). Bật ⇒ chỉ khi đã qua bước
+        """Được in / xuất PDF hay chưa. Luồng không bắt duyệt ⇒ luôn được. Bắt duyệt ⇒ chỉ khi đã qua bước
         duyệt: Đã duyệt, Đã gửi, Khách chốt, Lên đơn; Hết hạn thì phải từng được duyệt. Nháp, Chờ duyệt,
         Bị từ chối, Huỷ ⇒ chưa."""
         if not self.phai_duyet_moi(quote):
@@ -1082,7 +1119,7 @@ class QuotationService:
         row = self.quotations.latest_approval(quote.id)
         latest = None if row is None else {
             "decision": row.decision, "total": row.total, "subtotal": row.subtotal,
-            "cost": row.cost, "note": row.note, "decided_at": row.decided_at,
+            "cost": row.cost, "note": row.note, "decided_at": row.decided_at, "triggers": row.triggers_json,
         }
         return _exc_approval_status(exc, latest)
 
@@ -1095,14 +1132,15 @@ class QuotationService:
         decided_by_name = None
         if row is not None and row.decided_by:
             decided_by_name = self.user_names({row.decided_by}).get(row.decided_by)
+        phai = self.phai_duyet_moi(quote)
         return {
-            "exception_required": appr["required"],
+            "exception_required": appr["required"] and phai,
             "exception_status": appr["status"],       # none|pending|approved|rejected|stale
-            "exception_cleared": appr["cleared"],
+            "exception_cleared": appr["cleared"] or not phai,
             "exceptions": exc["triggers"],
             "exception_note": appr["note"] or (row.note if row is not None else None),   # báo giá thường không có trigger: lấy lý do từ lần duyệt
             "markup_pct": exc["markup_pct"],
-            "phai_duyet": self.phai_duyet_moi(quote),
+            "phai_duyet": phai,
             "duoc_in": self.da_qua_duyet(quote),
             "exception_decision": row.decision if row is not None else None,
             "exception_decided_by_name": decided_by_name,
@@ -1110,29 +1148,48 @@ class QuotationService:
         }
 
     def record_approval(self, *, quotation_id: int, decision: str, note: str | None, scope: str, actor):
-        """Giám đốc Kinh doanh DUYỆT / TỪ CHỐI 'báo giá đặc thù' — chỉ khi báo giá đang **Chờ duyệt**
-        (`pending_approval`, tức đã 'Trình duyệt'). Ghim số + ngưỡng (audit). Chặn nếu báo giá KHÔNG
-        thuộc diện đặc thù."""
+        """DUYỆT / TỪ CHỐI báo giá đang **Chờ duyệt**: quyết việc duyệt người này đang giữ theo luồng."""
         if decision not in _EXC_DECISIONS:
             raise QuotationValidationError("Quyết định không hợp lệ (chỉ 'approved' / 'rejected').")
         quote = self.get_quotation(quotation_id=quotation_id, scope=scope, actor=actor)
-        exc = self.exception_eval(quote)
-        if not exc["triggers"] and not self.phai_duyet_moi(quote):
-            raise QuotationValidationError(
-                "Báo giá không thuộc diện đặc thù — không cần Giám đốc Kinh doanh duyệt."
-            )
         if quote.status != STATUS_PENDING_APPROVAL:
             raise QuotationValidationError(
-                "Chỉ duyệt khi báo giá đang 'Chờ duyệt' (Sales phải TRÌNH DUYỆT trước)."
+                "Chỉ duyệt khi báo giá đang 'Chờ duyệt'. Báo giá này chưa được gửi duyệt."
             )
         # Người duyệt PHẢI phản hồi lý do — dù đồng ý hay từ chối (redesign-bao-gia §10, chủ đầu tư chốt).
         if not note or not note.strip():
             raise QuotationValidationError(
                 "Phải nêu lý do/ý kiến khi duyệt hoặc từ chối báo giá."
             )
-        row = self.quotations.create_approval(
+        db, dong_y = self.quotations.db, decision == _EXC_APPROVED
+        try:
+            viec = may.viec_cua(db, LOAI_DUYET, [quote.id], actor.id).get(quote.id)
+            if viec is None:
+                raise QuotationValidationError("Bạn không giữ việc duyệt báo giá này.")
+            may.quyet(db, viec, actor=actor, duyet=dong_y, y_kien=note)
+        except LoiDuyet as e:
+            raise QuotationValidationError(e.message) from None
+        self.quotations.update(quote)
+        return self.quotations.latest_approval(quote.id)
+
+    # --- Ghi trạng thái duyệt: CHỈ `services/duyet/loai/bao_gia.py` gọi; không commit ----------------
+
+    def ghi_trinh_duyet(self, quote: Quote) -> None:
+        quote.status = STATUS_PENDING_APPROVAL
+
+    def ghi_tra_ve_nhap(self, quote: Quote) -> None:
+        """Trả về người lập, hay người lập rút lại."""
+        quote.status = STATUS_DRAFT
+        quote.decision_seen_at = None
+
+    def ghi_quyet_duyet(self, quote: Quote, *, dong_y: bool, note: str | None, actor_id: int | None) -> None:
+        """Ghim số và ngưỡng lúc quyết, rồi lái trạng thái: DUYỆT → "Đã duyệt" (khóa; chưa gửi khách, chưa
+        freeze). TỪ CHỐI → "Bị từ chối" (khóa) — sale bấm "Tạo phiên bản mới" để sửa."""
+        exc = self.exception_eval(quote)
+        db = self.quotations.db
+        self.quotations.add_approval(
             quote_id=quote.id,
-            decision=decision,
+            decision=_EXC_APPROVED if dong_y else _EXC_REJECTED,
             triggers_json=[t["key"] for t in exc["triggers"]],
             total=exc["total_gross"],
             subtotal=exc["subtotal"],
@@ -1141,13 +1198,10 @@ class QuotationService:
             min_markup_pct=exc["markup_min_pct"],
             high_value_threshold=exc["high_value_threshold"],
             note=note,
-            decided_by=actor.id,
+            decided_by=actor_id,
         )
-        # Lái trạng thái: GĐ DUYỆT → "Đã duyệt" (approved, khóa; KHÔNG gửi, KHÔNG freeze — sale tự gửi
-        # khách sau, freeze lúc gửi). TỪ CHỐI → "Bị từ chối" (rejected, KHÓA) — sale bấm "Tạo phiên
-        # bản mới" để sửa rồi trình duyệt lại (versioning CHỈ ở trạng thái từ chối).
-        version = self.quotations.db.get(QuoteVersion, quote.current_version_id)
-        if decision == _EXC_APPROVED:
+        version = db.get(QuoteVersion, quote.current_version_id)
+        if dong_y:
             quote.status = STATUS_APPROVED
             if version:
                 version.status = VERSION_STATUS_LOCKED
@@ -1157,18 +1211,18 @@ class QuotationService:
                 version.status = VERSION_STATUS_REJECTED
         # Real-time: đánh dấu "có quyết định MỚI chưa xem" cho người soạn → badge/toast phía Sale.
         quote.decision_seen_at = None
-        self.quotations.update(quote)
-        verb = "duyệt" if decision == _EXC_APPROVED else "từ chối"
-        # KHÔNG ghim vai vào câu log ("Giám đốc KD …"): người bấm có thể là GĐ Kinh doanh, TP Kinh
-        # doanh hay Giám đốc công ty — ai cũng cầm `can_approve_exception`. Vai thật lấy từ HỒ SƠ
-        # của người thao tác (`actor_display`), câu log chỉ tả VIỆC.
+        if actor_id is None:
+            return
+        verb = "duyệt" if dong_y else "từ chối"
+        # KHÔNG ghim vai vào câu log ("Giám đốc KD …"): người bấm có thể là bất kỳ ai trong luồng. Vai thật
+        # lấy từ HỒ SƠ của người thao tác (`actor_display`), câu log chỉ tả VIỆC.
         self.audit.create(
-            actor_user_id=actor.id, action=f"quote_exception_{decision}", target=f"quote:{quote.id}",
+            actor_user_id=actor_id, action=f"quote_exception_{'approved' if dong_y else 'rejected'}",
+            target=f"quote:{quote.id}", commit=False,
             detail=(f"{quote.quote_number}: {verb} báo giá đặc thù "
                     f"({' và '.join(t['label'] for t in exc['triggers'])})") if exc["triggers"]
             else f"{quote.quote_number}: {verb} báo giá",
         )
-        return row
 
     def list_approvals(self, *, quotation_id: int, scope: str, actor) -> list:
         quote = self.get_quotation(quotation_id=quotation_id, scope=scope, actor=actor)
@@ -1460,8 +1514,9 @@ class QuotationService:
         cancel_reason: str | None = None,
         accepted_item_ids: list[int] | None = None,
     ) -> Quote:
-        """Chuyển trạng thái báo giá (redesign-bao-gia §3). Báo giá ĐẶC THÙ KHÔNG được gửi/khách-duyệt
-        thẳng — phải TRÌNH DUYỆT (draft→pending_approval) rồi Giám đốc Kinh doanh duyệt (qua /approval).
+        """Chuyển trạng thái báo giá (redesign-bao-gia §3). Báo giá mà Quy trình duyệt bắt duyệt thì KHÔNG
+        được gửi hay khách chốt thẳng: phải gửi duyệt (draft→pending_approval) và được duyệt trước.
+        Ai duyệt do luồng đang chạy quyết.
 
         `accepted_item_ids` (chỉ khi to_status="accepted"): khách chốt MỘT PHẦN — id các dòng khách ƯNG;
         None = ưng tất cả. Đơn hàng sau đó chỉ kéo dòng accepted=True."""
@@ -1469,28 +1524,30 @@ class QuotationService:
         version = self.quotations.db.get(QuoteVersion, quote.current_version_id)
 
         if to_status == STATUS_PENDING_APPROVAL:
-            # Trình duyệt: CHỈ báo giá đặc thù, từ Nháp.
+            # Gửi duyệt: chỉ báo giá mà luồng đang chạy bắt duyệt, từ Nháp.
             if quote.status != STATUS_DRAFT:
-                raise QuotationConflict(f"Không thể trình duyệt từ trạng thái {quote.status}.")
-            if not self.exception_eval(quote)["triggers"] and not self.phai_duyet_moi(quote):
+                raise QuotationConflict(f"Không thể gửi duyệt từ trạng thái {quote.status}.")
+            if not self.phai_duyet_moi(quote):
                 raise QuotationValidationError(
-                    "Báo giá không thuộc diện đặc thù — gửi khách thẳng, không cần trình duyệt."
+                    "Báo giá này không phải gửi duyệt, gửi khách thẳng."
                 )
-            quote.status = STATUS_PENDING_APPROVAL
+            try:
+                may.gui_duyet(self.quotations.db, LOAI_DUYET, quote.id, actor=actor)
+            except LoiDuyet as e:
+                raise QuotationValidationError(e.message) from None
+
+        elif to_status == STATUS_DRAFT:
+            # Rút về nháp: chỉ báo giá KẸT Chờ duyệt (không lượt nào chạy). Đang có lượt thì quyết theo luồng.
+            if not self.ket_duyet(quote):
+                raise QuotationConflict("Báo giá đang chạy theo luồng duyệt hoặc không còn chờ duyệt.")
+            may.rut_ket(self.quotations.db, LOAI_DUYET, quote.id, actor=actor)
 
         elif to_status == STATUS_SENT:
-            # Gửi khách (SALE tự gửi): từ Nháp (báo giá THƯỜNG) HOẶC từ "Đã duyệt" (đặc thù đã được
-            # Giám đốc Kinh doanh DUYỆT). Freeze snapshot tại mốc gửi này.
+            # Gửi khách (người lập tự gửi): từ Nháp khi luồng không bắt duyệt, hoặc từ "Đã duyệt".
+            # Freeze snapshot tại mốc gửi này.
             if quote.status == STATUS_DRAFT:
                 if self.phai_duyet_moi(quote):
-                    raise QuotationValidationError(
-                        "Báo giá phải TRÌNH DUYỆT và được duyệt trước khi gửi khách."
-                    )
-                if self.quote_gate(quote)["exception_required"]:
-                    raise QuotationValidationError(
-                        "Báo giá thuộc diện đặc thù — phải TRÌNH DUYỆT để Giám đốc Kinh doanh duyệt "
-                        "trước khi gửi khách."
-                    )
+                    raise QuotationValidationError("Báo giá phải gửi duyệt và được duyệt trước khi gửi khách.")
             elif quote.status != STATUS_APPROVED:
                 raise QuotationConflict(f"Không thể chuyển trạng thái {quote.status} -> sent")
             self._apply_send(quote, version)
@@ -1501,11 +1558,7 @@ class QuotationService:
                 raise QuotationConflict(f"Không thể duyệt báo giá đang ở trạng thái {quote.status}")
             if quote.status == STATUS_DRAFT and self.phai_duyet_moi(quote):
                 raise QuotationValidationError(
-                    "Báo giá phải trình duyệt, được duyệt và gửi khách trước khi khách chốt."
-                )
-            if quote.status == STATUS_DRAFT and self.quote_gate(quote)["exception_required"]:
-                raise QuotationValidationError(
-                    "Báo giá thuộc diện đặc thù — phải trình duyệt & gửi khách trước khi khách chốt."
+                    "Báo giá phải gửi duyệt, được duyệt và gửi khách trước khi khách chốt."
                 )
             if quote.valid_until and quote.valid_until < date.today():
                 quote.status = STATUS_EXPIRED
@@ -1536,6 +1589,7 @@ class QuotationService:
                 STATUS_ACCEPTED, STATUS_REJECTED,
             ):
                 raise QuotationConflict(f"Không thể hủy báo giá đang ở trạng thái {quote.status}.")
+            may.dong_luot(self.quotations.db, LOAI_DUYET, quote.id, ly_do=cancel_reason.strip())
             quote.status = STATUS_CANCELLED
             quote.cancel_reason = cancel_reason
             if version:

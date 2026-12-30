@@ -210,6 +210,14 @@
 .kt-ngan__duong { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .kt-ngan__duong svg { color: var(--rule); }
 .kt-ngan__nut { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+/* Không có đường dẫn thì hai nút phóng to, đóng đứng cùng hàng tiêu đề, không chiếm riêng một hàng. Điện thoại
+   giữ hàng đó vì nó là thanh dính chứa nút đóng. */
+@media (min-width: 640px) {
+  .kt-ngan__dau:has(> .kt-ngan__dong1:not(:has(.kt-ngan__duong))) { position: relative; }
+  .kt-ngan__dong1:not(:has(.kt-ngan__duong)) { position: absolute; top: 14px; right: 16px; min-height: 0; }
+  .kt-ngan__dong1:not(:has(.kt-ngan__duong)) + .kt-ngan__tieu { margin-top: 0; min-height: 32px; padding-right: 64px; }
+  .kt-ngan__dong1:not(:has(.kt-ngan__duong)):has(.kt-ngan__vach) + .kt-ngan__tieu { padding-right: 140px; }
+}
 .kt-ngan__vach { width: 1px; height: 20px; background: var(--rule-soft); margin: 0 4px; }
 .kt-ngan__tieu { display: flex; align-items: center; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
 .kt-ngan__tieu h2 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; }
@@ -683,15 +691,43 @@
 .kt-ncn-ben { margin-left: 6px; }
 /* Dòng phụ "Trả lại khách ngoài đơn" dưới hoá đơn được cộng nợ lại — số mờ, dính vào hoá đơn phía trên. */
 .lds-g tr.kt-ncn-phu td { color: var(--ash-2); }
-/* Bảng Còn nợ đệm ô 8px (lưới chung 10px) để 9 cột vừa khung 820px của ngăn ở độ rộng mặc định. */
-.lds-bang .lds-g.kt-ncn-conno th, .lds-bang .lds-g.kt-ncn-conno tbody td:not(.lds-nut) { padding-left: 8px; padding-right: 8px; }
+/* Cột nút "Thu" ghim mép phải: bảng rộng hơn khung thì cuộn ngang mà nút vẫn thấy trọn (27/12/2026). */
+.lds-bang .lds-g.kt-ghim-nut tr > :last-child { position: sticky; right: 0; z-index: 1; background: var(--canvas, #fff); }
+.lds-bang .lds-g.kt-ghim-nut thead tr > :last-child,
+.lds-bang .lds-g.kt-ghim-nut tbody tr.lds-cong > td:last-child { background: var(--paper); }
+/* Bảng Còn nợ đệm ô 6px (lưới chung 10px) để 9 cột vừa cột trái của ngăn. */
+.lds-bang .lds-g.kt-ncn-conno th, .lds-bang .lds-g.kt-ncn-conno tbody td:not(.lds-nut) { padding-left: 5px; padding-right: 5px; }
+/* Ngăn công nợ (phải thu, phải trả): cột thuộc tính 184px để cột tiền nằm trọn cột trái ở màn 1440 (27/12/2026). */
+@media (min-width: 901px) {
+  .kt-ngan--conno .kt-ngan__than.kt-ngan__than--hai { grid-template-columns: minmax(0, 1fr) 184px; }
+  .kt-ngan--conno .kt-ngan__cot { padding-left: 12px; padding-right: 12px; }
+}
+/* Dưới 1440 (màn 1366): cột trái không đủ chỗ cho bảng, cột thuộc tính lên thành một dải phía trên. */
+@media (min-width: 901px) and (max-width: 1439px) {
+  .kt-ngan--conno .kt-ngan__than.kt-ngan__than--hai { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .kt-ngan--conno .kt-ngan__cot { order: -1; padding: 8px 24px; border-bottom: 1px solid var(--rule-soft); }
+  .kt-ngan--conno .kt-ngan__cot .kt-ray { display: flex; flex-wrap: wrap; column-gap: 32px; }
+  .kt-ngan--conno .kt-ngan__cot .kt-ray__o { border-bottom: 0; }
+  .kt-ngan--conno .kt-ngan__chinh { border-right: 0; }
+}
 .kt-ncn-vang { color: var(--tt-vang-fg); }
 .kt-ray .kt-lk { font-weight: 400; }
 .kt-hang-loc.kt-ncn-loc { margin-bottom: 10px; }
+/* Ô cần xuống dòng thay vì "…": khoản dịch vụ ở bảng đợt, Chứng từ và Diễn giải ở sao kê phải trả. */
+.lds-bang .lds-g tbody td.kt-xuong, .lds-g.kt-sk-tra tbody td:not(.n) { white-space: normal; height: auto; overflow-wrap: anywhere; }
+.lds-g.kt-sk-tra tbody td .kt-lk { text-align: left; white-space: nowrap; }
+/* Dòng Cộng của Hóa đơn bán: nhãn xuống dòng, không đè lên số khi cột phía trước hẹp. */
+.lds-g tbody tr.lds-cong td.lead.kt-xuong { white-space: normal; height: auto; }
+.lds-g tbody tr.lds-cong td.lead.kt-xuong .lds-dinh-trai { flex-wrap: wrap; max-width: 100%; row-gap: 0; }
+/* `thead th` kèm `.lds-bang`: thắng luật đệm tiêu đề của lưới chung, kẻo tiêu đề lệch 4px so với chữ ô. */
+.lds-bang .lds-g.kt-sk-tra thead th, .lds-g.kt-sk-tra tbody td { padding-left: 6px; padding-right: 6px; }
 /* Ô chọn người liên hệ trong ngăn công nợ khách (In Hà Phương). */
 .kt-hang-loc.kt-ncn-lh { margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .kt-ncn-lh__nhan { color: var(--ash); font-size: 12.5px; }
-.kt-ncn-lh__dai button { display: inline-flex; align-items: baseline; gap: 6px; }
+/* Điện thoại: tên và số xuống dòng được, chữ đứng giữa nút cao. */
+.kt-ncn-lh__dai { min-width: 0; max-width: 100%; }
+.kt-ncn-lh__dai button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; max-width: 100%;
+  white-space: normal; text-align: left; }
 .kt-ncn-lh__no { color: var(--ash); font-variant-numeric: tabular-nums; font-size: 12px; }
 .kt-ncn-lh__dai button.on .kt-ncn-lh__no { color: var(--ink); }
 /* Tên người liên hệ của đơn ở dòng nhóm / dưới mã đơn trong bảng Còn nợ. */

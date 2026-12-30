@@ -161,6 +161,16 @@
   transform: translateX(16px);
 }
 
+/* Bật một phần (có tạo, sửa mà thiếu xóa…): nền nhạt, núm nằm giữa. */
+.switch--mot-phan:not(:checked) {
+  background: color-mix(in srgb, var(--rust) 45%, var(--rule));
+  border-color: var(--rust);
+}
+
+.switch--mot-phan:not(:checked)::before {
+  transform: translateX(8px);
+}
+
 .switch:focus-visible {
   outline: 2px solid var(--rust);
   outline-offset: 2px;

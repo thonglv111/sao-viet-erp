@@ -19,6 +19,7 @@ from ...models.stock_request import REQ_CANCELLED, REQ_DONE, REQ_XUAT, StockRequ
 from ...models.thuong_mai import (
     LXTM_CHO_XUAT, LXTM_DA_XUAT, LXTM_HUY, LuotXuatThuongMai, LuotXuatThuongMaiDong,
 )
+from ...repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
 from ...repositories.thuong_mai_repo import ThuongMaiRepository
 from ..hoa_don_ban.gia_tri_luot import KIND_TM
 from ..hoa_don_ban.sua_xuat import so_khach_nhan_moi
@@ -40,13 +41,20 @@ class LuotXuatService:
         return self.repo.luot_cua_don(order_id)
 
     def tao(self, *, order: Order, actor, kho_id: int, lines: list[dict], ghi_chu: str | None = None,
-            ghi_so: bool = False) -> tuple[LuotXuatThuongMai, StockRequest]:
-        """Lập lượt + yêu cầu xuất kho, CHƯA commit phần ghi sổ (người gọi gọi `ghi_so_ngay` sau)."""
+            ghi_so: bool = False, gui_kho: bool = True) -> tuple[LuotXuatThuongMai, StockRequest | list[dict]]:
+        """Lập lượt + yêu cầu xuất kho, CHƯA commit phần ghi sổ (người gọi gọi `ghi_so_ngay` sau).
+
+        `gui_kho=False` (phiếu giao hàng): chỉ lập lượt, trả dòng đề nghị cho người gọi gom vào MỘT
+        đề nghị chung rồi tự nối lại."""
         if not la_don_thuong_mai(order):
             raise DonThuongMaiNotFound("Không tìm thấy đơn thương mại")
         if order.status != STATUS_ORDERED:
             raise DonThuongMaiError("Chỉ xuất hàng cho đơn đã chốt.")
         kho = kho_xuat_thuong_mai(self.db, kho_id)
+        # Cùng khóa với phiếu giao hàng (khách → kho), không thì hai cửa cùng giữ quá tồn.
+        khoa = PhieuGiaoHangRepository(self.db)
+        khoa.khoa_khach(order.customer_id)
+        khoa.khoa_kho(kho.id)
         dong_don = {ln.id: ln for ln in order.lines}
         da_dung = self.repo.da_dung_theo_dong(order.id)
         gom: dict[int, int] = {}
@@ -84,9 +92,14 @@ class LuotXuatService:
             dvt = ma_dvt_cua_dong(self.db, ol)
             if not dvt:
                 raise DonThuongMaiError(f"«{ol.description}» thiếu đơn vị tính.")
-            req_lines.append({"hang_loai": "vat_tu", "hang_id": int(ol.hang_thuong_mai_id),
+            req_lines.append({"order_line_id": ol_id, "hang_loai": "vat_tu", "hang_id": int(ol.hang_thuong_mai_id),
                               "dvt": dvt, "sl_de_nghi": qty,
                               "ghi_chu": f"{order.order_no}: {ol.description}"})
+        if not gui_kho:
+            for ol_id, qty in gom.items():
+                self.db.add(LuotXuatThuongMaiDong(luot_id=luot.id, order_line_id=ol_id, qty=qty))
+            self.db.flush()
+            return luot, req_lines
         try:
             req = self.requests.create(
                 user=actor, loai=REQ_XUAT, lines=req_lines, commit=False, kho_id=kho.id,
@@ -138,16 +151,20 @@ def _luot_cua_yeu_cau(db: Session, request_id: int | None):
     return req, db.get(LuotXuatThuongMai, int(req.luot_xuat_tm_id))
 
 
-def _tinh_so_thuc_va_gia_von(db: Session, req: StockRequest, luot: LuotXuatThuongMai) -> None:
+def tinh_so_thuc_va_gia_von(db: Session, req: StockRequest, luot: LuotXuatThuongMai, *,
+                            tra: dict[int, float] | None = None) -> None:
     """SL thực xuất + giá vốn của lượt và giá vốn dòng đơn, tính từ yêu cầu và phiếu kho HIỆN TẠI.
-    Dùng lúc chốt lượt và lúc kho sửa giảm số xuất."""
+    Dùng lúc chốt lượt và lúc kho sửa giảm số xuất. `tra` = {dòng yêu cầu: số khách đã trả về kho}."""
     db.flush()  # lượt phải đã "đã xuất" và phiếu kho đã đúng trước khi cộng giá vốn
     sl_ung = {rl.id: float(rl.sl_da_ung or 0) for rl in req.lines}
     repo = ThuongMaiRepository(db)
     gia = repo.gia_von_theo_dong_yeu_cau(req.id)
     for d in luot.dong:
-        d.qty_thuc = int(round(sl_ung.get(d.stock_request_line_id, 0)))
-        d.gia_von = gia.get(d.stock_request_line_id)
+        ra = sl_ung.get(d.stock_request_line_id, 0)
+        con = ra - (tra or {}).get(d.stock_request_line_id, 0)
+        d.qty_thuc = int(round(con))
+        von = gia.get(d.stock_request_line_id)
+        d.gia_von = von if von is None or con >= ra else int(round(von * con / ra))
     db.flush()
     # Giá vốn dòng đơn = Σ giá vốn các lượt đã xuất của dòng đó (cộng dồn qua các lượt).
     for ol_id in {d.order_line_id for d in luot.dong}:
@@ -173,16 +190,17 @@ def giam_so_da_xuat(db: Session, req: StockRequest, moi_theo_dong: dict[int, flo
                               so_moi=moi_theo_dong[d.stock_request_line_id])
 
     def ap() -> int:
-        _tinh_so_thuc_va_gia_von(db, req, luot)
+        tinh_so_thuc_va_gia_von(db, req, luot)
         return luot.order_id
 
     return ap
 
 
-def _chot_da_xuat(db: Session, req: StockRequest, luot: LuotXuatThuongMai) -> None:
+def chot_da_xuat(db: Session, req: StockRequest, luot: LuotXuatThuongMai, *,
+                 tra: dict[int, float] | None = None) -> None:
     luot.trang_thai = LXTM_DA_XUAT
     luot.xuat_luc = datetime.now(timezone.utc)
-    _tinh_so_thuc_va_gia_von(db, req, luot)
+    tinh_so_thuc_va_gia_von(db, req, luot, tra=tra)
     # Lượt thành "khách đã nhận" ⇒ chấm mục Hóa đơn bán (SSE bắn khi giao dịch commit).
     from ..hoa_don_ban.hang_cho import bao_luot_khach_nhan
 
@@ -215,7 +233,7 @@ def kho_ghi_so_luot_xuat(db: Session, request_id: int | None) -> None:
         req, luot = _luot_cua_yeu_cau(db, request_id)
         if luot is None or luot.trang_thai != LXTM_CHO_XUAT or req.trang_thai != REQ_DONE:
             return
-        _chot_da_xuat(db, req, luot)
+        chot_da_xuat(db, req, luot)
         db.commit()
         _bao_ban_hang(luot)
     except Exception:
@@ -230,7 +248,7 @@ def kho_huy_luot_xuat(db: Session, request_id: int | None) -> None:
         if luot is None or luot.trang_thai != LXTM_CHO_XUAT or req.trang_thai != REQ_CANCELLED:
             return
         if any(float(rl.sl_da_ung or 0) > 0 for rl in req.lines):
-            _chot_da_xuat(db, req, luot)
+            chot_da_xuat(db, req, luot)
         else:
             luot.trang_thai = LXTM_HUY
         db.commit()

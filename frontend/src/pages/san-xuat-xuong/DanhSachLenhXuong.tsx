@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CircleDot, Users, Workflow } from "lucide-react";
 import { ApiError } from "../../api/client";
 import { sxxApi, type LenhXuongList, type LocLenhXuong, type TrangThaiLenhXuong } from "../../api/sanXuatXuong";
+import { useTat } from "../../auth/permissions";
 import { useAuth } from "../../auth/useAuth";
 import { EmptyRow } from "../../components/EmptyState";
 import {
@@ -36,8 +37,10 @@ export const NHAN_VAT_TU: Record<string, string> = {
   kho_dang_soan: "Kho đang soạn",
   cap_thieu: "Kho cấp thiếu",
 };
-const NHAN_CAN_LO: Record<CanLo, string> = { ghi: "Có việc cần ghi", vt: "Chờ vật tư", kcs: "Lỗi KCS chờ xem" };
-const FACET_CAN_LO: Record<CanLo, string> = { ghi: "co_viec_can_ghi", vt: "cho_vat_tu", kcs: "loi_kcs_cho_xem" };
+const NHAN_CAN_LO: Record<CanLo, string> = { ghi: "Có việc cần ghi", vt: "Chờ vật tư", kcs: "Lỗi KCS chờ xem", gui_kho: "Chưa gửi kho" };
+/** Giá trị Cần lo của bản cài: không dùng KCS thì "Chưa gửi kho" thế chỗ "Lỗi KCS chờ xem". */
+export const canLoCua = (boKcs: boolean): CanLo[] => (boKcs ? ["ghi", "vt", "gui_kho"] : ["ghi", "vt", "kcs"]);
+const FACET_CAN_LO: Record<CanLo, string> = { ghi: "co_viec_can_ghi", vt: "cho_vat_tu", kcs: "loi_kcs_cho_xem", gui_kho: "chua_gui_kho" };
 
 interface CotXx extends CotLuoi { w?: number; n?: boolean }
 const COT: CotXx[] = [
@@ -53,7 +56,7 @@ const COT: CotXx[] = [
   { key: "gc", label: "Ghi chú", w: 150 },
 ];
 
-function Dong({ cot, d }: { cot: string; d: LenhXuongList["items"][number] }) {
+function Dong({ cot, d, boKcs }: { cot: string; d: LenhXuongList["items"][number]; boKcs: boolean }) {
   switch (cot) {
     case "ma":
       return <td>{d.ma}{d.gap && <span className="sxx-the sxx-the--do">Gấp</span>}</td>;
@@ -87,7 +90,7 @@ function Dong({ cot, d }: { cot: string; d: LenhXuongList["items"][number] }) {
       return (
         <td>
           <ChipTT mau={MAU_TRANG_THAI[d.trang_thai]}>{NHAN_TRANG_THAI[d.trang_thai]}</ChipTT>
-          {d.loi_kcs_cho_xem && <span className="sxx-the sxx-the--do">Lỗi KCS</span>}
+          {d.loi_kcs_cho_xem && !boKcs && <span className="sxx-the sxx-the--do">Lỗi KCS</span>}
         </td>
       );
     case "vt":
@@ -107,11 +110,11 @@ function Dong({ cot, d }: { cot: string; d: LenhXuongList["items"][number] }) {
 
 /** Điều kiện của nút Lọc. Trạng thái đọc / ghi thẳng `tt` (cũng là hàng lọc nhanh) nên không có khối riêng
  *  cạnh nút Lọc; Cần lo gộp ba chip nhanh cũ; Khách hàng và Công đoạn lấy giá trị kèm số từ máy chủ. */
-export function dieuKienXuong(data: LenhXuongList | null): DieuKien<ManXuong>[] {
+export function dieuKienXuong(data: LenhXuongList | null, boKcs = false): DieuKien<ManXuong>[] {
   const f = data?.facets ?? {};
   const trangThai: GiaTriDK[] = (Object.keys(NHAN_TRANG_THAI) as TrangThaiLenhXuong[])
     .map((k) => ({ value: k, nhan: NHAN_TRANG_THAI[k], so: f[k] }));
-  const canLo: GiaTriDK[] = (Object.keys(NHAN_CAN_LO) as CanLo[])
+  const canLo: GiaTriDK[] = canLoCua(boKcs)
     .map((k) => ({ value: k, nhan: NHAN_CAN_LO[k], so: f[FACET_CAN_LO[k]] }));
   return [
     {
@@ -149,6 +152,7 @@ export function DanhSachLenhXuong({
   onMo: (id: number) => void;
 }) {
   const { token } = useAuth();
+  const boKcs = useTat()("kcs");
   const luoi = useCauHinhLuoi("san-xuat-xuong");
   const cotHien = luoi.rongHien(luoi.xep(COT).filter((c) => !luoi.an.has(c.key)));
   const [tim, setTim] = useState(man.q);
@@ -183,7 +187,7 @@ export function DanhSachLenhXuong({
   const f = data?.facets ?? {};
   const dang = man.tt.length === 1 ? man.tt[0] : "tat_ca";
   const chonTrangThai = (k: string) => onMan({ ...man, tt: k === "tat_ca" ? [] : [k as TrangThaiLenhXuong] });
-  const dieuKien = dieuKienXuong(data);
+  const dieuKien = dieuKienXuong(data, boKcs);
   const coLoc = !!(man.q || man.tt.length || man.lo || man.khach != null || man.buoc || man.ky.loai !== "tat_ca");
   const xoaLoc = () => {
     setTim("");
@@ -248,7 +252,7 @@ export function DanhSachLenhXuong({
                   <tr key={d.lsx_id} className="lds-dong lds-dong--bam" tabIndex={0}
                     onClick={() => onMo(d.lsx_id)}
                     onKeyDown={(e) => { if (e.key === "Enter") onMo(d.lsx_id); }}>
-                    {cotHien.map((c) => <Dong key={c.key} cot={c.key} d={d} />)}
+                    {cotHien.map((c) => <Dong key={c.key} cot={c.key} d={d} boKcs={boKcs} />)}
                   </tr>
                 ))
               )}

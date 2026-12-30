@@ -8,7 +8,8 @@ TẬP THAM CHIẾU đọc từ MỌI cột chữ/JSON đủ dài của MỌI b�
 khai tay: cột lưu tệp mới thêm sau này tự được tính, không ai phải nhớ quay lại đây — quên một cột
 trong danh sách tay là xoá mất tệp thật. Giá của cách này (quét rộng) chỉ trả một lần mỗi ngày.
 Bắt cả `/api/files/<khoá>` lẫn `/static/<khoá>` (URL đời cũ), cả khi nằm trong HTML (`<img src>`
-của nội quy) hay JSON (ảnh lỗi KCS, nhật ký).
+của nội quy) hay JSON (ảnh lỗi KCS, nhật ký). Cột lưu KHOÁ TRẦN, không tiền tố (`apk_key` của app điện
+thoại) thì tìm ngược: khoá nào sắp bị coi là mồ côi mà có cột bằng đúng nó ⇒ giữ (`khoa_tran`).
 
 CHỐT AN TOÀN — sai ở đây là mất tệp thật của người dùng:
   * object mới hơn `TUOI_TOI_THIEU` không đụng (tải lên rồi, dòng DB chưa kịp ghi);
@@ -39,6 +40,8 @@ log = logging.getLogger(__name__)
 TUOI_TOI_THIEU = timedelta(days=7)
 TI_LE_TOI_DA = 0.2
 TRAN_MOI_LUOT = 500
+#: Số khoá mỗi câu hỏi ngược ở `khoa_tran` (nhân với số cột của bảng, SQLite trần 32766 tham số).
+_LO_KHOA = 200
 #: Cột chữ ngắn hơn mức này không chứa nổi một đường dẫn tệp (`/api/files/a/1/xxxxxxxx_b` ≥ 25).
 _DO_DAI_TOI_THIEU = 20
 _DAU = ("/api/files/", "/static/")
@@ -84,6 +87,21 @@ def tap_tham_chieu(db: Session) -> set[str]:
                     khoa.add(k)
                     khoa.add(unquote(k))
     return khoa
+
+
+def khoa_tran(db: Session, khoa: list[str]) -> set[str]:
+    """Trong `khoa`, những khoá có một cột chữ lưu NGUYÊN VĂN (không `/api/files/`). Lỗi thì RAISE."""
+    ra: set[str] = set()
+    for bang in Base.metadata.sorted_tables:
+        cot = [c for c in _cot_co_the_chua_tep(bang) if not isinstance(c.type, JSON)]
+        if not cot:
+            continue
+        for i in range(0, len(khoa), _LO_KHOA):
+            lo = khoa[i:i + _LO_KHOA]
+            tap = set(lo)
+            for dong in db.execute(select(*cot).where(or_(*(c.in_(lo) for c in cot)))):
+                ra.update(v for v in dong if v in tap)
+    return ra
 
 
 def _ung_vien(chu: str) -> set[str]:
@@ -133,6 +151,16 @@ def don_tep_mo_coi(db: Session, store: Storage, *, bay_gio: datetime | None = No
                 mo_coi.append(key)
         elif key not in tham_chieu:
             mo_coi.append(key)
+    if mo_coi:
+        try:
+            giu = khoa_tran(db, [k for k in mo_coi if not k.startswith(TIEN_TO_THUMB)])
+        except Exception:  # noqa: BLE001
+            log.exception("don tep mo coi: do khoa tran loi, bo luot")
+            kq.bo_qua = "đọc tham chiếu lỗi"
+            return kq
+        finally:
+            db.rollback()
+        mo_coi = [k for k in mo_coi if k not in giu]
     kq.mo_coi = len(mo_coi)
     if not mo_coi:
         return kq

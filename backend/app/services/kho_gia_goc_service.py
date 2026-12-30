@@ -17,6 +17,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from ..phan_he import KCS, tat
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
 from ..repositories.kho_gia_goc_repo import KhoGiaGocRepository
@@ -56,7 +57,7 @@ def sua_gia_goc(db: Session, *, user, lot_id: int, don_gia: int) -> dict:
     goc_id = goc_cua(lot)
     if not lots.nguon_lo([goc_id]).get(goc_id, {}).get("tu_kcs"):
         raise GiaGocError(
-            "Chỉ sửa giá gốc cho thành phẩm nhập từ KCS — giấy, vật tư giữ giá lúc nhập kho."
+            f"Chỉ sửa giá gốc cho thành phẩm nhập từ {'xưởng' if tat(KCS) else 'KCS'} — giấy, vật tư giữ giá lúc nhập kho."
         )
 
     repo = KhoGiaGocRepository(db)

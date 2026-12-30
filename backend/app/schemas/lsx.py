@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 def _gan_utc(dt: datetime | None) -> datetime | None:
@@ -28,55 +28,10 @@ UtcDatetime = Annotated[datetime, AfterValidator(_gan_utc)]
 
 
 
-# ============================ Hàng chờ ============================
-class HangChoItem(BaseModel):
-    order_id: int
-    order_no: str
-    customer_name: str | None = None
-    sale_name: str | None = None
-    delivery_committed_date: date | None = None
-    is_rush: bool = False
-    production_note: str | None = None
-    san_xuat_released_at: UtcDatetime | None = None
-    created_at: UtcDatetime | None = None   # ngày tạo đơn — cột "Ngày tạo" + mốc kỳ `tao`
-    so_dong: int = 0        # tổng dòng đơn
-    so_dong_co_lsx: int = 0  # dòng đã lên lệnh
-    # Tên các hạng mục của đơn (OrderLine.description, bỏ trùng) — service đã trả từ lâu nhưng
-    # schema thiếu nên Pydantic nuốt im lặng, cột "Sản phẩm" của hàng chờ luôn trống.
-    san_pham_tom_tat: str | None = None
-    # Người phụ trách đơn (08/11/2026; cột DB giữ tên `nguoi_lam_lenh_id`). NULL = Chưa giao.
-    # `trang_thai` = chua_giao | da_giao. Số lệnh đã tạo đọc ở `so_dong_co_lsx`/`so_dong`
-    # (cột "Đã tạo x/y lệnh", một dòng đơn tính là một lệnh).
-    # `chua_mo` = đơn giao cho NGƯỜI XEM mà họ chưa mở ngăn Lệnh dự kiến lần nào (chấm đỏ đầu dòng).
-    nguoi_lam_lenh_id: int | None = None
-    nguoi_lam_lenh_ten: str | None = None
-    trang_thai: str = "chua_giao"
-    chua_mo: bool = False
-
-
-class HangChoOut(BaseModel):
-    items: list[HangChoItem]
-    total: int          # TỔNG số đơn còn nợ lệnh, không phải số dòng của trang
-    page: int = 1
-    size: int = 50
-    # Người xem có ô Giao đơn không — FE bật cột tick, chip lọc, nút Giao theo cờ này.
-    la_nguoi_giao: bool = False
-    # Số trên chip Tất cả / Chưa giao / Đã giao, cùng thanh lọc với bảng.
-    facets: dict[str, int] = Field(default_factory=dict)
-    # Chấm của tab, KHÔNG theo thanh lọc: Hàng chờ tiếp nhận = còn đơn Chưa giao; Tạo lệnh = có đơn
-    # mới giao cho mình chưa mở.
-    cham: bool = False
-
-
 class NguoiLamLenhOut(BaseModel):
     id: int
     ten: str
     phong: str | None = None
-
-
-class GiaoDonIn(BaseModel):
-    order_ids: list[int] = Field(min_length=1, max_length=200)
-    nguoi_nhan_id: int
 
 
 class GiaoDonOut(BaseModel):
@@ -87,75 +42,96 @@ class GiaoDonOut(BaseModel):
     bo_qua: int = 0
 
 
-# ============================ Preview (lệnh dự kiến) ============================
-class PreviewRouting(BaseModel):
-    thu_tu: int
-    ten: str
-    nhom: str | None = None
-    # Cùng bộ mã với `LsxCongDoanOut.loai_buoc` — THAY cờ `thue_ngoai` cũ để màn "lệnh dự kiến"
-    # và màn lệnh đã tạo hiển thị giống nhau (`thue_ngoai` chỉ là một giá trị của trường này).
-    loai_buoc: str = "may"
-    department_id: int | None = None
-    department_ten: str | None = None
-    nha_cung_cap: str | None = None
+# ============ Danh sách trộn bài + lệnh lẻ, giao lệnh (23/12/2026) ============
+class LsxDonViOut(BaseModel):
+    """Một dòng của Hàng chờ tiếp nhận / Lệnh sản xuất: một lệnh lẻ, hoặc một bài kèm `con`. Ở dòng bài,
+    ô mà các lệnh con khác nhau thì để trống và tên ô nằm trong `nhieu`. Không mang tiền."""
 
-
-class PreviewLine(BaseModel):
-    order_line_id: int
-    ten: str
-    so_luong_dat: int
-    don_vi_tinh: str
-    phieu_thanh_phan_id: int | None = None
-    ptg_ma: str | None = None
-    # Nhãn nhóm (ruột + bìa của 1 cuốn) — CHỈ để gom hiển thị cho dễ đọc. Sản xuất vẫn tạo
-    # 1 LỆNH cho MỖI dòng: ruột và bìa chạy máy khác nhau, không gộp được.
-    nhom: str | None = None
-    # Số của engine chạy lại theo SL của ĐƠN (không lấy số lúc tính giá).
-    # None = CHƯA tính được (dòng chưa có bài tính giá) → UI hiện "—", KHÔNG bày số 0 giả.
-    bu_hao_to: int | None = None
-    so_to_ke_hoach: int | None = None
-    so_to_nguyen: int | None = None
-    so_con: int | None = None
-    so_kem: int | None = None
-    so_luot: int | None = None
-    # MÃ đơn vị từng chặng dòng giấy của DÒNG NÀY (`don_vi_chuoi`). Bảng hàng chờ xếp nhiều dòng
-    # đơn cạnh nhau, mỗi dòng có thể đếm bằng đơn vị khác — nên đơn vị đi theo dòng, không nằm ở
-    # tiêu đề cột. Gửi MÃ, client tra tên trong danh mục Đơn vị. None = routing không nói tới chặng
-    # đó (vd không có bước xả giấy) ⇒ client dùng nhãn mặc định.
-    don_vi_to: str | None = None
-    don_vi_to_nguyen: str | None = None
-    don_vi_tp: str | None = None
-    don_vi_tay: str | None = None
-    routing: list[PreviewRouting] = Field(default_factory=list)
-    quy_cach: dict | None = None
-    # SL lúc tính giá khác SL đơn → cảnh báo mềm (vẫn lấy số của đơn).
-    sl_ptg: int | None = None
-    # Đã tạo lệnh rồi → khoá dòng.
-    lsx_id: int | None = None
-    lsx_ma: str | None = None
-    # Kho đang có bao nhiêu SẢN PHẨM BÁN này của khách (11/10/2026, mg 0394): tồn của mã thành phẩm
-    # trừ phần các yêu cầu giao (mọi đơn) đang giữ chưa xuất. Tính theo CỤM — ruột và bìa cùng một
-    # cuốn mang cùng số, đơn vị là đơn vị cụm (`ton_dvt`). None = khách chưa từng có mã này.
-    ton_san: float | None = None
+    loai: str                     # lenh | bai
+    id: int
+    ma: str
+    ten: str | None = None
+    order_id: int | None = None
+    order_no: str | None = None
+    customer_name: str | None = None
+    so_luong_dat: int | None = None
+    don_vi_tinh: str | None = None
+    han_giao_khach: date | None = None
+    is_rush: bool = False
+    giay_ten: str | None = None
+    dinh_luong: float | None = None
+    kho_giay_dai: float | None = None
+    kho_giay_rong: float | None = None
+    so_mau_a: int | None = None
+    so_mau_b: int | None = None
+    quy_cach_in: str | None = None
+    kho_in_dai: float | None = None
+    kho_in_rong: float | None = None
+    nguoi_phu_trach_id: int | None = None
+    nguoi_phu_trach_ten: str | None = None
+    trang_thai: str | None = None
+    created_at: datetime
+    chua_mo: bool = False
+    ton_san: float | None = None   # chỉ Hàng chờ tiếp nhận
     ton_dvt: str | None = None
+    nhieu: list[str] = Field(default_factory=list)
+    con: list["LsxDonViOut"] = Field(default_factory=list)
 
 
-class PreviewOut(BaseModel):
+class LsxDanhSachOut(BaseModel):
+    dong: list[LsxDonViOut] = Field(default_factory=list)
+    tong: int = 0                  # số ĐƠN VỊ khớp bộ lọc + chip
+    page: int = 1
+    size: int = 50
+    dem: dict[str, int] = Field(default_factory=dict)
+
+
+class DongChuaCoLenhOut(BaseModel):
     order_id: int
+    order_line_id: int
     order_no: str
     customer_name: str | None = None
-    sale_name: str | None = None
-    delivery_committed_date: date | None = None
+    ten: str = ""
+    so_luong_dat: int = 0
+    don_vi_tinh: str = ""
+    han_giao_khach: date | None = None
     is_rush: bool = False
-    production_note: str | None = None
-    # Người phụ trách đơn (08/11/2026) — đầu ngăn ghi "Người phụ trách: X" khi X không phải người xem.
-    nguoi_lam_lenh_id: int | None = None
-    nguoi_lam_lenh_ten: str | None = None
-    lines: list[PreviewLine]
+    ton_san: float | None = None
+    ton_dvt: str | None = None
+    created_at: datetime | None = None   # ngày tạo ĐƠN
 
 
-class TaoLsxIn(BaseModel):
-    order_line_ids: list[int] = Field(default_factory=list)
+class ChuaCoLenhListOut(BaseModel):
+    dong: list[DongChuaCoLenhOut] = Field(default_factory=list)
+    tong: int = 0
+    page: int = 1
+    size: int = 50
+
+
+class TaoTuDongDonIn(BaseModel):
+    order_line_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class DongHongOut(BaseModel):
+    order_line_id: int
+    ly_do: str
+
+
+class TaoTuDongDonOut(BaseModel):
+    da_tao: list[str] = Field(default_factory=list)
+    hong: list[DongHongOut] = Field(default_factory=list)
+
+
+class GiaoLsxIn(BaseModel):
+    lsx_ids: list[int] = Field(default_factory=list, max_length=200)
+    bai_ghep_ids: list[int] = Field(default_factory=list, max_length=200)
+    nguoi_nhan_id: int
+
+    @model_validator(mode="after")
+    def _co_gi_de_giao(self) -> "GiaoLsxIn":
+        if not self.lsx_ids and not self.bai_ghep_ids:
+            raise ValueError("Chọn ít nhất một lệnh hoặc một bài để giao")
+        return self
 
 
 # ============================ LSX ============================
@@ -216,29 +192,26 @@ class LsxBuocVatTuOut(BaseModel):
     chips: list[dict] = Field(default_factory=list)
 
 
-class KhuonMuaDongIn(BaseModel):
-    """Một khuôn cần làm mới. KHÔNG có nhà cung cấp, giá, khách — server lấy khách từ chính lệnh."""
+class KhuonMoiIn(BaseModel):
+    """Một khuôn làm mới cho một bước. KHÔNG có khách, nhà làm, giá: server lấy khách từ chính lệnh."""
 
     buoc_id: int
     loai: str
     ten: str = Field(min_length=1, max_length=200)
     #: Kích thước (cm), không bắt buộc.
-    dai_cm: float | None = Field(default=None, gt=0)
-    rong_cm: float | None = Field(default=None, gt=0)
-    #: Thứ tự dòng trong `khuon_du_kien` của bước (khuôn sale đã định làm mới). None = người lập thêm.
-    du_kien_thu_tu: int | None = Field(default=None, ge=0)
+    dai_cm: float | None = Field(default=None, gt=0, lt=1_000_000)
+    rong_cm: float | None = Field(default=None, gt=0, lt=1_000_000)
 
 
-class YeuCauMuaKhuonIn(BaseModel):
-    ngay_can: date
-    ghi_chu: str | None = Field(default=None, max_length=1000)
-    khuons: list[KhuonMuaDongIn] = Field(min_length=1)
+class KhuonMoiOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-
-class YeuCauMuaKhuonOut(BaseModel):
     id: int
     ma: str
-    khuons: list[dict] = Field(default_factory=list)
+    ten: str
+    loai: str | None = None
+    dai_cm: float | None = None
+    rong_cm: float | None = None
 
 
 class PhuThuocOption(BaseModel):
@@ -370,6 +343,8 @@ class LsxCongDoanOut(BaseModel):
     # Số ĐÚNG RA phải là theo danh mục HIỆN TẠI, khi nó KHÁC số đã lưu (None = không lệch).
     # Lệnh là ẢNH CHỤP nên server không tự đè — chỉ phơi ra để màn gạch số cũ + mời "Tính lại".
     so_luong_vao_moi: float | None = None
+    # Lệnh trong bài ghép: số tờ vào mà định mức vật tư của bước đang tính theo (số của bài).
+    sl_vao_bai: float | None = None
     so_luong_ra_moi: float | None = None
     phu_thuoc_step_keys: list[str] = Field(default_factory=list)
     vat_tus: list[LsxBuocVatTuOut] = Field(default_factory=list)
@@ -403,8 +378,6 @@ class LsxListItem(BaseModel):
     # Gia công ngoài của lệnh (lần chưa huỷ) — None = lệnh không đi gia công. Không khai ở đây là
     # Pydantic nuốt im lặng và bảng lệnh lại không biết lệnh nào đang nằm ở nhà gia công.
     gia_cong: "LsxListGiaCong | None" = None
-    #: Lệnh đang Chờ bổ sung vì khuôn làm mới chưa về kho — danh sách ghi "Chờ khuôn".
-    cho_khuon: bool = False
 
 
 class LsxListGiaCong(BaseModel):
@@ -581,8 +554,6 @@ class LsxOut(BaseModel):
     # `thieu` CHẶN nút "Sẵn sàng lập kế hoạch" (§12). Rổ cảnh báo MỀM §14 (`canh_bao`) đã gỡ
     # 25/08/2026 — server vẫn tính mỗi lần mở lệnh mà không màn nào đọc.
     thieu: list[str] = Field(default_factory=list)
-    #: Đang Chờ bổ sung và có mã thiếu `cho_khuon` (khuôn mới còn ở yêu cầu mua).
-    cho_khuon: bool = False
     # Mã thiếu cấp BƯỚC → id các bước dính (`thieu_bo_phan`, `thieu_khuon`):
     # màn lệnh gọi đích danh bước nào chặn nút Sẵn sàng, khỏi phải mở từng bước ra dò.
     thieu_buoc: dict[str, list[int]] = Field(default_factory=dict)
@@ -637,6 +608,11 @@ class LsxBaiGhepOut(BaseModel):
     kho_in_dai: int | None = None
     kho_in_rong: int | None = None
     so_con_tren_to: int = 1
+    # Số tờ tốt cả bài cần (`so_to_tot`) và số tờ vào máy gồm hao (`tong_to`).
+    so_to_tot: int = 0
+    tong_to: int = 0
+    # Số tờ giấy nguyên cả bài lĩnh kho (đã gồm hao, đã chia số mảnh xả).
+    to_nguyen_can: int = 0
     # `lsx_step_key → bước chung đang đè lên nó`. Thay `buoc_in_step_key` (giả định bước in là điểm
     # gộp duy nhất — sai, bài còn gộp CTP/cán/bế). Quên sửa model này một lần rồi: service trả
     # `buoc_bi_de` mà pydantic lọc mất, badge + hai số phía lệnh thành code chết mà không ai báo.
@@ -726,7 +702,6 @@ class LsxUpdateIn(BaseModel):
     # `han_hoan_thanh_sx` gỡ 08/11/2026: client cũ còn gửi thì bị bỏ qua (không 422).
     is_rush: bool | None = None
     may_id: int | None = None
-    nguoi_phu_trach_id: int | None = None
     ghi_chu: str | None = None
 
 

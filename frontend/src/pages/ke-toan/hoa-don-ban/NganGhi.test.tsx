@@ -27,10 +27,22 @@ describe("NganGhi", () => {
   it("chọn khách là có hàng của mọi lượt đã tích sẵn; để trống số hóa đơn thì có câu bán không hóa đơn", async () => {
     render(<NganGhi khachSan={KHACH} onDong={() => {}} onDaGhi={() => {}} />);
     const o = await screen.findByRole("checkbox", { name: "Lượt GH-0005" });
-    expect(goi.luotChuaGhi).toHaveBeenCalledWith("token-test", 12);
+    expect(goi.luotChuaGhi).toHaveBeenCalledWith("token-test", 12, undefined);
     expect(o).toBeChecked();
     expect(screen.getByRole("table", { name: "Dòng hàng của chứng từ" })).toHaveTextContent("Hộp carton 3 lớp");
     expect(screen.getByRole("note")).toHaveTextContent("bán không hóa đơn");
+  });
+
+  it("mở từ phiếu giao hàng: gửi id phiếu, chỉ tích lượt của phiếu, hiện số phiếu thay mã lượt", async () => {
+    goi.luotChuaGhi.mockResolvedValue([
+      luotMau({ cua_phieu: true, phieu_giao_hang_ma: "PGH0007" }),
+      luotMau({ luot_id: 6, ma: "GH-0006", cua_phieu: false }),
+    ]);
+    render(<NganGhi khachSan={KHACH} phieuGiaoHangId={7} onDong={() => {}} onDaGhi={() => {}} />);
+    expect(await screen.findByRole("checkbox", { name: "Lượt PGH0007" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Lượt GH-0006" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Lượt GH-0005" })).toBeNull();
+    expect(goi.luotChuaGhi).toHaveBeenCalledWith("token-test", 12, 7);
   });
 
   it("bỏ tích lượt thì hàng thu lại, không ghi được; tích lại giữ số đã sửa", async () => {

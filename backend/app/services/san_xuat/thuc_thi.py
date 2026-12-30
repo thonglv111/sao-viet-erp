@@ -44,7 +44,7 @@ from ...repositories.audit_repo import AuditLogRepository
 from ...repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
 from ...repositories.san_xuat_thuc_thi_repo import SanXuatThucThiRepository
 from ..bai_ghep_service import BaiGhepService
-from .. import may_to
+from .. import may_to, tin_dich_danh
 from ..may_trang_thai import NHAN as NHAN_TT_MAY
 from ..may_trang_thai import TT_RANH, trang_thai_may
 from ..quyen_to import VIEC_THUC_HIEN, gate_to
@@ -71,9 +71,9 @@ def _lay_cong_viec(repo: SanXuatThucThiRepository, cong_viec_id: int, *,
         raise ValueError("Không tìm thấy công việc.")
     # Công việc thuê gia công không phân công / bắt đầu / đổi máy / tạm dừng.
     if cv.tgc_viec_id is not None:
-        from ..thue_gia_cong import CHAN_XUONG
+        from ..thue_gia_cong import cau_chan_xuong
 
-        raise ValueError(CHAN_XUONG)
+        raise ValueError(cau_chan_xuong())
     return cv
 
 
@@ -135,6 +135,14 @@ def _ket_qua(cv: SanXuatCongViec, *, notify_user_id: int | None = None) -> dict:
         "version": cv.version,
         "notify_user_id": notify_user_id,
     }
+
+
+def _luu_tin_giao_viec(db: Session, cv: SanXuatCongViec, user_id: int | None, user) -> None:
+    """Giữ tin "được giao việc" ở Hộp thư của thợ: tin nổi chỉ tới người đang mở phần mềm."""
+    from .ban_giao import ma_lenh
+
+    tin_dich_danh.giao_viec(db, user_id=user_id, department_id=cv.department_id,
+                            lsx_ma=ma_lenh(db, cv.id), actor_id=getattr(user, "id", None))
 
 
 # --- Phân công (§7.1) -----------------------------------------------------------------------
@@ -217,6 +225,7 @@ def phan_cong(
     cv.version += 1
     _audit(db, user, "san_xuat_phan_cong", cv, detail=f"employee_id={employee_id}")
     db.commit()
+    _luu_tin_giao_viec(db, cv, emp.user_id, user)
     return _ket_qua(cv, notify_user_id=emp.user_id)
 
 
@@ -298,8 +307,9 @@ def bat_dau(
     # Cổng BƯỚC GHÉP (§10.2): công việc có cạnh phụ thuộc đổ vào (bài ghép gộp nhiều nhánh) chỉ
     # chạy được khi MỌI nhánh nguồn đã có bàn giao XÁC NHẬN số dương vào đây. Công việc một nhánh
     # (không cạnh phụ thuộc) → vòng lặp rỗng → no-op, giữ G2 nguyên vẹn.
+    # Bật Sản xuất tại xưởng: không cổng, cùng luật `dau_vao.thieu_dau_vao` (số nhập sau từ tờ giấy).
     sl_repo = SanXuatSanLuongRepository(db)
-    for canh in sl_repo.canh_phu_thuoc_toi(cv.id):
+    for canh in [] if quyen_xuong.dang_bat() else sl_repo.canh_phu_thuoc_toi(cv.id):
         if not sl_repo.co_ban_giao_xac_nhan_duong(canh.nguon_cong_viec_id, cv.id):
             raise ValueError(
                 "Bước ghép chưa đủ đầu vào — cần bàn giao đã xác nhận từ mọi nhánh trước khi chạy."

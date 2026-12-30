@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api } from "../api/client";
 import type { TdsxChip, TdsxDonDong } from "../api/client";
-import { useCan } from "../auth/permissions";
+import { useCan, useTat } from "../auth/permissions";
 import { useAuth } from "../auth/useAuth";
 import type { NavigateFn } from "../components/AppShell";
 import { EmptyRow } from "../components/EmptyState";
@@ -362,6 +362,7 @@ function Chang4({ r }: { r: TdsxDonDong }) {
 }
 
 function ODon({ cot, r }: { cot: string; r: TdsxDonDong }) {
+  const boKcs = useTat()("kcs");
   switch (cot) {
     case "don":
       return <td>{r.order_no}</td>;
@@ -393,7 +394,7 @@ function ODon({ cot, r }: { cot: string; r: TdsxDonDong }) {
         </td>
       );
     case "lam": {
-      const [a, b] = dangLamDon(r);
+      const [a, b] = dangLamDon(r, boKcs);
       return (
         <td>
           <span>{a}</span>
@@ -415,7 +416,7 @@ function ODon({ cot, r }: { cot: string; r: TdsxDonDong }) {
       );
     }
     case "vuong": {
-      const v = cauVuong(r);
+      const v = cauVuong(r, boKcs);
       return v ? <td className="tdsx-do" title={v}>{v}</td> : <td className="lds-mu3">—</td>;
     }
     default:

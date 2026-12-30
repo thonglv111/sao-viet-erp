@@ -60,7 +60,7 @@ describe("thông báo lỗi 422", () => {
       ],
     });
     expect(e.message).toBe(
-      "Tên không được để trống · Định lượng phải từ 1.000 trở xuống · Đơn giá phải là số",
+      "Tên không được để trống. Định lượng phải từ 1.000 trở xuống. Đơn giá phải là số",
     );
     const la = await batLoi(422, {
       detail: [{ type: "greater_than_equal", loc: ["body", "nang_suat"], msg: "x", ctx: { ge: 1 } }],
@@ -75,10 +75,18 @@ describe("thông báo lỗi 422", () => {
         msg: "Field required",
       })),
     });
-    expect(e.message.split(" · ")).toHaveLength(3);
-    expect(e.message).toContain("+2 lỗi nữa");
+    expect(e.message.split(". ")).toHaveLength(4);
+    expect(e.message).not.toContain("·");
+    expect(e.message).toContain("Còn 2 lỗi nữa");
     // Đường dẫn giữ cả chỉ số dòng — sai ở đầu việc thứ mấy là thứ phải nói ra.
     expect(e.message).toContain("dau_viec_dinh_muc › 0 › nang_suat_nguoi_gio");
+  });
+
+  it("ô ngày của đơn từ gọi bằng nhãn, không in tên trường", async () => {
+    const e = await batLoi(422, {
+      detail: ["start_date", "end_date"].map((f) => ({ type: "date_from_datetime_parsing", loc: ["body", f], msg: "x" })),
+    });
+    expect(e.message).toBe("Từ ngày phải là ngày hợp lệ. Đến ngày phải là ngày hợp lệ");
   });
 
   it("`detail` là CHUỖI (lỗi nghiệp vụ 400/409) thì giữ nguyên câu tiếng Việt", async () => {
@@ -100,5 +108,15 @@ describe("thông báo lỗi 422", () => {
     } finally {
       globalThis.fetch = cu;
     }
+  });
+});
+
+describe("lỗi 422 của phiếu giao hàng", () => {
+  it("không in tên trường trong mã", async () => {
+    const { cauLoi422 } = await import("./loi422");
+    expect(cauLoi422({ type: "date_from_datetime_parsing", loc: ["body", "ngay_giao"], msg: "x" }))
+      .toBe("Ngày giao phải là ngày hợp lệ");
+    expect(cauLoi422({ type: "int_parsing", loc: ["body", "dong", 1, "so_luong"], msg: "x" }))
+      .toBe("Dòng 2, Số lượng phải là số nguyên");
   });
 });

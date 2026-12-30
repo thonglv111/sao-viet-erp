@@ -26,6 +26,7 @@ import {
   type ReceivablesDetail,
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
+import { useCan } from "../../../../auth/permissions";
 import { money } from "../../../../utils/format";
 import { homNayVN, soNgay } from "../../../../utils/ky";
 import { PhanNhanBang, type DatOThu } from "../../phieu-thu/components/PhanNhanBang";
@@ -102,6 +103,10 @@ export function ThuTienHoaDon({
   coNganKhach?: boolean;
 }) {
   const { token } = useAuth();
+  // Danh bạ khách và công nợ khách cần quyền riêng; không có thì đừng gọi (máy chủ trả 403).
+  const can = useCan();
+  const xemKhach = can("khach_hang", "read");
+  const xemCongNo = can("cong_no_phai_thu", "read");
   const conNo = item.remaining_amount;
   const [form, setForm] = useState<PaymentReceiptInput>(() => ({
     payer_name: customerName,
@@ -135,18 +140,18 @@ export function ThuTienHoaDon({
   useEffect(() => {
     if (!token) return;
     let song = true;
-    api.accounting
+    if (xemCongNo) api.accounting
       .receivablesDetail(token, customerId, true)
       .then((d) => song && setCt(d))
       .catch(() => song && setLoiCt(true));
-    api.customers
+    if (xemKhach) api.customers
       .contacts(token, customerId)
       .then((r) => song && setLienHe(r.items ?? []))
       .catch(() => song && setLienHe([]));
     return () => {
       song = false;
     };
-  }, [token, customerId]);
+  }, [token, xemKhach, xemCongNo, customerId]);
 
   const lanTruoc = useMemo(
     () => (ct?.paid ?? []).filter((p) => p.sales_invoice_id === item.invoice_id && (p.order_id == null || p.order_id === item.order_id)),

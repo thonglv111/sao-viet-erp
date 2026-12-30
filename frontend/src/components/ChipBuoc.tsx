@@ -6,6 +6,7 @@
 // giữa đường: bước đã gán Thuê ngoài mà chưa điền nơi làm thì tới Gantt là mất dấu.
 //
 // Nguyên tắc: nhãn là DỮ LIỆU đi theo bước, không phải thứ mỗi màn tự đoán lấy.
+import { useTat } from "../auth/permissions";
 import "./chip-buoc.css";
 
 const NHAN_LOAI: Record<string, string> = { may: "Máy", to: "Tổ" };
@@ -15,7 +16,7 @@ const NHAN_LOAI: Record<string, string> = { may: "Máy", to: "Tổ" };
  *  ⇒ không vẽ gì. */
 export function ChipKcs({ so_lan, loi }: { so_lan?: number | null; loi?: number | null }) {
   const coLoi = (loi ?? 0) > 0;
-  if (!so_lan && !coLoi) return null;
+  if (useTat()("kcs") || (!so_lan && !coLoi)) return null;
   return (
     <span className={`chip-kcs chip-kcs--${coLoi ? "loi" : "dat"}`}
       title={so_lan ? `KCS đã kiểm ${so_lan} lần` : "Lỗi do công đoạn này, KCS bắt ở bước sau"}>

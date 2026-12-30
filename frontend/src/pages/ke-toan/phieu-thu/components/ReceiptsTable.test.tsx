@@ -63,10 +63,10 @@ describe("ReceiptsTable", () => {
     expect(within(o).queryByRole("button")).toBeNull();
   });
 
-  it("mười cột đúng thứ tự: Mục thu sau Lý do, Trạng thái đứng sau Số tiền, Ngày tạo cuối (cột Ghi chú gỡ 18/10/2026)", () => {
+  it("mười cột đúng thứ tự: Mục thu sau Lý do, Số tiền đứng ngay sau người nộp hoặc nhận, Ngày tạo cuối (cột Ghi chú gỡ 18/10/2026)", () => {
     ve();
     expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Số phiếu", "Ngày thu", "Người nộp tiền", "Lý do nộp", "Mục thu", "Thu theo", "Hình thức", "Số tiền", "Trạng thái",
+      "Số phiếu", "Ngày thu", "Người nộp tiền", "Số tiền", "Lý do nộp", "Mục thu", "Thu theo", "Hình thức", "Trạng thái",
       "Ngày tạo",
     ]);
     expect(screen.getByRole("table")).toHaveClass("lds-g");

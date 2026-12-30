@@ -6,9 +6,12 @@ domain errors the router maps to HTTP, and writes an audit row on every change.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ..config import settings
 from ..models.audit import AuditLog
 from ..models.refresh_token import RefreshToken
+from ..models.role import SCOPE_ALL
 from ..models.user import User
 from ..quyen_notify import bao_quyen_doi
 from ..repositories.audit_repo import AuditLogRepository
@@ -29,6 +32,10 @@ class UsernameTaken(UserAdminError):
 
 class UserNotFound(UserAdminError):
     """No user with that id."""
+
+
+class UserOutOfScope(UserAdminError):
+    """Tài khoản nằm ngoài phạm vi dữ liệu của ô Hồ sơ nhân sự (Của tôi / Cả phòng)."""
 
 
 class DepartmentNotFound(UserAdminError):
@@ -68,17 +75,36 @@ class UserAdminService:
         self.tokens = tokens
         self.employees = employees
 
-    def list_users(self) -> list[dict]:
-        users = self.users.list_all()
-        return self._rows(users)
+    def _trong_pham_vi(self, users: list[User], *, scope: str, actor) -> list[User]:
+        """Các tài khoản người xem được thấy, cùng luật phạm vi với danh sách Hồ sơ nhân sự
+        (`EmployeeRepository.can_access`): xét theo hồ sơ của tài khoản; tài khoản chưa có hồ sơ thì
+        xét theo phòng của chính tài khoản."""
+        if scope == SCOPE_ALL:
+            return users
+        ho_so = self.employees.map_by_user_ids([u.id for u in users])
+        thay = {e.user_id for e in self.employees.list_scoped_all(scope=scope, actor=actor)}
+        return [
+            u for u in users
+            if u.id in thay or (u.id not in ho_so and self.employees.can_access(
+                employee=SimpleNamespace(user_id=u.id, department_id=u.department_id),
+                scope=scope, actor=actor))
+        ]
 
-    def get_user_row(self, user_id: int) -> dict:
-        """Một dòng như `list_users` — tab Tài khoản của hồ sơ chỉ cần đúng một người, trước đây
-        kéo cả danh sách tài khoản về rồi lọc ở trình duyệt."""
+    def _lay_trong_pham_vi(self, user_id: int, *, scope: str, actor) -> User:
         u = self.users.get_by_id(user_id)
         if u is None:
             raise UserNotFound(f"User {user_id} not found")
-        return self._rows([u])[0]
+        if not self._trong_pham_vi([u], scope=scope, actor=actor):
+            raise UserOutOfScope("Bạn không có quyền xem tài khoản này.")
+        return u
+
+    def list_users(self, *, scope: str, actor) -> list[dict]:
+        return self._rows(self._trong_pham_vi(self.users.list_all(), scope=scope, actor=actor))
+
+    def get_user_row(self, user_id: int, *, scope: str, actor) -> dict:
+        """Một dòng như `list_users` — tab Tài khoản của hồ sơ chỉ cần đúng một người, trước đây
+        kéo cả danh sách tài khoản về rồi lọc ở trình duyệt."""
+        return self._rows([self._lay_trong_pham_vi(user_id, scope=scope, actor=actor)])[0]
 
     def _rows(self, users: list[User]) -> list[dict]:
         dept_names = self.departments.names_by_ids({u.department_id for u in users})
@@ -320,10 +346,12 @@ class UserAdminService:
         bao_quyen_doi([user_id])
         return n
 
-    def list_sessions(self, user_id: int) -> list[RefreshToken]:
+    def list_sessions(self, user_id: int, *, scope: str, actor) -> list[RefreshToken]:
         """Live sessions (active refresh tokens) for a user (spec-08)."""
+        self._lay_trong_pham_vi(user_id, scope=scope, actor=actor)
         return self.tokens.list_active_for_user(user_id)
 
-    def list_activity(self, user_id: int, limit: int = 50) -> list[AuditLog]:
+    def list_activity(self, user_id: int, limit: int = 50, *, scope: str, actor) -> list[AuditLog]:
         """Recent audit rows targeting this user (spec-08)."""
+        self._lay_trong_pham_vi(user_id, scope=scope, actor=actor)
         return self.audit.list_for_target(f"user:{user_id}", limit=limit)

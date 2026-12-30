@@ -18,6 +18,7 @@ from ..models.payroll import (
 )
 from ..models.san_xuat import SanXuatCongViec
 from ..models.san_xuat_san_luong import SanXuatBatch, SanXuatBatchNguoi, SanXuatBatchPhatSinh
+from .bai_ghep_repo import SO_CON_CUA_LENH
 
 
 class KhoanKyRepository:
@@ -241,25 +242,26 @@ class KhoanKyRepository:
                                .where(CongDoanKhoan.id.in_(ids)))
         return {int(k.id): k for k in rows}
 
-    def lenh_theo_id(self, ids: set[int]) -> dict[int, Lsx]:
-        if not ids:
-            return {}
-        khoa = ("lenh_theo_id", frozenset(int(i) for i in ids))
-        rows = nho_trong_luot_doc(self.db, khoa, lambda: tuple(
-            self.db.scalars(select(Lsx).options(selectinload(Lsx.cong_doans)).where(Lsx.id.in_(ids)))))
-        return {int(l.id): l for l in rows}
-
     def lenh_cho_quy_cach(self, ids: set[int]) -> dict[int, SimpleNamespace]:
         """Lệnh dạng nhẹ cho `quy_cach_bien` (đọc kiểu vịt): đúng năm cột nó đọc + các bước nhóm
         `print` (chỉ bước đó đổi `to_sau_in`). Kỳ lương nạp hàng trăm lệnh cùng mọi bước của chúng —
-        dựng đối tượng ORM cho chừng ấy là phí."""
+        dựng đối tượng ORM cho chừng ấy là phí.
+
+        Lệnh nằm trong bài ghép lấy số con của nó TRÊN TỜ BÀI (`so_con_tren_to`), không lấy bình bài
+        riêng của lệnh (chủ 23/12/2026)."""
         if not ids:
             return {}
+        khoa = ("lenh_cho_quy_cach", frozenset(int(i) for i in ids))
+        return nho_trong_luot_doc(self.db, khoa, lambda: self._doc_lenh_cho_quy_cach(ids))
+
+    def _doc_lenh_cho_quy_cach(self, ids: set[int]) -> dict[int, SimpleNamespace]:
+        so_con = SO_CON_CUA_LENH.label("so_con")
         ra = {int(r.id): SimpleNamespace(quy_cach_json=r.quy_cach_json, so_luong_dat=r.so_luong_dat,
                                          so_con=r.so_con, so_to_ke_hoach=r.so_to_ke_hoach,
                                          so_to_nguyen=r.so_to_nguyen, cong_doans=[])
-              for r in self.db.execute(select(Lsx.id, Lsx.quy_cach_json, Lsx.so_luong_dat, Lsx.so_con,
-                                              Lsx.so_to_ke_hoach, Lsx.so_to_nguyen).where(Lsx.id.in_(ids)))}
+              for r in self.db.execute(select(Lsx.id, Lsx.quy_cach_json, Lsx.so_luong_dat, so_con,
+                                              Lsx.so_to_ke_hoach, Lsx.so_to_nguyen)
+                                       .where(Lsx.id.in_(ids)))}
         for r in self.db.execute(select(LsxCongDoan.lsx_id, LsxCongDoan.thu_tu, LsxCongDoan.nhom,
                                         LsxCongDoan.so_luong_ra)
                                  .where(LsxCongDoan.lsx_id.in_(ids), LsxCongDoan.nhom == "print")

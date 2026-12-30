@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from .kho_giay import DON_VI_TO_KHO, chuan_kho, co_don_vi_goc, khoa_dong, khoa_ton_cua
-from .thong_bao_man import bao
+from .thong_bao_man import DUOI_CHI_CHAM, bao
 from ..models.document_sequence import (
     SEQ_DOC_TYPE_STOCK_REQUEST_IN,
     SEQ_DOC_TYPE_STOCK_REQUEST_OUT,
@@ -24,6 +24,7 @@ from ..models.stock_lot import (
     STOCK_OUT,
     STOCK_OVER,
 )
+from ..models.phieu_giao_hang import PGH_DA_HUY
 from ..models.stock_request import (
     PRIORITIES,
     PRIORITY_NORMAL,
@@ -46,6 +47,7 @@ from ..realtime import hub
 from ..repositories.notification_repo import NotificationRepository
 from ..repositories.rbac_repo import DepartmentRepository, RoleRepository
 from ..repositories.user_repo import UserRepository
+from . import tin_dich_danh
 
 
 class StockRequestError(Exception):
@@ -381,7 +383,9 @@ class StockRequestService:
             # Hàng trả về tách dòng theo LÔ GỐC (mg 0401) — cùng mặt hàng hai lô gốc là hai dòng.
             key = (khoa_dong(loai, int(hid), ln["don_vi_goc"],
                              ln.get("kho_rong"), ln.get("kho_dai")),
-                   ln.get("lsx_id"), ln.get("bai_ghep_id"), ln.get("lo_goc_id"))
+                   ln.get("lsx_id"), ln.get("bai_ghep_id"), ln.get("lo_goc_id"),
+                   # Hai đơn cùng mặt hàng trên một phiếu giao là hai dòng — xuất bao nhiêu cho đơn nào.
+                   ln.get("phieu_giao_hang_dong_id"))
             if key in seen:
                 raise StockRequestError(
                     "Một mặt hàng cho cùng một lệnh chỉ được xuất hiện 1 dòng — gộp số lượng lại."
@@ -640,17 +644,33 @@ class StockRequestService:
             self._notify(req, "Kho đã lập phiếu — đang chuẩn bị", bo_qua=nguoi_bam)
         return req
 
-    def cancel_by_kho(self, req: StockRequest, ly_do: str) -> StockRequest:
+    def cancel_by_kho(self, req: StockRequest, ly_do: str, *, actor=None) -> StockRequest:
         """Kho HỦY yêu cầu (hủy phiếu nháp, HOẶC quyết định không lập phiếu) — yêu cầu KẾT THÚC ở
         'Đã hủy' kèm lý do (KHÔNG trả về 'Chờ cấp', không cấp lại). Số đã cấp bởi phiếu ĐÃ GHI SỔ
         trước đó (nếu có) vẫn nằm ở kho — phiếu ghi sổ không đảo; yêu cầu vẫn đóng."""
+        # Đề nghị của phiếu giao hàng: phiếu đổi trong CÙNG lần commit, nên khóa trước khi đọc trạng thái.
+        phieu = None
+        if req.phieu_giao_hang_id:
+            from .phieu_giao_hang import kho as pgh
+
+            phieu = pgh.khoa_theo_de_nghi(self.requests.db, req.id)
+            self.requests.db.refresh(req)
         if req.trang_thai in (REQ_DONE, REQ_CANCELLED):
             raise StockRequestError("Yêu cầu đã kết thúc — không hủy được.")
         req.trang_thai = REQ_CANCELLED
         req.ly_do_huy = ly_do
+        da_huy_truoc = phieu is not None and phieu.trang_thai == PGH_DA_HUY
+        if phieu is not None and not da_huy_truoc:
+            try:
+                pgh.dong_bo_hoac_chan(self.requests.db, phieu, actor=actor, viec="hủy được đề nghị")
+            except pgh.LoiDongBoPhieu as e:
+                raise StockRequestError(str(e)) from None
         req = self.requests.save(req)  # save() tự cập nhật updated_at = mốc phản hồi cho badge người tạo
+        da_bao = None
+        if phieu is not None:
+            da_bao = pgh.bao_sau_commit(self.requests.db, req, phieu_da_huy_truoc=da_huy_truoc)
         self._notify(req, "Yêu cầu đã bị hủy")
-        self._notif_nguoi_tao(req, loai="kho_huy", tieu_de="Yêu cầu đã bị hủy")
+        self._notif_nguoi_tao(req, loai="kho_huy", tieu_de="Yêu cầu đã bị hủy", da_bao=da_bao)
         return req
 
     # --- Tồn & đèn tín hiệu -------------------------------------------------
@@ -712,6 +732,13 @@ class StockRequestService:
 
     # --- Đẩy realtime -------------------------------------------------------
 
+    def _cau_phieu_giao(self, req: StockRequest) -> tuple[str, str] | None:
+        if not getattr(req, "phieu_giao_hang_id", None):
+            return None
+        from .phieu_giao_hang import kho as pgh
+
+        return pgh.cau_tien_do(self.requests.db, req)
+
     def _notify(self, req: StockRequest, message: str, *, targeted: bool = True,
                 bo_qua: int | None = None) -> None:
         """Đẩy real-time (badge nhảy + toast ngay). Kèm `loai` để FE toast đúng chiều nhập/xuất.
@@ -722,6 +749,7 @@ class StockRequestService:
         Các bước này KHÔNG làm tăng số 'chờ cấp' nên broadcast không toast lại → vẫn 1 toast."""
         # Yêu cầu tự lập lúc phát hành: người bấm phát hành chỉ đứng tên (tạo lẫn duyệt), không chờ
         # kho trả lời — tổ nghe tin qua bàn tổ (`phat_su_kien_kho`) và chuông tổ (`_notif_nguoi_tao`).
+        cau_phieu = self._cau_phieu_giao(req) if targeted else None
         if targeted and self._to_tu_lap(req) is None:
             event = {
                 "type": "stock_request",
@@ -729,11 +757,18 @@ class StockRequestService:
                 "ma": req.ma,
                 "trang_thai": req.trang_thai,
                 "loai": req.loai,
-                "message": message,
+                "message": ". ".join(cau_phieu) if cau_phieu else message,
             }
             for uid in {req.nguoi_tao_id, req.nguoi_duyet_id}:
                 if uid and uid != bo_qua:
                     hub.publish(uid, event)
+            # Từ chối, hủy, hoàn tất đã có dòng riêng (`_notif_nguoi_tao`); các nấc giữa thì giữ ở đây.
+            if (req.trang_thai in (REQ_APPROVED, REQ_RECEIVED, REQ_PREPARING, REQ_PARTIAL)
+                    and req.nguoi_tao_id and req.nguoi_tao_id != bo_qua):
+                tin_dich_danh.kho_tien_do(self.requests.db, user_id=req.nguoi_tao_id, request_id=req.id,
+                                          ma=req.ma, cau=cau_phieu[0] if cau_phieu else message,
+                                          phu=cau_phieu[1] if cau_phieu else None,
+                                          phieu_giao_id=req.phieu_giao_hang_id if cau_phieu else None)
         # Tín hiệu 'danh sách chờ đổi' + chiều → FE refetch số đếm; toast "việc mới" khi số TĂNG.
         # ĐẨY THEO PHẠM VI (không broadcast toàn hệ): chỉ tới người XỬ LÝ kho mà PHÒNG của yêu
         # cầu nằm trong scope của họ (all → mọi phòng; department → khớp phòng; own → người tạo).
@@ -844,7 +879,8 @@ class StockRequestService:
         ).filter(SanXuatVatTuDeNghi.stock_request_id == req.id,
                  SanXuatVatTuDeNghi.tu_lap.is_(True)).scalar()
 
-    def _notif_nguoi_tao(self, req: StockRequest, *, loai: str, tieu_de: str) -> None:
+    def _notif_nguoi_tao(self, req: StockRequest, *, loai: str, tieu_de: str,
+                         da_bao: int | None = None) -> None:
         """Lưu thông báo phản hồi kho cho NGƯỜI TẠO (hoàn tất/hủy/từ chối) + đẩy SSE. Bấm → mở màn
         Yêu cầu tại đúng yêu cầu (link_loai='kho_mine').
 
@@ -861,14 +897,20 @@ class StockRequestService:
             return
         if not req.nguoi_tao_id:
             return
-        # Chấm đỏ mục Kho của người tạo (phản hồi kho) — đi chung commit của chuông bên dưới.
+        # Chấm đỏ mục Kho của người tạo, CHỈ chấm: chuông và Hộp thư đã có dòng nói rõ kết quả bên dưới.
         bao(self.requests.db, kenh="kho", loai="kho_phan_hoi", actor_id=None,
-            nguoi_nhan=req.nguoi_tao_id, ma=req.ma, commit=False)
-        NotificationRepository(self.requests.db).add(
-            user_id=req.nguoi_tao_id, loai=loai,
-            tieu_de=tieu_de, noi_dung=req.ma,
-            link_loai="kho_mine", link_id=req.id,
-        )
+            nguoi_nhan=req.nguoi_tao_id, ma=f"{req.ma}{DUOI_CHI_CHAM}", commit=False)
+        if req.nguoi_tao_id == da_bao:  # người này đã có dòng của phiếu giao hàng (số phiếu, lý do)
+            self.requests.db.commit()
+        else:
+            tin_dich_danh.bo_tien_do(self.requests.db, user_id=req.nguoi_tao_id, request_id=req.id, ma=req.ma)
+            cau = self._cau_phieu_giao(req) if loai == "kho_hoan_tat" else None
+            NotificationRepository(self.requests.db).add(
+                user_id=req.nguoi_tao_id, loai=loai,
+                tieu_de=cau[0] if cau else tieu_de, noi_dung=cau[1] if cau else req.ma,
+                link_loai="phieu_giao_hang" if cau else "kho_mine",
+                link_id=req.phieu_giao_hang_id if cau else req.id,
+            )
         hub.publish(req.nguoi_tao_id, {"type": "notification_new"})
 
     def notify_low_stock(self, *, user_ids: list[int], material_name: str,

@@ -137,6 +137,8 @@ class DeliveryRequest(Base):
     created_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
     )
+    # Phiếu giao hàng chứa yêu cầu này (bản tắt Giao hàng, mg 0544).
+    phieu_giao_hang_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -209,6 +211,8 @@ class DeliveryTrip(Base):
         Integer, ForeignKey("delivery_requests.id", ondelete="CASCADE"), index=True, nullable=False
     )
     lan_thu: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Phiếu giao hàng (mg 0544), soft ref.
+    phieu_giao_hang_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
 
     # Tài xế = `employees` (PRD quyết định #2). KHÔNG dựng bảng `drivers` riêng — trạng thái
     # "đang nghỉ" chỉ đọc được nếu tài xế là nhân viên thật (đơn nghỉ đã duyệt + chấm công).

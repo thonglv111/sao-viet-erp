@@ -16,7 +16,7 @@ from datetime import timedelta
 import pytest
 
 from app.models.lsx import LsxCongDoanPhuThuoc
-from app.models.san_xuat import CV_DANG_CHAY, CV_PHAT_HANH
+from app.models.san_xuat import CV_DANG_CHAY, CV_HOAN_THANH, CV_PHAT_HANH
 from app.models.san_xuat_san_luong import BG_DE_XUAT
 from app.repositories.rbac_repo import RoleRepository
 from app.repositories.san_xuat_san_luong_repo import SanXuatSanLuongRepository
@@ -332,3 +332,49 @@ def test_buoc_dau_chuoi_tran_theo_ke_hoach_tru_loi_kcs(db, orders, lsx_svc, admi
         "dau_chuoi": True, "nguon_ten": None, "da_nhan": 175, "he_so": 2, "toi_da_nhan": 350,
         "loi_kcs": 18, "toi_da": 332, "con_ghi_duoc": 32}
     _batch(db, admin, cv1, tot=32, t0=_T0 + timedelta(hours=1))
+
+
+# --- Sản xuất tại xưởng (17/12/2026, chỉ In Hà Phương): số nhập sau từ tờ giấy -------------------
+def _bat_xuong(db, monkeypatch):
+    """Bật cờ + một người đủ ô Điều hành và Ghi sản lượng ở màn xưởng."""
+    from app.config import settings
+    from tests.test_san_xuat_xuong import _nguoi
+
+    monkeypatch.setattr(settings, "phan_he_tat", "")
+    monkeypatch.setattr(settings, "phan_he_bat", "san_xuat_tai_xuong")
+    return _nguoi(db, "nguoi_xuong_dv", can_update=True, can_record_output=True)
+
+
+def _chi_tiet(db, user, cv) -> dict:
+    return board.chi_tiet_cong_viec(db, user, AuthorizationService(RoleRepository(db)), cong_viec_id=cv.id)
+
+
+def test_xuong_bat_dau_va_ghi_duoc_khi_buoc_truoc_chua_co_so(db, orders, lsx_svc, admin, customer, monkeypatch):
+    """LSX26-0002: bước trước bấm Kết thúc mà chưa ghi số nào thì bước sau kẹt vĩnh viễn."""
+    nguoi = _bat_xuong(db, monkeypatch)
+    _to, _to_b, _u_b, cv1, cv2 = _khac_to(db, orders, lsx_svc, admin, customer, ma="TO-XG1")
+    cv1.trang_thai = CV_HOAN_THANH
+    cv2.trang_thai = CV_PHAT_HANH
+    db.commit()
+
+    ct = _chi_tiet(db, nguoi, cv2)
+    assert ct["thieu_dau_vao"] == [] and ct["tran_ghi"] is None
+    assert thuc_thi.bat_dau(db, user=nguoi, cong_viec_id=cv2.id)["trang_thai"] == CV_DANG_CHAY
+    _batch(db, nguoi, cv2, tot=300)
+    assert SanXuatSanLuongRepository(db).tong_tot(cv2.id) == 300
+
+
+def test_xuong_buoc_truoc_da_co_so_thi_van_giu_tran(db, orders, lsx_svc, admin, customer, monkeypatch):
+    nguoi = _bat_xuong(db, monkeypatch)
+    _to, _to_b, _u_b, cv1, cv2 = _khac_to(db, orders, lsx_svc, admin, customer, ma="TO-XG2")
+    _giao(db, nguoi, cv1, cv2, 100)   # xưởng: giao là tự xác nhận
+    with pytest.raises(ValueError, match="^Vượt số nhận từ công đoạn trước"):
+        _batch(db, nguoi, cv2, tot=101)
+    _batch(db, nguoi, cv2, tot=100)
+
+
+def test_xuong_cung_to_buoc_truoc_chua_co_so_cung_ghi_duoc(db, orders, lsx_svc, admin, customer, monkeypatch):
+    nguoi = _bat_xuong(db, monkeypatch)
+    _to, _cv1, cv2 = _cung_lenh(db, orders, lsx_svc, admin, customer, ma="TO-XG3")
+    assert _chi_tiet(db, nguoi, cv2)["tran_ghi"] is None
+    _batch(db, nguoi, cv2, tot=50)

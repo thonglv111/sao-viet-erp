@@ -6,8 +6,18 @@ duyệt mới do `test_bao_gia_phai_duyet_het.py` kiểm ở cả hai chế đ�
 import pytest
 
 from app.config import settings
+from app.db import SessionLocal
+from app.services.duyet.luong_ban_dau import dung_luong
+
+
+def dung_lai_luong() -> None:
+    """Luồng duyệt chỉ đọc cờ bản cài lúc dựng: test đổi cờ thì dựng lại, như một bản cài khác."""
+    with SessionLocal() as db:
+        dung_luong(db, ghi_de=True)
+        db.commit()
 
 
 @pytest.fixture
-def che_do_ha_phuong(monkeypatch):
+def che_do_ha_phuong(client, monkeypatch):
     monkeypatch.setattr(settings, "phan_he_bat", "thuong_mai")
+    dung_lai_luong()

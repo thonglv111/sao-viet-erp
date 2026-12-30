@@ -54,4 +54,20 @@ describe("ngăn Xếp lịch", () => {
     ve(ngan({ trang_thai: "da_phat_hanh", luc_day: "2026-12-12T07:30:00" }));
     expect(screen.getByRole("button", { name: "Thu hồi" })).toBeInTheDocument();
   });
+
+  it("lệnh đẩy được có nút Đẩy ngay trong ngăn; lệnh chờ cụm nói chờ lệnh nào và không có nút", () => {
+    const n = ngan();
+    const cum = [{ id: 7, ma: "LSX-007", trang_thai: "san_sang" }, { id: 8, ma: "LSX-008", trang_thai: "san_sang" }];
+    const ve2 = (d: Partial<XlDongBan>) => render(
+      <XlNganHen ngan={n} dong={{ ...n.dau, tinh_trang_day: "du", cum_lsx: cum, ...d }} goi={null} dangTai={false} loi={false} duyetDuoc dangGhi={false}
+        lichSu={[]} onDay={vi.fn()} onThuHoi={vi.fn()} onCapNhat={vi.fn()} onDong={vi.fn()} />,
+    );
+    const { unmount } = ve2({ can_tick: true });
+    expect(screen.getByRole("button", { name: "Đẩy cả cụm 2 lệnh" })).toBeInTheDocument();
+    expect(screen.getByText("LSX-008")).toBeInTheDocument();
+    unmount();
+    ve2({ can_tick: false, ly_do_khong_tick: "Chờ LSX-008 đủ vật tư" });
+    expect(screen.queryByRole("button", { name: /^Đẩy/ })).toBeNull();
+    expect(screen.getByText("Chờ LSX-008 đủ vật tư")).toBeInTheDocument();
+  });
 });

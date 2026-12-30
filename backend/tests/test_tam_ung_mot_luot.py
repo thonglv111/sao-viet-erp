@@ -225,6 +225,23 @@ def test_su_kien_tam_ung_cho_duyet_khong_kem_ten(client, monkeypatch):
     assert ev and all("code" not in e for e in ev)
 
 
+def test_duyet_le_tu_choi_huy_cung_bao_man_dang_mo(client, monkeypatch):
+    """Duyệt / từ chối / huỷ TỪNG phiếu cũng phát tín hiệu như duyệt một lượt (24/12/2026) — kế toán đang mở
+    tab Tạm ứng thấy phiếu chờ chi ngay."""
+    from app.routers import payroll as payroll_router
+
+    h = _headers(client)
+    eid = _nv_tam_ung(client, h, ten="NV Duyệt Lẻ")
+    a, b = _tam_ung(client, h, eid, duyet=False), _tam_ung(client, h, eid, duyet=False)
+    gui: list[str] = []
+    monkeypatch.setattr(payroll_router.hub, "gui", lambda ev, **kw: gui.append(ev["type"]))
+    for aid, viec in ((a, "approve"), (b, "reject"), (a, "cancel")):
+        gui.clear()
+        r = client.post(f"/api/luong/advances/{aid}/{viec}", json={"note": "thử"}, headers=h)
+        assert r.status_code == 200, r.text
+        assert "advance_pending_changed" in gui, viec
+
+
 def test_nhat_ky_tam_ung_nhan_viet_va_dau_cham(client):
     from app.audit_registry import nhan_doi_tuong
     from app.models.audit import AuditLog

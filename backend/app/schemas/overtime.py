@@ -57,6 +57,8 @@ class OvertimeRequestOut(BaseModel):
     created_at: datetime | None = None
     #: Yêu cầu hủy MỚI NHẤT của phiếu (23/09/2026) — `trang_thai == "cho"` ⇒ nhãn "Đang xin hủy".
     yeu_cau_huy: YeuCauHuyOut | None = None
+    #: False khi mở đơn của người khác (người duyệt): giao diện không hiện nút của chủ đơn.
+    cua_toi: bool = True
 
 
 class OtXinHuyChoDuyetOut(BaseModel):

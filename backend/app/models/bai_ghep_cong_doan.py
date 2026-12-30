@@ -138,6 +138,49 @@ class BaiGhepCongDoan(Base):
         "BaiGhepCongDoanVatTu", back_populates="buoc_chung",
         order_by="BaiGhepCongDoanVatTu.thu_tu", cascade="all, delete-orphan",
     )
+    khuons: Mapped[list["BaiGhepCongDoanKhuon"]] = relationship(
+        "BaiGhepCongDoanKhuon", back_populates="buoc_chung",
+        order_by="BaiGhepCongDoanKhuon.thu_tu", cascade="all, delete-orphan",
+    )
+
+    @property
+    def khuon_ids(self) -> list[int]:
+        """Id các khuôn của bước chung — cùng tên với `LsxCongDoan` để ảnh chụp đọc không rẽ nhánh."""
+        return [k.khuon_be_id for k in self.khuons]
+
+    def dat_khuons(self, ids: list[int]) -> None:
+        """Ghi lại danh sách khuôn đúng thứ tự `ids`."""
+        if self.khuon_ids == list(ids):
+            return
+        self.khuons.clear()
+        # DELETE phải chạy trước INSERT: UNIQUE (buoc, khuôn) mà lưu lại đúng khuôn cũ.
+        from sqlalchemy.orm import object_session
+
+        if self.id is not None and (ss := object_session(self)) is not None:
+            ss.flush()
+        for i, kid in enumerate(ids):
+            self.khuons.append(BaiGhepCongDoanKhuon(khuon_be_id=kid, thu_tu=i))
+
+
+class BaiGhepCongDoanKhuon(Base):
+    """Một khuôn của một bước chung (bế chung, ép kim chung) — cùng dạng `lsx_cong_doan_khuon`."""
+
+    __tablename__ = "bai_ghep_cong_doan_khuon"
+    __table_args__ = (
+        UniqueConstraint("buoc_id", "khuon_be_id", name="uq_bai_ghep_buoc_khuon"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    buoc_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("bai_ghep_cong_doan.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    # Soft-ref → khuon_be.id.
+    khuon_be_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    buoc_chung: Mapped["BaiGhepCongDoan"] = relationship(
+        "BaiGhepCongDoan", back_populates="khuons"
+    )
 
 
 class BaiGhepCongDoanMap(Base):

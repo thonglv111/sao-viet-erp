@@ -31,7 +31,8 @@ from app.services.role_service import SCOPELESS_MODULES
 #: `role_service.SCOPELESS_MODULES` bản cũ — 11 khoá danh mục + Kỹ thuật máy, cộng 4 màn khối
 #: Sản xuất tách khoá riêng ngày 17/08/2026 (đã soi: không router nào của chúng đọc scope).
 #: `san_xuat` KHÔNG có mặt — `lsx.py` đọc scope thật để thợ chỉ thấy lệnh của mình.
-#: `bai_ghep` (màn cũ) rời danh sách 18/08/2026: mg `0216` chép quyền sang `bai_ghep_2` rồi xoá khoá.
+#: `bai_ghep` (màn cũ) rời danh sách 18/08/2026: mg `0216` chép quyền sang `bai_ghep_2` rồi xoá khoá;
+#: `bai_ghep_2` gỡ nốt 23/12/2026 (mg `0535`), bài ghép theo quyền `san_xuat`.
 #: `xep_lich` (màn cũ) rời danh sách 19/08/2026: mg `0219` chép quyền sang `xep_lich_2` rồi xoá khoá.
 #: `yeu_cau_sua_chua` (20/08/2026) rời danh sách 24/09/2026: mg `0332` gỡ khoá, "Báo máy hỏng"
 #: thành ô chi tiết `ky_thuat_may:can_request` — nó vốn là TAB của màn Sửa chữa máy, không phải
@@ -48,7 +49,7 @@ SCOPELESS_CU = frozenset({
     # ra dropdown Phạm vi, rồi scope `own` bó âm thầm quyền vừa cấp.
     "dm_thanh_pham",
     "ky_thuat_may",
-    "ke_hoach_vat_tu", "bai_ghep_2", "phieu_bao_tri",
+    "ke_hoach_vat_tu", "phieu_bao_tri",
     # Xếp lịch (bàn cấp LỆNH, 10/09/2026) — không đọc scope lần nào. Khoá đi qua `xep_lich_2` rồi
     # `xep_lich_3`; 18/09/2026 gộp về đúng `xep_lich`, mg `0314` chép quyền rồi xoá hai khoá cũ.
     "xep_lich",
@@ -84,6 +85,8 @@ SCOPELESS_CU = frozenset({
     "thu_mua",
     # Chỉ In Hà Phương (08/11/2026): Hàng thương mại và Xe giao hàng kiểu Hà Phương — danh mục chung.
     "hang_thuong_mai", "xe_giao_hang",
+    # Quy trình duyệt (24/12/2026, mg 0538): luồng duyệt của cả công ty, không có "của tôi".
+    "quy_trinh_duyet",
 })
 
 #: `nhat_ky_danh_muc.LOAI_MODULE` — tên chính của từng màn, 2 tên đời cũ (`machine`/`operation`),

@@ -143,6 +143,7 @@ const KHONG_GHI: ThsxExec = {
   deXuatBanGiao: async () => false,
   suaBanGiao: async () => false,
   xacNhanBanGiao: async () => false,
+  guiNhapKho: async () => false,
   suaSoMe: async () => false,
   deNghiVatTu: async () => false,
   suaDeNghiVatTu: async () => false,
@@ -163,8 +164,13 @@ interface HopGiao {
   doi: boolean;
 }
 
+/** Máy gợi ý của một việc nằm ở đâu: bước của bài ghép (bài đã chọn máy) hay bước của lệnh. Máy ở
+ *  lệnh có thể do báo giá gợi ý hoặc do người kế hoạch chọn, nên không gọi là "báo giá". */
+const nguonMay = (v: { may_goi_y_nguon?: "bai_ghep" | "lenh" }) => (v.may_goi_y_nguon === "bai_ghep" ? "bài ghép" : "lệnh");
+const nguonMayHoa = (v: { may_goi_y_nguon?: "bai_ghep" | "lenh" }) => (v.may_goi_y_nguon === "bai_ghep" ? "Bài ghép" : "Lệnh");
+
 /** Khay Giao nhiều việc: một máy và một nhóm cho cả lượt; lý do dùng chung cho việc chạy khác máy
- *  theo báo giá. */
+ *  theo bài ghép hoặc theo lệnh. */
 interface HopGiaoNhieu {
   may: number | null | undefined;
   nhom: number | null;
@@ -642,9 +648,9 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
         if (v.trang_thai_kh === "chua_giao") {
           if (v.may_goi_y_id == null) return o2(key, <span className="khbp-mo">Chưa chọn</span>);
           const ten = tenMay(v.may_goi_y_id);
-          return o2(key, <span className="khbp-mo">{ten}</span>, "theo báo giá", `${ten}\ntheo báo giá`);
+          return o2(key, <span className="khbp-mo">{ten}</span>, `theo ${nguonMay(v)}`, `${ten}\ntheo ${nguonMay(v)}`);
         }
-        return o2(key, tenMay(v.may_id), lech ? `Báo giá chạy ${tenMay(v.may_goi_y_id)}` : null);
+        return o2(key, tenMay(v.may_id), lech ? `${nguonMayHoa(v)} chạy ${tenMay(v.may_goi_y_id)}` : null);
       }
       case "nhom": {
         if (v.department_ten) return o2(key, v.department_ten);
@@ -762,7 +768,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
                   <span className="khbp-tag">{tenMay(v.may_id)}</span>
                   {v.department_ten && <span className="khbp-tag">{v.department_ten}</span>}
                 </>
-              ) : v.may_goi_y_id != null && <span className="khbp-tag khbp-mo">Báo giá chạy {tenMay(v.may_goi_y_id)}</span>}
+              ) : v.may_goi_y_id != null && <span className="khbp-tag khbp-mo">{nguonMayHoa(v)} chạy {tenMay(v.may_goi_y_id)}</span>}
             </div>
             {phu && <div className="khbp-mo" style={{ marginTop: 4 }}>{phu}</div>}
             {n && <div className="khbp-the__nut">{n}</div>}
@@ -896,7 +902,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
         {dongGiay(v)}
         {tienDo(v)}
         {v.trang_thai_kh === "tam_dung" && v.ly_do_tam_dung && <div className="kb-ly">{v.ly_do_tam_dung}</div>}
-        {lech && <div className="kb-may">Báo giá chạy {tenMay(v.may_goi_y_id)}</div>}
+        {lech && <div className="kb-may">{nguonMayHoa(v)} chạy {tenMay(v.may_goi_y_id)}</div>}
       </div>
     );
   };
@@ -920,7 +926,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
       <div className="kb-sp">{v.lsx_ten ?? v.ten_cong_doan}</div>
       <div className="kb-3">{nhanMau(v)}</div>
       {dongGiay(v)}
-      <div className="kb-may">{v.may_goi_y_id != null ? `Báo giá: ${tenMay(v.may_goi_y_id)}` : "Chưa có máy báo giá"}</div>
+      <div className="kb-may">{v.may_goi_y_id != null ? `${nguonMayHoa(v)}: ${tenMay(v.may_goi_y_id)}` : `Chưa có máy ở ${nguonMay(v)}`}</div>
     </div>
   );
 
@@ -929,7 +935,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
     return (
       <button type="button" className={nho ? "kb-trong__giao" : "kb-giao"} disabled={busy}
         onClick={(e) => { e.stopPropagation(); tha(r0, cot); }}>
-        Giao vào đây{r0.may_goi_y_id === cot && <span> theo báo giá</span>}
+        Giao vào đây{r0.may_goi_y_id === cot && <span> theo {nguonMay(r0)}</span>}
       </button>
     );
   };
@@ -1068,7 +1074,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
                   onClick={() => tha(r0, cot)}>Giao vào đây</button>
               </div>
             )}
-            {gia && <div className="mdt-nhac">Máy theo báo giá</div>}
+            {gia && <div className="mdt-nhac">Máy theo {r0 ? nguonMay(r0) : "lệnh"}</div>}
             <div className="mdt-dems">
               {chips.map((t) => (
                 <span key={t} className="mdt-dem"
@@ -1117,7 +1123,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
         </>
       );
     };
-    const tagGia = (m: number | null) => (m != null && m === v.may_goi_y_id ? <span className="khbp-tag">theo báo giá</span> : null);
+    const tagGia = (m: number | null) => (m != null && m === v.may_goi_y_id ? <span className="khbp-tag">theo {nguonMay(v)}</span> : null);
     const chonMay = (m: number | null) => {
       const ns2 = nhomCho(v, m);
       setHop({ ...hop, may: m, doi: false,
@@ -1257,7 +1263,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
                           <span className="hg__o" aria-hidden="true" />
                           <span className="hg__ten">{tenMay(x)}</span>
                           <span className="hg__phu">
-                            {n > 0 && <span className="khbp-tag">theo báo giá{n === viecChon.length ? "" : ` ${n}/${viecChon.length} việc`}</span>}
+                            {n > 0 && <span className="khbp-tag">theo {nguonMay(viecChon[0])}{n === viecChon.length ? "" : ` ${n}/${viecChon.length} việc`}</span>}
                             {may?.tinh_trang && <ChipTT mau={mauMay(may)}>{may.tinh_trang.nhan}</ChipTT>}
                           </span>
                         </button>
@@ -1267,7 +1273,7 @@ export function KeHoachBoPhanPage({ boPhanId, tenBoPhan, eventTick = 0 }: {
                   {lech.length > 0 && (
                     <div className="hg__ly">
                       <label className="hg__nh" htmlFor="hgn-lydo">
-                        Lý do không chạy máy theo báo giá ({lech.length === viecChon.length ? "cả lượt" : `${lech.length} việc`})
+                        Lý do không chạy máy theo {nguonMay(viecChon[0])} ({lech.length === viecChon.length ? "cả lượt" : `${lech.length} việc`})
                       </label>
                       <input id="hgn-lydo" className="hg__lydo" value={h.lyDo} maxLength={500}
                         placeholder="Bắt buộc khi chạy máy khác báo giá"

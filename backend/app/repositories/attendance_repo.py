@@ -29,6 +29,7 @@ from ..models.attendance import (
     WorkShift,
 )
 from ..models.user import User
+from .nap_truoc import cat, co_san, nho
 from .loc_don_nhan_su import (
     LocDon,
     dem_theo_trang_thai,
@@ -197,7 +198,7 @@ class AttendanceRepository:
 
     # --- attendance_logs ----------------------------------------------------
 
-    def create_log(self, *, truoc_commit=None, **fields) -> AttendanceLog:
+    def create_log(self, *, truoc_commit=None, commit: bool = True, **fields) -> AttendanceLog:
         """`truoc_commit(log)` chạy khi lượt đã có id mà CHƯA commit — để việc đi kèm (gửi so mặt)
         nằm chung một commit với lượt."""
         log = AttendanceLog(**fields)
@@ -205,6 +206,9 @@ class AttendanceRepository:
         if truoc_commit is not None:
             self.db.flush()
             truoc_commit(log)
+        if not commit:
+            self.db.flush()
+            return log
         self.db.commit()
         self.db.refresh(log)
         return log
@@ -228,15 +232,23 @@ class AttendanceRepository:
             ).scalars()
         )
 
-    def update_log(self, log: AttendanceLog, **fields) -> AttendanceLog:
+    def update_log(self, log: AttendanceLog, *, commit: bool = True, **fields) -> AttendanceLog:
         for k, v in fields.items():
             setattr(log, k, v)
+        if not commit:
+            self.db.flush()
+            return log
         self.db.commit()
         self.db.refresh(log)
         return log
 
     def get_log(self, log_id: int) -> AttendanceLog | None:
         return self.db.get(AttendanceLog, log_id)
+
+    def logs_theo_ids(self, ids: list[int]) -> dict[int, AttendanceLog]:
+        if not ids:
+            return {}
+        return {lg.id: lg for lg in self.db.scalars(select(AttendanceLog).where(AttendanceLog.id.in_(ids)))}
 
     def delete_log(self, log: AttendanceLog) -> None:
         self.db.delete(log)
@@ -262,10 +274,13 @@ class AttendanceRepository:
         self.db.commit()
         return kq.rowcount
 
-    def ghi_ngay_cong(self, lech: list[tuple[AttendanceLog, date]]) -> None:
+    def ghi_ngay_cong(self, lech: list[tuple[AttendanceLog, date]], *, commit: bool = True) -> None:
         for log, ngay in lech:
             log.ngay_cong = ngay
-        self.db.commit()
+        if commit:
+            self.db.commit()
+        else:
+            self.db.flush()
 
     # --- nhật ký theo ngày: một dòng = (nhân viên, ngày công) ----------------
 
@@ -375,6 +390,8 @@ class AttendanceRepository:
 
     def list_by_employee_in_range(self, employee_id: int, start, end) -> list[AttendanceLog]:
         """Punch của 1 NV trong [start,end) UTC, cũ→mới — cho 'ô biết nói' (chi tiết 1 ngày)."""
+        if co_san(self.db, ("khong_cham", employee_id)):
+            return []
         return list(
             self.db.execute(
                 select(AttendanceLog)
@@ -383,6 +400,16 @@ class AttendanceRepository:
                 .order_by(AttendanceLog.checked_at.asc(), AttendanceLog.id.asc())
             ).scalars()
         )
+
+    def nap_nguoi_khong_cham(self, ids: list[int], start, end) -> None:
+        """Ai trong lô KHÔNG có lượt chấm nào ở [start, end): khỏi hỏi từng người. Người có thì vẫn hỏi đúng
+        khoảng của mình, không lọc giờ ở Python (SQLite và Postgres trả múi giờ khác nhau)."""
+        co = set(self.db.scalars(select(AttendanceLog.employee_id).where(
+            AttendanceLog.employee_id.in_(ids), AttendanceLog.checked_at >= start,
+            AttendanceLog.checked_at < end).distinct()))
+        for i in ids:
+            if i not in co:
+                cat(self.db, ("khong_cham", i), True)
 
     def logs_in_range(self, start, end) -> list[AttendanceLog]:
         """All logs with checked_at in [start, end) (UTC), oldest first — for the monthly
@@ -421,9 +448,12 @@ class AttendanceRepository:
 
     # --- attendance_adjust_requests (yêu cầu chỉnh công) --------------------
 
-    def create_request(self, **fields) -> AttendanceAdjustRequest:
+    def create_request(self, *, commit: bool = True, **fields) -> AttendanceAdjustRequest:
         r = AttendanceAdjustRequest(**fields)
         self.db.add(r)
+        if not commit:
+            self.db.flush()
+            return r
         self.db.commit()
         self.db.refresh(r)
         return r
@@ -431,9 +461,13 @@ class AttendanceRepository:
     def get_request(self, request_id: int) -> AttendanceAdjustRequest | None:
         return self.db.get(AttendanceAdjustRequest, request_id)
 
-    def update_request(self, req: AttendanceAdjustRequest, **fields) -> AttendanceAdjustRequest:
+    def update_request(self, req: AttendanceAdjustRequest, *, commit: bool = True,
+                       **fields) -> AttendanceAdjustRequest:
         for k, v in fields.items():
             setattr(req, k, v)
+        if not commit:
+            self.db.flush()
+            return req
         self.db.commit()
         self.db.refresh(req)
         return req
@@ -583,9 +617,9 @@ class AttendanceRepository:
     # --- attendance_periods (Chốt công) ------------------------------------
 
     def get_period_by_ym(self, year: int, month: int) -> AttendancePeriod | None:
-        return self.db.execute(
+        return nho(self.db, ("ky_cong", year, month), lambda: self.db.execute(
             select(AttendancePeriod).where(AttendancePeriod.year == year, AttendancePeriod.month == month)
-        ).scalars().first()
+        ).scalars().first())
 
     def create_period(self, **fields) -> AttendancePeriod:
         p = AttendancePeriod(**fields)
@@ -702,16 +736,22 @@ class AttendanceRepository:
         return self.db.execute(
             select(Department.name).where(Department.id == department_id)).scalar_one_or_none()
 
-    def create_device(self, **fields) -> AttendanceDevice:
+    def create_device(self, *, commit: bool = True, **fields) -> AttendanceDevice:
         dev = AttendanceDevice(**fields)
         self.db.add(dev)
+        if not commit:
+            self.db.flush()
+            return dev
         self.db.commit()
         self.db.refresh(dev)
         return dev
 
-    def update_device(self, dev: AttendanceDevice, **fields) -> AttendanceDevice:
+    def update_device(self, dev: AttendanceDevice, *, commit: bool = True, **fields) -> AttendanceDevice:
         for k, v in fields.items():
             setattr(dev, k, v)
+        if not commit:
+            self.db.flush()
+            return dev
         self.db.commit()
         self.db.refresh(dev)
         return dev

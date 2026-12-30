@@ -2204,6 +2204,11 @@ button.ns__kpi {
     grid-template-columns: 1fr;
   }
   
+  /* `1fr` trơn còn nở theo nội dung: danh sách Vai trò có câu dài đẩy cả cột ra ngoài màn. */
+  .ns-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  
   .ns-modal__box--wide,
   .ns-detail-modal-box {
     width: 100%;
@@ -3094,4 +3099,9 @@ input:checked + .cc-slider:before {
 @media (max-width: 640px) {
   .ns2__toolbar.tl-thanh > .ns2__loc { flex: 1 1 100%; }
   .ns2__toolbar.tl-thanh > .ns2__filters { margin-left: 0; }
+}
+
+/* Ô gõ tài khoản mới ở tab Thông tin (bản tắt lương) */
+.ns2-taikhoan {
+  margin-top: 16px;
 }

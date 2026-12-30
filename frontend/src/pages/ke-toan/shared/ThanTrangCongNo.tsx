@@ -131,10 +131,11 @@ function ghiBoCot(v: BoCot) {
   }
 }
 
-/** Cột tiền (mốc tuổi nợ, trong kỳ, số tiền): "1.234.567.890" cần ~107px kể cả đệm ⇒ đủ tới 9,99 tỷ. */
-const RONG_TIEN = 112;
-/** Cột Còn nợ: "12.345.678.900" ~114px ⇒ đủ tới 99 tỷ. */
-const RONG_CON_NO = 120;
+/** Cột tiền (mốc tuổi nợ, trong kỳ, số tiền): "9.999.999.999" đo ~99px + đệm 20 ⇒ đủ tới 9,99 tỷ (đo lại
+ *  27/12/2026, mức 112 cũ cắt "2.142.220.000"). */
+const RONG_TIEN = 120;
+/** Cột Còn nợ: đủ tới 99 tỷ. */
+const RONG_CON_NO = 128;
 /** Cột của lưới: `w` bề rộng (cột cuối co giãn thì bỏ), `n` canh phải, `sx` cột sắp xếp ở máy chủ. */
 interface CotCN extends CotLuoi {
   w?: number;
@@ -269,7 +270,7 @@ export function ThanTrangCongNo<R extends DongCongNo, S extends TomTatTrang<R>>(
     { key: "khoan", label: ch.nhanKhoan, n: true, w: ch.rongKhoan },
     { key: "con_no", label: "Còn nợ", n: true, w: RONG_CON_NO, sx: "con_no" },
     { key: "chua_toi", label: chuaToi ? nhanMoc(chuaToi.label) : "Chưa tới hạn", n: true, w: RONG_TIEN },
-    ...tre.map((b): CotCN => ({ key: `tre:${b.key}`, label: nhanMoc(b.label), n: true, w: 118 })),
+    ...tre.map((b): CotCN => ({ key: `tre:${b.key}`, label: nhanMoc(b.label), n: true, w: RONG_TIEN })),
     // Hạn sớm nhất: đo 08/10 "19/07/2026 trễ 81 ngày" 172px, chừa số ngày ba chữ số.
     { key: "han", label: "Hạn sớm nhất", w: 184, sx: "han" },
     { key: "han_muc", label: "Hạn mức", n: true, w: 84 },

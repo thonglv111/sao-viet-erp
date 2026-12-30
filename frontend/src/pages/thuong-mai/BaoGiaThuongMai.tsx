@@ -42,7 +42,7 @@ const NHAN_HOAT_DONG: Record<string, string> = {
   transition_sent: "Gửi khách",
   transition_accepted: "Khách đồng ý",
   transition_rejected: "Khách từ chối",
-  transition_cancelled: "Huỷ báo giá",
+  transition_cancelled: "Hủy báo giá",
   transition_converted_to_order: "Lên đơn",
 };
 
@@ -239,7 +239,9 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
   const soDong = nhap ? dong.filter((x) => x.hang).length : d?.items.length ?? 0;
   const dieuKhoanDoc = dieuKhoan.split("\n").map((s) => s.trim()).filter(Boolean);
   const khoaVi = doi ? "Lưu thay đổi trước đã" : undefined;
-  const lai = tongVon != null ? tong.truoc - tongVon : null;
+  // Hàng chưa từng nhập lưu vốn 0: lấy 0 để trừ thì lãi bằng cả giá bán, nên tổng để trống (27/12/2026).
+  const thieuVon = tongVon != null && !!d?.items.some((it) => !it.total_cost_snapshot);
+  const lai = tongVon != null && !thieuVon ? tong.truoc - tongVon : null;
 
   return (
     <main className="rdx-quote bgv bgtm" aria-label={d ? `Báo giá ${d.code}` : "Tạo báo giá thương mại"}>
@@ -248,7 +250,7 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
           <button type="button" className="back" onClick={onClose} disabled={dang}><ChevronLeft size={15} /> Danh sách</button>
           <div className="titleline">
             <h1>{d ? d.code : "Báo giá thương mại mới"}</h1>
-            {d && <StatusPill status={d.status} statuses={statuses} />}
+            {d && <StatusPill status={d.status} statuses={statuses} biTra={d.bi_tra_lai} tuChoi={d.bi_tu_choi} />}
           </div>
           {/* Số mặt hàng đã nằm ở đầu bảng Mặt hàng — dòng phụ chỉ còn NV phụ trách. */}
           {d?.salesperson_name && (
@@ -274,7 +276,7 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
                 <Printer size={15} /> Xem bản in
               </Button>
               {suaDuoc && di.includes("cancelled") && (
-                <Button variant="secondary" onClick={() => setLyDoHuy("")} disabled={dang}><Ban size={15} /> Huỷ báo giá</Button>
+                <Button variant="secondary" onClick={() => setLyDoHuy("")} disabled={dang}><Ban size={15} /> Hủy báo giá</Button>
               )}
               {suaDuoc && di.includes("rejected") && (
                 <Button variant="secondary" onClick={() => void chuyen("rejected")} disabled={dang}><X size={15} /> Khách từ chối</Button>
@@ -311,7 +313,7 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
           Bấm Xem bản in để in hoặc lưu PDF gửi khách, gửi xong bấm Gửi khách để ghi lại.
         </div>
       )}
-      {d?.cancel_reason && <div className="banner banner--error" role="status" style={{ marginBottom: "14px" }}>Lý do huỷ: {d.cancel_reason}</div>}
+      {d?.cancel_reason && <div className="banner banner--error" role="status" style={{ marginBottom: "14px" }}>Lý do hủy: {d.cancel_reason}</div>}
 
       <DaiKhachHang
         giaTri={khach}
@@ -503,10 +505,11 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
               {tong.ck > 0 && <div className="drow"><span className="k">Chiết khấu</span><span className="v">−{soVN(tong.ck)} đ</span></div>}
               <div className="drow"><span className="k">Trước VAT</span><span className="v">{soVN(tong.truoc)} đ</span></div>
               <div className="drow"><span className="k">VAT</span><span className="v">{soVN(tong.vat)} đ</span></div>
-              {tongVon != null && <div className="drow"><span className="k">Giá vốn</span><span className="v">{soVN(tongVon)} đ</span></div>}
-              {lai != null && (
-                <div className="drow profit"><span className="k">Lãi trước VAT</span><span className="v">{lai >= 0 ? "+" : ""}{soVN(lai)} đ</span></div>
+              {tongVon != null && <div className="drow"><span className="k">Giá vốn</span><span className="v">{thieuVon ? "—" : `${soVN(tongVon)} đ`}</span></div>}
+              {tongVon != null && (
+                <div className="drow profit"><span className="k">Lãi trước VAT</span><span className="v">{lai == null ? "—" : `${lai >= 0 ? "+" : ""}${soVN(lai)} đ`}</span></div>
               )}
+              {thieuVon && <div className="drow"><span className="k">Thiếu giá vốn của hàng chưa nhập.</span></div>}
             </div>
           </div>
         </div>
@@ -516,20 +519,20 @@ export function TrangBaoGiaThuongMai({ quotationId, statuses, navigate, onClose,
         <div className="bg__overlay" onClick={() => setLyDoHuy(null)}>
           <div className="card bg__dialog" style={{ maxWidth: "460px" }} onClick={(e) => e.stopPropagation()}>
             <div className="bg__dialog-head">
-              <h2>Huỷ báo giá {d.code}</h2>
+              <h2>Hủy báo giá {d.code}</h2>
               <button type="button" className="bg__close" onClick={() => setLyDoHuy(null)} aria-label="Đóng"><X size={18} /></button>
             </div>
-            <div style={{ padding: "16px 20px" }}>
+            <div className="bg__dialog-body">
               <label className="dtm__o">
-                <span>Lý do huỷ</span>
+                <span>Lý do hủy</span>
                 <textarea className="dhb__input" autoFocus maxLength={500} rows={3} value={lyDoHuy}
                   onChange={(e) => setLyDoHuy(e.target.value)} />
               </label>
             </div>
-            <div className="bg__dialog-actions" style={{ padding: "0 20px 16px" }}>
+            <div className="bg__dialog-actions">
               <Button variant="ghost" onClick={() => setLyDoHuy(null)} disabled={dang}>Thôi</Button>
               <Button variant="danger" disabled={dang || !lyDoHuy.trim()} onClick={() => void chuyen("cancelled", lyDoHuy.trim())}>
-                Huỷ báo giá
+                Hủy báo giá
               </Button>
             </div>
           </div>

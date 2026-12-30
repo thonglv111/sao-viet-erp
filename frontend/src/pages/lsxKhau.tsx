@@ -3,6 +3,7 @@
 // tên là sớm muộn cùng một lệnh hiện hai chữ.
 //
 // Lớp CSS ở `lenh-sx-chung.css` (tiền tố `lsc-`). Tệp nào dùng thứ ở đây thì tự import tệp CSS đó.
+import { useTat } from "../auth/permissions";
 import type { LenhSxChang, LenhSxKhau, LenhSxKhauChiTiet } from "../api/client";
 
 /** Khâu của lệnh — tab của màn Hồ sơ lệnh, cột Đang ở của Theo lệnh, pill ở đầu hồ sơ. Khoá là hợp
@@ -21,8 +22,10 @@ export const KHAU_CT_NHAN: Record<LenhSxKhauChiTiet, string> = {
 };
 
 /** Chữ của một lệnh theo khâu: Sau sản xuất thì nói luôn chi tiết, vì "Sau sản xuất" đứng một mình
- *  không trả lời được "giờ phải làm gì". Khoá lạ (máy chủ thêm sau) hiện chính chuỗi đó. */
-export function nhanKhau(khau: string, ct: string | null | undefined): string {
+ *  không trả lời được "giờ phải làm gì". Khoá lạ (máy chủ thêm sau) hiện chính chuỗi đó. `boKcs`: bản cài
+ *  không dùng KCS, cùng khoá `dang_kcs` nhưng việc còn lại là xưởng bấm Gửi nhập kho. */
+export function nhanKhau(khau: string, ct: string | null | undefined, boKcs = false): string {
+  if (boKcs && khau === "sau_sx" && ct === "dang_kcs") return "Chờ gửi nhập kho";
   if (khau === "sau_sx" && ct) return KHAU_CT_NHAN[ct as LenhSxKhauChiTiet] ?? ct;
   return KHAU_NHAN[khau as LenhSxKhau] ?? khau;
 }
@@ -42,8 +45,9 @@ const KHAU_CT_MAU: Record<string, string> = {
 /** Pill khâu: Đang sản xuất xanh dương, Đang KCS tím, Chờ nhập kho vàng, Sẵn sàng giao ngọc, Đã
  *  giao đủ lá. */
 export function PillKhau({ khau, ct }: { khau: string; ct?: string | null }) {
+  const boKcs = useTat()("kcs");
   const mau = (khau === "sau_sx" && ct && KHAU_CT_MAU[ct]) || KHAU_MAU[khau] || "lsc-pill--off";
-  return <span className={`lsc-pill ${mau}`}>{nhanKhau(khau, ct)}</span>;
+  return <span className={`lsc-pill ${mau}`}>{nhanKhau(khau, ct, boKcs)}</span>;
 }
 
 /** Thẻ "Đã đóng lệnh" — KCS đã đóng lệnh (`lsx.trang_thai = da_dong`). Đi KÈM pill khâu, không

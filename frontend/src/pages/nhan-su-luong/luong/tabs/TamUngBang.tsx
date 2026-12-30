@@ -6,6 +6,7 @@ import type { NavigateFn } from "../../../../components/AppShell";
 import { fmtDate, fmtDateTime } from "../../../../utils/format";
 import { money } from "../shared/helpers";
 import { KIND, STATUS, TamUngHanhDong } from "./TamUngHanhDong";
+import "../../don/don.css";
 
 export function TamUngBang({
   rows,
@@ -14,6 +15,9 @@ export function TamUngBang({
   setChon,
   navigate,
   canApproveAdvance,
+  choToi,
+  onMo,
+  onTuChoi,
   canLapPhieuChi,
   act,
   token,
@@ -27,6 +31,10 @@ export function TamUngBang({
   /** Chỉ truyền khi người xem có ô xem Phiếu chi — chip mã PC mới bấm sang Kế toán được. */
   navigate?: NavigateFn;
   canApproveAdvance: boolean;
+  /** Phiếu đang chờ chính người xem quyết. */
+  choToi: ReadonlySet<number>;
+  onMo: (a: SalaryAdvance) => void;
+  onTuChoi: (a: SalaryAdvance) => void;
   canLapPhieuChi: boolean;
   act: (fn: () => Promise<unknown>) => void;
   token: string;
@@ -92,7 +100,8 @@ export function TamUngBang({
                 ? { id: a.phieu_chi_id, code: a.phieu_chi_code }
                 : null;
             return (
-              <tr key={a.id} className={chon.has(a.id) ? "is-selected" : undefined}>
+              <tr key={a.id} className={chon.has(a.id) ? "don-dong is-selected" : "don-dong"}
+                onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,a,td.lg-rowact")) onMo(a); }}>
                 {coCotChon && (
                   <td className="lg-tu-chon__o">
                     <input
@@ -103,9 +112,11 @@ export function TamUngBang({
                     />
                   </td>
                 )}
-                <td>{a.code ?? "—"}</td>
                 <td>
-                  <b>{a.employee_name ?? `NV#${a.employee_id}`}</b>
+                  <button type="button" className="don-ma" onClick={() => onMo(a)}>{a.code ?? "Xem"}</button>
+                </td>
+                <td>
+                  <span>{a.employee_name ?? `NV#${a.employee_id}`}</span>
                   {a.employee_code && <div className="lg-tu-ma">{a.employee_code}</div>}
                 </td>
                 <td>
@@ -123,6 +134,8 @@ export function TamUngBang({
                   pc={pc}
                   navigate={navigate}
                   canApproveAdvance={canApproveAdvance}
+                  choToi={choToi.has(a.id)}
+                  onTuChoi={onTuChoi}
                   canLapPhieuChi={canLapPhieuChi}
                   act={act}
                   token={token}

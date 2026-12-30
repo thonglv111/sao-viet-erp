@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.config import settings
+from tests.che_do_cu import dung_lai_luong
 from tests.test_quotation_approval import _h, _seed_ptg, _token
 
 
@@ -20,13 +21,15 @@ def _tr(client, token, q, to):
 
 
 @pytest.fixture
-def sao_viet_nhat(monkeypatch):
+def sao_viet_nhat(client, monkeypatch):
     monkeypatch.setattr(settings, "phan_he_bat", "")
+    dung_lai_luong()
 
 
 @pytest.fixture
-def ha_phuong(monkeypatch):
+def ha_phuong(client, monkeypatch):
     monkeypatch.setattr(settings, "phan_he_bat", "thuong_mai")
+    dung_lai_luong()
 
 
 def test_bat_nhap_khong_gui_khong_chot_duoc(client, sao_viet_nhat):

@@ -56,14 +56,14 @@ def _cong(bang: dict, don_vi: str | None, **so: float) -> None:
 
 
 def _kho_so(chuoi: str | None) -> dict | None:
-    """`"790 × 545"` của thẻ quy cách → `{dai, rong}` (mm) để bảng tách hai cột."""
+    """`"790 × 545"` của thẻ quy cách → `{dai, rong}` (mm); con có chiều cao thì thêm `cao`."""
     if not chuoi:
         return None
     try:
-        dai, rong = (float(x) for x in str(chuoi).split("×"))
+        dai, rong, *cao = (float(x) for x in str(chuoi).split("×"))
     except ValueError:
         return None
-    return {"dai": dai, "rong": rong}
+    return {"dai": dai, "rong": rong, **({"cao": cao[0]} if cao else {})}
 
 
 def _quy_cach_bang(the: dict | None) -> dict | None:

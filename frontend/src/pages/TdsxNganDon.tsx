@@ -20,7 +20,7 @@ import { ChipTT, LocNhanhTrangThai, ngayVN, soVN, type MauTT } from "../componen
 import { NganPhai } from "./ke-toan/shared/NganPhai";
 import "./ke-toan/ke-toan.css";
 import { LichSu, TuyenBuoc, buocTronGoi, gioNgan, type BuocDoc, type DongLichSu } from "./lsxRoutingDoc";
-import { NHAN_VUONG, NHOM_MON, cauVuong, chipHan, dangO } from "./tdsxDon";
+import { NHOM_MON, cauVuong, chipHan, dangO, nhanVuong } from "./tdsxDon";
 
 const MAU_NHOM_DON: Record<string, [string, MauTT]> = {
   dang_lam: ["Đang làm", "xanh"],
@@ -44,18 +44,18 @@ function changCua(b: BuocDoc): LenhSxChang {
 }
 
 /** "Đang vướng" của một món: các cờ dịch ra lời, kèm bước đang kẹt nếu biết. */
-function vuongMon(m: TdsxMon): string | null {
+function vuongMon(m: TdsxMon, boKcs: boolean): string | null {
   if (m.co.length === 0) return null;
   const c = m.co[0];
   const buoc = m.lenh.find((l) => l.co.includes(c) && l.buoc)?.buoc;
-  const dau = NHAN_VUONG[c] ?? c;
+  const dau = nhanVuong(c, boKcs);
   const them = m.co.length > 1 ? ` và ${m.co.length - 1} việc khác` : "";
   return `${buoc ? `${dau} ở ${buoc}` : dau}${them}`;
 }
 
 /** Chữ trạng thái của một lệnh trong dòng bung: [chữ chính, chữ phụ]. */
 function chuLenh(l: TdsxLenhCuaMon): [string, string | null] {
-  if (!l.da_xuong) return ["Còn ở Kế hoạch sản xuất", null];
+  if (!l.da_xuong) return [l.chua_giao ? "Chưa giao ai phụ trách" : "Chưa phát hành", null];
   // Trọn gói: tên nhà gia công đã nằm trên tuyến bước ngay dưới — đừng nói lần hai.
   if (l.tron_goi) return [l.xong ? "Đã nhận hàng gia công về" : "Đang gia công", null];
   if (l.xong) return [`${l.buoc_ds.length} bước đã xong`, null];
@@ -117,6 +117,7 @@ export function TdsxNganDon({
 }) {
   const { token } = useAuth();
   const tatGiao = useTat()("giao_hang");
+  const boKcs = useTat()("kcs");
   const [d, setD] = useState<TdsxDonChiTiet | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [nhom, setNhom] = useState<string>("tat_ca");
@@ -183,7 +184,7 @@ export function TdsxNganDon({
   const vuong: { ten: string; phu: string | null }[] = [];
   if (don?.vuong?.ly_do === "tre") vuong.push({ ten: cauVuong(don) ?? "Trễ hạn giao", phu: null });
   for (const m of mons) {
-    const v = vuongMon(m);
+    const v = vuongMon(m, boKcs);
     if (v) vuong.push({ ten: v, phu: mons.length > 1 ? m.ten : null });
   }
   // Giao hàng: phần KHÔNG có trong bảng — đang giữ cho yêu cầu giao, chưa lên yêu cầu.
@@ -239,7 +240,7 @@ export function TdsxNganDon({
             ) : (
               monHien.map((m) => {
                 const dangMo = mo === m.khoa;
-                const [o1, o2] = dangO(m);
+                const [o1, o2] = dangO(m, boKcs);
                 const doi = () => setMo(dangMo ? null : m.khoa);
                 const du = m.co_hang >= m.dat;
                 return (
@@ -288,7 +289,7 @@ export function TdsxNganDon({
                               const buoc = buocCuaLenh(l);
                               const hut = l.xong && l.lam_ra != null && l.ke_hoach_ra != null && l.lam_ra < l.ke_hoach_ra;
                               // Món đủ hàng thì lô lỗi / sự cố của lệnh không còn giữ món (cùng luật máy chủ).
-                              const co = m.nhom === "kho" || m.nhom === "giao" ? [] : l.co.map((c) => NHAN_VUONG[c] ?? c);
+                              const co = m.nhom === "kho" || m.nhom === "giao" ? [] : l.co.map((c) => nhanVuong(c, boKcs));
                               const [c1, c2] = chuLenh(l);
                               return (
                                 <div key={l.id} className="lsa-lenh">

@@ -13,17 +13,31 @@ from contextvars import ContextVar
 
 _IP: ContextVar[str] = ContextVar("audit_ip", default="")
 _UA: ContextVar[str] = ContextVar("audit_ua", default="")
+# Hộp đựng, không phải giá trị: dependency đăng nhập chạy ở luồng khác, gán lại ContextVar thì không về
+# tới handler, còn ghi vào hộp chung của request thì thấy.
+_AI: ContextVar[dict | None] = ContextVar("audit_ai", default=None)
 
 
 def dat(ip: str, user_agent: str) -> tuple:
     """Đặt vết cho request hiện tại; trả token để middleware trả lại trạng thái cũ."""
-    return _IP.set(ip[:45]), _UA.set(user_agent[:255])
+    return _IP.set(ip[:45]), _UA.set(user_agent[:255]), _AI.set({})
 
 
 def tra_lai(tokens: tuple) -> None:
-    t_ip, t_ua = tokens
+    t_ip, t_ua, t_ai = tokens
     _IP.reset(t_ip)
     _UA.reset(t_ua)
+    _AI.reset(t_ai)
+
+
+def ghi_nguoi(user_id: int) -> None:
+    if (hop := _AI.get()) is not None:
+        hop["id"] = user_id
+
+
+def nguoi() -> int | None:
+    """Người đang đăng nhập của request; ngoài request là `None`."""
+    return (_AI.get() or {}).get("id")
 
 
 def hien_tai() -> tuple[str, str]:

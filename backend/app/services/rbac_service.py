@@ -46,13 +46,13 @@ ACTION_ADJUST = "adjust"  # nhan_su (Chấm công): điều chỉnh công qua pu
 # cham_cong: XEM tab "Nhật ký chấm công" — tách khỏi `read` (chỉ mở Bảng công tháng) 11/08/2026.
 # Bảng công là số đã tổng hợp; nhật ký là TỪNG LƯỢT BẤM kèm giờ + toạ độ của cả xưởng.
 ACTION_VIEW_LOG = "view_log"
-ACTION_APPROVE_EXCEPTION = "approve_exception"  # don_hang_ban (A2): GĐ duyệt "đơn đặc thù"
+ACTION_APPROVE_EXCEPTION = "approve_exception"  # bao_gia: duyệt báo giá | don_hang_ban: sửa, hủy đơn đã chốt
 ACTION_SET_CREDIT_TERMS = "set_credit_terms"  # khach_hang: sửa chính sách tài chính (hạn mức + điều khoản + chiết khấu/biên min-max)
 ACTION_ASSIGN_WORK = "assign_work"  # san_xuat: tổ trưởng gán thợ vào công đoạn của lệnh đã phát
 ACTION_RECORD_OUTPUT = "record_output"  # san_xuat: tổ trưởng ghi sản lượng đạt/hỏng cho bước (Lát 2)
 ACTION_HANDOVER = "handover"  # san_xuat: tổ trưởng bàn giao số sang tổ kế + xác nhận nhận (Lát 2)
 # kho (spec-kho-de-nghi §9.1) — 4 quyền chi tiết của module Kho:
-ACTION_REQUEST = "request"  # kho: TẠO ĐỀ NGHỊ nhập/xuất (tách khỏi create = lập PHIẾU)
+ACTION_REQUEST = "request"  # kho: TẠO ĐỀ NGHỊ nhập/xuất (tách khỏi create = lập PHIẾU) | don_hang_ban: Xuất hàng
 ACTION_VIEW_STOCK = "view_stock"  # kho: xem SỐ tồn (thiếu → chỉ thấy đèn tín hiệu 5 màu)
 ACTION_VIEW_COST = "view_cost"  # kho: xem giá vốn & giá trị tồn (BRD §1.5 — chỉ KT + BGĐ)
 ACTION_SET_THRESHOLD = "set_threshold"  # kho: khai ngưỡng tồn / cận tồn / tối đa
@@ -78,8 +78,9 @@ ACTION_RUN_ORDER = "run_order"            # Thực hiện lệnh
 ACTION_CONFIRM_OUTPUT = "confirm_output"  # Xác nhận sản lượng
 ACTION_WAREHOUSE = "warehouse"            # Kho
 ACTION_CLOSE_SHORT = "close_short"        # kcs: Đóng lệnh thiếu (+ mở lại nhóm đã đóng)
-# Ghi chú: don_hang_ban tái dùng ACTION_APPROVE (= "Chốt đơn") và ACTION_CANCEL (= "Hủy đơn");
-# ACTION_APPROVE_EXCEPTION TÁCH RIÊNG (chỉ GĐ) — duyệt đơn đặc thù mới được chốt.
+ACTION_VIEW_COST_TOTAL = "view_cost_total"  # tinh_gia_thanh: Xem tổng giá vốn
+# Ghi chú (24/12/2026): don_hang_ban — `update` chỉ thao tác đơn NHÁP (sửa, chốt, hủy); đơn đã chốt đi
+# ACTION_APPROVE_EXCEPTION (lưu ý sản xuất, hủy đơn) và ACTION_REQUEST (Xuất hàng).
 
 _ACTION_ATTR = {
     ACTION_READ: "can_read",
@@ -137,6 +138,7 @@ _ACTION_ATTR = {
     ACTION_CONFIRM_OUTPUT: "can_confirm_output",
     ACTION_WAREHOUSE: "can_warehouse",
     ACTION_CLOSE_SHORT: "can_close_short",
+    ACTION_VIEW_COST_TOTAL: "can_view_cost_total",
 }
 
 _O_LUONG = frozenset({"can_view_salary", "can_edit_salary"})
@@ -306,6 +308,7 @@ class AuthorizationService:
                 "can_confirm_output": p.can_confirm_output,
                 "can_warehouse": p.can_warehouse,
                 "can_close_short": p.can_close_short,
+                "can_view_cost_total": p.can_view_cost_total,
             }
             for p in self._permissions_for(user.role_id)
         ]

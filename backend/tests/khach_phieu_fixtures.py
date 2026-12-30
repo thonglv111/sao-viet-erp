@@ -10,6 +10,7 @@ from app.models.customer import Customer
 from app.models.phieu_tinh_gia import PhieuTinhGia
 from app.models.role import SCOPE_ALL
 from app.services import ptg_khach_hang_service
+from app.models.vat_lieu_kho import GiayNguyen
 
 
 def khach_mac_dinh(db) -> int:
@@ -34,3 +35,13 @@ def gan_khach_phieu(pid: int, cid: int | None = None) -> int:
         return cid
     finally:
         db.close()
+
+
+def giay_mau(db) -> int:
+    """Giấy có giá cho sản phẩm của phiếu mẫu: thiếu giấy thì báo giá thành đặc thù, không phải ca đang thử."""
+    g = db.query(GiayNguyen).filter_by(ma="GIAY-MAU").first()
+    if g is None:
+        g = GiayNguyen(ma="GIAY-MAU", ten="Giấy mẫu", don_gia=1000)
+        db.add(g)
+        db.flush()
+    return g.id

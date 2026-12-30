@@ -37,6 +37,22 @@ class CompanyBankAccountOut(BankAccountBaseIn):
     updated_at: datetime
 
 
+class CompanyBankAccountChonOut(BaseModel):
+    """Tài khoản công ty cho Ô CHỌN của form phiếu chi / phiếu thu — người không có ô Tài khoản ngân hàng.
+    Chỉ những trường ô chọn dùng: nhãn (ngân hàng, chi nhánh, số, chủ, loại tiền), chiều dùng, trạng thái."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_holder: str
+    account_number: str
+    bank_name: str
+    bank_branch: str
+    currency: str
+    is_active: bool
+    use_for_receipts: bool
+    use_for_payments: bool
+
+
 class NganHangLocOut(BaseModel):
     """Một lựa chọn của ô lọc "Ngân hàng" (màn Tài khoản ngân hàng): tên + số tài khoản."""
     ten: str
@@ -681,10 +697,6 @@ class SalesInvoiceIn(BaseModel):
     luot_xuat_tm_id: int | None = Field(default=None, gt=0)
     # Bỏ trống = toàn bộ phần hàng đã giao của lượt chưa ghi hóa đơn.
     amount_vnd: int | None = Field(default=None, gt=0)
-
-
-class CancelSalesInvoiceIn(BaseModel):
-    reason: str = Field(min_length=1, max_length=2000)
 
 
 class SalesInvoiceOut(BaseModel):

@@ -23,6 +23,7 @@ from app.models.lsx import (
     TT_DA_LAP_KE_HOACH,
     TT_NHAP,
     TT_SAN_SANG,
+    Lsx,
     LsxCongDoan,
 )
 from app.models.may_thiet_bi import MayThietBi, MayTo
@@ -559,7 +560,17 @@ def _don_da_chot(db, orders, admin, customer, ptg, *, thu_coc=True):
     orders.update(order_id=d.id, actor=admin, scope="all", payload=OrderUpdate(
         customer_po_no="PO-SX", delivery_committed_date=date.today() + timedelta(days=10),
     ))
-    return orders.confirm(order_id=d.id, actor=admin, scope="all")
+    ra = orders.confirm(order_id=d.id, actor=admin, scope="all")
+    _bo_lenh_tu_sinh(db, d.id)
+    return ra
+
+
+def _bo_lenh_tu_sinh(db, order_id: int) -> None:
+    """23/12/2026: đơn xuống sản xuất là mỗi dòng TỰ có lệnh (`test_lenh_tu_sinh.py`). Bộ test này soi
+    đường dựng lệnh bằng tay — đường của chip "Chưa có lệnh" (đơn cũ, lệnh đã xoá) — nên gỡ trước."""
+    for lsx in db.query(Lsx).filter(Lsx.order_id == order_id).all():
+        db.delete(lsx)
+    db.commit()
 
 
 def _don_da_chuyen_sx(db, orders, admin, customer, ptg):
@@ -570,19 +581,23 @@ def _don_da_chuyen_sx(db, orders, admin, customer, ptg):
 
 
 # ============================ Hàng chờ + preview ============================
-def test_hang_cho_chi_hien_don_da_chuyen_va_con_no_lenh(db, orders, lsx_svc, admin, customer):
+def test_chip_chua_co_lenh_chi_hien_dong_da_chuyen_va_con_no_lenh(db, orders, lsx_svc, admin, customer):
     ptg = _ptg_2_san_pham(db)
     d = _don_da_chot(db, orders, admin, customer, ptg, thu_coc=False)
-    assert not any(r["order_id"] == d.id for r in lsx_svc.hang_cho()[0])  # chốt rồi nhưng chưa đủ cọc
+
+    def _con_no() -> int:
+        return sum(1 for don, _ in lsx_svc.repo.dong_chua_co_lenh(owner_ids=None) if don == d.id)
+
+    assert _con_no() == 0  # chốt rồi nhưng chưa đủ cọc
 
     _thu_du_coc(orders, admin, d)   # đủ cọc → tự xuống hàng chờ
+    _bo_lenh_tu_sinh(db, d.id)     # lệnh tự sinh đã gỡ ⇒ đơn còn nợ lệnh
 
-    row = next(r for r in lsx_svc.hang_cho()[0] if r["order_id"] == d.id)
-    assert row["so_dong"] == 2 and row["so_dong_co_lsx"] == 0
+    assert _con_no() == 2
 
     lines = lsx_svc.preview(d.id)["lines"]
     lsx_svc.tao(order_id=d.id, order_line_ids=[l["order_line_id"] for l in lines], actor=admin)
-    assert not any(r["order_id"] == d.id for r in lsx_svc.hang_cho()[0])  # đủ lệnh → rời hàng chờ
+    assert _con_no() == 0  # đủ lệnh → rời chip
 
 
 def test_preview_bao_KHO_DANG_CO_hang_cua_khach(db, orders, lsx_svc, admin, customer):
@@ -804,10 +819,12 @@ def test_sua_routing_bi_chan_khi_don_da_huy(db, orders, lsx_svc, admin, customer
     ids = [l["order_line_id"] for l in lsx_svc.preview(d.id)["lines"]]
     hop, _tem = lsx_svc.tao(order_id=d.id, order_line_ids=ids, actor=admin)
 
-    from app.models.order import FAULT_KHACH
+    # Đổi thẳng trạng thái đơn: `orders.cancel` nay gỡ luôn lệnh còn ở kế hoạch, còn đây kiểm khoá
+    # của service lệnh với lệnh NẰM LẠI trên đơn đã huỷ.
+    from app.models.order import Order, STATUS_CANCELLED
 
-    orders.cancel(order_id=d.id, actor=admin, scope="all", reason="Khách đổi ý",
-                  fault=FAULT_KHACH, can_cancel_ordered=True)
+    db.get(Order, d.id).status = STATUS_CANCELLED
+    db.commit()
 
     with pytest.raises(LsxConflict):
         lsx_svc.replace_routing(lsx_id=hop.id, actor=admin, rows_in=[
@@ -994,17 +1011,16 @@ def test_xem_truoc_quy_cach_khong_ghi_gi_vao_db(db, orders, lsx_svc, admin, cust
     assert int(luu.so_to_ke_hoach or 0) == xem["so_to_ke_hoach"]
 
 
-def test_xoa_lenh_tra_dong_don_ve_hang_cho(db, orders, lsx_svc, admin, customer):
+def test_xoa_lenh_tra_dong_don_ve_chua_co_lenh(db, orders, lsx_svc, admin, customer):
     ptg = _ptg_2_san_pham(db)
     d = _don_da_chuyen_sx(db, orders, admin, customer, ptg)
     ids = [l["order_line_id"] for l in lsx_svc.preview(d.id)["lines"]]
     created = lsx_svc.tao(order_id=d.id, order_line_ids=ids, actor=admin)
-    assert not any(r["order_id"] == d.id for r in lsx_svc.hang_cho()[0])
+    assert lsx_svc.repo.dem_chua_co_lenh(owner_ids=None) == 0
 
     xoa_id = created[0].id
     assert lsx_svc.xoa(lsx_id=xoa_id, actor=admin) == d.id
-    row = next(r for r in lsx_svc.hang_cho()[0] if r["order_id"] == d.id)
-    assert row["so_dong_co_lsx"] == 1 and row["so_dong"] == 2
+    assert lsx_svc.repo.dem_chua_co_lenh(owner_ids=None) == 1
     # Công đoạn phải đi theo lệnh. SQLite dev TẮT `PRAGMA foreign_keys`, nên nếu giao việc xoá
     # con cho DB thì chúng thành mồ côi — lệnh mới TÁI DÙNG id sẽ nhận nhầm routing đã xoá.
     from sqlalchemy import text as _sql
@@ -3048,10 +3064,10 @@ def test_tao_khuon_moi_lay_khach_TU_LENH_va_vao_kho(
     KHÔNG hỏi ngày dự kiến nữa (mg `0293`) — nhánh này chỉ còn TÊN là thứ người dùng phải gõ.
     """
     from app.models.khuon_be import KhuonBe
-    from app.services import khuon_mua
+    from app.services import khuon_moi
 
     lsx = _lenh_don_gian(db, orders, lsx_svc, admin, customer)
-    k = khuon_mua.tao_khuon(db, lsx, ten="Hộp bánh trung thu 20×20", loai="khuon_be", actor=admin)
+    k = khuon_moi.tao_khuon(db, lsx, ten="Hộp bánh trung thu 20×20", loai="khuon_be", actor=admin)
     db.commit()
     ra = {"id": k.id, "ma": k.ma}
     assert ra["ma"].startswith("KB-")          # mã do danh mục sinh, không phải tự đặt
@@ -3067,12 +3083,12 @@ def test_khuon_moi_nhan_nguoi_phu_trach_va_lenh_lam_ra_no(db, orders, lsx_svc, a
     """Ai phụ trách LỆNH thì phụ trách khuôn (không lấy người bấm tạo, vì có tạo hộ). Dùng lại
     khuôn đó ở lệnh người khác không đổi gì."""
     from app.models.khuon_be import KhuonBe
-    from app.services import khuon_mua
+    from app.services import khuon_moi
 
     lsx = _lenh_don_gian(db, orders, lsx_svc, admin, customer)
     lsx.nguoi_phu_trach_id = admin.id + 100
     db.commit()
-    k = khuon_mua.tao_khuon(db, lsx, ten="Ép logo", loai="khuon_ep", actor=admin)
+    k = khuon_moi.tao_khuon(db, lsx, ten="Ép logo", loai="khuon_ep", actor=admin)
     db.commit()
     k = db.get(KhuonBe, k.id)
     assert k.nguoi_phu_trach_id == admin.id + 100
@@ -3131,29 +3147,14 @@ def test_facets_dem_ca_trang_thai_dang_bi_loc_ra(db, orders, lsx_svc, admin, cus
     assert facets[TT_SAN_SANG] == 1 and facets[TT_NHAP] == 1 and facets["all"] == 2
 
 
-def test_hang_cho_giu_don_khong_co_dong_nao(db, orders, lsx_svc, admin, customer):
-    """Đơn 0 dòng vẫn nằm lại hàng chờ — hành vi cũ của bộ lọc Python (`if so_dong and …`)."""
-    ptg = _ptg_2_san_pham(db)
-    d = _don_da_chuyen_sx(db, orders, admin, customer, ptg)
-    from app.models.order import OrderLine
-
-    db.query(OrderLine).filter(OrderLine.order_id == d.id).delete()
-    db.commit()
-
-    rows, total = lsx_svc.hang_cho()
-    row = next(r for r in rows if r["order_id"] == d.id)
-    assert row["so_dong"] == 0 and total >= 1
-
-
-def test_hang_cho_cat_trang(db, orders, lsx_svc, admin, customer):
+def test_chua_co_lenh_cat_trang(db, orders, lsx_svc, admin, customer):
     ptg = _ptg_2_san_pham(db)
     d1 = _don_da_chuyen_sx(db, orders, admin, customer, ptg)
     d2 = _don_da_chuyen_sx(db, orders, admin, customer, ptg)
 
-    rows, total = lsx_svc.hang_cho(page=1, size=1)
-    assert total >= 2 and len(rows) == 1
-    thay = {r["order_id"] for r in rows} | {r["order_id"] for r in lsx_svc.hang_cho(page=2, size=1)[0]}
-    assert {d1.id, d2.id} <= thay
+    trang = [lsx_svc.repo.dong_chua_co_lenh(owner_ids=None, page=k, size=1) for k in range(1, 5)]
+    assert [len(t) for t in trang] == [1, 1, 1, 1]
+    assert {t[0] for t in trang} == {(d.id, ln.id) for d in (d1, d2) for ln in d.lines}
 
 
 # --- Cửa "Sẵn sàng lập kế hoạch" đòi đủ khuôn (chốt 04/09/2026) ---------------------------------

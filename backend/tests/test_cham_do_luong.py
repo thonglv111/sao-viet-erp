@@ -1,6 +1,7 @@
 """Chấm đỏ Lương: đề nghị tạm ứng mới → người duyệt theo phòng; quyết định → người đứng tên."""
 from app.models.role import SCOPE_ALL, SCOPE_DEPARTMENT
 
+from .duyet.luong_nhan_su import dung_luong_nhan_su
 from .thong_bao_helpers import admin, da_xem, dang_nhap, tao_ho_so, tao_nguoi, tom_tat
 
 
@@ -12,6 +13,7 @@ def test_tam_ung_moi_va_quyet_dinh(client):
     tao_nguoi("chi_xem", {"luong": dict(can_read=True, scope=SCOPE_ALL)})
     tao_nguoi("duyet_b", {"luong": dict(can_read=True, can_approve=True, scope=SCOPE_DEPARTMENT)},
               phong="Phòng B chấm")
+    dung_luong_nhan_su()  # người duyệt phải giữ việc trong luồng mới được báo
     r = client.post("/api/luong/advances", json={
         "employee_id": eid, "period_year": 2026, "period_month": 6,
         "advance_date": "2026-06-10", "amount": 1_000_000, "reason": "Ứng",

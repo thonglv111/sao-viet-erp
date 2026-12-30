@@ -698,6 +698,32 @@ def test_adjust_request_flow_and_kpi(client):
                        json={"fault_party": "nv_quen"}, headers=_h(token)).status_code == 400
 
 
+def test_danh_sach_yeu_cau_chinh_cong_tra_gio_nguoi_duyet_da_ghi(client):
+    """Người gửi để trống giờ, người duyệt điền: hai danh sách phải trả giờ đã ghi (không chỉ lúc đọc
+    một đơn), còn đơn chưa duyệt thì vẫn trống."""
+    token = _admin_token(client)
+    _make_location(client, token, lat=10.0, lng=106.0, radius=200)
+    dept = _dept_id("Hành chính nhân sự")
+    worker = _make_worker("wgio", dept)
+    _link_employee(client, token, full_name="NV Gio", dept_id=dept, user_id=worker)
+    wt = create_access_token(str(worker))
+
+    req_id = client.post("/api/attendance/me/adjust-request", json={
+        "date": _vn_today_str(), "check_type": "out", "reason": "Quên chấm ra"}, headers=_h(wt)).json()["id"]
+
+    def doc(duong_dan, tk):
+        items = client.get(duong_dan, headers=_h(tk)).json()["items"]
+        return next(x for x in items if x["id"] == req_id)
+
+    assert doc("/api/attendance/me/adjust-requests", wt)["logged_time"] is None
+    assert client.post(f"/api/attendance/adjust-requests/{req_id}/approve",
+                       json={"time": "17:20", "fault_party": "nv_quen"}, headers=_h(token)).status_code == 200
+    for duong_dan, tk in (("/api/attendance/me/adjust-requests", wt),
+                          ("/api/attendance/adjust-requests?status=approved", token)):
+        don = doc(duong_dan, tk)
+        assert (don["suggested_time"], don["logged_time"], don["logged_next_day"]) == (None, "17:20", False)
+
+
 # --- RBAC -------------------------------------------------------------------
 
 

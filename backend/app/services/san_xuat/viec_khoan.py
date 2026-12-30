@@ -195,7 +195,7 @@ def quy_cach_cua_viec(db: Session, cv) -> dict:
     from ...repositories.khoan_ky_repo import KhoanKyRepository
     from ..khoan_ky import KhoanKyService
 
-    lenh = KhoanKyRepository(db).lenh_theo_id({int(cv.lsx_id)} if cv.lsx_id else set())
+    lenh = KhoanKyRepository(db).lenh_cho_quy_cach({int(cv.lsx_id)} if cv.lsx_id else set())
     return KhoanKyService(db)._quy_cach(cv, lenh, {})
 
 

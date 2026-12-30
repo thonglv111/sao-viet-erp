@@ -34,6 +34,7 @@ from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
 from app.services import accounting_service
+from tests.che_do_cu import dung_lai_luong
 
 
 def _hom_nay() -> date:
@@ -47,6 +48,7 @@ def _hom_nay() -> date:
 
 
 def _headers(client) -> dict[str, str]:
+    _token_vai("cn-approver", module="ke_toan", can_read=True, can_approve=True)  # người duyệt phải có trong luồng TRƯỚC khi đơn được gửi
     login = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
     assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
@@ -99,6 +101,7 @@ def _token_vai(username: str, *, module: str, **quyen) -> str:
             roles.set_permission(role_id=role.id, module_key=module, scope=SCOPE_ALL, **quyen)
             u = users.create(username=username, name=username, password_hash=hash_password("x"))
             users.set_assignment(u, department_id=bgd.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return create_access_token(str(u.id))
     finally:
         db.close()
@@ -198,6 +201,7 @@ def _don_nhap(client, headers, supplier_id: int, *, quantity: int = 1000) -> dic
 
 
 def _gui_va_duyet(client, headers, purchase_id: int) -> None:
+    _token_vai("cn-approver", module="ke_toan", can_read=True, can_approve=True)
     assert client.post(
         f"/api/purchase-requests/{purchase_id}/submit", headers=headers
     ).status_code == 200
@@ -320,6 +324,7 @@ def ghi_hoa_don(client, headers, supplier_id: int, dong_dot: list[dict], *, so_h
             "invoice_symbol": ky_hieu,
             "invoice_number": so_hd,
             "invoice_date": ngay_hd,
+            "tien_truoc_thue_go": 0, "tien_thue_go": 0, "tong_go": 0,
             "lines": [
                 {"kind": "hang", "purchase_delivery_line_id": d["id"], "qty": d["quantity"]}
                 for d in dong_dot
@@ -1355,12 +1360,12 @@ def test_vuot_han_muc_khong_chan_lap_don_moi(client):
     assert tin.json()["vuot_han_muc"] is True
 
 
-def test_ke_toan_xem_duoc_canh_bao_han_muc_ncc(client):
-    """Kế toán duyệt đơn ở màn của mình, không có quyền Mua hàng — vẫn phải thấy cảnh báo hạn mức."""
+def test_cong_no_xem_duoc_canh_bao_han_muc_ncc(client):
+    """Người chỉ có Công nợ phải trả, không có quyền Mua hàng, vẫn thấy cảnh báo hạn mức."""
     headers = _headers(client)
     supplier = _supplier(client, headers, name="NCC Han Muc Ke Toan")
     don = _don(client, headers, supplier["id"])
-    tok = _token_vai("chi-ke-toan", module="ke_toan", can_read=True)
+    tok = _token_vai("chi-cong-no", module="cong_no_phai_tra", can_read=True)
     tin = client.get(f"/api/purchase-requests/{don['id']}/supplier-credit",
                      headers={"Authorization": f"Bearer {tok}"})
     assert tin.status_code == 200, tin.text

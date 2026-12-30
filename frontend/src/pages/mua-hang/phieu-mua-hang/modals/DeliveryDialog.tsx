@@ -2,7 +2,7 @@
 // ⚠️ KHỐI CẤM XÉ: `tienDot` / `conLai` / `daGiaoKhac` sinh thẳng ra công nợ, và vòng đời `blob:`
 // của ảnh biên bản giao (tạo → xem trước → thu hồi) phải nằm nguyên một chỗ. Dài quá trần 400 dòng là
 // CỐ Ý — xé nhỏ là tách con số ra khỏi luật sinh ra nó.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   api,
@@ -54,12 +54,14 @@ const cungKho = (a: { rong: number; dai: number }, b: { rong: number; dai: numbe
 export function DeliveryDialog({
   row,
   delivery,
+  viec,
   onClose,
   onDone,
   onChanged,
 }: {
   row: PurchaseRequestRow;
   delivery: PurchaseDeliveryRow | null;
+  viec?: { dau: ReactNode; nut: ReactNode };
   onClose: () => void;
   /** Lưu XONG đợt — cập nhật rồi ĐÓNG hộp. */
   onDone: (next: PurchaseRequestRow) => void;
@@ -352,14 +354,16 @@ export function DeliveryDialog({
 
   const chan = (
     <>
+      {viec?.nut}
       <span className="ycf-xt">
-        <b>{soDong} dòng</b> nhận đợt này
+        {soDong} dòng nhận đợt này
       </span>
-      <span className="rc__spacer" />
-      <Button variant="ghost" onClick={onClose} disabled={busy}>Huỷ</Button>
-      <Button variant="accent" loading={busy} onClick={() => void submit()}>
-        Lưu đợt giao
-      </Button>
+      <span className="dfa-chan__nut">
+        <Button variant="ghost" onClick={onClose} disabled={busy}>Huỷ</Button>
+        <Button variant="accent" loading={busy} onClick={() => void submit()}>
+          Lưu đợt giao
+        </Button>
+      </span>
     </>
   );
 
@@ -373,12 +377,13 @@ export function DeliveryDialog({
       onDong={onClose}
       chanDong={() => !busy && anhMoi.length > 0}
     >
+      {viec?.dau}
       <div className="kna">
         {error && <div className="kna-canh kna-canh--do" role="alert">{error}</div>}
         <div className="kna-luoi">
           <div className="kna-cot">
             <div className="dfa-dau">
-              <h3>Hàng nhận đợt này</h3>
+              <h3 className="dfa-thuong">Hàng nhận đợt này</h3>
               <span className="dga-nut">
                 <Button
                   variant="ghost"
@@ -495,7 +500,7 @@ export function DeliveryDialog({
                             )}
                             {chia.du > 0 && (
                               <div className="dfa-duoi">
-                                {so(chia.tinhTien)} tính tiền, <b>{so(chia.du)} dư 0 đ</b>
+                                {so(chia.tinhTien)} tính tiền, {so(chia.du)} dư 0 đ
                               </div>
                             )}
                           </td>
@@ -616,7 +621,7 @@ export function DeliveryDialog({
             {/* TIỀN ĐỢT — CHỈ ĐỌC: máy tính từ phần TÍNH TIỀN × đơn giá/CK/VAT đã chốt trên đơn,
                 không ai gõ tay (chủ chốt 07/08/2026). */}
             <section className="kna-the">
-              <div className="kna-the__dau"><h3>Tiền đợt này</h3></div>
+              <div className="kna-the__dau"><h3 className="dfa-thuong">Tiền đợt này</h3></div>
               <div className="kna-the__than dfa-cs">
                 {row.lines.map((line) => {
                   const t = chiaDong[line.id]?.tinhTien ?? 0;
@@ -630,7 +635,7 @@ export function DeliveryDialog({
                 })}
                 <div className="dfa-cs__tong">
                   <span>Cộng đợt {suaDot ? delivery!.seq_no : row.deliveries.length + 1}</span>
-                  <b className="kna-so">{so(tienDot)} đ</b>
+                  <span className="kna-so">{so(tienDot)} đ</span>
                 </div>
                 {(cocTru > 0 || traRieng > 0) && (
                   <>
@@ -648,7 +653,7 @@ export function DeliveryDialog({
                     )}
                     <div className="dfa-cs__tong">
                       <span>Còn phải trả</span>
-                      <b className="kna-so">{so(Math.max(0, tienDot - cocTru - traRieng))} đ</b>
+                      <span className="kna-so">{so(Math.max(0, tienDot - cocTru - traRieng))} đ</span>
                     </div>
                   </>
                 )}

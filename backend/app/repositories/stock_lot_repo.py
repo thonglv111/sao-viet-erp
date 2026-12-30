@@ -70,6 +70,23 @@ class StockLotRepository:
             select(StockLot).where(StockLot.id == lot_id).with_for_update()
         ).scalar_one_or_none()
 
+    @staticmethod
+    def cau_khoa(ids):
+        """SELECT … FOR UPDATE nhiều lô, theo thứ tự id để hai người không khoá chéo nhau.
+
+        `populate_existing`: lô có thể đã nằm trong phiên với số CŨ, chờ khoá xong phải lấy số mới."""
+        return (select(StockLot).where(StockLot.id.in_(ids)).order_by(StockLot.id)
+                .with_for_update().execution_options(populate_existing=True))
+
+    def khoa_nhieu(self, ids) -> dict[int, StockLot]:
+        """KHOÁ các lô sắp trừ / cộng rồi đọc lại số. Gọi TRƯỚC khi kiểm đủ hay thiếu: `consume` và
+        `restore` ghi số tuyệt đối, tính từ số đã đọc. Khoá giữ tới khi giao dịch commit."""
+        ids = sorted({int(i) for i in ids if i})
+        if not ids:
+            return {}
+        self.db.flush()   # `populate_existing` đè lên bản trong phiên: thay đổi chưa ghi phải xuống DB trước
+        return {lo.id: lo for lo in self.db.execute(self.cau_khoa(ids)).scalars()}
+
     def ma_phieu_xuat_nhap_tro_vao(self, lot_id: int) -> str | None:
         """Mã một phiếu XUẤT còn NHÁP có dòng trỏ vào lô (None nếu không có)."""
         return self.db.execute(

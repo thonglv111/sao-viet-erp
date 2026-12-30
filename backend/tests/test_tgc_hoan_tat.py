@@ -1,5 +1,4 @@
-"""Hoàn tất dòng đơn gia công + sổ Hàng đang ở ngoài (plan đợt 5, Task 5.2): hao hụt chụp lúc hoàn
-tất, vật tư dư trả kho thành đề nghị nhập, công việc chỉ Hoàn thành ở đây, mở lại gỡ đúng phần đó."""
+"""Kết thúc việc gia công + sổ hàng đang ở ngoài: hao hụt chụp lúc kết thúc, vật tư dư trả kho thành đề nghị nhập, công việc chỉ Hoàn thành ở đây, mở lại gỡ đúng phần đó."""
 from __future__ import annotations
 
 from datetime import date
@@ -36,7 +35,7 @@ def ca(sess, orders, lsx_svc, admin, customer):
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=False, so_luong=5)
     v = sess.query(TgcViec).filter_by(lsx_id=a).one()
     d = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "Cán màng Minh Phát").id, ngay_dat=date.today(),
-                    dong=[{"viec_id": v.id, "sl_dat": 1660, "don_gia": 600}], dat=True)
+                    dong=[{"viec_id": v.id, "sl_dat": 1660, "don_gia": 600}])
     giao_sang(sess, admin, cv_ten(sess, a, "In"), cv_ten(sess, a, "Cán màng"), 1660)
     sess.refresh(d)
     (dd,) = ThueGiaCongRepository(sess).dong_cua_don(d.id)
@@ -69,13 +68,6 @@ def _ht(sess, admin, d, dd, tra_ve=None):
     return ht.hoan_tat(sess, user=admin, don_dong_id=dd.id, expected_version=d.version, tra_ve=tra_ve)
 
 
-def test_hoan_tat_bi_chan_khi_kho_chua_xuat(sess, admin, ca):
-    _a, d, dd, _pg, nhan = ca
-    _nhan(sess, nhan, d, dd, 1650)
-    with pytest.raises(ValueError, match="Kho chưa xuất"):
-        _ht(sess, admin, d, dd)
-
-
 def test_hoan_tat_ra_hao_hut(sess, admin, ca, monkeypatch):
     a, d, dd, pg, nhan = ca
     _kho_xuat(sess, pg, monkeypatch)
@@ -86,8 +78,7 @@ def test_hoan_tat_ra_hao_hut(sess, admin, ca, monkeypatch):
     sess.refresh(dd)
     assert float(dd.hao_hut) == 10 and dd.hoan_tat_luc is not None
     assert cv_ten(sess, a, "Cán màng").trang_thai == CV_HOAN_THANH
-    assert don_svc.don_dict(sess, d)["trang_thai"] == "hoan_tat"
-    with pytest.raises(ValueError, match="hoàn tất"):
+    with pytest.raises(ValueError, match="đã xong"):
         _nhan(sess, nhan, d, dd, 1)
 
 
@@ -130,15 +121,15 @@ def test_so_ngoai_tru_dan(sess, admin, ca, monkeypatch):
     _a, d, dd, pg, nhan = ca
 
     def hang():
-        return {(r["loai"], r["con_ngoai"]) for r in so_ngoai.danh_sach(sess)["items"] if r["don_id"] == d.id}
+        x = so_ngoai.cua_dong(sess, [dd.id])[dd.id]
+        ds = [("ban_thanh_pham", x["ban_thanh_pham"])] + [("vat_tu", m) for m in x["vat_tu"]]
+        return {(loai, m["con_ngoai"]) for loai, m in ds if m["con_ngoai"]}
 
     assert hang() == {("ban_thanh_pham", 1660)}            # vật tư chưa rời kho
     _kho_xuat(sess, pg, monkeypatch)
     assert hang() == {("ban_thanh_pham", 1660), ("vat_tu", 5)}
     _nhan(sess, nhan, d, dd, 800)
     assert hang() == {("ban_thanh_pham", 860), ("vat_tu", 5)}
-    ds = so_ngoai.danh_sach(sess, q=d.ma)
-    assert ds["total"] == 2 and ds["items"][0]["nha_cung_cap_ten"] == "Cán màng Minh Phát"
     _nhan(sess, nhan, d, dd, 850)
     _ht(sess, admin, d, dd)
     assert hang() == set()
@@ -151,7 +142,7 @@ def test_mo_lai_hoan_tat(sess, admin, ca, monkeypatch):
     (m,) = so_ngoai.cua_dong(sess, [dd.id])[dd.id]["vat_tu"]
     _ht(sess, admin, d, dd, [{**{k: m[k] for k in ("hang_loai", "hang_id", "kho_rong", "kho_dai")}, "so_luong": 1}])
     # Đề nghị nhập trả kho đã lập phiếu ⇒ chặn mở lại.
-    assert ht.ly_do_khong_mo_lai(sess, dd) and "phiếu nhập trả" in ht.ly_do_khong_mo_lai(sess, dd)
+    assert ht.ly_do_khong_mo_lai(sess, dd) and "đã nhập vật tư trả về" in ht.ly_do_khong_mo_lai(sess, dd)
     monkeypatch.setattr(StockRequestService, "kho_da_lap_phieu", lambda self, r: False)
     sess.refresh(d)
     ht.mo_lai(sess, user=admin, don_dong_id=dd.id, expected_version=d.version)
@@ -160,23 +151,6 @@ def test_mo_lai_hoan_tat(sess, admin, ca, monkeypatch):
     assert cv_ten(sess, a, "Cán màng").trang_thai == CV_PHAT_HANH
     assert sess.query(StockRequest).filter_by(tgc_don_dong_id=dd.id).one().trang_thai == REQ_CANCELLED
     _nhan(sess, nhan, d, dd, 50)          # nhận tiếp được
-
-
-def test_api_hoan_tat_va_hang_o_ngoai(client, sess, admin, ca, monkeypatch):
-    _a, d, dd, pg, nhan = ca
-    _kho_xuat(sess, pg, monkeypatch)
-    _nhan(sess, nhan, d, dd, 1650)
-    h = {"Authorization": "Bearer " + client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin123"}).json()["access_token"]}
-    don = client.get(f"/api/thue-gia-cong/don/{d.id}", headers=h).json()
-    (dong,) = don["dong"]
-    assert dong["ly_do_khong_hoan_tat"] is None and dong["vat_tu_ngoai"][0]["con_ngoai"] == 5
-    r = client.get("/api/thue-gia-cong/hang-o-ngoai", headers=h, params={"q": d.ma})
-    assert r.status_code == 200 and r.json()["total"] == 2
-    r = client.post(f"/api/thue-gia-cong/don-dong/{dd.id}/hoan-tat", headers=h,
-                    json={"version": don["version"], "tra_ve": []})
-    assert r.status_code == 200, r.text
-    assert r.json()["hao_hut"] == 10
 
 
 def test_viec_cua_to_thay_hang_hen_ve(sess, admin, ca, monkeypatch):
@@ -193,7 +167,7 @@ def test_viec_cua_to_thay_hang_hen_ve(sess, admin, ca, monkeypatch):
                 if c["gia_cong"]]
 
     (g,) = gc()
-    assert (g["don_id"], g["don_dong_id"], g["con_ngoai"]) == (d.id, dd.id, 1660)
+    assert (g["viec_id"], g["don_dong_id"], g["con_ngoai"]) == (dd.viec_id, dd.id, 1660)
     _kho_xuat(sess, pg, monkeypatch)
     _nhan(sess, nhan, d, dd, 1650)
     _ht(sess, admin, d, dd)

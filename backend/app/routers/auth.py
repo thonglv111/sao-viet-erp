@@ -12,10 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from .. import gioi_han_dang_nhap
 from ..config import settings
 from ..db import get_db
-from ..phan_he import phan_he_tat
+from ..phan_he import CHU_BAT, tat
 from ..deps import (
     FILE_COOKIE,
     FILE_COOKIE_PATH,
@@ -39,6 +40,7 @@ from ..schemas.auth import (
 )
 from ..security import create_access_token, create_file_token
 from ..services.auth_service import AuthError, AuthService, PasswordChangeError
+from ..services.duyet.may import phan_he_tat_cho_man
 from ..services.profile_service import ProfileService
 from ..services.rbac_service import AuthorizationService
 from ..services.refresh_service import RefreshError, RefreshTokenService
@@ -198,6 +200,8 @@ def change_password(
     except PasswordChangeError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from None
     refresh_tokens.revoke_all_for_user(current_user.id)
+    ghi_thao_tac(refresh_tokens.db, current_user, "doi_mat_khau", f"user:{current_user.id}",
+                 "Tự đổi mật khẩu của mình", commit=True)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     _clear_refresh_cookie(response)
     _clear_file_cookie(response)
@@ -208,9 +212,11 @@ def change_password(
 def my_permissions(
     current_user: CurrentUser,
     authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> PermissionsOut:
     return PermissionsOut(
         modules=authz.readable_modules(current_user),
         permissions=authz.capabilities(current_user),
-        phan_he_tat=sorted(phan_he_tat()),
+        phan_he_tat=phan_he_tat_cho_man(db),
+        chu_bat=not tat(CHU_BAT),
     )

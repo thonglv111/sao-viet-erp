@@ -11,6 +11,8 @@ Công đoạn, cột tiền ở Việc của tổ…) giao diện tự ẩn theo
 """
 from __future__ import annotations
 
+import re
+
 from .config import get_settings
 
 LUONG = "luong"
@@ -69,12 +71,24 @@ XUAT_KHO_AM = "xuat_kho_am"
 # bật bằng `PHAN_HE_BAT`. Một mục "Sản xuất tại xưởng" thay Kế hoạch và Việc của tổ: quản đốc xem, xin vật tư,
 # Bắt đầu/Tạm dừng/Kết thúc; kế toán nhập sản lượng từ tờ giấy. Tắt thì Sao Việt Nhật y nguyên.
 SAN_XUAT_TAI_XUONG = "san_xuat_tai_xuong"
-CHI_BAT_KHI_KHAI = frozenset({SAN_XUAT_TAI_XUONG, XUAT_KHO_AM, NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
+# KCS (16/12/2026, docs/superpowers/plans/2026-12-16-bo-kcs-ha-phuong.md): module KCS và Tiêu chí KCS. Tắt bằng
+# `PHAN_HE_TAT`; thành phẩm sang kho bằng nút Gửi nhập kho ở bước cuối. In Hà Phương bấm ở màn Sản xuất tại xưởng,
+# Sao Việt Nhật (tắt từ 23/12/2026) bấm trong Việc của tổ.
+KCS = "kcs"
+# Trưởng phòng chia việc (25/12/2026): mặc định ẨN, bật bằng `PHAN_HE_BAT`. Tắt thì việc chờ của mọi vai là hàng
+# "Ai rảnh thì nhận": không chia, chia lại, thu lại, tách món; cấu hình "Trưởng phòng chia" đã lưu được đọc như
+# "Ai rảnh thì nhận". Không sửa dữ liệu, bật lại là chạy đủ như trước.
+CHIA_VIEC = "chia_viec"
+# Gọi sản phẩm trên tờ in là "bát" (28/12/2026): CHỈ In Hà Phương, bật bằng `PHAN_HE_BAT`, không có module
+# riêng. Chỉ đổi CHỮ người dùng thấy (kèm tên công đoạn hệ thống TGI); mã đơn vị `con`, tên biến, tên cột,
+# tên trường API giữ nguyên. Tắt thì Sao Việt Nhật y nguyên từng chữ.
+CHU_BAT = "chu_bat"
+CHI_BAT_KHI_KHAI = frozenset({CHU_BAT, CHIA_VIEC, SAN_XUAT_TAI_XUONG, XUAT_KHO_AM, NHAN_MAT_GIA, KHUON_MAT, APP_DIEN_THOAI, THUONG_MAI, GIAO_HANG_HP, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                               CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC})
 CAC_PHAN_HE = (LUONG, KHOAN, HOA_HONG, GIAO_HANG, TAI_SAN, CHAM_CONG, SUA_CHUA, KE_GIA, THUONG_MAI,
                GIAO_HANG_HP, DUYET_DON_MUA, THUE_GIA_CONG, SAP_XEP_GIAY, CHUYEN_KHO_TP, SAN_LUONG_TUNG_NGUOI,
                CHEP_HANG_KHACH_KHAC, LOC_THEO_LIEN_HE, DIEU_CHUYEN_HAI_BUOC, MISA, APP_DIEN_THOAI, KHUON_MAT,
-               NHAN_MAT_GIA, XUAT_KHO_AM, SAN_XUAT_TAI_XUONG)
+               NHAN_MAT_GIA, XUAT_KHO_AM, SAN_XUAT_TAI_XUONG, KCS, CHIA_VIEC, CHU_BAT)
 
 # Module quyền mất hẳn khi tắt phân hệ. `khoan` / `hoa_hong` không có module riêng — chúng nằm
 # trong màn khác nên tắt bằng cờ ở service và giao diện.
@@ -92,7 +106,11 @@ MODULE_CUA_PHAN_HE: dict[str, frozenset[str]] = {
     GIAO_HANG_HP: frozenset({"xe_giao_hang"}),
     THUE_GIA_CONG: frozenset({"thue_gia_cong"}),
     SAN_XUAT_TAI_XUONG: frozenset({"san_xuat_xuong"}),
+    KCS: frozenset({"kcs", "dm_kcs_tieu_chi"}),
 }
+# Dòng quyền ĐỘNG theo tổ và theo Kế hoạch bộ phận (17/12/2026): một mục thanh bên = một dòng quyền. Bật Sản xuất
+# tại xưởng thì hai loại mục đó không còn trên thanh bên ⇒ dòng quyền của chúng cũng tắt, như module của phân hệ tắt.
+_DONG_BO_KHI_BAT_XUONG = ("to_sx_", "ke_hoach_bp_")
 
 
 def phan_he_tat() -> frozenset[str]:
@@ -119,18 +137,38 @@ def tat(ten: str) -> bool:
     return ten in phan_he_tat()
 
 
-def bao_gia_phai_duyet() -> bool:
-    """Mọi báo giá in ấn phải TRÌNH DUYỆT, duyệt xong mới được in / gửi khách (15/12/2026).
+def chu_con(hoa: bool = False) -> str:
+    """Chữ gọi sản phẩm trên tờ in: "con", bản cài bật `chu_bat` thì "bát". `hoa` = viết hoa đầu câu."""
+    chu = "con" if tat(CHU_BAT) else "bát"
+    return chu.capitalize() if hoa else chu
 
-    Không thêm cờ mới để khỏi phải sửa `.env` trên server: suy ra từ dấu hiệu sẵn có. In Hà Phương bật
-    `thuong_mai` (qua `PHAN_HE_BAT`), Sao Việt Nhật không ⇒ `thuong_mai` TẮT = bản Sao Việt Nhật. Hà Phương
-    giữ nguyên hành vi cũ: chỉ báo giá đặc thù mới phải duyệt, báo giá thường gửi khách thẳng từ Nháp."""
-    return THUONG_MAI in phan_he_tat()
+
+# Chữ "con" đứng riêng. Không khớp `so_con`, `{con}`, "còn".
+_CHU_CON = re.compile(r"(?<![\w.\-_${])(con|Con)(?![\w\-_}])")
+
+
+def chu_he_thong(chuoi: str) -> str:
+    """Đổi chữ "con" trong một câu CỐ ĐỊNH của hệ thống (nhãn biến, nhãn chặng, hằng khai ở đầu module).
+
+    CHỈ đưa vào đây câu do code viết, nơi "con" chắc chắn là sản phẩm trên tờ. Không đưa tên hàng, ghi chú
+    người dùng gõ, cũng không đưa câu có "tổ con", "dòng con"."""
+    if tat(CHU_BAT) or not chuoi:
+        return chuoi
+    return _CHU_CON.sub(lambda m: "Bát" if m.group(1) == "Con" else "bát", chuoi)
 
 
 def module_bi_tat(module_key: str) -> bool:
     tat_ = phan_he_tat()
+    if module_key.startswith(_DONG_BO_KHI_BAT_XUONG) and SAN_XUAT_TAI_XUONG not in tat_:
+        return True
+    # Phiếu giao hàng thay nút Xuất hàng: chỉ có ở bản cài TẮT màn Giao hàng (đối nhau).
+    if module_key == "phieu_giao_hang" and GIAO_HANG not in tat_:
+        return True
     return any(module_key in ds for ph, ds in MODULE_CUA_PHAN_HE.items() if ph in tat_)
+
+
+def chia_viec_bat() -> bool:
+    return not tat(CHIA_VIEC)
 
 
 def chan_khi_tat(ten: str):

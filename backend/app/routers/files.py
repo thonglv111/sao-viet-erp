@@ -23,12 +23,24 @@ from sqlalchemy.orm import Session
 
 from .. import phan_he
 from ..db import get_db
-from ..deps import FileUser, get_authorization_service
+from ..deps import FileUser, get_authorization_service, giu_viec_duyet
+from ..models.role import SCOPE_ALL, SCOPE_OWN
+from ..repositories.customer_repo import CustomerRepository
+from ..repositories.delivery_repo import DeliveryRepository
+from ..repositories.employee_repo import EmployeeRepository
+from ..repositories.order_repo import OrderRepository
+from ..repositories.purchase_repo import PurchaseRequestRepository
+from ..repositories.quotation_repo import QuotationRepository
+from ..repositories.rbac_repo import DepartmentRepository
+from ..repositories.user_repo import UserRepository
 from ..services import anh_cham_cong, anh_nho
+from ..services.delivery_service import DeliveryError, DeliveryService
+from ..services.quyen_loai_chung_tu import (module_cua_bao_gia, module_cua_bao_gia_id, module_cua_don,
+                                            module_cua_don_id)
 from ..services.quyen_to import VIEC_XEM, quyen_to_cua
 from ..services.rbac_service import AuthorizationService
 from ..config import settings
-from ..storage import LuongTep, MinioStorage, StorageFileNotFound, get_storage, is_safe_key
+from ..storage import LuongTep, MinioStorage, StorageFileNotFound, get_storage, is_safe_key, url_from_key
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -44,6 +56,7 @@ _PREFIX_PERMISSION: dict[str, str] = {
     "san-xuat": "san_xuat",
     "kho": "kho",  # đính kèm phiếu kho (chứng từ nhập/xuất) — chỉ người có quyền đọc kho xem được
     # Hợp đồng / hoá đơn / biên bản giao nhận của phiếu mua (06/08/2026).
+    # Người xem Phiếu chi, Công nợ phải trả mở được đơn mua chỉ xem, nên `_PREFIX_CHUNG` mở thêm hai ô đó.
     "mua-hang": "thu_mua",
     # Scan hoá đơn mua (04/12/2026) — có số tiền và NCC, phải gác (bảng này fail-MỞ).
     "hoa-don-mua": "hoa_don_mua",
@@ -58,6 +71,9 @@ _PREFIX_PERMISSION: dict[str, str] = {
     "giao-hang": "giao_hang",
 }
 
+# Thư mục mà màn KHÁC cũng liệt kê tệp ra cho người dùng của nó bấm mở (24/12/2026).
+_PREFIX_CHUNG: dict[str, tuple[str, ...]] = {"mua-hang": ("phieu_chi", "cong_no_phai_tra")}
+
 # Thư mục chứa ảnh của HAI màn khác ô quyền — khoá có dạng `<thư mục>/<loại phiếu>/...` nên soi
 # thêm đoạn thứ hai. Không làm bước này thì chỉ còn hai lựa chọn, cả hai đều dở: nới `ky-thuat-may`
 # cho cả hai khoá (người chỉ có Phiếu bảo trì xem được ảnh máy hỏng), hoặc để nguyên một khoá
@@ -70,6 +86,109 @@ _PREFIX_2_PERMISSION: dict[tuple[str, str], tuple[str, ...]] = {
     # là ô chi tiết của chính `ky_thuat_may` (mg `0332`) nên một khoá gác đủ cả hai bên.
     ("ky-thuat-may", "yeu_cau"): ("ky_thuat_may",),
 }
+
+
+def _khoa_quyen(db: Session, doan: list[str]) -> tuple[str, ...]:
+    """Các ô quyền mở được tệp này, có MỘT là đủ. Rỗng = chỉ cần đăng nhập."""
+    khoa = _PREFIX_2_PERMISSION.get((doan[0], doan[1] if len(doan) > 1 else ""))
+    if khoa is not None:
+        return khoa
+    # Đơn bán và báo giá đi ô theo LOẠI chứng từ, cùng luật với các route của chính chứng từ đó: thương
+    # mại tách khỏi in ấn khi bản cài bật phân hệ `thuong_mai`.
+    if doan[0] in ("don-hang", "bao-gia") and len(doan) > 1 and doan[1].isascii() and doan[1].isdigit():
+        tra = module_cua_don_id if doan[0] == "don-hang" else module_cua_bao_gia_id
+        return (tra(db, int(doan[1])),)
+    mot = _PREFIX_PERMISSION.get(doan[0])
+    return (mot, *_PREFIX_CHUNG.get(doan[0], ())) if mot else ()
+
+
+def _tep_ho_so_cua_toi(db: Session, key: str, user) -> bool:
+    """Tệp trong hồ sơ nhân sự của CHÍNH người xem — màn Hồ sơ của tôi liệt kê chúng cho mọi nhân viên.
+    Đối chiếu bản ghi đính kèm chứ không đọc mã nhân viên trên đường dẫn."""
+    if not key.startswith("hr/"):
+        return False
+    repo = EmployeeRepository(db)
+    ho_so = repo.get_by_user_id(user.id)
+    if ho_so is None:
+        return False
+    url = url_from_key(key)
+    return any(a.file_url == url for a in repo.list_attachments(ho_so.id))
+
+
+def _ho_so_trong_pham_vi(db: Session, authz: AuthorizationService, doan: list[str], user) -> bool:
+    """Tệp `hr/<mã hồ sơ>/…`: ô Hồ sơ nhân sự chỉ mở được tệp của người trong phạm vi của ô đó, cùng luật
+    với tab Giấy tờ của hồ sơ (`EmployeeRepository.can_access`)."""
+    pham_vi = authz.scope_for(user, "nhan_su") or "own"
+    if pham_vi == SCOPE_ALL:
+        return True
+    if len(doan) < 3 or not (doan[1].isascii() and doan[1].isdigit()):
+        return False
+    repo = EmployeeRepository(db)
+    ho_so = repo.get_by_id(int(doan[1]))
+    return ho_so is not None and repo.can_access(employee=ho_so, scope=pham_vi, actor=user)
+
+
+def _ban_ghi_trong_pham_vi(db: Session, authz: AuthorizationService, doan: list[str], key: str, user) -> bool:
+    """Tệp của khách hàng, báo giá, đơn bán, chuyến giao: phải mở được CHÍNH bản ghi, cùng luật với route chi
+    tiết của nó. Bản ghi tra theo đường dẫn đã lưu (một ảnh có thể được nhiều báo giá dùng), không còn dòng
+    nào trỏ tới thì theo mã trên địa chỉ tệp."""
+    thu_muc = doan[0]
+    if thu_muc not in ("crm", "bao-gia", "don-hang", "giao-hang"):
+        return True
+    url = url_from_key(key)
+    ma = {int(doan[1])} if len(doan) > 2 and doan[1].isascii() and doan[1].isdigit() else set()
+
+    if thu_muc == "crm":
+        repo = CustomerRepository(db)
+        pham_vi = authz.scope_for(user, "khach_hang") or SCOPE_OWN
+        rows = (repo.get_by_id(i) for i in repo.khach_co_tep(url) or ma)
+        return pham_vi == SCOPE_ALL or any(
+            r is not None and repo.can_access(customer=r, scope=pham_vi, actor=user) for r in rows)
+
+    if thu_muc == "giao-hang":
+        chuyen = DeliveryRepository(db)
+        svc = DeliveryService(chuyen, OrderRepository(db), EmployeeRepository(db), UserRepository(db),
+                              DepartmentRepository(db))
+        pham_vi = authz.scope_for(user, "giao_hang") or SCOPE_OWN
+        if pham_vi == SCOPE_ALL:
+            return True
+        for i in chuyen.chuyen_co_tep(url) or ma:
+            try:
+                svc.dinh_kem_cua_trip(i, actor=user, scope=pham_vi)
+                return True
+            except DeliveryError:
+                continue
+        return False
+
+    don = thu_muc == "don-hang"
+    repo = OrderRepository(db) if don else QuotationRepository(db)
+    ids = (repo.don_co_tep(url) if don else repo.bao_gia_co_tep(url)) or ma
+    con = [r for r in (repo.get_by_id(i) for i in ids) if r is not None]
+    if not con:
+        # Bản ghi đã xoá: chỉ người xem được mọi bản ghi mới mở được tệp còn sót.
+        mod = (module_cua_don_id if don else module_cua_bao_gia_id)(db, next(iter(ma), 0))
+        return authz.scope_for(user, mod) == SCOPE_ALL
+    for r in con:
+        mod = module_cua_don(r) if don else module_cua_bao_gia(r)
+        if not authz.can(user, mod, "read"):
+            continue
+        pham_vi = authz.scope_for(user, mod) or SCOPE_OWN
+        if pham_vi == SCOPE_ALL or repo.can_access(
+                scope=pham_vi, actor=user, **{"order" if don else "quote": r}):
+            return True
+    return False
+
+
+def _tep_cua_viec_duyet(db: Session, doan: list[str], key: str, user) -> bool:
+    """Tệp của đúng báo giá, đơn mua mà người này đã gửi hay đã giữ việc duyệt: route chi tiết cho họ đọc
+    chứng từ dù ngoài phạm vi hay không có ô quyền (`giu_viec_duyet`), tệp đi theo cùng luật."""
+    if doan[0] == "bao-gia":
+        loai, tra = "bao_gia", QuotationRepository(db).bao_gia_co_tep
+    elif doan[0] == "mua-hang":
+        loai, tra = "don_mua_hang", PurchaseRequestRepository(db).don_co_tep
+    else:
+        return False
+    return any(giu_viec_duyet(db, user, loai, i) for i in tra(url_from_key(key)))
 
 
 def _xem_ban_to(db: Session, thu_muc: str, user) -> bool:
@@ -147,13 +266,17 @@ def download_file(
         if not (chu.isascii() and chu.isdigit()
                 and anh_cham_cong.duoc_xem_anh(db, authz, user, int(chu))):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền xem tệp này")
-    khoa = _PREFIX_2_PERMISSION.get((doan[0], doan[1] if len(doan) > 1 else ""))
-    if khoa is None:
-        mot = _PREFIX_PERMISSION.get(doan[0])
-        khoa = (mot,) if mot else ()
+    khoa = _khoa_quyen(db, doan)
     # `any`: có MỘT khoá đọc được là đủ — nhiều khoá ở đây nghĩa là "nhiều nhóm người cùng có lý do
     # chính đáng nhìn tấm ảnh này", không phải "phải có đủ cả hai".
-    if khoa and not any(authz.can(user, m, "read") for m in khoa) and not _xem_ban_to(db, doan[0], user):
+    duoc = not khoa or any(authz.can(user, m, "read") for m in khoa)
+    if duoc and doan[0] == "hr":
+        duoc = _ho_so_trong_pham_vi(db, authz, doan, user)
+    elif duoc:
+        duoc = _ban_ghi_trong_pham_vi(db, authz, doan, key, user)
+    if not duoc and not (
+            _xem_ban_to(db, doan[0], user) or _tep_ho_so_cua_toi(db, key, user)
+            or _tep_cua_viec_duyet(db, doan, key, user)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền xem tệp này")
 
     # Kiểm quyền ở TRÊN đã chạy xong: 304 chỉ nói "bản bạn đang giữ vẫn đúng", nhưng người mất

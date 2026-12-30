@@ -10,6 +10,14 @@ from .attendance import (
 from .audit import AuditGhiChu, AuditLog
 from .customer import Customer
 from .department import Department
+from .duyet import (
+    DuyetLuong,
+    DuyetLuongBan,
+    DuyetLuot,
+    DuyetNhatKyLuong,
+    DuyetUyQuyen,
+    DuyetViec,
+)
 from .employee import (
     Employee,
     EmployeeAttachment,
@@ -97,6 +105,7 @@ from .refresh_token import RefreshToken
 from .role import Role, RolePermission
 from .unit_level import UnitLevel
 from .user import User
+from .phan_viec import PhanViec, PhanViecDoLai, PhanViecKhau, PhanViecKhauBan, PhanViecNhan, PhanViecSo
 from .plate_die_rate import PlateDieRate
 from .norm import Norm
 from .may_thiet_bi import MayThietBi, NhomMay
@@ -123,6 +132,7 @@ from .delivery import (
 )
 from .thuong_mai import LuotXuatThuongMai, LuotXuatThuongMaiDong
 from .giao_hang_hp import PhieuChiCuocGiao, PhuongThucGiaoHp, XeGiaoHang
+from .phieu_giao_hang import PhieuGiaoHang, PhieuGiaoHangDong
 from .xe import MucKhoanKm, MucKhoanKmBac, Xe
 from .stock_request import StockRequest, StockRequestLine
 from .stock_lot import StockLot, StockThreshold
@@ -134,8 +144,10 @@ from .phieu_tinh_gia import (
 )
 from .nhom_dung_chung import NhomDungChung, NhomDungChungThanhVien
 from .lsx import Lsx, LsxCongDoan, LsxCongDoanKhuon, LsxCongDoanVatTu, LsxCongDoanPhuThuoc, LsxDinhKem
-from .bai_ghep import BaiGhep, BaiGhepThanhVien
-from .bai_ghep_cong_doan import BaiGhepCongDoan, BaiGhepCongDoanMap, BaiGhepCongDoanVatTu
+from .bai_ghep import BaiGhep, BaiGhepDinhKem, BaiGhepThanhVien
+from .bai_ghep_cong_doan import (
+    BaiGhepCongDoan, BaiGhepCongDoanKhuon, BaiGhepCongDoanMap, BaiGhepCongDoanVatTu,
+)
 from .xep_lich import XepLichCongDoan
 from .xep_lich_lenh import XepLichLenh
 from .xep_lich_van_de import XepLichVanDe
@@ -145,7 +157,7 @@ from .machine_unavailable import MachineUnavailablePeriod
 from .to_quan_so import ToQuanSoNgay
 from .document_sequence import DocumentSequence
 from .ky_thuat_may import BaoTriMay, KyThuatMayAnh, SuaChuaMay, YeuCauSuaChua
-from .module_notification import ModuleNotification, ModuleNotificationRead
+from .module_notification import ModuleNotification, ModuleNotificationRead, ThongBaoDaDoc
 from .san_xuat import (
     SanXuatCongViec,
     SanXuatGoiPhatHanh,
@@ -195,13 +207,26 @@ from .tai_san import (
 )
 
 __all__ = [
+    "PhanViec",
+    "PhanViecKhau",
+    "PhanViecKhauBan",
+    "PhanViecNhan",
+    "PhanViecDoLai",
+    "PhanViecSo",
     "CongDoanTag",
     "CongDoanTagCatalog",
     "BaiGhepCongDoan",
     "BaiGhepCongDoanMap",
     "BaiGhepCongDoanVatTu",
+    "BaiGhepCongDoanKhuon",
     "User",
     "Department",
+    "DuyetLuong",
+    "DuyetLuongBan",
+    "DuyetLuot",
+    "DuyetNhatKyLuong",
+    "DuyetUyQuyen",
+    "DuyetViec",
     "Role",
     "RolePermission",
     "Module",
@@ -292,6 +317,7 @@ __all__ = [
     "DocumentSequence",
     "ModuleNotification",
     "ModuleNotificationRead",
+    "ThongBaoDaDoc",
     "PhieuTinhGia",
     "PhieuThanhPhan",
     "PhieuThanhPham",
@@ -383,6 +409,8 @@ __all__ = [
     "LuotXuatThuongMai",
     "LuotXuatThuongMaiDong",
     "XeGiaoHang",
+    "PhieuGiaoHang",
+    "PhieuGiaoHangDong",
     "PhuongThucGiaoHp",
     "PhieuChiCuocGiao",
 ]

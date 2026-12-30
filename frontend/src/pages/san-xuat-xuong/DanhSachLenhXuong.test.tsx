@@ -2,8 +2,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LenhXuongDong, LenhXuongList } from "../../api/sanXuatXuong";
+import { PermissionsProvider, buildCapabilities, type PhanHe } from "../../auth/permissions";
 import { DanhSachLenhXuong } from "./DanhSachLenhXuong";
-import type { ManXuong } from "./SanXuatXuongPage";
+import { locTuMan, type ManXuong } from "./SanXuatXuongPage";
 
 const danhSach = vi.fn();
 vi.mock("../../api/sanXuatXuong", () => ({ sxxApi: { danhSach: (...a: unknown[]) => danhSach(...a) } }));
@@ -57,6 +58,40 @@ describe("DanhSachLenhXuong", () => {
     await userEvent.click(screen.getAllByRole("menuitem").find((m) => m.textContent?.includes("Cần lo"))!);
     await userEvent.click(await screen.findByRole("radio", { name: /Chờ vật tư/ }));
     expect(onMan).toHaveBeenCalledWith({ ...MAN, lo: "vt" });
+  });
+
+  async function moCanLo() {
+    await screen.findByText("LSX-1");
+    await userEvent.click(screen.getByRole("button", { name: /^Lọc/ }));
+    await userEvent.click(screen.getAllByRole("menuitem").find((m) => m.textContent?.includes("Cần lo"))!);
+    await screen.findByRole("radio", { name: /Chờ vật tư/ });
+  }
+
+  it("kcs tắt: Cần lo có Chưa gửi kho kèm số, không còn Lỗi KCS; dòng không có thẻ Lỗi KCS", async () => {
+    const r = tra(2);
+    danhSach.mockResolvedValue({
+      ...r, items: [dong(1, { loi_kcs_cho_xem: true }), dong(2)], facets: { ...r.facets, chua_gui_kho: 7 },
+    });
+    const onMan = vi.fn();
+    render(
+      <PermissionsProvider caps={buildCapabilities([])} phanHeTat={new Set<PhanHe>(["kcs"])}>
+        <DanhSachLenhXuong man={MAN} onMan={onMan} loc={{}} onMo={vi.fn()} />
+      </PermissionsProvider>,
+    );
+    await moCanLo();
+    expect(document.body.textContent).not.toContain("KCS");
+    const o = screen.getByRole("radio", { name: /Chưa gửi kho/ });
+    expect(o.closest("label, li, div")?.textContent).toContain("7");
+    await userEvent.click(o);
+    expect(onMan).toHaveBeenCalledWith({ ...MAN, lo: "gui_kho" });
+    expect(locTuMan({ ...MAN, lo: "gui_kho" })).toMatchObject({ chua_gui_kho: true, loi_kcs_cho_xem: undefined });
+  });
+
+  it("kcs bật: Cần lo vẫn có Lỗi KCS chờ xem, không có Chưa gửi kho", async () => {
+    render(<DanhSachLenhXuong man={MAN} onMan={vi.fn()} loc={{}} onMo={vi.fn()} />);
+    await moCanLo();
+    expect(screen.getByRole("radio", { name: /Lỗi KCS chờ xem/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Chưa gửi kho/ })).toBeNull();
   });
 
   it("có cột Ngày tạo và nút Cột", async () => {

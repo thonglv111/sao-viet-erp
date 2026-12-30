@@ -63,6 +63,11 @@ export function EmployeeWizard({
     password: "",
     role_id: "" as number | "",
   });
+  // Đã tick tạo tài khoản thì hai ô phải đủ — thiếu mà vẫn lưu là hồ sơ không có tài khoản, không ai hay.
+  // Mật khẩu từ 6 ký tự là luật của máy chủ (`AccountCreateIn`).
+  const loiTen = makeAccount && !acc.username.trim()
+    ? "Gõ tên đăng nhập, hoặc bỏ tick để lưu không tạo tài khoản." : null;
+  const loiMatKhau = makeAccount && acc.password.length < 6 ? "Mật khẩu tạm cần ít nhất 6 ký tự." : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ⚠️ Mức đóng BH = lương cơ bản + lương trách nhiệm (chủ chốt 12/08/2026, đảo chốt cũ
@@ -121,6 +126,7 @@ export function EmployeeWizard({
   const seniorityText = seniorityLabel(priorSeniorityYears, form.hire_date);
 
   async function submit() {
+    if (loiTen || loiMatKhau) return;
     setError(null);
     if (!form.full_name.trim()) {
       setStep(0);
@@ -145,7 +151,7 @@ export function EmployeeWizard({
       if (id == null) {
         const input: EmployeeInput = { ...form };
         input.prior_seniority_months = Math.round(priorSeniorityYears * 12);
-        if (makeAccount && acc.username.trim()) {
+        if (makeAccount) {
           input.account = {
             username: acc.username.trim(),
             password: acc.password,
@@ -816,7 +822,7 @@ export function EmployeeWizard({
               </label>
               {makeAccount && (
                 <div className="ns-grid" style={{ marginTop: 12 }}>
-                  <Field label="Tên đăng nhập *">
+                  <Field label="Tên đăng nhập *" hint={loiTen ?? undefined}>
                     <input
                       value={acc.username}
                       onChange={(e) =>
@@ -824,7 +830,7 @@ export function EmployeeWizard({
                       }
                     />
                   </Field>
-                  <Field label="Mật khẩu tạm *">
+                  <Field label="Mật khẩu tạm *" hint={loiMatKhau ?? undefined}>
                     <input
                       type="text"
                       value={acc.password}
@@ -879,7 +885,7 @@ export function EmployeeWizard({
                   Ngày vào {fmtDate(form.hire_date)} · {files.length} tệp đính
                   kèm
                   {makeAccount && acc.username
-                    ? ` · tài khoản "${acc.username}"${acc.role_id ? ` (${meta.roles.find((r) => r.id === acc.role_id)?.name})` : " — CHƯA gán vai trò"}`
+                    ? ` · tài khoản "${acc.username}"${acc.role_id ? ` (${meta.roles.find((r) => r.id === acc.role_id)?.name})` : " — chưa gán vai trò"}`
                     : ""}
                 </p>
               </div>
@@ -909,7 +915,7 @@ export function EmployeeWizard({
               </Button>
             )}
             {step === STEPS.length - 1 && (
-              <Button variant="accent" onClick={submit} loading={busy}>
+              <Button variant="accent" onClick={submit} loading={busy} disabled={!!(loiTen || loiMatKhau)}>
                 {busy ? "Đang lưu…" : "Lưu & xem hồ sơ"}
               </Button>
             )}

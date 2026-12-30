@@ -6,6 +6,7 @@
 // dải routing to dưới đầu lệnh cũ từng in, để lưới phẳng không làm mất thông tin nào.
 //
 // CHỈ ĐỌC — không mở gì.
+import { useTat } from "../auth/permissions";
 import type { SxRoutingBuoc } from "../api/client";
 import { nhanDonVi } from "./lsxBuoc";
 import { buocHangDangO, cauViTri, viTriHang } from "./thsxTuyen";
@@ -36,6 +37,7 @@ export function ThsxTuyenNho({ dai, congViecId, stepKey }: {
   congViecId: number;
   stepKey?: string | null;
 }) {
+  const boKcs = useTat()("kcs");
   const v = viTriHang(dai, congViecId, stepKey);
   if (!v) return null;
   const N = dai.length;
@@ -53,7 +55,7 @@ export function ThsxTuyenNho({ dai, congViecId, stepKey }: {
           "thsx-tk__dt",
           o.trang_thai === "completed" ? "is-xong" : dang ? "is-dang" : "",
           o.thue_ngoai ? "is-ngoai" : "",
-          o.la_kcs_cuoi ? "is-kcs" : "",
+          o.la_kcs_cuoi && !boKcs ? "is-kcs" : "",
           laMe ? "is-me" : "",
           cungTo ? "is-cungto" : "",
         ].filter(Boolean).join(" ");
@@ -66,13 +68,14 @@ export function ThsxTuyenNho({ dai, congViecId, stepKey }: {
 
 /** Chú giải dưới lưới — đọc màu chấm không cần đoán. */
 export function ThsxTuyenChuGiai() {
+  const boKcs = useTat()("kcs");
   return (
     <div className="thsx-tk-cg" aria-label="Chú giải dải tuyến">
       <span><i className="thsx-tk__dt is-xong" />Đã xong</span>
       <span><i className="thsx-tk__dt is-dang" />Đang làm</span>
       <span><i className="thsx-tk__dt" />Chưa tới</span>
       <span><i className="thsx-tk__dt is-ngoai" />Thuê ngoài</span>
-      <span><i className="thsx-tk__dt is-kcs" />KCS cuối</span>
+      {!boKcs && <span><i className="thsx-tk__dt is-kcs" />KCS cuối</span>}
       <span><i className="thsx-tk__dt is-me" />Việc của dòng này</span>
       <span><i className="thsx-tk__dt is-cungto" />Bước khác cũng của tổ mình</span>
       <span>Rê chuột lên chấm để xem tên bước và tổ</span>

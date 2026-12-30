@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..db import get_db
 from ..deps import require_any_permission, require_permission
 from ..models.user import User
@@ -146,10 +147,12 @@ def list_nhom_may(
 def create_nhom_may(
     payload: NhomMayIn,
     svc: NhomService,
-    _: Annotated[User, Depends(require_permission(MODULE, "create"))],
+    user: Annotated[User, Depends(require_permission(MODULE, "create"))],
 ) -> NhomMayRow:
     try:
-        return NhomMayRow.model_validate(svc.create(payload.ten))
+        row = svc.create(payload.ten)
+        ghi_thao_tac(svc.repo.db, user, "nhom_may_tao", f"nhom_may:{row.id}", f"Nhóm máy {row.ten}", commit=True)
+        return NhomMayRow.model_validate(row)
     except MayThietBiDuplicate as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
     except MayThietBiValidationError as e:
@@ -160,10 +163,13 @@ def create_nhom_may(
 def delete_nhom_may(
     nhom_id: int,
     svc: NhomService,
-    _: Annotated[User, Depends(require_permission(MODULE, "delete"))],
+    user: Annotated[User, Depends(require_permission(MODULE, "delete"))],
 ) -> Response:
     try:
+        row = svc.repo.get(nhom_id)
+        ten = row.ten if row is not None else ""
         svc.delete(nhom_id)
+        ghi_thao_tac(svc.repo.db, user, "nhom_may_xoa", f"nhom_may:{nhom_id}", f"Nhóm máy {ten}", commit=True)
     except MayThietBiNotFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from None
     except MayThietBiValidationError as e:

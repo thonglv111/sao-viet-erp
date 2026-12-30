@@ -1,7 +1,7 @@
 /** Ô chọn nhà cung cấp của ngăn ghi hóa đơn mua, trình bày như ô chọn khách của Hóa đơn bán (`OChonMot`):
  *  bấm mở danh sách, gõ tên, mã hoặc mã số thuế rồi chọn bằng chuột hoặc mũi tên và Enter; Esc gập danh sách.
  *  Khoá khi sửa hóa đơn vì máy chủ không cho đổi nhà cung cấp. */
-import { Check } from "lucide-react";
+import { Building2, Check } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { api, type SupplierRow } from "../../../api/client";
@@ -15,6 +15,18 @@ export function ChonNcc({ value, onChange, khoa }: {
   onChange: (n: NccDaChon) => void;
   khoa?: boolean;
 }) {
+  // Khoá thì là thông tin để đọc: không nút, không mũi tên.
+  if (khoa && value) {
+    return (
+      <div className="dkh dkh--sua dkh--mot">
+        <div className="dkh__o">
+          <div className="dkh__k"><Building2 size={13} aria-hidden="true" />Nhà cung cấp</div>
+          <div className="dkh__v">{value.name}</div>
+          {value.code && <div className="dkh__s dkh__s--manh"><span>{value.code}</span></div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <OChonMot nhan="Nhà cung cấp" trong="Chọn nhà cung cấp" value={value} khoa={khoa}>
       {(dong) => (

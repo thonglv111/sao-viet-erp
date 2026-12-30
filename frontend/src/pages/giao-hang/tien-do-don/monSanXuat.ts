@@ -40,8 +40,9 @@ export function lenhDaiDien(m: MonCoBan): LenhMon | null {
   return m.lenh.find((l) => l.o === m.o) ?? m.lenh[0] ?? null;
 }
 
-/** Chữ + màu của thẻ "Đang ở". Đang ở nhà gia công thì gọi thẳng tên nhà gia công. */
-export function nhanO(m: MonCoBan): { nhan: string; mau: TongMau } {
+/** Chữ + màu của thẻ "Đang ở". Đang ở nhà gia công thì gọi thẳng tên nhà gia công. `boKcs`: bản cài không dùng
+ *  KCS, cũng không có thao tác đóng lệnh. */
+export function nhanO(m: MonCoBan, boKcs = false): { nhan: string; mau: TongMau } {
   switch (m.o) {
     case "du_hang":
       return { nhan: "Đủ hàng", mau: "ok" };
@@ -50,9 +51,9 @@ export function nhanO(m: MonCoBan): { nhan: string; mau: TongMau } {
     case "xuong":
       return { nhan: "Xưởng", mau: "xuong" };
     case "cho_kho":
-      return { nhan: "Chờ KCS và kho", mau: "xuong" };
+      return { nhan: boKcs ? "Chờ nhập kho" : "Chờ KCS và kho", mau: "xuong" };
     case "dong_thieu":
-      return { nhan: "Đóng thiếu", mau: "tre" };
+      return { nhan: boKcs ? "Làm thiếu" : "Đóng thiếu", mau: "tre" };
     case "chua_xuong":
       return { nhan: "Chưa xuống xưởng", mau: "cho" };
     default:
@@ -61,7 +62,7 @@ export function nhanO(m: MonCoBan): { nhan: string; mau: TongMau } {
 }
 
 /** Câu phụ dưới thẻ "Đang ở": bước đang làm, từ lúc nào, hay đã đủ bằng đường nào. */
-export function chiTietO(m: MonCoBan): string {
+export function chiTietO(m: MonCoBan, boKcs = false): string {
   const l = lenhDaiDien(m);
   switch (m.o) {
     case "du_hang":
@@ -83,9 +84,9 @@ export function chiTietO(m: MonCoBan): string {
     case "cho_kho":
       return "xưởng làm xong, kho chưa nhận đủ";
     case "dong_thieu":
-      return `đã đóng lệnh, thiếu ${so(Math.max(0, m.dat - m.co_hang))}${m.don_vi ? ` ${m.don_vi}` : ""}`;
+      return `${boKcs ? "xưởng làm xong" : "đã đóng lệnh"}, thiếu ${so(Math.max(0, m.dat - m.co_hang))}${m.don_vi ? ` ${m.don_vi}` : ""}`;
     case "chua_xuong":
-      return "chờ Kế hoạch phát hành lệnh";
+      return m.lenh.some((x) => x.chua_giao) ? "lệnh chưa giao ai làm" : "chờ phát hành lệnh";
     default:
       return "chờ Kế hoạch lên lệnh";
   }

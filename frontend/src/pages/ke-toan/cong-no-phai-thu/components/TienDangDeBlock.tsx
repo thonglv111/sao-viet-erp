@@ -4,6 +4,7 @@
  *  của màn Đơn hàng và khỏi hàng "Chờ trả lại khách" của Phiếu chi. */
 import type { TienDangDe } from "../../../../api/client";
 import { ChipTT, soVN, type MauTT } from "../../../../components/LuoiDs";
+import { rongCotTien } from "../../shared/dinhDang";
 
 const TINH_TRANG: Record<string, { chu: string; mau: MauTT }> = {
   don_huy: { chu: "Đơn đã huỷ", mau: "do" },
@@ -27,9 +28,10 @@ export function TienDangDeBlock({
       <table className="lds-g" aria-label="Tiền khách đang để">
         <colgroup>
           <col />
-          <col style={{ width: 170 }} />
-          <col style={{ width: 120 }} />
-          <col style={{ width: 120 }} />
+          {/* 200px: chip dài nhất "Cọc thu vượt tổng đơn" đọc đủ. */}
+          <col style={{ width: 200 }} />
+          <col style={{ width: rongCotTien(ds.map((d) => d.dang_de), 110) }} />
+          <col style={{ width: rongCotTien(ds.map((d) => d.con_lai), 110) }} />
           {onTraLai && <col style={{ width: 110 }} />}
         </colgroup>
         <thead>

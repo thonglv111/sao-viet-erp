@@ -164,6 +164,9 @@ def _khai_moi(db, *, customer_id: int | None, ten: str, dvt: str | None,
     )
     db.add(obj)
     db.flush()
+    # Nhớ đơn vị dòng đơn của món VỪA đẻ (không phải cột): lần ghi này mà hỏng thì món bị hoàn tác,
+    # câu báo lỗi phải chỉ vào danh mục đơn vị chứ không vào món đó.
+    obj.dvt_vua_de = (dvt or "").strip()
     return obj
 
 

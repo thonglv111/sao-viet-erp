@@ -123,8 +123,9 @@
   color: var(--ash);
   overflow-wrap: anywhere;
 }
-.tg-imp__sep {
-  color: var(--rule);
+/* Hai mẩu cạnh nhau tách bằng khoảng trống. */
+.tg-imp__xoay {
+  margin-left: 10px;
 }
 .tg-imp__eff {
   color: var(--ink);

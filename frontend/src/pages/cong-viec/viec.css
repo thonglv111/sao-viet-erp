@@ -1,0 +1,85 @@
+/* "Việc của tôi" và "Việc phòng". Bảng dùng `.lds-g.cv-g` của tab Duyệt; đây chỉ là phần riêng của ô. */
+.vc-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; }
+.vc-thanh__cot { margin-left: auto; }
+.vc-pheu { display: inline-grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--rule-soft); border-radius: var(--r-3); background: var(--canvas); color: var(--ash); cursor: pointer; }
+.vc-pheu.on { border-color: var(--rust); color: var(--rust); }
+.vc-loc { display: flex; flex-direction: column; gap: 10px; }
+.vc-loc__o { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: var(--r-3); font: inherit; }
+.vc-loc__nhom { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; border: 0; }
+.vc-loc__dong { display: flex; min-height: 30px; align-items: center; gap: 8px; }
+
+.vc-nguoi { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.vc-nguoi + .vc-thanh__cot { margin-left: 0; }
+.vc-nguoi__muc { display: inline-flex; min-height: 34px; align-items: center; gap: 8px; padding: 0 10px 0 6px; border: 1px solid var(--rule-soft); border-radius: var(--r-3); background: var(--canvas); color: var(--ink); font: inherit; cursor: pointer; }
+.vc-nguoi__muc[aria-pressed="true"] { border-color: var(--rust); }
+.vc-lo { padding-bottom: 8px; }
+.vc-hop-ten { padding: 2px 6px; }
+
+.vc-mu { color: var(--ash-2); font-size: var(--fs-sm); }
+.vc-cat { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.vc-cat2 { overflow-wrap: anywhere; }
+.vc-tre { color: var(--tt-do-fg); white-space: nowrap; }
+.vc-tra { color: var(--tt-do-fg); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+/* Ô trong bảng được xuống dòng để bảng vừa khung, không cuộn ngang. */
+.cv .vc-g td { overflow: hidden; white-space: normal; }
+.vc-g table { table-layout: fixed; }
+.cv table.vc-g { width: 100%; table-layout: fixed; }
+.vc-viec { display: flex; min-width: 0; align-items: flex-start; gap: 10px; }
+.vc-hinh { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--r-3); background: var(--rule-hair); }
+.vc-viec__chu { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; }
+.vc-viec__ten { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.vc-viec__ten { cursor: pointer; }
+button.vc-viec__ten:hover { text-decoration: underline; }
+.vc-hang { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.vc-hang__so { display: flex; flex-wrap: wrap; gap: 0 12px; }
+/* Số chứng từ không ngắt giữa dấu gạch. */
+.vc-nguon, .vc-so { white-space: nowrap; text-align: left; }
+.vc-nguon { white-space: normal; }
+.vc-nguon > span { white-space: nowrap; }
+.vc-giao { display: flex; min-width: 0; flex-direction: column; }
+.vc-nut { min-height: 30px; max-width: 100%; padding-inline: 12px; }
+.vc-khongquyen { display: block; }
+.vc-mon { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.vc-mon__sl { white-space: nowrap; }
+.vc-dong-mon td { background: var(--rule-hair); }
+.vc-nhanh { display: block; color: var(--ash-2); text-align: right; }
+
+/* Điện thoại: mỗi việc một thẻ. */
+.vc-hang:empty { display: none; }
+.vc-the { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.vc-the__muc { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border: 1px solid var(--rule-soft); border-radius: var(--r-4, 10px); background: var(--canvas); }
+.vc-the__dau { display: flex; align-items: flex-start; gap: 8px; }
+.vc-the__dau > .vc-viec { flex: 1; }
+.vc-the__dau > span:last-child { flex: none; }
+.vc-the__tich { display: grid; width: 44px; height: 44px; flex: none; place-items: center; margin: -6px -6px 0 -10px; }
+.vc-the__mon { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--rule-soft); }
+/* Một cột chữ: mọi dòng dưới đầu thẻ thụt bằng biểu tượng (32) cộng khe (10), thẳng với tên việc. */
+.vc-the__muc > :not(.vc-the__dau) { margin-left: 42px; }
+.vc-the__muc:has(.vc-the__tich) > :not(.vc-the__dau) { margin-left: 78px; }
+/* Tên việc, hạn và nút ba chấm cùng một hàng, cao bằng biểu tượng. */
+.vc-the__dau .vc-viec__ten, .vc-the__dau > span:not(.vc-viec):not(:last-child) { display: flex; min-height: 32px; align-items: center; }
+.vc-the__dau > span:not(.vc-viec):not(:last-child) { flex: none; }
+.vc-the__dau .cv-ba { margin-top: -6px; }
+
+@media (max-width: 1023px) {
+  .vc-pheu, .vc-nguoi__muc, .vc-loc__dong, .vc-loc__o { min-height: 44px; }
+  .vc-pheu { width: 44px; }
+  .vc-g .vc-nut, .vc-g .cv-ba, .vc-g .nv-chon { min-height: 44px; }
+  .vc-g .cv-ba { width: 44px; }
+}
+@media (max-width: 639px) {
+  .vc-the .vc-nut, .vc-the .cv-ba, .vc-the .nv-chon, .vc-the .cv-ma, .vc-nhieu, .vc-lo .btn { min-height: 44px; }
+  .vc-the .cv-ba { width: 44px; }
+  .vc-the .vc-nut { width: auto; }
+  /* Nhận việc nằm trong khung bọc nên không tự giãn: cho rộng bằng Làm tiếp. */
+  .vc-the__muc > div > .vc-nut { width: 100%; }
+  .vc-the__dau .vc-viec__ten { min-height: 32px; }
+  .vc-the .cv-ma { align-self: flex-start; padding: 0; }
+  .vc-the .nv-chon { width: 100%; max-width: none; }
+}
+
+/* Điện thoại: thẻ việc đã có viền, không lồng thêm khung bảng bên ngoài. */
+@media (max-width: 639px) {
+  .lds-sheet:has(> .vc-the) { border: 0; background: transparent; }
+}

@@ -7,8 +7,7 @@ HCNS công bố" tới khi người ta tự đổi tab. Gửi nội bộ phải 
 Hai lối mở: HCNS công bố mở ngay (`PayrollService.cong_bo_phieu` gọi `bao_phieu_luong_mo`), hoặc
 hẹn giờ — vòng nền quét các kỳ đã tới giờ mở mà chưa có dấu `da_bao_mo_luc`, nên mỗi lần mở chỉ báo
 đúng một lần. Thu hồi cũng đẩy (`phieu_luong_thu_hoi`) để màn đang mở thôi hiện phiếu cũ.
-Không ghi chuông: chuông chưa có màn nào đọc, còn chấm đỏ kênh "luong" đòi ô Xem bảng lương mà
-người lao động không có.
+Mỗi lần cũng ghi một dòng đích danh vào Hộp thư (`tin_dich_danh.phieu_luong`, không kèm số tiền).
 """
 from __future__ import annotations
 
@@ -20,6 +19,7 @@ from ..db import SessionLocal
 from ..locks import giu_vai_chinh
 from ..realtime import hub
 from ..repositories.payroll_repo import PayrollRepository
+from . import tin_dich_danh
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ def bao_phieu_luong_mo(db, period) -> int:
         "month": int(period.month),
         "message": f"Phiếu lương {_ky(period)} đã công bố. Mở Lương, tab Phiếu lương để xem.",
     }, nguoi=uids)
+    tin_dich_danh.phieu_luong(db, "phieu_luong_cong_bo", uids, nam=int(period.year), thang=int(period.month))
     return len(uids)
 
 
@@ -62,6 +63,7 @@ def bao_phieu_luong_thu_hoi(db, period) -> int:
         "month": int(period.month),
         "message": f"Phiếu lương {_ky(period)} đã được thu hồi để sửa.",
     }, nguoi=uids)
+    tin_dich_danh.phieu_luong(db, "phieu_luong_thu_hoi", uids, nam=int(period.year), thang=int(period.month))
     return len(uids)
 
 

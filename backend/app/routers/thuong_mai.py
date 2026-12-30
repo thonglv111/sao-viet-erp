@@ -12,16 +12,18 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..db import get_db
 from ..deps import (
-    get_authorization_service, get_order_service, get_quotation_service,
+    get_authorization_service, get_customer_service, get_order_service, get_quotation_service,
     require_permission, require_quyen_bao_gia,
 )
 from ..models.user import User
-from ..phan_he import GIAO_HANG_HP, THUONG_MAI, chan_khi_tat, tat
+from ..phan_he import GIAO_HANG_HP, THUONG_MAI, chan_khi_tat, module_bi_tat, tat
 from ..schemas.giao_hang_hp import PhuongThucGiaoIn
 from ..schemas.order import OrderDetailOut
 from ..schemas.quotation import QuotationDetailOut
+from ..services.customer_service import CustomerForbidden, CustomerNotFound, CustomerService
 from ..services.order_service import OrderService
 from ..services.quotation_service import QuotationForbidden, QuotationNotFound, QuotationService
 from ..services.rbac_service import AuthorizationService
@@ -76,6 +78,10 @@ class DonThuongMaiIn(BaseModel):
     # Người liên hệ của khách cho đơn (được để trống). Vắng: đơn từ báo giá lấy người của báo giá, sửa đơn
     # thì giữ người cũ (docs/design-ha-phuong-30-11-2026.md phần 2).
     contact_id: int | None = None
+    # Người dùng bấm "Không ghi người nhận" khi đơn đang có tên không nằm trong danh bạ.
+    bo_nguoi_nhan: bool = False
+    # Nơi giao gõ ở trang đơn (ô "Địa chỉ giao" hiện khi cách giao đưa hàng tới nơi). Vắng: giữ số cũ.
+    dia_chi_giao: str | None = Field(None, max_length=500)
     deposit_pct: float | None = None
     deposit_amount: int | None = Field(None, ge=0)
     ghi_chu: str | None = Field(None, max_length=1000)
@@ -137,8 +143,27 @@ def _kiem_lien_he_truoc(db: Session, body: DonThuongMaiIn, order=None) -> None:
         kiem_lien_he(db, body.customer_id, body.contact_id, cu=order.contact_id if order is not None else None)
 
 
-def _gan_lien_he(db: Session, order, body: DonThuongMaiIn, quote) -> None:
-    """Ghi `contact_id` lên đơn (chưa commit). Gửi thì kiểm người thuộc khách của đơn và còn dùng; vắng
+def _gan_lien_he(db: Session, order, body: DonThuongMaiIn, quote, khach_cu: int | None = None) -> None:
+    """Ghi `contact_id` và nơi giao lên đơn (chưa commit). `quote` chỉ truyền lúc tạo đơn từ báo giá."""
+    cu = order.contact_id
+    _gan_contact_id(db, order, body, quote)
+    doi_khach = khach_cu is not None and khach_cu != order.customer_id
+    _gan_noi_giao(db, order, body, doi_nguoi_nhan=doi_khach or order.contact_id != cu)
+    if order.contact_id is not None:
+        return
+    if body.bo_nguoi_nhan:
+        order.delivery_contact_name = order.delivery_contact_phone = None
+    elif quote is not None and quote.contact_id is None and not order.delivery_contact_name:
+        # Người nhận của báo giá không nằm trong danh bạ (khách chưa có danh bạ): chép tên và số.
+        from ..services.ptg_khach_hang_service import _qs
+
+        nguoi = _qs(db).effective_contact(quote)
+        order.delivery_contact_name = nguoi["name"]
+        order.delivery_contact_phone = nguoi["phone"]
+
+
+def _gan_contact_id(db: Session, order, body: DonThuongMaiIn, quote) -> None:
+    """Gửi thì kiểm người thuộc khách của đơn và còn dùng; vắng
     thì đơn từ báo giá lấy người của báo giá, còn lại giữ nguyên."""
     from ..repositories.customer_repo import CustomerRepository
     from ..services.ptg_khach_hang_service import kiem_lien_he
@@ -150,6 +175,31 @@ def _gan_lien_he(db: Session, order, body: DonThuongMaiIn, quote) -> None:
     elif order.contact_id is not None and CustomerRepository(db).lien_he_cua(
             order.customer_id, order.contact_id) is None:
         order.contact_id = None   # đổi khách: người của khách cũ không còn đúng
+
+
+def _gan_noi_giao(db: Session, order, body: DonThuongMaiIn, *, doi_nguoi_nhan: bool) -> None:
+    """Địa chỉ gõ ở trang đơn, người nhận và điện thoại theo "Người nhận" đã chọn: phiếu giao đọc ở đơn.
+    Không đổi Người nhận thì giữ tên và số đơn đang có (chỉ điền khi còn trống)."""
+    from ..repositories.customer_repo import CustomerRepository
+
+    if "dia_chi_giao" in body.model_fields_set:
+        order.delivery_address = (body.dia_chi_giao or "").strip() or None
+    lh = (None if order.contact_id is None
+          else CustomerRepository(db).lien_he_cua(order.customer_id, order.contact_id))
+    if doi_nguoi_nhan or (lh is not None and not order.delivery_contact_name):
+        order.delivery_contact_name = lh.name if lh else None
+        order.delivery_contact_phone = lh.phone if lh else None
+
+
+def _thieu_dia_chi(body: DonThuongMaiIn, order, pt: dict | None) -> bool:
+    """Cách giao đưa hàng tới nơi mà chưa có địa chỉ: chặn TRƯỚC khi tạo và chốt đơn."""
+    from ..services.giao_hang_hp.phuong_thuc import PT_KHONG_GIAO
+
+    if pt is None or pt["loai"] == PT_KHONG_GIAO:
+        return False
+    cu = order.delivery_address if order is not None and order.customer_id == body.customer_id else None
+    moi = body.dia_chi_giao if "dia_chi_giao" in body.model_fields_set else cu
+    return not (moi or "").strip()
 
 
 def _gan_bao_gia(db: Session, qsvc: QuotationService, quote, order, user: User) -> None:
@@ -214,6 +264,7 @@ def sua_don(
 
     order = _don_cua(svc, authz, user, order_id)
     _kiem_lien_he_truoc(db, body, order)
+    khach_cu = order.customer_id
     tm = DonThuongMaiService(db, svc.repo, svc.audit)
     try:
         tm.sua_don(order=order, actor=user, customer_id=body.customer_id,
@@ -223,7 +274,7 @@ def sua_don(
     except (DonThuongMaiError, DonThuongMaiNotFound) as e:
         db.rollback()
         raise _loi(e) from None
-    _gan_lien_he(db, order, body, None)
+    _gan_lien_he(db, order, body, None, khach_cu)
     db.commit()
     _order_changed(order.order_no)
     return svc._detail(svc.repo.get_with_lines(order_id))
@@ -263,6 +314,9 @@ class LuotXuatOut(BaseModel):
     trang_thai: str
     stock_request_id: int | None = None
     stock_request_ma: str | None = None
+    # Lần xuất sinh từ Phiếu giao hàng: số phiếu, để ngăn đơn mở đúng phiếu.
+    phieu_giao_hang_id: int | None = None
+    phieu_giao_hang_ma: str | None = None
     nguoi_lap: str | None = None
     created_at: str
     xuat_luc: str | None = None
@@ -295,6 +349,7 @@ def _ghi_so_duoc(db: Session, authz: AuthorizationService, user: User, kho_id: i
 
 def _luot_out(db: Session, luots, order, xem_gia: bool) -> list[LuotXuatOut]:
     from ..models.kho_hang import KhoHang
+    from ..models.phieu_giao_hang import PhieuGiaoHang
     from ..models.stock_request import StockRequest
 
     ten_dong = {ln.id: (ln.description, ln.don_vi_tinh) for ln in order.lines}
@@ -303,10 +358,12 @@ def _luot_out(db: Session, luots, order, xem_gia: bool) -> list[LuotXuatOut]:
         kho = db.get(KhoHang, l.kho_id)
         req = db.get(StockRequest, l.stock_request_id) if l.stock_request_id else None
         nguoi = db.get(User, l.nguoi_lap_id) if l.nguoi_lap_id else None
+        phieu = db.get(PhieuGiaoHang, l.phieu_giao_hang_id) if l.phieu_giao_hang_id else None
         ra.append(LuotXuatOut(
             id=l.id, ma=l.ma, kho_id=l.kho_id, kho_ten=(kho.ten if kho else None),
             trang_thai=l.trang_thai, stock_request_id=l.stock_request_id,
             stock_request_ma=(req.ma if req else None),
+            phieu_giao_hang_id=(phieu.id if phieu else None), phieu_giao_hang_ma=(phieu.ma if phieu else None),
             nguoi_lap=(nguoi.name or nguoi.username) if nguoi else None,
             created_at=l.created_at.isoformat(), xuat_luc=(l.xuat_luc.isoformat() if l.xuat_luc else None),
             ghi_chu=l.ghi_chu,
@@ -335,6 +392,27 @@ def _state(db: Session, authz: AuthorizationService, user: User, order) -> XuatH
         kho=sorted([KhoXuatOut(id=k.id, ma=k.ma, ten=k.ten, ghi_so_duoc=_ghi_so_duoc(db, authz, user, k.id))
                     for k in khos], key=lambda k: (k.id not in duoc, k.ten)),
     )
+
+
+class NoiGiaoOut(BaseModel):
+    dia_chi: str | None = None
+
+
+@router.get("/noi-giao", response_model=NoiGiaoOut)
+def noi_giao(
+    customer_id: int, qsvc: QSvc, authz: Authz,
+    khach: Annotated[CustomerService, Depends(get_customer_service)],
+    user: Annotated[User, Depends(require_permission("khach_hang", "read"))],
+) -> NoiGiaoOut:
+    """Địa chỉ giao mặc định của khách, điền sẵn ở trang đơn — cùng luật với báo giá. Phạm vi xem khách
+    như ô tìm khách: ngoài phạm vi thì như không có."""
+    if not authz.can(user, MODULE, "create"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn chưa có quyền tạo đơn thương mại.")
+    try:
+        khach.get_customer(customer_id=customer_id, scope=authz.scope_for(user, "khach_hang") or "own", actor=user)
+    except (CustomerNotFound, CustomerForbidden):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy khách hàng.") from None
+    return NoiGiaoOut(dia_chi=qsvc._customer_defaults(customer_id)["delivery_address"])
 
 
 @router.get("/kho-xuat", response_model=list[KhoXuatOut])
@@ -502,6 +580,43 @@ def ban_nhanh_don_nhap(
     return _ban_nhanh(body, svc, db, authz, user, order=_don_cua(svc, authz, user, order_id))
 
 
+def _xuat_bang_phieu(db: Session, order, xuat: XuatNgayIn, user: User, phieu_kho, do_dang) -> None:
+    """Lập phiếu giao hàng cho đơn vừa chốt rồi (nếu chọn) ghi sổ kho ngay."""
+    from ..services.stock_voucher_service import StockVoucherError
+    from ..services.giao_hang_hp.phuong_thuc import bao_nguoi_giao_phieu
+    from ..services.phieu_giao_hang import PhieuGiaoHangError
+    from ..services.phieu_giao_hang.kho import bao_doi
+    from .kho_request import get_service as yeu_cau_service
+    from .phieu_giao_hang import get_service as giao_service
+
+    svc = giao_service(db)
+    try:
+        p, req = svc.tu_lap_thuong_mai(
+            order, kho_id=xuat.kho_id, actor=user,
+            phuong_thuc=xuat.phuong_thuc.model_dump() if xuat.phuong_thuc else None)
+        db.commit()
+    except PhieuGiaoHangError as e:
+        raise do_dang("xuất hàng", e) from None
+    if req is None:  # loại Phiếu giao hàng đang bật duyệt: duyệt xong mới có đề nghị để kho ghi sổ
+        bao_doi()
+        return
+    if not tat(GIAO_HANG_HP):
+        bao_nguoi_giao_phieu(db, p.id)
+    yc = yeu_cau_service(db)
+    loi = None
+    if xuat.ghi_so:
+        try:
+            LuotXuatService(db, request_service=yc, voucher_service=phieu_kho).ghi_so_ngay(req=req, actor=user)
+        except (DonThuongMaiError, StockVoucherError) as e:
+            db.rollback()
+            loi = str(e)
+    if loi or not xuat.ghi_so:
+        yc.thong_bao_yeu_cau_moi(db.get(type(req), req.id))
+    bao_doi()
+    if loi:
+        raise do_dang(f"ghi sổ kho (yêu cầu xuất {req.ma} đã gửi kho)", Exception(loi))
+
+
 def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: AuthorizationService, user: User,
                order=None, qsvc: QuotationService | None = None) -> OrderDetailOut:
     from ..models.customer import Customer
@@ -547,6 +662,8 @@ def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: Authoriz
                     pt_cot = pt_svc.kiem(db, body.xuat.phuong_thuc.model_dump() if body.xuat.phuong_thuc else None)
                 except pt_svc.PhuongThucLoi as e:
                     raise DonThuongMaiError(str(e)) from None
+                if _thieu_dia_chi(body, order, pt_cot):
+                    raise DonThuongMaiError("Gõ địa chỉ giao.")
             if body.xuat.ghi_so:
                 bn.kiem_ton(phieu.hang, phieu, body.xuat.kho_id, dong,
                             [ma_don_vi(db, d["don_vi_tinh"]) or "" for d in dong],
@@ -558,6 +675,7 @@ def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: Authoriz
     # 2) Tạo (hoặc lưu trọn đơn nháp có sẵn) + chốt.
     tm = DonThuongMaiService(db, svc.repo, svc.audit)
     co_san = order is not None
+    khach_cu = order.customer_id if co_san else None
     try:
         kw = dict(actor=user, customer_id=body.customer_id, lines=[ln.model_dump() for ln in body.lines],
                   deposit_pct=(None if body.thu else body.deposit_pct),
@@ -566,7 +684,7 @@ def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: Authoriz
     except (DonThuongMaiError, DonThuongMaiNotFound) as e:
         db.rollback()
         raise _loi(e) from None
-    _gan_lien_he(db, order, body, quote)
+    _gan_lien_he(db, order, body, quote, khach_cu)
     db.commit()
     _gan_bao_gia(db, qsvc, quote, order, user)
     scope = _scope(authz, user)
@@ -574,8 +692,10 @@ def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: Authoriz
     def _do_dang(buoc: str, e: Exception) -> HTTPException:
         db.rollback()
         _order_changed(order.order_no)
-        return HTTPException(status_code=status.HTTP_409_CONFLICT,
-                             detail=f"Đã {'lưu' if co_san else 'tạo'} đơn {order.order_no} nhưng chưa {buoc}: {e}")
+        # `loai` cho giao diện biết đơn đã nằm trong DB (gửi lại là thêm đơn) mà không phải đọc câu chữ.
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail={
+            "loai": "don_da_luu", "order_id": order.id, "ma_don": order.order_no,
+            "message": f"Đã {'lưu' if co_san else 'tạo'} đơn {order.order_no} nhưng chưa {buoc}: {e}"})
 
     try:
         svc.confirm(order_id=order.id, actor=user, scope=scope)
@@ -584,8 +704,10 @@ def _ban_nhanh(body: BanNhanhIn, svc: OrderService, db: Session, authz: Authoriz
     bao_hang_cho(db, svc.accounting_repo, actor_id=user.id, order_id=order.id,
                  order_code=order.order_no, coc_moi=body.thu is None)
 
-    # 3) Xuất hết hàng.
-    if body.xuat is not None:
+    # 3) Xuất hết hàng. Bản cài có Phiếu giao hàng thì đơn tự có phiếu đã xác nhận.
+    if body.xuat is not None and not module_bi_tat("phieu_giao_hang"):
+        _xuat_bang_phieu(db, svc.repo.get_with_lines(order.id), body.xuat, user, phieu, _do_dang)
+    elif body.xuat is not None:
         yc = yeu_cau_service(db)
         lx = LuotXuatService(db, request_service=yc, voucher_service=phieu)
         o = svc.repo.get_with_lines(order.id)
@@ -648,6 +770,9 @@ def xuat_hang(
     from .kho_voucher import get_service as phieu_service
 
     order = _don_cua(svc, authz, user, order_id)
+    if not tat(GIAO_HANG_HP) and not module_bi_tat("phieu_giao_hang"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Đơn này xuất bằng Phiếu giao hàng. Lập phiếu từ đơn rồi xác nhận.")
     if body.ghi_so and not _ghi_so_duoc(db, authz, user, body.kho_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Bạn chưa có quyền ghi sổ kho này — bỏ chọn ghi sổ để gửi yêu cầu cho kho.")
@@ -669,6 +794,8 @@ def xuat_hang(
         if pt_cot is not None:
             pt_row = pt_svc.ghi(db, order_id=order.id, actor=user, cot=pt_cot,
                                 luot_xuat_tm_id=luot.id, ma_lan_xuat=luot.ma)
+        ghi_thao_tac(db, user, "xuat_hang_thuong_mai", f"order:{order.id}",
+                     f"Đơn {order.order_no}. Lần xuất {luot.ma} gửi kho yêu cầu {req.ma}")
         db.commit()
     except (DonThuongMaiError, DonThuongMaiNotFound) as e:
         db.rollback()
@@ -722,6 +849,9 @@ class KhungDonOut(BaseModel):
     customer_id: int | None
     customer_name: str | None = None
     contact_id: int | None = None
+    # Người màn báo giá đang hiện; khách chưa có danh bạ thì chỉ có tên và số, không có `contact_id`.
+    contact_name: str | None = None
+    contact_phone: str | None = None
     lines: list[DongThuongMaiIn]
 
 

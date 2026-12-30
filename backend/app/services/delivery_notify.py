@@ -22,6 +22,7 @@ from ..models.stock_request import StockRequest
 from ..doi_tuong_nhan import MAN_BAN_HANG, MAN_GIAO_HANG, hop
 from ..realtime import hub
 from ..phan_he import GIAO_HANG, tat
+from . import tin_dich_danh
 
 
 def bao_tai_xe_kho_lap_phieu(db, request_id: int | None, ma_phieu: str | None = None) -> None:
@@ -51,6 +52,8 @@ def bao_tai_xe_kho_lap_phieu(db, request_id: int | None, ma_phieu: str | None = 
             "ma_phieu": ma_phieu,
             "message": "Kho đã chuẩn bị xong hàng — bạn tới lấy được rồi.",
         })
+        tin_dich_danh.giao_hang(db, int(uid), "Kho đã chuẩn bị xong hàng — bạn tới lấy được rồi.",
+                                link_loai="giao_hang", link_id=trip.id)
     except Exception:
         return
 
@@ -63,6 +66,7 @@ def kho_huy_hang_giao(db, request_id: int | None, *, actor) -> None:
         if not request_id:
             return
         req = db.get(StockRequest, int(request_id))
+        # Đề nghị của phiếu giao hàng không có `delivery_trip_id`: phiếu đã đổi cùng giao dịch với kho.
         if req is None or not getattr(req, "delivery_trip_id", None):
             return
         from ..repositories.delivery_repo import DeliveryRepository

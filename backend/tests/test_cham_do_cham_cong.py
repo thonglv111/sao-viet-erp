@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from app.models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
 
+from .duyet.luong_nhan_su import dung_luong_nhan_su
 from .thong_bao_helpers import admin, da_xem, dang_nhap, tao_ho_so, tao_nguoi, tom_tat
 
 
@@ -14,6 +15,7 @@ def test_di_muon_moi_theo_phong_va_quyet_dinh(client):
     tao_nguoi("duyet_a", {"cham_cong": dict(can_read=True, can_approve_late_early=True,
                                             scope=SCOPE_DEPARTMENT)}, phong="Phòng A chấm")
     tao_nguoi("chi_xem", {"cham_cong": dict(can_read=True, scope=SCOPE_ALL)}, phong="Phòng A chấm")
+    dung_luong_nhan_su()  # người duyệt phải giữ việc trong luồng mới được báo
     hn = dang_nhap(client, "nv_dm")
     d = date.today() + timedelta(days=7)
     ngay = d - timedelta(days=d.weekday())

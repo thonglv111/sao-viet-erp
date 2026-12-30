@@ -273,3 +273,15 @@ describe("ReceiptsDrawer — kiểu 3", () => {
     expect(within(ls).getAllByText("Thu nhầm nên lập lại").length).toBeGreaterThan(0);
   });
 });
+
+describe("ReceiptsDrawer — số hàng tỷ", () => {
+  it("cột tiền của bảng Áp vào hoá đơn nới theo số", async () => {
+    goi.salesInvoices.mockReset().mockResolvedValue({ items: [{ ...HD, amount_vnd: 5_899_500_000 }] });
+    ve(PHIEU_HD);
+    // Tab đang mở được nhớ từ test trước: tự bấm về Chi tiết.
+    await userEvent.click(await screen.findByRole("tab", { name: "Chi tiết" }));
+    const o = await screen.findByText("5.899.500.000");
+    const cot = o.closest("table")!.querySelectorAll("col")[(o.closest("td") as HTMLTableCellElement).cellIndex];
+    expect(parseInt((cot as HTMLElement).style.width, 10)).toBeGreaterThanOrEqual(118);
+  });
+});

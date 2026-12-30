@@ -244,6 +244,9 @@ class LuotChuaGhiOut(BaseModel):
     gia_tri: int
     gia_tri_con: int
     dong: list[DongGoiYOut]
+    phieu_giao_hang_id: int | None = None
+    phieu_giao_hang_ma: str | None = None
+    cua_phieu: bool = False
 
 
 class HangChoKhachOut(BaseModel):

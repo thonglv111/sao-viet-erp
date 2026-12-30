@@ -23,7 +23,8 @@ import {
 } from "../../../../api/client";
 import { Button } from "../../../../components/Button";
 import { DiscardChangesDialog } from "../../../../components/DiscardChangesDialog";
-import { useTat } from "../../../../auth/permissions";
+import { useCan, useTat } from "../../../../auth/permissions";
+import { napPhongBan } from "./napPhongBan";
 import { MucKhoanKmEditor } from "./components/MucKhoanKmEditor";
 import { CoCheTab } from "./tabs/CoCheTab";
 import { DanhMucTab } from "./tabs/DanhMucTab";
@@ -67,6 +68,9 @@ export function CauHinhLuongTab({
 }) {
   const [sub, setSub] = useState<SubTab>("cochE");
   // Bản cài tắt giao hàng: không có xe nên không có mức khoán km (máy chủ chặn luôn endpoint).
+  const can = useCan();
+  const docPhongBan = can("phong_ban", "read");
+  const docNhanSu = can("nhan_su", "read");
   const tatGiao = useTat()("giao_hang");
   const tabHien = SUB_TABS.filter((t) => !(tatGiao && t.key === "khoankm"));
   const [loading, setLoading] = useState(true);
@@ -97,17 +101,7 @@ export function CauHinhLuongTab({
   const loadAll = useCallback(() => {
     setLoading(true);
     setErr(null);
-    // Dải chip cần cây phòng ban + số NV; người chỉ có quyền `luong` mà không có
-    // `phong_ban:read` thì lùi về danh mục phẳng của Nhân sự.
-    const deptsP: Promise<Department[]> = api.rbac
-      .departments(token)
-      .catch(async () =>
-        (await api.employees.meta(token)).departments.map(
-          (d) => ({ id: d.id, name: d.name, code: "" }) as Department,
-        ),
-      )
-      // Không có cả 2 quyền → vẫn mở được màn (khối toàn công ty), chỉ mất dải chip.
-      .catch(() => []);
+    const deptsP = napPhongBan(token, { phongBan: docPhongBan, nhanSu: docNhanSu });
     Promise.all([
       deptsP,
       api.luong.getParams(token),
@@ -132,7 +126,7 @@ export function CauHinhLuongTab({
         setErr(errText(e));
         setLoading(false);
       });
-  }, [token]);
+  }, [token, docPhongBan, docNhanSu]);
   useEffect(() => {
     loadAll();
   }, [loadAll]);

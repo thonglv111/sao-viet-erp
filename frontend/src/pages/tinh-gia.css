@@ -1209,6 +1209,23 @@ select.tg-input {
   background: color-mix(in srgb, var(--heat, #b4541f) 12%, transparent);
   vertical-align: middle;
 }
+/* Chip lý do thiếu trên dòng sản phẩm: đứng dưới tên, chữ dài thì xuống dòng trong bề rộng cột Tên
+   để không đẩy các cột tiền. */
+.tg-thieu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 240px;
+  margin-top: 4px;
+}
+.tg-thieu .tg-warn-chip {
+  margin-left: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  font-weight: var(--fw-regular, 400);
+  line-height: 1.5;
+  white-space: normal;
+}
 .tg-revert {
   display: inline-flex;
   align-items: center;

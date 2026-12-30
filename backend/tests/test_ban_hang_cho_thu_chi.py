@@ -7,6 +7,8 @@ Huỷ hoá đơn khách đã trả: phiếu thu giữ nguyên, tiền về quỹ
 from __future__ import annotations
 from tests.helpers_hoa_don_ban import ghi_theo_payload_cu
 
+import pytest
+
 from app.db import SessionLocal
 from app.models.order import STATUS_CANCELLED, Order
 from tests.test_bao_cao_cong_no import _ngay
@@ -44,7 +46,7 @@ def _thu_hd(client, h, hd_id: int, tien: int) -> dict:
 
 
 def _huy_hd(client, h, hd_id: int):
-    return client.post(f"/api/accounting/sales-invoices/{hd_id}/cancel",
+    return client.post(f"/api/hoa-don-ban/{hd_id}/huy",
                        json={"reason": "Sai thông tin"}, headers=h)
 
 
@@ -320,3 +322,53 @@ def test_doi_chieu_phieu_thu_tinh_ca_tien_tra_lai_ngoai_don(client):
     ct = client.get(f"/api/accounting/payment-receipts/{pt['id']}", headers=h).json()
     assert (ct["truoc_do"], ct["con_no_sau"]) == (1_000_000, 200_000)
     assert _dong_hd(client, h, hd["id"])["con_no"] == 200_000
+
+
+# --- cọc đã nằm trong nợ hoá đơn thì không đòi lần nữa (thu vượt giá trị đơn) ----------------------
+
+
+@pytest.mark.parametrize("ten,ghi,coc_da,con_coc", [
+    ("CV1", 1_000_000, 0, None),        # hoá đơn trọn đơn: cọc rời hàng
+    ("CV2", 800_000, 0, 200_000),       # hoá đơn một phần: cọc chỉ còn phần chưa vào hoá đơn
+    ("CV3", 1_000_000, 100_000, None),  # đã thu một phần cọc rồi mới ghi trọn đơn
+    ("CV4", 850_000, 100_000, 150_000), # đơn còn 1.000.000 − 100.000 đã thu − 750.000 nợ
+    ("CV5", 500_000, 0, 300_000),       # còn chỗ rộng: đòi đủ cọc như cũ
+])
+def test_coc_con_doi_khong_vuot_phan_don_chua_thanh_no(client, ten, ghi, coc_da, con_coc):
+    h = _headers(client)
+    don, _ = _sales_order(total=1_000_000, suffix=ten)
+    _sua_don(don, deposit_pct=30)
+    if coc_da:
+        _add_deposit(don, coc_da)
+    _ghi_hd(client, h, don, f"HD-{ten}", ghi)
+
+    d = _dong_coc(client, h, don)
+    assert (d["con_thieu"] if d else None) == con_coc
+
+
+def test_hoa_don_da_thu_het_thi_coc_cung_roi_hang(client):
+    h = _headers(client)
+    don, _ = _sales_order(total=1_000_000, suffix="CV6")
+    _sua_don(don, deposit_pct=30)
+    hd = _ghi_hd(client, h, don, "HD-CV6", 1_000_000)
+    _thu_hd(client, h, hd["id"], 1_000_000)
+    assert _dong_coc(client, h, don) is None and _dong_hd(client, h, hd["id"]) is None
+
+
+def _thu_gop(client, h, dong: list[dict]):
+    return client.post("/api/accounting/payment-receipts/gop", json={
+        "payer_name": "Khách", "receipt_method": "cash", "receipt_date": _ngay(0), "lines": dong,
+    }, headers=h)
+
+
+def test_phieu_thu_gop_mot_don_khong_thu_qua_phan_con_phai_thu(client):
+    h = _headers(client)
+    don, _ = _sales_order(total=1_000_000, suffix="CV7")
+    _sua_don(don, deposit_pct=30)
+    hd = _ghi_hd(client, h, don, "HD-CV7", 800_000)
+
+    r = _thu_gop(client, h, [{"order_id": don, "amount": 300_000}, {"sales_invoice_id": hd["id"], "amount": 800_000}])
+    assert r.status_code == 422 and "DH-HD-CV7 chỉ còn thu được 1.000.000 đ" in r.json()["detail"], r.text
+
+    r = _thu_gop(client, h, [{"order_id": don, "amount": 200_000}, {"sales_invoice_id": hd["id"], "amount": 800_000}])
+    assert r.status_code == 201, r.text

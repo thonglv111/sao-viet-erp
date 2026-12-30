@@ -1,10 +1,10 @@
-"""Kiểm mọi liên kết sang PDF khác trong cuốn Việc của tổ và KCS trỏ tới một đích có thật."""
+"""Kiểm mọi liên kết sang PDF khác trong cuốn Việc của tổ trỏ tới một đích có thật."""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "pylib"))
 from pypdf import PdfReader
 
 goc = sys.argv[1]  # thư mục docs
-nguon = os.path.join(goc, "huong-dan-viec-cua-to", "huong-dan-viec-cua-to-va-kcs.pdf")
+nguon = os.path.join(goc, "huong-dan-viec-cua-to", "huong-dan-viec-cua-to.pdf")
 r = PdfReader(nguon)
 lk = []
 for trang in r.pages:

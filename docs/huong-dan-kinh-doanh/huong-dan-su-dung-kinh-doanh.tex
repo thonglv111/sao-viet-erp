@@ -34,7 +34,7 @@
 \titleformat{\subsection}{\tieude\large}{\thesubsection}{0.6em}{}
 \titlespacing*{\subsection}{0pt}{1.1em}{0.3em}
 \renewcommand{\cftsecpresnum}{Chương }
-\setlength{\cftsecnumwidth}{5.2em}
+\setlength{\cftsecnumwidth}{5.9em}
 \renewcommand{\cftsecfont}{\tieude}
 \renewcommand{\cftsecpagefont}{\tieude}
 \setlength{\cftbeforesecskip}{0.5em}
@@ -78,12 +78,12 @@
 \thispagestyle{empty}
 {\tieude\small\color{xamchu} ERP Sao Việt Nhật}\par\vspace{3pt}
 {\tieude\fontsize{22}{26}\selectfont Hướng dẫn sử dụng phòng Kinh doanh}\par\vspace{4pt}
-{\small Tính giá, báo giá, đơn hàng bán, theo dõi sản xuất, xuất hàng, tiền và hoa hồng}\par\vspace{2pt}
-{\small\color{xamchu} Cập nhật 04/11/2026}\par\vspace{6pt}
+{\small Tính giá, báo giá, đơn hàng bán, theo dõi sản xuất, giao hàng, tiền và hoa hồng}\par\vspace{2pt}
+{\small\color{xamchu} Cập nhật 28/12/2026}\par\vspace{6pt}
 \noindent{\color{black!25}\rule{\linewidth}{0.4pt}}\par\vspace{4pt}
 
 Tài liệu cho Trợ lý kinh doanh và Sale, dùng hằng ngày. Đi theo đúng đường một đơn hàng: khách hỏi giá, lập phiếu
-tính giá, làm báo giá, khách chốt, lên đơn, theo dõi sản xuất, xuất hàng, rồi tiền về và hoa hồng.
+tính giá, làm báo giá, khách chốt, lên đơn, theo dõi sản xuất, giao hàng, rồi tiền về và hoa hồng.
 
 Phần khai báo trước khi dùng (quyền từng màn, danh mục giấy, máy, công đoạn, khách hàng, chính sách tài chính của
 khách) nằm ở tài liệu \tl{Hướng dẫn cấu hình hệ thống}, chương \kbn{danh-muc}{Danh mục dùng chung} và chương
@@ -112,13 +112,13 @@ giấy, máy, công đoạn mới. Trợ lý và sale không cần tự khai, nh
 người khi giá ra lạ. Thứ tự khai theo mũi tên, mỗi bước xem ở \tl{Hướng dẫn cấu hình hệ thống}:
 
 \begin{enumerate}
-\item \kbn{danh-muc-don-vi}{Đơn vị \& quy đổi}: tờ, kg, con, cái và cách đổi qua lại. Máy, giấy, vật tư đều cần
-đơn vị.
+\item \kbn{danh-muc-don-vi}{Đơn vị \& quy đổi}: tờ, kg, con, cái và cách đổi qua lại. Giấy, vật tư, công đoạn đều
+cần đơn vị.
 \item \kbn{danh-muc-giay}{Giấy}: định lượng, giá một kg (sóng là giá một mét vuông), công thức tính tiền giấy.
-\item \kbn{danh-muc-may}{Thiết bị \& Máy móc}: khổ, tốc độ, phần chừa nhíp. Phiếu tính giá lấy khổ tờ in từ đây.
+\item \kbn{danh-muc-may}{Thiết bị \& Máy móc}: máy và tổ đứng máy. Phiếu tính giá chọn máy in từ đây.
 \item \kbn{danh-muc-vat-tu}{Vật tư khác}: mực, kẽm, keo, màng, mỗi thứ có công thức tính tiền và công thức định
 mức.
-\item \kbn{danh-muc-cong-doan}{Công đoạn}: nối máy và vật tư thành từng bước In, cán, bế, dán; có công thức tính
+\item \kbn{danh-muc-cong-doan}{Công đoạn}: nối tổ và máy thành từng bước In, cán, bế, dán; có công thức tính
 giá và bảng bù hao. Phiếu tính giá ghép các công đoạn thành chuỗi bắt đầu từ In.
 \item \kbn{kinh-doanh-khach}{Khách hàng}: sale tự khai khách của mình, kèm
 \kbn{kinh-doanh-tai-chinh}{chính sách tài chính} (hạn mức nợ, rào giá).
@@ -127,11 +127,6 @@ giá và bảng bù hao. Phiếu tính giá ghép các công đoạn thành chu�
 Hai danh mục không cần khai trước. \kbn{danh-muc-khuon}{Khuôn \& phim}: phiếu tính giá cho chọn khuôn có sẵn của khách và
 gõ phí khuôn làm mới, Kế hoạch sản xuất lấy lại danh sách đó khi lên lệnh. \kbn{danh-muc-thanh-pham}{Thành phẩm}: phần mềm tự tạo khi chốt đơn
 hàng bán.
-
-Một việc không cần cho tính giá nhưng phải xong trước khi đơn đầu tiên xuống xưởng: có người giữ quyền
-\oo{Thao tác} ở màn KCS, xem \kb{danh-muc-kcs-quyen}{Ai được kiểm KCS}. Thành phẩm chỉ vào kho khi KCS kiểm xong và
-gửi sang. Chưa ai có quyền này thì đơn đứng mãi ở dòng \q{Chờ KCS gửi thành phẩm sang kho} và không xuất hàng
-được. \kbn{danh-muc-kcs}{Tiêu chí KCS} thì không bắt buộc, thiếu tiêu chí KCS vẫn kiểm được.
 
 Khai xong thì lập thử một phiếu mẫu và so với giá tính tay, theo \kb{kinh-doanh-kiem}{Kiểm bằng một phiếu tính giá
 mẫu}.
@@ -142,7 +137,7 @@ mẫu}.
 Khách hỏi giá thì sale ghi yêu cầu vào hồ sơ khách. Trợ lý lập phiếu tính giá, rồi làm báo giá. Sale gửi báo giá
 cho khách, ghi đồng ý hay từ chối, lên đơn và chốt đơn (trợ lý cũng lập đơn hộ được). Đơn cần cọc thì chờ Kế toán
 thu đủ cọc mới sang sản xuất, đơn không cần cọc thì sang thẳng. Trong lúc sản xuất, trợ lý theo dõi tiến độ để
-trả lời khách. Hàng vào kho thì sale bấm Xuất hàng ở đơn, thủ kho lập phiếu xuất và ghi sổ. Kho xuất xong, Kế toán
+trả lời khách. Hàng vào kho thì trợ lý lập phiếu giao hàng, thủ kho lập phiếu xuất và ghi sổ. Kho xuất xong, Kế toán
 ghi chứng từ bán (hóa đơn) và thu tiền, tiền về thì tính hoa hồng cho sale phụ trách khách.
 
 Trên phần mềm, cùng luồng này nằm ở \duong{Kinh doanh > Quy trình kinh doanh}. Mỗi ô có số thứ tự, cột là phòng
@@ -150,22 +145,23 @@ làm bước đó, bấm vào một ô để mở đúng màn của bước.
 
 \rong[0.8\linewidth]{kd-01-quy-trinh.png}
 
-Phòng Kinh doanh làm sáu bước ở cột đầu: 1 ghi nhận khách, 2 lập phiếu tính giá, 3 làm báo giá, 4 gửi khách và ghi
-kết quả, 5 lên đơn và chốt đơn, 13 xuất hàng. Các bước còn lại do phòng khác làm, phòng Kinh doanh chỉ theo
-dõi để trả lời khách:
+Phòng Kinh doanh làm năm bước ở cột đầu: 1 ghi nhận khách, 2 lập phiếu tính giá, 3 làm báo giá, 4 gửi khách và ghi
+kết quả, 5 lên đơn và chốt đơn. Sau khi chốt, phòng Kinh doanh còn đúng một bước: hàng vào kho thì trợ lý lập phiếu
+giao hàng (13). Các bước khác do phòng khác làm, phòng Kinh doanh chỉ xem để trả lời khách:
 
 \begin{itemize}
 \item Kế toán thu cọc (bước 6), ghi hóa đơn bán (15), thu tiền (16).
-\item Kế hoạch sản xuất lên lệnh, lo vật tư, xếp lịch máy (7 đến 9). Tổ sản xuất chạy công đoạn, KCS kiểm hàng,
-kho nhận thành phẩm (10 đến 12).
-\item Kho soạn hàng, lập phiếu xuất và ghi sổ (14).
+\item Kế hoạch sản xuất lên lệnh, lo vật tư, xếp lịch máy (7 đến 9). Tổ sản xuất chạy công đoạn, gửi thành phẩm
+vào kho, kho nhận (10 đến 12).
+\item Kho soạn hàng theo đề nghị của phiếu giao, lập phiếu xuất và ghi sổ (14).
 \end{itemize}
 
 \Needspace*{10\baselineskip}
 \subsection{Trợ lý và Sale khác nhau ở đâu}\label{vai}
 
 Trợ lý kinh doanh lập phiếu tính giá, báo giá, đơn hộ cho mọi sale và thấy khách của tất cả sale. Trợ lý thấy từng
-dòng giá vốn và công thức trên phiếu.
+dòng giá vốn và công thức trên phiếu. Đơn đã chốt thì trợ lý cũng chỉ xem như sale. Thêm đúng một việc là lập
+phiếu giao hàng (chương \ref{giao}), nhờ ô quyền ở dòng \oo{Phiếu giao hàng} mà sale chỉ được xem.
 
 Sale làm với khách mình phụ trách: thêm khách, xem báo giá, gửi khách, ghi kết quả, lên đơn, theo dõi đơn. Sale
 không thấy chi tiết giá vốn và công thức, trên phiếu tính giá chỉ thấy giá vốn tổng.
@@ -177,7 +173,7 @@ Người phụ trách cũng là người hưởng hoa hồng khi tiền về (ch
 Khách chưa gán người phụ trách thì cột \oo{Phụ trách} của đơn để trống, và lọc theo tên nhân viên không ra đơn đó.
 Hoa hồng của đơn khi ấy vẫn tính cho người lập báo giá, nên gán người phụ trách cho khách trước khi lập báo giá.
 
-Quyền cụ thể từng vai do quản trị phần mềm cài, xem \kb{kinh-doanh-quyen}{Quyền của sáu màn}. Bảng và nút nào bạn không thấy trong tài liệu này là do vai của bạn chưa được bật.
+Quyền cụ thể từng vai do quản trị phần mềm cài, xem \kb{kinh-doanh-quyen}{Quyền của các màn Kinh doanh}. Bảng và nút nào bạn không thấy trong tài liệu này là do vai của bạn chưa được bật.
 
 % ============================================================
 \Needspace*{16\baselineskip}
@@ -200,7 +196,7 @@ hỏi lại giá hàng đã làm thì xem ở đây trước.
 
 Các tab còn lại: \oo{Chăm sóc} để hẹn gọi, gặp khách, \oo{Liên hệ} là người liên hệ của
 khách, \oo{Giao hàng} là các địa chỉ nhận hàng. Cuối tab \oo{Tổng quan} có thẻ \oo{Chính sách tài chính}: hạn mức
-công nợ và rào giá. Rào giá quyết định báo giá nào phải trình duyệt (mục \ref{dac-thu}). Cách đặt hai số này ở
+công nợ và rào giá. Rào giá quyết định báo giá nào là báo giá đặc thù (mục \ref{dac-thu}). Cách đặt hai số này ở
 \kb{kinh-doanh-tai-chinh}{Chính sách tài chính của khách}.
 
 % ============================================================
@@ -211,8 +207,8 @@ công nợ và rào giá. Rào giá quyết định báo giá nào phải trình
 Phiếu tính giá ra giá vốn của từng sản phẩm từ quy cách, giấy, máy in và chuỗi công đoạn. Đây là việc của Trợ lý
 kinh doanh. Một phiếu có thể nhiều sản phẩm, và một phiếu chỉ ra được một báo giá.
 
-Thứ tự làm: chọn khách, thêm sản phẩm, điền sáu khối của form, bấm \oo{Xong}, bấm \oo{Tính giá \& lưu}, đọc giá
-vốn, rồi bấm \oo{Báo giá →}.
+Thứ tự làm: chọn khách, thêm sản phẩm, điền sáu khối của form, bấm \oo{Xong} (phần mềm tự tính và lưu phiếu),
+đọc giá vốn, rồi bấm \oo{Báo giá →}.
 \end{boicanh}
 
 Phiếu tính giá không có ô đơn giá nào để gõ tay. Mọi con số đều lấy từ danh mục: giá giấy, máy in, công thức tính
@@ -236,7 +232,8 @@ nhận lấy theo khách, bấm vào để đổi. Khách chưa có thì tạo t
 từng đặt thì gõ tên rồi chọn trong gợi ý. Phần mềm hỏi \oo{Nạp cấu hình tái bản?}, đồng ý thì cả quy cách, giấy,
 máy, công đoạn của lần trước được điền sẵn, chỉ cần sửa số lượng.
 
-\so{3} \oo{Tính giá \& lưu}: tính lại và lưu phiếu.
+\so{3} \oo{Tính giá \& lưu}: tính lại và lưu phiếu. Phiếu đã lưu thì nút ghi \oo{Tính giá}. Đóng form sản phẩm
+có sửa đổi cũng tự tính và lưu như vậy.
 
 \so{4} \oo{Báo giá →}: lập báo giá từ phiếu này (chương \ref{bao-gia}).
 
@@ -300,7 +297,10 @@ giá (mục \ref{tinh-gia-gop}).
 \subsection{Khối 2: giấy nguyên}\label{tinh-gia-giay}
 
 Khối 2 là phần dưới khối 1 ở ảnh trên. Chọn \oo{Giấy} và, nếu là hàng sóng, chọn thêm \oo{Sóng}. Một sản phẩm có tối đa một Giấy và
-một Sóng. Gõ \oo{Dài nguyên} và \oo{Rộng nguyên} là khổ tờ giấy mua về, ví dụ 1090 × 790 mm.
+một Sóng. Gõ \oo{Dài nguyên} và \oo{Rộng nguyên} là khổ tờ giấy mua về, ví dụ 1090 × 790 mm. Chọn giấy xong
+nên gõ đủ hai ô này. Tiền giấy tính theo khổ nguyên (thường là giấy bán theo kg) mà bỏ trống hai ô thì ra 0 đ.
+Sản phẩm còn thiếu gì thì bảng \oo{Sản phẩm trong phiếu} có nhãn ghi lý do ngay dưới tên, như
+\q{Chưa chọn giấy}, \q{Chưa nhập Dài nguyên, Rộng nguyên} hay \q{Giấy chưa khai đơn giá}.
 
 Đơn giá hiện ngay dưới ô chọn giấy, ví dụ \q{26.000 đ / kg}. Số này lấy từ danh mục, không sửa trên phiếu. Giá giấy
 đổi thì báo người khai danh mục sửa ở \kb{danh-muc-giay}{Giấy}. Ở đó cũng có định lượng và công thức tính tiền giấy
@@ -312,8 +312,8 @@ Giấy không có trong danh sách nghĩa là chưa khai trong danh mục Giấy
 \subsection{Khối 3: kỹ thuật in và màu in}\label{tinh-gia-in}
 
 \canh{0.6}{kd-13-sp-2.png}{%
-\so{1} \oo{Máy in}. Chọn máy thì phần mềm điền \oo{Khổ tờ in dài}, \oo{Khổ tờ in rộng} và chừa sẵn phần nhíp
-giấy, đuôi, lề hông theo thông số máy. Khổ tờ in sửa được, ví dụ khi cắt một tờ nguyên ra hai tờ in. Máy khai ở
+\so{1} \oo{Máy in}. Chọn máy dự kiến in. Chọn máy không tự điền khổ: \oo{Khổ tờ in dài}, \oo{Khổ tờ in rộng} gõ tay,
+ví dụ khi cắt một tờ nguyên ra hai tờ in thì gõ khổ sau cắt. Máy khai ở
 \kb{danh-muc-may}{Thiết bị \& Máy móc}.
 
 \so{2} \oo{Quy cách in} (giải thích dưới).
@@ -477,7 +477,7 @@ Kéo cột phải xuống cuối:
 
 \so{5} \oo{Giá vốn sản phẩm} 34.743.844 đ, chia 2.000 cuốn ra 17.372 đ/cuốn.}
 
-Xong thì bấm \oo{Xong}, về phiếu bấm \oo{Tính giá \& lưu}.
+Xong thì bấm \oo{Xong}: form đóng, phần mềm tự tính lại và lưu phiếu.
 
 \Needspace*{18\baselineskip}
 \subsection{Đọc kết quả trên phiếu}\label{tinh-gia-ket-qua}
@@ -511,7 +511,11 @@ nguyên) × 8.000 tờ × 18.515 đ/kg = 18.876.827 đ. Chia 2.000 cuốn ra 9.4
 
 Dùng cột Diễn giải để đối chiếu với cách tính tay và để trả lời khi sale hỏi vì sao giá ra như vậy. Sale không thấy
 bảng này, chỉ thấy giá vốn tổng. Ai thấy chi tiết giá vốn do quyền của vai quyết định, xem
-\kb{kinh-doanh-quyen}{Quyền của sáu màn}.
+\kb{kinh-doanh-quyen}{Quyền của các màn Kinh doanh}.
+
+Vai chỉ khai phiếu, không được xem giá vốn, thì trên phiếu không có cột \oo{Giá vốn}, \oo{Đơn giá}, khối tổng và nút
+\oo{Báo giá →}, còn nút \oo{Tính giá} ghi là \oo{Lưu}. Khai xong bấm \oo{Xong} hoặc \oo{Lưu} như thường, người lập báo giá mở
+phiếu ra là có giá.
 
 \Needspace*{18\baselineskip}
 \subsection{Sản phẩm nhiều phần: gộp một dòng khi báo giá}\label{tinh-gia-gop}
@@ -565,7 +569,7 @@ tính giá mẫu}.
 
 \begin{boicanh}
 Báo giá lập từ phiếu tính giá, không lập tay. Nút \oo{Báo giá mới} ở màn \duong{Kinh doanh > Báo giá in ấn} cũng
-đưa về màn Tính giá để chọn phiếu. Mọi báo giá đều phải trình duyệt. Báo giá đi qua các trạng thái: Nháp, Chờ
+đưa về màn Tính giá để chọn phiếu. Mọi báo giá đều phải gửi duyệt. Báo giá đi qua các trạng thái: Nháp, Chờ
 duyệt, Đã duyệt, Đã gửi khách, Khách đồng ý hoặc Từ chối, Đã lên đơn. Chỉ báo giá đã được duyệt mới có nút
 \oo{Xem bản in}.
 \end{boicanh}
@@ -592,10 +596,11 @@ làm tròn tới đồng, lợi nhuận tự tính lại như khi gõ thẳng gi
 \so{6} \oo{Kê}: phần chi lại cho người bên khách, cộng thêm vào giá bán. Cột cuối là \oo{Giá bán sau kê}, là giá
 in trên báo giá gửi khách.
 
-\so{7} \oo{Trình duyệt}: báo giá nháp chưa có nút \oo{Xem bản in} và chưa gửi khách được, phải trình duyệt trước
+\so{7} \oo{Gửi duyệt}: báo giá nháp chưa có nút \oo{Xem bản in} và chưa gửi khách được, phải gửi duyệt trước
 (mục \ref{dac-thu}).
 
-Dưới mỗi sản phẩm có \oo{Sửa diễn giải} (dòng mô tả in trên báo giá) và \oo{Thêm ảnh minh họa}.
+Dưới mỗi sản phẩm có \oo{Sửa diễn giải} để viết dòng mô tả in trên báo giá (chưa có chữ thì nút ghi
+\oo{Thêm diễn giải}) và \oo{Thêm ảnh minh họa}.
 
 \rong[0.85\linewidth]{kd-21-bg-duoi.png}
 
@@ -610,31 +615,43 @@ VAT.
 \so{4} \oo{VAT}: chọn 0\%, 5\%, 8\% hoặc 10\%.
 
 Phiếu tính giá sửa sau khi đã có báo giá thì báo giá hiện băng vàng. Báo giá còn nháp thì bấm \oo{Cập nhật theo
-phiếu}. Báo giá đã gửi khách thì bấm \oo{Tạo phiên bản mới theo phiếu}: bản khách đang cầm vẫn giữ trong
+phiếu}. Báo giá đã gửi khách thì bấm nút \oo{Tạo phiên bản mới theo phiếu}. Bản khách đang cầm vẫn giữ trong
 \oo{Lịch sử phiên bản}.
 
 \Needspace*{12\baselineskip}
-\subsection{Trình duyệt, in và gửi khách}\label{dac-thu}
+\subsection{Gửi duyệt, in và gửi khách}\label{dac-thu}
 
-Báo giá nháp chỉ đi tiếp được bằng nút \oo{Trình duyệt}. Chưa duyệt thì không có nút \oo{Xem bản in} và không gửi
+Báo giá nháp chỉ đi tiếp được bằng nút \oo{Gửi duyệt}. Chưa duyệt thì không có nút \oo{Xem bản in} và không gửi
 khách hay ghi khách chốt được.
 
 \begin{enumerate}
-\item Bấm \oo{Trình duyệt}. Báo giá sang \oo{Chờ duyệt} và người duyệt nhận thông báo. Số trên quả chuông ở góc trên bên phải
-nhảy ngay; người duyệt bấm chuông, bấm dòng \q{Trình duyệt báo giá} là mở đúng báo giá đó. Muốn tắt số cho cả danh sách thì bấm
-\oo{Đánh dấu đã xem hết} trong bảng chuông.
-\item Người có quyền duyệt (thường là giám đốc) mở báo giá. Khối duyệt nằm ngay đầu trang, dưới tên và trạng
-thái, phía trên bảng giá: có ô \oo{Lý do / ý kiến} và hai nút \oo{Duyệt}, \oo{Từ chối}. Lý do bắt buộc ở cả hai
-nút. Người không có quyền duyệt chỉ thấy một dòng \oo{Đang chờ duyệt}.
-\item Được duyệt thì báo giá sang \oo{Đã duyệt}, khối đầu trang còn một dòng ghi ai duyệt, lúc nào, ý kiến gì.
-Nút \oo{Xem bản in} hiện ra, bạn bấm \oo{Gửi khách}. Bị từ chối thì khối đầu trang ghi ai từ chối và lý do, bấm
-\oo{Tạo phiên bản mới} ngay trong khối, sửa giá rồi trình lại.
+\item Xem dải dưới đầu trang: nó cho biết gửi đi thì ai duyệt. Bấm \oo{Gửi duyệt}. Cạnh mã báo giá ghi đang chờ ai, ví dụ \oo{Chờ Lê Minh Quang duyệt}. Người duyệt nhận thông báo \q{Báo giá
+\ldots{} chờ bạn duyệt} ở quả chuông, việc này cũng nằm trong \oo{Hộp thư} và \oo{Công việc} của họ. Bấm dòng thông báo thì
+\oo{Hộp thư} mở đúng báo giá đó.
+\item Người duyệt (thường là giám đốc) mở báo giá. Cạnh mã báo giá ghi \oo{Chờ bạn duyệt}, góc trên bên phải có
+\oo{Từ chối} và \oo{Duyệt}. Từ chối thì luôn phải ghi lý do. Duyệt thì phải ghi ý kiến khi bước duyệt bật \oo{Bắt ghi
+ý kiến khi duyệt} (báo giá bật sẵn); quản trị tắt công tắc này thì bấm \oo{Duyệt} là duyệt ngay. Duyệt xong còn 5 giây
+để bấm \oo{Hoàn tác}. Người không duyệt thì thấy đang chờ ai, ví dụ \oo{Chờ Lê Minh Quang duyệt}.
+\item Được duyệt thì báo giá sang \oo{Đã duyệt}, nút \oo{Xem bản in} hiện ra, bạn bấm \oo{Gửi khách}. Bị từ chối thì
+báo giá bị khoá: đầu trang ghi ai từ chối và lý do. Bấm \oo{Tạo phiên bản mới}, sửa giá rồi bấm \oo{Gửi duyệt}.
 \end{enumerate}
 
-Báo giá là đặc thù khi rơi vào một trong ba trường hợp: từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, hoặc chiết
-khấu, lợi nhuận, kê nằm ngoài rào giá của khách. Báo giá đặc thù ngay từ lúc còn nháp đã hiện khối ở đầu trang
-ghi rõ phải trình duyệt trước khi gửi khách, kèm các lý do, lợi nhuận và tổng tiền; khối này chỉ để đọc, nút
-\oo{Trình duyệt} vẫn ở góc trên bên phải. Báo giá thường vẫn phải duyệt, chỉ không có khối này ở bản nháp.
+Tab \oo{Quy trình} trên báo giá cho xem đã qua những ai, đang chờ ai và từng ý kiến. Đang chờ duyệt mà muốn sửa
+thì người đã gửi bấm \oo{Rút lại} khi chưa ai quyết, báo giá về \oo{Nháp}. Ai được duyệt do công ty khai ở
+\duong{Quản lý hệ thống > Quy trình duyệt}. Ai từ chối thì báo
+giá bị khoá. Nếu công ty đổi luồng cho trả lại thay vì từ chối, nút ghi \oo{Trả lại}: báo giá về \oo{Nháp} mang
+nhãn \oo{Bị trả lại}, người lập sửa rồi bấm \oo{Gửi duyệt} lần nữa.
+
+Báo giá là đặc thù khi rơi vào một trong bốn trường hợp: từ 1 tỷ trở lên (trước VAT), bán dưới giá vốn, chiết
+khấu, lợi nhuận, kê nằm ngoài rào giá của khách, hoặc giá vốn chưa có tiền giấy. Báo giá đặc thù ngay từ lúc còn nháp đã hiện khối ở đầu trang
+ghi rõ phải gửi duyệt trước khi gửi khách, kèm các lý do, lợi nhuận và tổng tiền; khối này chỉ để đọc, nút
+\oo{Gửi duyệt} vẫn ở góc trên bên phải. Báo giá thường vẫn phải duyệt, chỉ không có khối này ở bản nháp.
+
+Báo giá in ấn mà giá vốn chưa có tiền giấy thì phần mềm vẫn cho lập, nhưng nhắc và bắt duyệt. Đó là khi một sản
+phẩm ra tiền giấy 0 đ, thường vì chưa chọn giấy, giấy chưa có giá, hoặc công thức của giấy cần \oo{Dài nguyên},
+\oo{Rộng nguyên} hay định lượng mà còn thiếu. Đầu báo giá lúc nháp và lúc chờ duyệt, cùng dòng \oo{Đặc thù} trong ngăn duyệt ở
+\oo{Công việc}, ghi \q{Giá vốn chưa có tiền giấy:} kèm tên sản phẩm. Báo giá còn nháp thì bổ sung giấy, khổ ở phiếu
+tính giá rồi lưu là hết nhắc. Đã gửi duyệt thì lý do giữ nguyên, vì giá vốn trên báo giá vẫn là số cũ.
 
 \Needspace*{14\baselineskip}
 \subsection{Gửi khách và ghi kết quả}\label{bao-gia-ket-qua}
@@ -648,7 +665,7 @@ lại là đã gửi và khoá bản báo giá.
 giá mới thì bấm \oo{Tạo phiên bản mới}. \so{3} Khách đồng ý thì bấm \oo{Khách chốt}.
 
 \canh{0.5}{kd-23-khach-chot.png}{%
-Hộp \oo{Khách chốt, chọn sản phẩm} hiện ra.
+Hộp \oo{Khách chốt --- chọn sản phẩm} hiện ra.
 
 \so{1} \oo{Chọn tất cả} khi khách lấy cả báo giá.
 
@@ -667,7 +684,7 @@ ra một đơn. Đơn tạo xong thì nút đổi thành \oo{Xem đơn hàng}, t
 \section{Đơn hàng bán}\label{don}
 
 \begin{boicanh}
-Đơn tạo từ báo giá mở ở trạng thái \oo{Nháp}. Bạn điền số PO, cọc, ngày giao rồi chốt đơn. Từ lúc chốt, đơn đi
+Đơn tạo từ báo giá mở ở trạng thái \oo{Nháp}. Bạn điền ngày giao, cọc, số PO nếu có rồi chốt đơn. Từ lúc chốt, đơn đi
 qua bốn chặng hiện trên đầu ngăn đơn: \oo{Chốt}, \oo{Cọc}, \oo{Sản xuất}, \oo{Giao}. Bấm vào một chặng
 để xem chi tiết chặng đó.
 \end{boicanh}
@@ -679,8 +696,11 @@ qua bốn chặng hiện trên đầu ngăn đơn: \oo{Chốt}, \oo{Cọc}, \oo{
 \so{1} \oo{Sửa}: mở form thông tin đơn. \so{2} Thanh bốn chặng, đơn nháp đứng ở \oo{Chốt}. \so{3} Những thứ còn
 thiếu để chốt, mỗi dòng một chữ đỏ. \so{4} \oo{Chốt đơn} chỉ bấm được khi không còn dòng đỏ.
 
+Góc trên bên phải ngăn đơn có nút mở rộng và nút đóng, bấm \oo{Esc} cũng đóng. Danh sách có nhiều đơn thì thêm mũi
+tên lên, xuống để sang đơn liền trên hay liền dưới mà không phải đóng ngăn.
+
 \canh{0.45}{kd-31-dh-sua.png}{%
-\so{1} \oo{Số PO khách}: bắt buộc để chốt.
+\so{1} \oo{Số PO khách}: không bắt buộc, khách có gửi số PO thì ghi vào.
 
 \so{2} \oo{Cọc phải thu}: theo \oo{\%} giá trị đơn hoặc \oo{Số} tiền. Để trống là đơn không cần cọc.
 
@@ -692,11 +712,33 @@ thiếu để chốt, mỗi dòng một chữ đỏ. \so{4} \oo{Chốt đơn} ch
 
 \so{6} \oo{Lưu}.
 
-Địa chỉ giao và người nhận lấy từ báo giá. Muốn đổi thì sửa ở báo giá hoặc hồ sơ khách trước khi lên đơn.}
+Địa chỉ giao và người nhận lấy từ báo giá. Muốn đổi thì sửa ở báo giá hoặc hồ sơ khách trước khi lên đơn. Giao tới nơi khác thì gõ trên phiếu giao hàng (mục \ref{giao}).}
 
-Lưu xong, ô \oo{Chốt đơn} báo \oo{Đủ điều kiện chốt}. Bấm \oo{Chốt đơn}. Đơn sang \oo{Đã chốt}. Đơn đã chốt không
-sửa được nữa, chỉ huỷ được bằng nút \oo{Hủy đơn} kèm lý do. Đơn đã giao hàng cho khách, dù mới một phần, thì không
-huỷ được: khách trả hàng thì Kế toán ghi hóa đơn rồi lập hóa đơn điều chỉnh.
+Lưu xong, ô \oo{Chốt đơn} báo \oo{Đủ điều kiện chốt}. Bấm \oo{Chốt đơn}. Đơn sang \oo{Đã chốt}.
+
+Báo giá nguồn hết hạn trước khi chốt thì có dòng đỏ báo hết hạn, kèm nút \oo{Gia hạn báo giá (+30 ngày)}. Bấm nút
+này rồi chốt, không phải làm lại báo giá.
+
+Kinh doanh chỉ thao tác được lúc đơn còn \oo{Nháp}: sửa, chốt, hoặc bấm \oo{Hủy đơn} kèm lý do. Hủy đơn nháp thì báo
+giá vẫn dùng lại được. Chốt rồi thì các nút này không còn, Kinh doanh chỉ xem đơn. Kiểm kỹ số PO, ngày giao, cọc và
+lưu ý cho xưởng trước khi chốt.
+
+\Needspace*{10\baselineskip}
+\subsection{Sửa hoặc hủy đơn đã chốt}\label{don-huy}
+
+Chỉ người có ô quyền \oo{Sửa, hủy đơn đã chốt} làm được. Vai mẫu trưởng phòng
+không có sẵn ô này, quản trị tự tích khi cần. Người này đổi được
+\oo{Lưu ý sản xuất}, dấu hàng gấp, và hủy đơn. Khi hủy phải ghi lý do và chọn \oo{Lỗi tại ai}: khách hàng hay xưởng
+in. Tiền cọc giữ nguyên, Kế toán trả lại khách bằng nút \oo{Trả lại cọc}.
+
+Đơn đã giao hàng cho khách, dù mới một phần, thì không hủy được: khách trả hàng thì ghi ở phiếu giao (mục \ref{giao-tra}), phần đã lập hóa đơn thì Kế toán điều chỉnh hoặc thay thế
+hóa đơn trước. Đơn còn hóa đơn
+đang hiệu lực, hoặc đơn còn nằm trên phiếu giao hàng nháp hay đang chờ kho xuất, thì phải xử lý các chứng từ đó trước.
+
+Hủy đơn thì các lệnh sản xuất còn đang lập của đơn (\oo{Nháp}, \oo{Sẵn sàng}) tự bị xoá theo, lệnh đang nằm trong bài ghép
+thì tự rút khỏi bài. Lệnh đã lập kế hoạch hoặc đã phát hành xuống xưởng thì giữ nguyên. Lệnh nào còn nằm lại, hộp \oo{Đã
+hủy đơn} liệt kê mã lệnh kèm lý do, ví dụ \q{LSX26-0014 đã phát hành, giữ nguyên}: báo Kế hoạch sản xuất xử lý tiếp các
+lệnh đó.
 
 \Needspace*{14\baselineskip}
 \subsection{Chờ cọc}\label{don-coc}
@@ -704,30 +746,32 @@ huỷ được: khách trả hàng thì Kế toán ghi hóa đơn rồi lập h�
 \rong[0.85\linewidth]{kd-32-dh-coc.png}
 
 \so{1} Đơn có cọc thì sau khi chốt đứng ở chặng \oo{Cọc}. \so{2} Dòng việc tiếp theo nói rõ đơn đang chờ ai, còn
-thiếu bao nhiêu. \so{3} Thiếu cọc thì đơn chưa xuống sản xuất.
+thiếu bao nhiêu. \so{3} Phần \oo{Cọc} ghi cần thu, đã thu, còn
+thiếu. Thiếu cọc thì đơn chưa xuống sản xuất.
 
 Thu cọc là việc của Kế toán: nút \oo{Lập phiếu thu cọc} chỉ hiện với người có quyền thu tiền. Sale báo khách chuyển
 khoản rồi báo Kế toán. Kế toán thu đủ cọc thì đơn tự xuống hàng chờ của Kế hoạch sản xuất, không ai phải bấm
 chuyển. Đơn không cần cọc thì xuống hàng chờ ngay khi chốt.
 
-\Needspace*{14\baselineskip}
+\Needspace*{24\baselineskip}
 \subsection{Đơn đang sản xuất}\label{don-sx}
 
 \rong[0.85\linewidth]{kd-33-dh-sx.png}
 
-Chặng \oo{Sản xuất} liệt kê từng sản phẩm của đơn. \so{1} Mã lệnh sản xuất, bấm để mở hồ sơ lệnh. Cột \oo{Đang ở}
+Chặng \oo{Sản xuất} liệt kê từng sản phẩm của đơn. \so{1} Mã lệnh sản xuất, người có quyền xem Lệnh sản xuất bấm vào để mở. Cột \oo{Đang ở}
 cho biết lệnh đang ở bước nào hoặc ở nhà gia công ngoài, cột \oo{Đã có hàng} là số thành phẩm kho đã nhận.
 
-\so{2} Dòng tóm tắt, ví dụ \q{3 lệnh chưa xuống xưởng}: Kế hoạch đã có lệnh nhưng chưa phát hành. Món chưa có lệnh
-thì dòng này để trống, cột \oo{Đang ở} của món đó ghi \q{chờ Kế hoạch lên lệnh}.
+\so{2} Dòng tóm tắt, ví dụ \q{5 lệnh chưa xuống xưởng}: đơn đã có lệnh nhưng Kế hoạch chưa phát hành. Lệnh tự
+sinh khi đơn xuống sản xuất. Cột \oo{Đang ở} ghi \q{lệnh chưa giao ai làm} khi chưa có người nhận lập lệnh, \q{chờ phát hành
+lệnh} khi đã có người lập. Món chưa có lệnh thì ghi \q{chờ Kế hoạch lên lệnh}.
 
-Khi lệnh đã chạy xong các công đoạn, dòng tóm tắt nói hàng đang ở khâu KCS hay kho:
+Khi lệnh đã chạy xong các công đoạn, dòng tóm tắt nói hàng còn ở xưởng hay đang chờ kho:
 
 \begin{itemize}
-\item \q{Chờ KCS gửi thành phẩm sang kho}: hàng đã làm xong, đang chờ KCS kiểm rồi gửi sang kho. Báo khách hàng
-đang kiểm lần cuối. Dòng này đứng lâu thì hỏi người làm KCS.
-\item \q{Kho chưa nhận \ldots{} KCS đã gửi}, ví dụ \q{Kho chưa nhận 1.000 hộp Hộp thuốc KCS đã gửi}: KCS kiểm xong
-và đã gửi, thủ kho chưa nhận vào kho. Hỏi thủ kho.
+\item \q{Chờ gửi nhập kho}: hàng đã làm xong, tổ làm bước cuối chưa gửi sang kho. Dòng này đứng lâu thì hỏi tổ đó hoặc
+Kế hoạch sản xuất.
+\item \q{Kho chưa nhận \ldots{} xưởng đã gửi}, ví dụ \q{Kho chưa nhận 1.000 hộp Hộp thuốc xưởng đã gửi}: xưởng đã
+gửi, thủ kho chưa nhận vào kho. Hỏi thủ kho.
 \end{itemize}
 
 Hạn giao cam kết ở bên phải dòng tóm tắt, quá hạn thì có chữ đỏ \q{quá hạn giao}.
@@ -746,52 +790,214 @@ Cột \oo{Đang vướng} ghi lý do, ví dụ \q{Đã quá hạn giao}, \q{Thi�
 
 \rong[0.85\linewidth]{kd-40-theo-doi.png}
 
-\so{1} Từng mặt hàng: số đặt, số đã nhập kho, số đang có hàng, số đã giao.
+\so{1} Từng mặt hàng: số đặt, số đã nhập kho, số đang có hàng, số đã giao. Dưới tên là bước đang làm. Bấm vào dòng
+để mở lệnh của mặt hàng đó.
 
-\so{2} Lệnh sản xuất của mặt hàng và bước đang làm. Ví dụ trên là lệnh gia công trọn gói ở nhà gia công ngoài.
+\so{2} Lệnh sản xuất của mặt hàng, đang ở đâu, bước mấy trên mấy, đã được bao nhiêu trên số đặt.
 
-\so{3} \oo{Đang vướng}: lý do đơn chậm. \q{KCS không đạt} nghĩa là có lần KCS kết luận cả lượt kiểm không đạt.
-Hàng lỗi bị trừ khỏi số đạt nên đơn có thể thiếu, Kế hoạch sản xuất quyết định làm bù hay không. Hỏi Kế hoạch sản xuất trước khi hẹn lại ngày giao
-với khách.
+\so{3} \oo{Giao hàng}: từng mặt hàng còn bao nhiêu chưa xuất. Phía trên là hạn giao và ngày giao xưởng.
 
-\so{4} \oo{Giao hàng}: còn bao nhiêu chưa xuất hàng.
+Đơn có vướng thì cột phải có thêm mục \oo{Đang vướng} ghi lý do. \q{Làm thiếu} nghĩa là lệnh đã xong mà số vào kho
+ít hơn số đặt, Kế hoạch sản xuất quyết định làm bù hay không. Hỏi Kế hoạch sản xuất trước khi hẹn lại ngày giao với
+khách. Lệnh gia công ngoài thì dòng lệnh ghi tên nhà gia công.
 
 Muốn xem sâu hơn từng bước của một lệnh thì mở \duong{Sản xuất > Hồ sơ lệnh sản xuất}, tìm theo mã lệnh hoặc mã đơn.
 
 % ============================================================
 \Needspace*{16\baselineskip}
-\section{Xuất hàng}\label{giao}
+\section{Phiếu giao hàng}\label{giao}
 
 \begin{boicanh}
-Kinh doanh bấm \oo{Xuất hàng} ở chặng \oo{Giao} của đơn. Chỉ xuất được phần kho đã nhận. Phần mềm gửi đề nghị xuất
-sang kho, thủ kho lập phiếu xuất và ghi sổ. Xuất thiếu thì bấm thêm lần sau cho phần còn lại.
+Trợ lý kinh doanh lập phiếu giao hàng cho phần hàng kho đã nhận, rồi phiếu gửi sang kho, thủ kho lập phiếu xuất và
+ghi sổ. Một phiếu chỉ giao cho một khách từ một kho, gộp được nhiều đơn đã chốt của khách đó. Sale xem phiếu để trả
+lời khách, không lập được. Người lập cần ô \oo{Thao tác} ở dòng \oo{Phiếu giao hàng} (mục
+\ref{vai}). Màn ở \duong{Kinh doanh > Phiếu giao hàng}.
 \end{boicanh}
 
-\rong[0.85\linewidth]{kd-50-giao.png}
+\Needspace*{12\baselineskip}
+\subsection{Lập phiếu từ đơn bán}\label{giao-tu-don}
 
-\so{1} Bấm chặng \oo{Giao} trên thanh chặng của đơn.
+\rong[0.9\linewidth]{kd-50-giao.png}
 
-\so{2} Bảng từng mặt hàng: khách đặt, đã giao, chờ kho xuất, còn phải giao, \oo{Đang có ở kho} (số đang nằm ở
-Kho thành phẩm, kể cả phần đã giữ cho lần xuất đang chờ) và \oo{Xuất được ngay}. Xuất được ngay là số nhỏ hơn giữa
-còn phải giao và phần ở kho chưa ai giữ, nên có thể bằng 0 dù kho vẫn có hàng.
+\so{1} Bấm chặng \oo{Giao} trên thanh chặng của đơn. Bảng từng mặt hàng ghi khách đặt, đã giao, chờ kho xuất, còn
+phải giao, \oo{Đang có ở kho} (số đang nằm ở Kho thành phẩm, kể cả phần đã giữ cho lần xuất đang chờ) và
+\oo{Xuất được ngay}. Xuất được ngay là số nhỏ hơn giữa còn phải giao và phần ở kho chưa ai giữ, nên có thể bằng 0
+dù kho vẫn có hàng. Đơn đã có phiếu thì dưới bảng còn liệt kê từng phiếu, bấm số phiếu là mở (người không có ô \oo{Xem} ở Phiếu giao hàng chỉ thấy chữ).
 
-\so{3} Dòng nhắc: xuất được tối đa bao nhiêu. Chưa xuất được gì thì nút bị mờ và dòng nhắc nói rõ từng trường hợp:
-kho chưa có mặt hàng nào và đang chờ lệnh nào, hoặc mặt hàng nào có ở kho nhưng đã giữ hết cho lần xuất đang chờ
-hay cho đơn khác của khách.
+\so{2} \oo{Lập phiếu giao hàng} mở màn lập phiếu với hàng của đơn điền sẵn. Nút chỉ hiện với người được lập phiếu. Kho
+chưa có hàng vẫn lập được nháp, tồn kho chỉ được kiểm lúc bấm \oo{Xác nhận}.
 
-\so{4} \oo{Xuất hàng}: mở form gồm \oo{Hàng xuất đợt này} (số lượng từng mặt hàng, không quá số giao được),
-\oo{Ngày cần giao}, \oo{Giao tới}, \oo{Người nhận}, \oo{Ghi chú cho kho}. Bấm \oo{Gửi kho xuất}.
+\Needspace*{12\baselineskip}
+\needspace{9.5cm}
+\subsection{Gộp nhiều đơn cùng khách}\label{giao-gop}
 
-\so{5} Sau khi gửi, lần xuất hiện trong bảng lần xuất của chặng Giao, mỗi mặt hàng một dòng, cột \oo{Kho} ghi
-\q{Chờ kho xuất}. Thủ kho thấy đề nghị ở \duong{Kho hàng > Yêu cầu nhập xuất}, lập phiếu xuất rồi ghi sổ. Cột
-\oo{Lần xuất} ghi số phiếu xuất của kho (PXK…), chưa có phiếu thì ghi \q{chờ kho lập phiếu}. Ghi sổ xong, cột
-\oo{Kho} đổi thành \q{Đã xuất} kèm giờ xuất, nút \oo{In phiếu xuất} mở ra, và số kho xuất được tính là đã giao
-cho khách. Kế toán ghi hóa đơn bán gọi lần xuất này bằng đúng số phiếu đó. Lần đã xuất thì cột \oo{Số lượng} ghi
-số kho thực xuất, không phải số đã xin.
+Ở màn Phiếu giao hàng bấm \oo{Phiếu mới}, rồi \oo{Lấy từ đơn bán}.
 
-Kho xuất nhầm số rồi sửa giảm trên phiếu đã ghi sổ thì số đã giao giảm theo, phần vừa giảm xuất lại được bằng một
-lần xuất mới. Lần xuất đã ghi hóa đơn nhiều hơn số định sửa thì kho không sửa được, Kế toán phải sửa, thay thế hoặc
-huỷ hóa đơn trước.
+\rong[0.62\linewidth]{kd-51-pgh-lay-don.png}
+
+\so{1} Tích các đơn cần giao. Hộp chỉ liệt kê đơn đã chốt còn phải giao. Tích đơn đầu tiên xong thì đơn của khách
+khác bị mờ đi. \so{2} Bấm \oo{Lấy \ldots{} đơn bán}.
+
+\Needspace*{20\baselineskip}
+\rong[0.8\linewidth]{kd-52-pgh-lap.png}
+
+Bên trái là khách, ngày giao, kho xuất, biển số xe, người nhận, điện thoại, địa chỉ giao và ghi chú cho kho.
+Người nhận, điện thoại, địa chỉ điền sẵn từ đơn, sửa được. Địa chỉ giao bắt buộc: đơn chưa có thì gõ ngay trên
+phiếu. Chữ ghi trên phiếu là nơi nhận của lượt giao đó. Bên phải là hàng giao.
+
+\so{1} \oo{Lấy từ đơn bán}: lấy thêm đơn cùng khách. \so{2} Gõ tên hàng hoặc quét mã rồi Enter để nhảy tới dòng đó.
+Số lượng sửa được ở từng dòng, không quá còn phải giao. Cột \oo{Tồn sau khi giao} cho biết giao xong còn lại bao nhiêu.
+Người có ô \oo{Xem tiền} thấy thêm \oo{Đơn giá}, \oo{CK \%}, \oo{Thuế}, \oo{Thành tiền} lấy từ đơn, không sửa ở đây.
+\oo{CK \%} để trống nếu dòng đơn không chiết khấu. Dòng có chiết khấu thì \oo{Đơn giá} là giá trước chiết khấu, còn
+\oo{Thành tiền} đã trừ. Trên điện thoại các ô xếp một cột, theo thứ tự khách hàng, hàng giao rồi thông tin giao.
+
+\so{3} Kho không đủ thì dải đỏ ghi mặt hàng thiếu bao nhiêu. Bấm nút trong dải, ví dụ \oo{Giao 3.000, còn 2.000 giao
+sau}, để hạ số giao xuống đúng phần kho có. Phần còn lại vẫn nằm ở còn phải giao của đơn, lần sau lập phiếu khác.
+Còn dòng thiếu thì chưa xác nhận được.
+
+\so{4} \oo{Lưu nháp} (hoặc Ctrl S): cất phiếu lại, chưa gửi kho và chưa giữ hàng. Mở lại ở tab \oo{Nháp} rồi bấm
+\oo{Sửa phiếu}. \so{5} \oo{Xác nhận}: gửi phiếu sang kho. Từ lúc này hàng được giữ cho phiếu, trạng thái là
+\oo{Chờ kho xuất}. Công ty bắt duyệt phiếu giao thì nút này đổi thành gửi duyệt, xem mục \ref{giao-duyet}.
+
+Phiếu giao đơn đặt in chỉ xác nhận (hay gửi duyệt) được bằng tài khoản đã gắn hồ sơ nhân viên. Chưa gắn thì phần mềm
+báo \q{Tài khoản của bạn chưa gắn hồ sơ nhân viên nên chưa xuất hàng được. Nhờ Nhân sự gắn hồ sơ rồi bấm lại.}
+
+Thủ kho thấy đề nghị xuất ở \duong{Kho hàng > Yêu cầu nhập xuất}, lập phiếu xuất và ghi sổ. Kho xuất được bao nhiêu
+thì phần đó tính là đã giao. Xuất chưa đủ thì phiếu ghi \oo{Kho xuất một phần}, thủ kho lập phiếu xuất tiếp cho phần
+còn lại. Ở màn kho, cột \oo{Nguồn} của đề nghị này ghi \oo{Phiếu giao} kèm số phiếu và số đơn; người có ô \oo{Xem} ở
+Phiếu giao hàng bấm số phiếu là mở đúng phiếu.
+
+\Needspace*{32\baselineskip}
+\subsection{Phiếu phải duyệt}\label{giao-duyet}
+
+Người quản trị bật duyệt cho Phiếu giao hàng ở \duong{Quản lý hệ thống > Quy trình duyệt} thì phiếu phải qua người
+duyệt rồi mới sang kho. Chưa bật thì bấm \oo{Xác nhận} là gửi kho luôn.
+
+\rong[0.82\linewidth]{kd-61-pgh-gui.png}
+
+\so{1} Dải trên đầu cho biết ai chốt đơn, ai đang lập phiếu. \so{2} Đường đi của phiếu: bạn gửi, ai duyệt.
+\so{3} Nút \oo{Xác nhận} đổi thành gửi duyệt, ghi tên người duyệt. Gửi xong phiếu ở trạng thái chờ duyệt, chưa sang
+kho. Muốn sửa khi chưa ai duyệt thì bấm \oo{Rút lại}.
+
+Người duyệt thấy phiếu ở \duong{Hộp thư}:
+
+\rong[0.85\linewidth]{kd-62-pgh-duyet.png}
+
+\so{1} Ghi ý kiến. \so{2} \oo{Trả lại} để người lập sửa: phần mềm mở hộp, bắt ghi lý do ở ô \oo{Vì sao}, tích
+thêm được món cần sửa, rồi bấm \oo{Trả lại cho \ldots}. \so{3} \oo{Duyệt}. Trên điện thoại cũng hai nút đó nằm ở chân
+màn:
+
+\rong[0.34\linewidth]{kd-65-pgh-duyet-dt.png}
+
+Phiếu bị trả lại thì người lập thấy lý do ngay đầu phiếu:
+
+\Needspace*{18\baselineskip}
+\rong[0.8\linewidth]{kd-63-pgh-bi-tra.png}
+
+\so{1} Ai trả lại và vì sao. \so{2} \oo{Sửa phiếu}, sửa xong bấm gửi duyệt lần nữa.
+
+Duyệt xong phiếu tự sang kho, trạng thái là \oo{Chờ kho xuất}.
+
+\Needspace*{18\baselineskip}
+\rong[0.8\linewidth]{kd-64-pgh-quy-trinh.png}
+
+\so{1} Tab \oo{Quy trình} ghi lại từng lần gửi, trả lại, duyệt, kèm giờ và ý kiến.
+
+\Needspace*{16\baselineskip}
+\subsection{Danh sách phiếu và trạng thái}\label{giao-danh-sach}
+
+\rong[0.88\linewidth]{kd-53-pgh-ds.png}
+
+\so{1} Các tab \oo{Tất cả}, \oo{Giao hôm nay}, \oo{Chờ lập hóa đơn}, \oo{Nháp}, và nút \oo{Đã hủy} bật xem phiếu đã
+hủy. \so{2} Tìm theo số phiếu, khách, số đơn, số yêu cầu kho (DNX,
+DNN) hoặc số phiếu kho (PXK, PNK). Bên cạnh có bộ lọc thời gian, khách hàng, kho xuất, người lập,
+trạng thái, chọn cột và \oo{Xuất Excel}. \so{3} \oo{Phiếu mới}. Cột \oo{Tạm tính chưa thuế} chỉ hiện với người có ô
+\oo{Xem tiền}.
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Trạng thái & Nghĩa \\
+\midrule
+Nháp & Mới lưu, chưa gửi kho. \\
+Chờ \ldots{} duyệt & Đã gửi duyệt, ghi tên người đang giữ. Chưa sang kho. \\
+Bị trả lại & Người duyệt trả về, sửa rồi gửi lại. \\
+Chờ kho xuất & Đã gửi kho, chưa phiếu xuất nào ghi sổ. \\
+Kho xuất một phần & Kho đã xuất một phần, còn phần đang chờ. \\
+Chờ lập hóa đơn & Kho đã xuất xong, Kế toán chưa ghi chứng từ bán. \\
+Đã lập hóa đơn một phần & Chứng từ bán mới ghi một phần số đã giao. \\
+Hoàn thành & Số đã giao đã ghi đủ chứng từ bán. \\
+Đã trả hàng & Khách trả lại toàn bộ. \\
+Đã hủy & Phiếu bị hủy. \\
+\bottomrule
+\end{tabularx}
+
+Phiếu có thêm nhãn \oo{Có hàng trả} khi khách đã trả lại một phần.
+
+\Needspace*{16\baselineskip}
+\subsection{Xem phiếu và in}\label{giao-in}
+
+\rong[0.92\linewidth]{kd-54-pgh-ngan.png}
+
+Đầu tab \oo{Hàng giao} là bốn ô Đơn bán, Giao hàng, Hóa đơn, Thu tiền. Cột \oo{Lô} ghi lô kho đã lấy, cột
+\oo{Đã lập hóa đơn} ghi Kế toán đã ghi tới đâu. Tab \so{1} \oo{Sổ kho} liệt kê từng dòng phiếu kho của phiếu giao,
+kèm lô và \oo{Tồn sau}, là tồn của món đó ở kho ngay sau khi ghi sổ dòng ấy; phiếu xuất từ hơn một kho thì có thêm cột \oo{Kho},
+tab \oo{Nhật ký} ghi ai làm gì. \so{2} \oo{In phiếu} mở được khi kho đã xuất hàng. \so{3} \oo{Khách trả hàng}.
+Đơn giá và thành tiền chỉ hiện với người có ô \oo{Xem tiền}.
+
+\so{4} Khối \oo{Yêu cầu kho} liệt kê đề nghị xuất, và đề nghị nhập khi khách trả hàng, kèm trạng thái và số phiếu kho
+đã ghi sổ. Trong lúc chờ, khối này nói bước tiếp theo, ví dụ \q{Kho đang giữ yêu cầu, chờ lập phiếu xuất.} Người vào
+được màn kho bấm số đề nghị để mở.
+
+\rong[0.66\linewidth]{kd-55-pgh-in.png}
+
+\so{1} \oo{Có giá}: phiếu xuất kho mẫu 02-VT theo Thông tư 133/2016, có cột \oo{Yêu cầu}, \oo{Thực xuất},
+\oo{Đơn giá}, \oo{Thành tiền}, tổng tiền bằng chữ và năm ô ký. Tiền trên phiếu chưa gồm thuế. \so{2}
+\oo{Không giá (02-VT)}: phiếu xuất kho không có giá. Người không có ô \oo{Xem tiền} chỉ in được mẫu không giá. \so{3}
+\oo{In / Lưu PDF}. Số trên mẫu có giá là số phiếu giao, trên mẫu không giá là số phiếu xuất kho (PXK\ldots). Phiếu giao
+nhiều đơn thì tên từng mặt hàng ghi thêm số đơn.
+
+\Needspace*{12\baselineskip}
+\subsection{Lập hóa đơn từ phiếu}\label{giao-hoa-don}
+
+Kế toán mở phiếu rồi bấm \oo{Lập hóa đơn} (nút chỉ hiện với người được ghi ở \duong{Kế toán > Hóa đơn bán}). Ngăn ghi
+chứng từ mở sẵn các mặt hàng của phiếu, tách theo từng đơn, bỏ tích đơn nào thì đơn đó chưa ghi (chi tiết ở chương
+\ref{tien}). Kho chưa xuất xong hàng của một đơn thì chưa ghi được đơn đó, dòng chữ trên bảng hàng nói rõ. Ghi đủ thì
+phiếu thành \oo{Hoàn thành}.
+
+\Needspace*{16\baselineskip}
+\subsection{Khách trả hàng}\label{giao-tra}
+
+\rong[0.48\linewidth]{kd-56-pgh-tra.png}
+
+\so{1} Gõ số khách trả ở từng mặt hàng. Dưới tên hàng ghi trả được tối đa bao nhiêu. \so{2} \oo{Gửi kho nhập lại}.
+Thủ kho lập phiếu nhập và ghi sổ, lúc đó số đã giao mới giảm và phần trả trở lại còn phải giao của đơn. Cần ô
+\oo{Khách trả hàng}. Đề nghị nhập (DNN) hiện ngay ở khối \oo{Yêu cầu kho} của phiếu.
+
+Phần đã ghi hóa đơn thì không trả ngay được. Hộp ghi \q{Trả ngay được 0} và nhắc điều chỉnh hóa đơn trước: báo Kế toán
+dùng \oo{Điều chỉnh} hoặc \oo{Thay thế} (chương \ref{tien}), rồi mới ghi trả.
+
+\Needspace*{16\baselineskip}
+\subsection{Hủy phiếu}\label{giao-huy}
+
+\rong[0.9\linewidth]{kd-57-pgh-huy.png}
+
+Phiếu kho chưa xuất thì hủy được: mở menu \oo{\ldots} ở đầu phiếu, chọn \oo{Hủy phiếu}. \so{1} Ghi lý do. \so{2}
+\oo{Hủy phiếu}. Đề nghị bên kho hủy theo, hàng trở lại còn phải giao của đơn, cần giao lại thì lập phiếu mới. Kho đã
+lập phiếu xuất thì nhờ kho hủy phiếu xuất trước; đã ghi sổ thì không hủy được, dùng \oo{Khách trả hàng}. Kho hủy đề nghị xuất thì người lập phiếu nhận tin \q{Phiếu giao hàng PGH\ldots{} đã hủy} ở \oo{Hộp thư};
+kho đã xuất một phần thì tin là \q{Phiếu giao hàng PGH\ldots{} chốt số đã xuất}. Kho không nhận hàng khách trả thì người gửi
+trả nhận tin \q{Kho không nhận hàng trả của phiếu PGH\ldots}. Dòng dưới ghi mã đề nghị kèm lý do. Trong lúc kho làm,
+người gửi đề nghị còn thấy tin tiến độ, ví dụ \q{Phiếu giao hàng PGH\ldots{} kho đang soạn hàng}; mỗi đề nghị chỉ giữ
+một dòng mới nhất. Bấm tin là mở đúng phiếu giao hàng.
+
+\Needspace*{22\baselineskip}
+\subsection{Trên điện thoại}\label{giao-dien-thoai}
+
+Danh sách phiếu thành từng thẻ. Tab \oo{Giao hôm nay} có nút \oo{Gọi người nhận} và \oo{Mở phiếu} trên mỗi thẻ. Trong
+phiếu đã xuất kho, mỗi mặt hàng có ô \oo{Đã lên xe}: chất hàng tới đâu tích tới đó, người khác mở phiếu cũng thấy.
+
+\begin{center}
+\khung{0.36\linewidth}{kd-58-pgh-dt-ds.png}\hspace{1.5em}\khung{0.36\linewidth}{kd-59-pgh-dt-mo.png}
+\end{center}
 
 % ============================================================
 \Needspace*{16\baselineskip}
@@ -806,11 +1012,12 @@ hóa đơn chưa, khách còn nợ bao nhiêu, hoa hồng của mình ra sao. Ng
 \rong[0.85\linewidth]{kd-52-hoa-don.png}
 
 \so{1} \oo{Hóa đơn bán}: mỗi dòng là một chứng từ bán của một khách, đầu dòng là mã phần mềm tự cấp (HDB00001,
-HDB00002…), rồi ký hiệu và số hóa đơn ở hai cột riêng và ba
-số tiền \oo{Tiền trước thuế}, \oo{Tiền thuế GTGT}, \oo{Tổng thanh toán}. Dòng \oo{Cộng} ở cuối bảng cộng các chứng
+HDB00002…), ngày chứng từ và khách. Kế đó là \oo{Tổng thanh toán} và \oo{Còn nợ} (phần khách chưa trả của chứng từ),
+rồi ký hiệu và số hóa đơn ở hai cột riêng. \oo{Tiền trước thuế} và \oo{Tiền thuế GTGT} nằm phía phải, kéo ngang bảng
+để xem. Dòng \oo{Cộng} ở cuối bảng cộng các chứng
 từ còn hiệu lực theo bộ lọc đang chọn. Một chứng từ gộp được nhiều đơn và nhiều lượt giao của cùng khách. \so{2}
 \oo{Đã giao chưa ghi chứng từ}: hàng chờ các lượt khách đã nhận mà Kế toán chưa ghi chứng từ, xếp theo khách, kèm số
-đơn, số lượt giao và ngày nhận sớm nhất. Lượt ghi đủ thì rụng khỏi hàng chờ.
+đơn, số lượt giao và ngày nhận sớm nhất. Mỗi lượt mang số phiếu giao (PGH\ldots). Lượt ghi đủ thì rụng khỏi hàng chờ.
 
 Bấm \oo{Ghi} ở một khách thì ngăn ghi mở trên một màn: hàng của mọi lượt chưa ghi đã tích sẵn, mỗi lượt một dòng đầu
 nhóm. Bỏ tích lượt nào thì hàng của lượt đó thu lại và không vào chứng từ; ô tích ở đầu cột \oo{Hàng} tích hoặc bỏ
@@ -825,8 +1032,9 @@ Hóa đơn bán bấm vào mã là mở đúng chứng từ.
 Bấm một dòng của bảng để xem chứng từ: tổng thanh toán, đã thu, còn nợ, các dòng hàng, và công nợ theo từng đơn khi
 chứng từ gộp nhiều đơn.
 
-Ở \oo{Tiến độ đơn} (Giao hàng), đơn giao đủ có nút \oo{Xem hóa đơn}: bấm vào thì mở \oo{Hóa đơn bán} đã lọc sẵn
-theo đơn đó.
+Muốn xem hóa đơn của một đơn thì mở đơn ở \duong{Kinh doanh > Đơn hàng bán}. Đơn đã giao đủ có nút \oo{Xem hóa đơn}
+ngay dưới thanh chặng, bấm vào là mở \oo{Hóa đơn bán} đã lọc sẵn theo đơn đó. Nút chỉ hiện với người được xem Hóa đơn
+bán. Đơn mới giao một phần thì vào \oo{Hóa đơn bán}, gõ số đơn vào ô tìm.
 
 Bán không xuất hóa đơn thì Kế toán vẫn ghi chứng từ, để trống ký hiệu, số và ngày hóa đơn. Chứng từ còn hiệu lực
 đều sinh công nợ, có số hay không có số. Điền số về sau không đổi hạn trả: hạn tính từ ngày hóa đơn, không có thì
@@ -841,7 +1049,7 @@ bằng cách thay thế. \oo{Điều chỉnh} ghi thêm một chứng từ cộn
 trong hai), chứng từ gốc vẫn còn hiệu lực và công nợ của khách đổi theo số điều chỉnh. \oo{Hủy chứng từ} chỉ để gỡ chứng từ nhập
 nhầm trong phần mềm. Ngăn chi tiết chỉ để một nút bên ngoài, tên nút nói rõ còn sửa được gì (\oo{Sửa}, \oo{Điền số hóa
 đơn} hoặc \oo{Sửa số hóa đơn}); \oo{Thay thế}, \oo{Điều chỉnh} và \oo{Hủy chứng từ} nằm trong menu \oo{Thao tác khác},
-mỗi mục ghi một câu hệ quả.
+mỗi mục ghi một câu hệ quả. Mục nào không đủ quyền thì menu không hiện, ví dụ \oo{Hủy chứng từ}.
 
 Cột \oo{Cọc} và \oo{Giao khách} ở danh sách \duong{Kinh doanh > Đơn hàng bán} cho thấy nhanh đơn nào đủ cọc, giao
 tới đâu. Khách nợ quá hạn hay vượt hạn mức thì Kế toán thấy ở màn Công nợ phải thu.
@@ -862,8 +1070,29 @@ trước khi có chứng từ tính theo bậc đầu tiên.
 \end{itemize}
 
 Biểu bậc do bộ phận nhân sự khai trong mức lương của từng người. Hoa hồng của tháng hiện trên phiếu lương, dòng
-\oo{Hoa hồng kinh doanh}: \duong{Nhân sự \& Lương > Lương}, tab \oo{Phiếu lương của tôi}. Thắc mắc số nào thì hỏi
+\oo{Hoa hồng kinh doanh}: \duong{Nhân sự \& Lương > Lương}, tab \oo{Phiếu lương của tôi}. Phiếu lương chỉ hiện sau khi
+nhân sự công bố bảng lương của tháng; trước đó tab này ghi phiếu \q{đang được lập}. Thắc mắc số nào thì hỏi
 bộ phận lương: họ mở được bảng đối chiếu từng lần tiền về của bạn, mỗi dòng ghi số tiền, số ngày và phần trăm đã áp.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Báo cáo kinh doanh}\label{bao-cao}
+
+\begin{boicanh}
+\duong{Báo cáo > Báo cáo kinh doanh} cho biết trong kỳ mỗi khách đặt những đơn nào, đơn giá bao nhiêu, đã giao và đã
+thu tới đâu. Báo cáo chỉ tính đơn đã chốt, vào kỳ theo ngày chốt. Sale chỉ thấy đơn của mình.
+\end{boicanh}
+
+Mặc định là \oo{Tháng này}. Đổi kỳ, tìm khách hoặc bấm \oo{Lọc} thì cả bảng và dòng tổng tính lại theo. Nút \oo{Cột}
+bật, ẩn, đổi chỗ các cột.
+
+\oo{Bảng} liệt kê theo khách, dưới khách là từng đơn và từng mặt hàng: số lượng đặt, đã giao, còn phải giao, thành tiền,
+đã xuất hóa đơn, đã thu, còn phải thu, hẹn giao, cọc. Các số đã giao, đã thu tính tới cuối kỳ đang chọn.
+
+\oo{Biểu đồ} cho xem nhanh khách và khoảng thời gian nào nhiều đơn. Bấm vào một khách hoặc một cột thời gian thì phần
+mềm chuyển sang \oo{Bảng} đã lọc đúng phần đó.
+
+\oo{Xuất Excel} ra file đúng bằng bảng đang xem.
 
 % ============================================================
 \Needspace*{16\baselineskip}
@@ -871,7 +1100,8 @@ bộ phận lương: họ mở được bảng đối chiếu từng lần tiề
 
 \begin{description}[style=nextline,leftmargin=0pt,font=\normalfont\tieude\small]
 \item[Nút Báo giá trên phiếu tính giá bị mờ.]
-Phiếu chưa chọn khách hoặc chưa lưu. Chọn khách, bấm \oo{Tính giá \& lưu} rồi bấm lại.
+Phiếu chưa chọn khách hoặc chưa lưu. Chọn khách, bấm \oo{Tính giá \& lưu} (phiếu đã lưu thì nút ghi \oo{Tính giá})
+rồi bấm lại.
 
 \item[Khách muốn báo hai phương án cho cùng một hàng.]
 Mỗi phiếu ra một báo giá. Bấm \oo{Nhân bản} trên phiếu, sửa phương án hai trên bản sao, rồi ra báo giá thứ hai.
@@ -880,22 +1110,33 @@ Mỗi phiếu ra một báo giá. Bấm \oo{Nhân bản} trên phiếu, sửa ph
 Báo giá đã gửi bị khoá. Bấm \oo{Khách từ chối} với lý do \q{xin giảm giá}, rồi \oo{Tạo phiên bản mới}, sửa giá và gửi
 lại. Các bản cũ xem ở \oo{Lịch sử phiên bản}, nút \oo{So sánh} đặt hai bản cạnh nhau.
 
-\item[Không thấy nút Gửi khách hay Xem bản in, chỉ có Trình duyệt.]
-Báo giá nào cũng phải duyệt trước (mục \ref{dac-thu}). Trình duyệt, chờ người có ô \oo{Duyệt báo giá} duyệt rồi mới in và gửi khách được.
+\item[Không thấy nút Gửi khách hay Xem bản in, chỉ có Gửi duyệt.]
+Báo giá nào cũng phải duyệt trước (mục \ref{dac-thu}). Gửi duyệt, chờ người duyệt đồng ý rồi mới in và gửi khách được.
 
 \item[Không chốt được đơn.]
-Đọc các dòng đỏ trong ô \oo{Chốt đơn}: thường thiếu số PO hoặc ngày giao cam kết. Bấm \oo{Sửa} để điền.
+Đọc các dòng đỏ trong ô \oo{Chốt đơn}: thường thiếu ngày giao cam kết. Bấm \oo{Sửa} để điền.
 
 \item[Đơn đã chốt mà xưởng chưa thấy.]
 Đơn có cọc mà Kế toán chưa thu đủ. Chặng \oo{Cọc} ghi còn thiếu bao nhiêu.
 
-\item[Nút Xuất hàng bị mờ.]
-Kho chưa nhận thành phẩm của đơn, hoặc hàng ở kho đã giữ hết cho lần xuất đang chờ. Dòng nhắc dưới bảng nói
-rõ trường hợp nào, đang chờ lệnh nào. Cột \oo{Đang có ở kho} cho biết kho thực còn bao nhiêu.
+\item[Không thấy nút Lập phiếu giao hàng hay Phiếu mới.]
+Vai của bạn chỉ được xem phiếu giao hàng. Việc lập phiếu là của Trợ lý kinh doanh, báo trợ lý lập.
+
+\item[Đơn đã chốt, cần sửa hoặc hủy.]
+Kinh doanh chỉ sửa, hủy được đơn nháp. Báo người có ô \oo{Sửa, hủy đơn đã chốt} (mục \ref{don-huy}).
+
+\item[Nút Xác nhận trên phiếu giao bị mờ.]
+Đọc dải đỏ trên bảng hàng: thường là kho không đủ. Hạ số giao bằng nút trong dải (mục \ref{giao-gop}), hoặc
+\oo{Lưu nháp} chờ kho nhận thêm hàng.
+
+\item[Kho đã xuất mà cần hủy phiếu.]
+Không hủy được. Khách trả lại thì dùng \oo{Khách trả hàng} (mục \ref{giao-tra}).
 
 \item[Khách của mình đứng tên người khác.]
-Báo trưởng phòng dùng chức năng \oo{Điều chuyển} ở màn Khách hàng để chuyển khách về đúng người, xem
-\kb{kinh-doanh-dieu-chuyen}{Đổi người phụ trách}.
+Báo trưởng phòng chuyển khách về đúng người ở màn Khách hàng: tích đúng các khách đó rồi bấm \oo{Chuyển hàng loạt}.
+Nút \oo{Điều chuyển} trên đầu màn chuyển toàn bộ khách của một người sang người khác, xem
+\kb{kinh-doanh-dieu-chuyen}{Đổi người phụ trách}. Khách có hẹn chăm sóc đang mở thì hẹn đi theo khách,
+người nhận đọc tin \q{Bạn nhận 2 hẹn chăm sóc do điều chuyển khách} (số là số hẹn) ở \oo{Hộp thư}.
 \end{description}
 
 \end{document}

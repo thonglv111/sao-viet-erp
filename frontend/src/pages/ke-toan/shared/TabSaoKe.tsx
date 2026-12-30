@@ -17,7 +17,7 @@ import { ApiError, api, type KyXem, type SoChiTietCongNo, type SoChiTietDong } f
 import { useAuth } from "../../../auth/useAuth";
 import { PrintSheet } from "../../../components/PrintSheet";
 import { LOAI_KY, homNayVN, loiKhoang, tinhKy, type LoaiKy } from "../../../utils/ky";
-import { ngay, vietSo } from "./dinhDang";
+import { rongCotTien, khoangNgay, ngay, vietSo } from "./dinhDang";
 
 export type BenCongNo = "receivables" | "payables";
 
@@ -79,7 +79,7 @@ const amDuong = (n: number) => (n < 0 ? `−${vietSo(-n)}` : vietSo(n));
 const soKhongKyHieu = (d: SoChiTietDong) =>
   d.ky_hieu && d.so_ct.startsWith(`${d.ky_hieu} `) ? d.so_ct.slice(d.ky_hieu.length + 1) : d.so_ct;
 
-function BangSaoKe({ ben, so, onMoPhieu, onMoDon, onMoDonMua, inAn }: {
+export function BangSaoKe({ ben, so, onMoPhieu, onMoDon, onMoDonMua, inAn }: {
   ben: BenCongNo; so: SoChiTietCongNo; onMoPhieu?: (code: string) => void; onMoDon?: (orderId: number) => void;
   onMoDonMua?: (code: string) => void; inAn?: boolean;
 }) {
@@ -99,11 +99,22 @@ function BangSaoKe({ ben, so, onMoPhieu, onMoDon, onMoDonMua, inAn }: {
   // Bản xem trên ngăn dùng lưới lds-g (lớp căn `n`, dòng mốc `lds-cong`); bản in giữ bảng `ps-tbl` cũ (lớp `r`).
   const lopSo = inAn ? "r" : "n";
   const lopMoc = inAn ? "kt-sk__moc" : "lds-cong";
+  // Trên ngăn: ba cột tiền rộng theo số rộng nhất của chính cột đó (kể cả dấu "−"), tối thiểu 104. Diễn giải
+  // và Ký hiệu để hẹp cho cột Số dư thấy trọn ở ngăn 820px khi số tới trăm triệu.
+  const chieu = so.dong.map((d) => {
+    const s0 = chieuCongNo(ben, d);
+    return LOAI_HOAN.has(d.loai) ? { ...s0, tang: 0, giam: -s0.tang } : s0;
+  });
+  const rongTien = [
+    [tongTang, ...chieu.map((x) => x.tang)],
+    [tongGiam, ...chieu.map((x) => x.giam)],
+    [dau, cuoi, ...chieu.map((x) => x.du)],
+  ].map((cot) => (coHdMua ? rongCotTien(cot.map(amDuong), 96, 12) : rongCotTien(cot.map(amDuong), 104)));
   return (
     // Bề rộng tối thiểu trên ngăn = tổng cột cố định + 160 cho Diễn giải: ngăn hẹp thì khung cuộn ngang,
     // không ép Diễn giải về 0px (phải trả có thêm ba cột hoá đơn từ 13/10/2026).
-    <table className={inAn ? `ps-tbl kt-sk-in${coHdMua ? " kt-sk-in--tra" : ""}` : "lds-g"}
-      style={inAn ? undefined : { minWidth: (coKyHieu ? 102 + 150 + 92 : 102 + 190 + 112 + 88 + 114) + 3 * 116 + 160 }}>
+    <table className={inAn ? `ps-tbl kt-sk-in${coHdMua ? " kt-sk-in--tra" : ""}` : `lds-g${coHdMua ? " kt-sk-tra" : ""}`}
+      style={inAn ? undefined : { minWidth: (coKyHieu ? 102 + 150 + 80 : 94 + 142 + 94 + 80 + 108) + rongTien.reduce((t, w) => t + w, 0) + 76 }}>
       {inAn ? (
         // Bản in (vùng chữ A4 = 160mm, 10pt): Ký hiệu "1C26TSV" ~14mm + đệm — 9–11% từng làm gãy mã;
         // Chứng từ "PT-261007-FSAE" ~28mm + đệm ⇒ 20%, ở 16% số phiếu lấn sang cột bên. Diễn giải xuống dòng được.
@@ -135,23 +146,21 @@ function BangSaoKe({ ben, so, onMoPhieu, onMoDon, onMoDonMua, inAn }: {
           </colgroup>
         )
       ) : (
-        // Chứng từ rộng 190: "DMH-261007-VBF4 đợt 1" đo 189px khi xếp công nợ phải trả. Phải thu dài
-        // nhất là số phiếu thu "PT-261006-MUNO" ⇒ 150, Ký hiệu "1C26TSV" 92. Diễn giải co giãn.
+        // Phải thu: số phiếu thu "PT-261006-MUNO" ⇒ 150, Ký hiệu "1C26TSV" 80. Phải trả có thêm ba cột hoá đơn
+        // nên các cột chữ hẹp và xuống dòng được (`.kt-sk-tra`). Diễn giải co giãn.
         <colgroup>
-          <col style={{ width: 102 }} />
-          <col style={{ width: coKyHieu ? 150 : 190 }} />
-          {coKyHieu && <col style={{ width: 92 }} />}
+          <col style={{ width: coKyHieu ? 102 : 94 }} />
+          <col style={{ width: coKyHieu ? 150 : 142 }} />
+          {coKyHieu && <col style={{ width: 80 }} />}
           {coHdMua && (
             <>
-              <col style={{ width: 112 }} />
-              <col style={{ width: 88 }} />
-              <col style={{ width: 114 }} />
+              <col style={{ width: 94 }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 108 }} />
             </>
           )}
           <col />
-          <col style={{ width: 116 }} />
-          <col style={{ width: 116 }} />
-          <col style={{ width: 116 }} />
+          {rongTien.map((w, i) => <col key={i} style={{ width: w }} />)}
         </colgroup>
       )}
       <thead>
@@ -190,7 +199,7 @@ function BangSaoKe({ ben, so, onMoPhieu, onMoDon, onMoDonMua, inAn }: {
           const s0 = chieuCongNo(ben, d);
           const s = LOAI_HOAN.has(d.loai) ? { ...s0, tang: 0, giam: -s0.tang } : s0;
           const laPhieu = d.loai === c.loaiPhieu;
-          const soCt = coKyHieu ? soKhongKyHieu(d) : d.so_ct;
+          const soCt = soKhongKyHieu(d);
           // Hoá đơn bán không có màn riêng: bấm số mở đơn bán của nó (khối Hoá đơn trong đơn).
           const donHd = d.loai === "hoa_don" && d.don_id != null ? d.don_id : null;
           // Đợt nhận hàng (phải trả): bấm "DMH-… đợt N" mở đơn mua.
@@ -285,10 +294,10 @@ export function TabSaoKe({
     <>
       <div className="kt-hang-loc">
         <select className="kt-sk__chon" aria-label="Kỳ sao kê" value={chon} onChange={(e) => setChon(e.target.value as ChonKy)}>
-          <option value="trang">{`Kỳ đang xem ${ngay(kyTrang.tu)} đến ${ngay(kyTrang.den)}`}</option>
+          <option value="trang">{`Đang xem ${khoangNgay(kyTrang.tu, kyTrang.den)}`}</option>
           {LOAI_KY.map(([l, t]) => (
             <option key={l} value={l}>
-              {l === "tuy" ? "Tuỳ chọn…" : `${t} ${ngay(tinhKy(l, homNay).tu)} đến ${ngay(tinhKy(l, homNay).den)}`}
+              {l === "tuy" ? "Tuỳ chọn…" : `${t} ${khoangNgay(tinhKy(l, homNay).tu, tinhKy(l, homNay).den)}`}
             </option>
           ))}
         </select>

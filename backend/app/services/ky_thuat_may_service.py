@@ -55,6 +55,7 @@ from ..models.may_thiet_bi import MayThietBi
 from ..doi_tuong_nhan import MAN_THEO_LENH, kem_ban_to
 from ..models.san_xuat import CV_HOAN_THANH, SanXuatCongViec
 from ..realtime import hub
+from . import tin_dich_danh
 from .thong_bao_man import bao
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.ky_thuat_may_repo import SUA_DUOC_SUA_CHUA, KyThuatMayRepository
@@ -528,8 +529,10 @@ class KyThuatMayService:
             "id": sc.id, "ma": sc.ma, "may": may.ma, "may_ten": may.ten,
             "may_dung": may_dung, "nguoi_bao": nguoi_bao,
         }
-        for uid in self._nguoi_to_sua_chua():
+        nhan = self._nguoi_to_sua_chua()
+        for uid in nhan:
             hub.publish(uid, su_kien)
+        tin_dich_danh.bao_hong_lai(self.db, nhan, sc.ma)
         self.bao_ban_to_may(sc.may_id)
 
     def _bao_nguoi_bao(self, yc: YeuCauSuaChua, ket_qua: str, *,
@@ -547,6 +550,9 @@ class KyThuatMayService:
             "phieu_id": yc.phieu_id, "phieu_ma": phieu_ma,
             "ly_do": yc.ly_do_tu_choi, "boi": yc.xu_ly_ten,
         })
+        tin_dich_danh.bao_hong_ket_qua(
+            self.db, yc.nguoi_bao_id, yc.ma, da_lap_phieu=ket_qua == TT_YC_DA_TAO_PHIEU,
+            actor_id=getattr(yc, "xu_ly_id", None), ly_do=getattr(yc, "ly_do_tu_choi", None))
 
     def tao_yeu_cau(self, data: dict, *, actor_id: int | None = None,
                     cong_viec_id: int | None = None, lsx_id: int | None = None,

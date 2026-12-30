@@ -109,7 +109,7 @@ def test_tam_ung_dem_theo_tab_va_chia_trang(client):
         assert client.post(f"{URL}/{aid}/approve", json={"approve": True},
                            headers=_h(tok)).status_code == 200
     _chi(client, tok, da_chi)
-    assert client.post(f"{URL}/{huy}/reject", json={}, headers=_h(tok)).status_code == 200
+    assert client.post(f"{URL}/{huy}/reject", json={"note": "không duyệt"}, headers=_h(tok)).status_code == 200
 
     j = _ds(client, tok)
     assert j["dem_theo_tab"] == {"tat_ca": 4, "cho_duyet": 1, "cho_chi": 1, "da_chi": 1, "tu_choi": 1}

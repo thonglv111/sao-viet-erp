@@ -29,6 +29,7 @@ from ..models.user import User
 from ..models.vat_lieu_kho import VatTuInAn
 from ..models.xe import Xe
 from ..repositories.delivery_repo import DeliveryRepository
+from ..repositories.phieu_giao_hang_doc_repo import PhieuGiaoHangDocRepository
 
 
 class PhieuXuatChuaCo(ValueError):
@@ -70,9 +71,14 @@ def du_lieu_in_phieu_xuat(db: Session, order, yeu_cau_id: int) -> dict:
     nhan = ({int(ln.order_line_id): float(ln.qty_giao) for ln in t.lines}
             if t.trang_thai in LAN_GIAO_CO_HANG_DEN_TAY else {})
 
+    # Đề nghị chung của phiếu giao hàng chở nhiều đơn: chỉ lấy dòng của đơn này.
+    cua_don = (PhieuGiaoHangDocRepository(db).dong_de_nghi_cua_don(t.phieu_giao_hang_id, order.id)
+               if t.phieu_giao_hang_id else set())
     thuc: dict[tuple[str, int], float] = {}
     for v in phieu:
         for ln in v.lines:
+            if cua_don and ln.request_line_id not in cua_don:
+                continue
             khoa = (ln.hang_loai, ln.hang_id)
             thuc[khoa] = thuc.get(khoa, 0.0) + float(ln.so_luong or 0)
 
@@ -96,8 +102,9 @@ def du_lieu_in_phieu_xuat(db: Session, order, yeu_cau_id: int) -> dict:
         # Người ký nhận ở dòng "Người mua": người nhận thực tế, chưa giao thì người nhận ghi trên yêu cầu.
         "nguoi_mua": (getattr(t, "nguoi_nhan_thuc_te", None) or getattr(req, "nguoi_nhan", None)),
         "khach_ma_so_thue": getattr(kh, "tax_code", None),
-        "khach_dia_chi": getattr(kh, "address", None),
-        "khach_dien_thoai": getattr(kh, "phone", None),
+        # Khách chưa khai thì lấy của chứng từ giao, để bản in không trống.
+        "khach_dia_chi": getattr(kh, "address", None) or req.dia_chi or None,
+        "khach_dien_thoai": getattr(kh, "phone", None) or req.sdt_nguoi_nhan,
         "tai_xe": getattr(tx, "full_name", None),
         "phu_xe": getattr(phu, "full_name", None),
         "xe": getattr(xe, "ma", None),

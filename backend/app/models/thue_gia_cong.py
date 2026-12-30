@@ -138,7 +138,7 @@ class TgcDonDong(Base):
     thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     hoan_tat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hoan_tat_boi_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Hao hụt = đã giao (quy đổi) − đạt − hỏng, CHỤP lúc Hoàn tất. Trọn gói: NULL.
+    # Hao hụt = đã giao (quy đổi) − đạt − hỏng, CHỤP lúc Hoàn tất. Trọn gói so số đặt.
     hao_hut: Mapped[float | None] = mapped_column(Numeric(18, 3), nullable=True)
     huy_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

@@ -16,6 +16,19 @@ export function ChipTT({ mau, vuong, title, children }: { mau: MauTT; vuong?: bo
   );
 }
 
+/** Ô mang tên trong lưới: xuống dòng, tối đa hai dòng rồi cắt "…" (rê vào xem đủ qua `title`).
+ *  `kem` = chip đứng ngay sau tên, không bị kẹp theo. */
+export function OXuong({ title, className, kem, children }: { title?: string; className?: string; kem?: ReactNode; children: ReactNode }) {
+  return (
+    <td className={className ? `lds-xuong ${className}` : "lds-xuong"} title={title}>
+      <span className="lds-ten">
+        <span className="lds-2d">{children}</span>
+        {kem}
+      </span>
+    </td>
+  );
+}
+
 export interface MucLocNhanh {
   key: string;
   label: string;
@@ -573,7 +586,7 @@ export function OTim({
 /** Tên khách hiện trên lưới: bỏ tiền tố loại hình công ty (tên đủ để ở title). */
 export function tenKhachGon(ten: string | null | undefined): string {
   if (!ten) return "";
-  return ten.replace(/^\s*(CÔNG TY|Công ty|công ty)\s+(CỔ PHẦN|Cổ phần|cổ phần|CP|TNHH|Tnhh|tnhh)\s+/u, "").trim() || ten;
+  return ten.replace(/^\s*công ty\s+(cổ phần|cp|trách nhiệm hữu hạn|tnhh)(\s+(một thành viên|mtv))?\s+/iu, "").trim() || ten;
 }
 
 export const soVN = (v: number | null | undefined): string =>
@@ -682,6 +695,8 @@ export function CuonLuoi({ ghim = 0, children }: { ghim?: number; children: Reac
       raf = 0;
       const bang = k.querySelector("table");
       const dau = k.querySelector("thead");
+      // Còn cột khuất bên phải thì mép phải mờ dần (luoi-ds.css); thẻ điện thoại không cuộn nên không có.
+      k.classList.toggle("is-con-phai", k.scrollWidth - k.clientWidth - k.scrollLeft > 2);
       if (!bang || !dau) return;
       // Không dùng `instanceof Window`: jsdom (vitest) có `Window` khác `window` nên phép thử sai.
       const tren = khung instanceof HTMLElement ? khung.getBoundingClientRect().top : 0;
@@ -695,7 +710,10 @@ export function CuonLuoi({ ghim = 0, children }: { ghim?: number; children: Reac
     const nghe = () => {
       if (!raf) raf = requestAnimationFrame(tinh);
     };
-    const ngang = () => k.classList.toggle("is-cuon-ngang", k.scrollLeft > 0);
+    const ngang = () => {
+      k.classList.toggle("is-cuon-ngang", k.scrollLeft > 0);
+      k.classList.toggle("is-con-phai", k.scrollWidth - k.clientWidth - k.scrollLeft > 2);
+    };
     tinhRef.current = nghe;
     khung.addEventListener("scroll", nghe, { passive: true });
     const doiCo = () => {

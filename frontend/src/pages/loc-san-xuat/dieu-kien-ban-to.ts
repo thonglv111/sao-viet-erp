@@ -164,7 +164,7 @@ const luaChon = (ds?: { id: number; ten: string | null; so: number }[]): GiaTriD
 
 /** `dem` = số đếm máy chủ (`/work-items/loc-dem`); chưa về thì giá trị không kèm số. "Máy",
  *  "Khách hàng", "Người làm" lấy giá trị từ chính `dem` — chưa về thì chưa có gì để chọn. */
-export function dieuKienBanTo(dem: SxWorkItemsLocDem | null): DieuKien<LocBanTo>[] {
+export function dieuKienBanTo(dem: SxWorkItemsLocDem | null, boKcs = false): DieuKien<LocBanTo>[] {
   return [
     {
       // Hàng chip đếm trạng thái đã nói giá trị đang chọn ⇒ không vẽ thêm khối cạnh nút Lọc.
@@ -181,7 +181,7 @@ export function dieuKienBanTo(dem: SxWorkItemsLocDem | null): DieuKien<LocBanTo>
     },
     {
       khoa: "cho", nhan: "Việc chờ tổ bấm", icon: BellRing, kieu: "nhieu",
-      giaTri: kemSo(CHO, dem?.cho),
+      giaTri: kemSo(boKcs ? CHO.filter((c) => c.value !== "kcs") : CHO, dem?.cho),
       doc: (l) => l.cho,
       ghi: (l, v) => ({ ...l, cho: v.filter(laCho) }),
     },

@@ -16,6 +16,7 @@ export function PopoverO({
   width = 300,
   label,
   role = "dialog",
+  giuKhiChon = false,
   children,
 }: {
   /** Ô đã bấm — hộp canh theo nó, đóng xong trả tiêu điểm về nó. */
@@ -27,19 +28,29 @@ export function PopoverO({
   width?: number;
   label: string;
   role?: "dialog" | "menu";
+  /** Chọn trong danh sách của ô chọn thì hộp vẫn mở (hộp có form nhiều ô). Mặc định chọn xong là đóng. */
+  giuKhiChon?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
-    const r = anchor.getBoundingClientRect();
-    const h = ref.current?.offsetHeight ?? 0;
-    const duoi = r.bottom + 6;
-    // Hết chỗ phía dưới ⇒ lật lên trên ô.
-    const top = duoi + h > window.innerHeight - 8 && r.top - 6 - h > 8 ? r.top - 6 - h : duoi;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 16));
-    setPos({ top, left });
+    const canh = () => {
+      const r = anchor.getBoundingClientRect();
+      const h = ref.current?.offsetHeight ?? 0;
+      const duoi = r.bottom + 6;
+      // Hết chỗ phía dưới ⇒ lật lên trên ô.
+      const top = duoi + h > window.innerHeight - 8 && r.top - 6 - h > 8 ? r.top - 6 - h : duoi;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 16));
+      setPos({ top, left });
+    };
+    canh();
+    // Nội dung hộp đổi chiều cao (mở form trong hộp) thì canh lại, khỏi tràn đáy màn.
+    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(canh);
+    ro.observe(ref.current);
+    return () => ro.disconnect();
   }, [anchor, width]);
 
   useEffect(() => {
@@ -53,6 +64,7 @@ export function PopoverO({
     const ngoai = (e: MouseEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t) || anchor.contains(t)) return;
+      if (giuKhiChon && t instanceof Element && t.closest(".sel__list")) return;
       onDong();
     };
     const phim = (e: KeyboardEvent) => {
@@ -63,6 +75,8 @@ export function PopoverO({
     };
     const cuon = (e: Event) => {
       if (ref.current?.contains(e.target as Node)) return;
+      // Danh sách của ô chọn trong hộp treo ở `body`, cuộn nó không phải là cuộn trang.
+      if (e.target instanceof Element && e.target.closest(".sel__list")) return;
       onDong();
     };
     document.addEventListener("mousedown", ngoai);
@@ -73,7 +87,7 @@ export function PopoverO({
       document.removeEventListener("keydown", phim);
       window.removeEventListener("scroll", cuon, true);
     };
-  }, [anchor, onDong, onHuy]);
+  }, [anchor, onDong, onHuy, giuKhiChon]);
 
   return createPortal(
     <div

@@ -61,7 +61,7 @@ Mockup chốt (phương án 1): `docs/mockups/mua-hang-ba-loai-va-lap-don-gop.ht
 | Yêu cầu chờ xử lý › Yêu cầu, màn Yêu cầu mua hàng | yêu cầu | gộp lệnh của mọi món |
 | Ngăn chi tiết yêu cầu, tab món | món | như Từng món |
 | Form lập đơn mua | dòng đơn | theo món yêu cầu mà dòng trỏ tới |
-| Mua hàng › Đơn mua hàng, Kế toán đơn mua | đơn | gộp các dòng; đơn trộn cho lệnh với tồn kho thì hiện cả hai |
+| Mua hàng › Đơn mua hàng | đơn | gộp các dòng; đơn trộn cho lệnh với tồn kho thì hiện cả hai |
 | Ngăn đơn mua, tab Mặt hàng | dòng đơn | như form lập đơn |
 
 Tag mã lệnh đang nằm trong cột Nội dung chuyển sang cột này, không nói hai lần.

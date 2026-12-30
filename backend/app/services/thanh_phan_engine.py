@@ -30,6 +30,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from math import ceil, floor
 
+from ..phan_he import chu_con
 from .routing_engine import basis_qty, compute_step_cost
 # TRẠM dòng giấy, KHÔNG phải mã đơn vị: chuỗi bù hao khoá hệ số và đọc mốc số tờ theo trạm, để
 # xưởng khai mã riêng cho một chặng (`to_in` gắn cờ *tờ in*) vẫn khớp. Xem `services/dong_giay.py`.
@@ -1022,6 +1023,12 @@ def _chia_duoc(dan: str) -> bool:
     return "đ/sp" not in dan and "thiếu" not in dan and "lỗi" not in dan
 
 
+def co_tien_giay(don_gia, cong_thuc: str | None) -> bool:
+    """Giấy cấp SẢN PHẨM có đủ để engine lập dòng tiền giấy không (đơn giá hoặc công thức). Sóng và
+    vật tư của bước không tính là giấy. Dòng lập rồi vẫn có thể ra 0đ: xem `co_giay` ở `_compute_one`."""
+    return _f(don_gia) > 0 or bool((cong_thuc or "").strip())
+
+
 def _step_cost_safe(cd: dict, ctx: dict, warnings: list[str], ten: str) -> tuple[float, str]:
     """Tiền 1 công đoạn theo compute_step_cost, KHÔNG crash. Ghi chú = diễn giải `số × đơn giá`."""
     try:
@@ -1038,6 +1045,7 @@ def _step_cost_safe(cd: dict, ctx: dict, warnings: list[str], ten: str) -> tuple
 # Công thức tiền giấy / sóng có dùng biến định lượng không — định lượng không bắt buộc (mg 0475) nên
 # thiếu mà công thức cần thì báo ở cảnh báo của phiếu, không lặng lẽ ra 0đ.
 _CAN_DINH_LUONG = re.compile(r"\bdinh_luong\b")
+_CAN_KHO_NGUYEN = re.compile(r"\b(dai_nguyen|rong_nguyen)\b")
 
 
 def _dong_song(song: dict, *, chain: list[dict], buoc: dict, to_sau_in: float, ten_tp: str, sl: int,
@@ -1112,7 +1120,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     if kho_ng_d > 0 and kho_ng_r > 0 and (kho_in_d > kho_ng_d or kho_in_r > kho_ng_r):
         warnings.append(
             f"Thành phần '{name}': khổ tờ in {kho_in_d:g}×{kho_in_r:g} lớn hơn khổ giấy "
-            f"{kho_ng_d:g}×{kho_ng_r:g} — số con có thể sai (bình bài vượt khổ giấy)."
+            f"{kho_ng_d:g}×{kho_ng_r:g} — số {chu_con()} có thể sai (bình bài vượt khổ giấy)."
         )
     # Khổ giấy CHẠY máy (cho XẢ GIẤY): khác khổ tờ in ② (vùng in) khi chọn máy. Thiếu → = khổ tờ in.
     kho_may_d = _f(tp.get("kho_may_dai")) or kho_in_d
@@ -1151,7 +1159,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
                     f"{vung_d:g}×{vung_r:g} — máy không in hết bài."
                 )
         if con < 1:
-            warnings.append(f"Thành phần '{name}': khổ thành phẩm lớn hơn khổ tờ in — bình bài = 0, tạm 1 con/tờ.")
+            warnings.append(f"Thành phần '{name}': khổ thành phẩm lớn hơn khổ tờ in — bình bài = 0, tạm 1 {chu_con()}/tờ.")
             con = 1
     if con < 1:
         con = max(_i(tp.get("so_con"), 1), 1)   # fallback: nhập tay
@@ -1376,9 +1384,12 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     # tờ nguyên của cả chuỗi. Bước không mang giấy nữa (khâu chuẩn bị giấy do lệnh tự dựng).
     # GỠ 2026-08-09 (Đợt 4 · K): nhánh "khách cấp giấy → 0đ". Cột `nguon_giay` còn trong DB nhưng
     # engine KHÔNG đọc nữa — mọi thành phần đều tính tiền giấy theo công thức.
-    giay_cap_sp = _f(tp.get("don_gia_giay")) > 0 or bool((tp.get("cong_thuc_gia") or "").strip())
+    giay_cap_sp = co_tien_giay(tp.get("don_gia_giay"), tp.get("cong_thuc_gia"))
     if not giay_cap_sp:
-        warnings.append(f"Thành phần '{name}': chưa chọn giấy — chưa tính tiền giấy.")
+        if tp.get("giay_ten"):   # đã chọn giấy mà danh mục chưa có đơn giá lẫn công thức
+            warnings.append(f"Thành phần '{name}': giấy chưa khai đơn giá, tiền giấy ra 0đ.")
+        else:
+            warnings.append(f"Thành phần '{name}': chưa chọn giấy — chưa tính tiền giấy.")
     don_gia_giay = _f(tp.get("don_gia_giay"))
     don_vi = tp.get("don_gia_don_vi", "to")
     giay_ten = tp.get("giay_ten") or tp.get("kho_nguyen") or "Giấy"
@@ -1390,7 +1401,8 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
         else:                          # to | ram | cai → tính theo tờ
             formula = "don_gia_giay * to_nguyen"
 
-    if giay_cap_sp and _CAN_DINH_LUONG.search(formula) and not _f(tp.get("gsm")):
+    thieu_dinh_luong = bool(_CAN_DINH_LUONG.search(formula)) and not _f(tp.get("gsm"))
+    if giay_cap_sp and thieu_dinh_luong:
         warnings.append(f"Thành phần '{name}': giấy chưa khai định lượng — phần tiền tính theo định lượng ra 0đ.")
     eval_ctx = dict(ctx_vars)
     # Hệ số quy về giá MỘT tờ (hoặc một kg với giấy bán theo cân) do tầng service tra bằng cặp
@@ -1400,11 +1412,27 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
     eval_ctx["don_gia_giay"] = (don_gia_giay * float(he_so) if he_so is not None
                                 else _don_gia_co_so(don_gia_giay, don_vi))
 
+    loi_cong_thuc = False
     try:
         gia_giay = safe_eval(formula, eval_ctx)
     except Exception as e:
         warnings.append(f"Thành phần '{name}': lỗi công thức giấy ({e}) — tính 0đ.")
-        gia_giay = 0.0
+        gia_giay, loi_cong_thuc = 0.0, True
+
+    # Có tiền giấy là TIỀN ra lớn hơn 0, không phải "đã chọn giấy": cổng duyệt báo giá đọc cờ này.
+    co_giay = giay_cap_sp and _r(gia_giay) > 0
+    # Chọn giấy rồi mà ra 0đ thì nói đúng một câu về nguyên nhân (lỗi công thức và thiếu định lượng đã nói ở trên).
+    if giay_cap_sp and not co_giay and not loi_cong_thuc:
+        if _CAN_KHO_NGUYEN.search(formula) and (kho_ng_d <= 0 or kho_ng_r <= 0):
+            ly_do = "chưa nhập Dài nguyên, Rộng nguyên, tiền giấy ra 0đ"
+        elif thieu_dinh_luong:
+            ly_do = None
+        elif don_gia_giay <= 0:
+            ly_do = "giấy chưa khai đơn giá, tiền giấy ra 0đ"
+        else:
+            ly_do = "tiền giấy tính ra 0đ, xem lại công thức của giấy trong danh mục"
+        if ly_do:
+            warnings.append(f"Thành phần '{name}': {ly_do}.")
 
     rows["nvl"].extend([] if not giay_cap_sp else [{
         # Nhóm `nvl` trộn GIẤY với vật tư (mực/màng/keo) trong cùng một danh sách. Panel số tờ của
@@ -1732,6 +1760,7 @@ def _compute_one(tp: dict, so_luong_mac_dinh: int, warnings: list[str], flags: d
         "chi_phi_khac_dong": chi_phi_khac_dong,
         "chi_phi_khac": _r(sum(_f(d["thanh_tien"]) for d in chi_phi_khac_dong)),
         "total": _r(total),
+        "co_giay": co_giay,
         "meta": {
             "so_luong": sl, "gia_von_don": _r(total / sl) if sl > 0 else 0.0,
             "con": con, "con_auto": bool(con_auto), "so_manh_xa": xa,
@@ -1805,6 +1834,8 @@ def compute_phieu(*, so_luong: int, thanh_phans: list[dict], warnings: list[str]
             grouped[idx].extend(one["rows"][idx])
         components.append({
             "idx": i, "name": one["name"], "gia_von_tp": one["total"],
+            # Giá vốn trên có tiền giấy không: báo giá chụp cùng lúc với con số (`quote_items.thieu_giay`).
+            "co_giay": one["co_giay"],
             # ⚠️ Phí khuôn ĐÃ NẰM TRONG `gia_von_tp` — nó là một dòng tiền của nhóm Công đoạn
             # (xem `_compute_one`) nên `total` cộng rồi. Hai khoá dưới chỉ để BÀY RA "trong giá vốn
             # có bao nhiêu tiền dao"; cộng thêm lần nữa là tính hai lần, mà báo giá lấy thẳng

@@ -68,3 +68,13 @@
   transform: translateY(0);
   transition-delay: 0s;
 }
+
+/* Điện thoại: thẻ đơn nhân sự ghi chữ trên nút thay vì chỉ một dấu. */
+@media (max-width: 767px) {
+  :root:root:root table[data-the][data-the] :is(.np-don__nut, .tc-g__nut, .dm-g__nut) .btn.rowact__icon-btn {
+    width: auto; max-width: none; flex: 0 0 auto; gap: var(--sp-2); white-space: nowrap;
+  }
+  :root:root:root table[data-the][data-the] :is(.np-don__nut, .tc-g__nut, .dm-g__nut) .btn.rowact__icon-btn::after {
+    content: attr(aria-label); white-space: nowrap;
+  }
+}

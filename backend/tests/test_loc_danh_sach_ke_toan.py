@@ -1,8 +1,6 @@
 """Thanh lọc chung (`ThanhLoc`) ở các màn Kế toán — 06/10/2026.
 
 Luật: kỳ gửi `tu_ngay/den_ngay/moc`; lọc + đếm tab ở máy chủ; ranh ngày theo giờ Việt Nam.
-- Đơn mua hàng (hộp Kế toán): mốc `tao` (Ngày tạo) / `can` (Ngày cần), `dem_theo_tab` đếm sau lọc,
-  trước lọc trạng thái; ô "Nhà cung cấp" lấy từ `/inbox/loc-ncc`.
 - Phiếu chi / Phiếu thu: mốc `tao` (ngày lập phiếu) bên cạnh mốc chứng từ cũ (`chi` / `thu`, mặc định).
 - Tài khoản ngân hàng: lọc theo ngân hàng + trạng thái.
 """
@@ -12,12 +10,9 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.db import SessionLocal
 from app.models.accounting import PaymentReceipt, PaymentVoucher
-from app.models.purchase import PurchaseRequest
 
 from .test_ke_toan_loc_ky_phieu import _headers, _lap_phieu_chi, _lap_phieu_thu_khac
-from .test_purchases_api import _create_purchase_request, _supplier
 
-URL_INBOX = "/api/accounting/inbox"
 VN = timezone(timedelta(hours=7))
 
 
@@ -37,71 +32,9 @@ def _dat(model, id_: int, **cot) -> None:
         db.close()
 
 
-def _pmh(client, h, supplier_id: int, *, gui: bool = True) -> dict:
-    pmh = _create_purchase_request(client, h, supplier_id)
-    if gui:
-        r = client.post(f"/api/purchase-requests/{pmh['id']}/submit", headers=h)
-        assert r.status_code == 200, r.text
-    return pmh
-
-
 def _ma(r) -> list[str]:
     assert r.status_code == 200, r.text
     return sorted(i["code"] for i in r.json()["items"])
-
-
-# --- Đơn mua hàng (hộp Kế toán) -----------------------------------------------------------------
-
-def test_inbox_loc_ngay_tao_ranh_gio_vn_va_dem_theo_tab(client):
-    h = _headers(client)
-    ncc = _supplier(client, h, name="NCC Loc Ky Ke Toan")
-    a = _pmh(client, h, ncc["id"])
-    b = _pmh(client, h, ncc["id"])
-    c = _pmh(client, h, ncc["id"])
-    # 30/09 17:30 UTC = 01/10 00:30 giờ VN ⇒ THUỘC tháng 10; 16:30 UTC = 30/09 23:30 VN ⇒ ngoài.
-    _dat(PurchaseRequest, a["id"], created_at=_utc(2026, 9, 30, 17, 30))
-    _dat(PurchaseRequest, b["id"], created_at=_utc(2026, 9, 30, 16, 30))
-    _dat(PurchaseRequest, c["id"], created_at=_utc(2026, 10, 15, 3, 0))
-    r = client.post(f"/api/purchase-requests/{c['id']}/approve", headers=h)
-    assert r.status_code == 200, r.text
-
-    ky = {"tu_ngay": "2026-10-01", "den_ngay": "2026-10-31", "moc": "tao"}
-    assert _ma(client.get(URL_INBOX, params=ky, headers=h)) == sorted([a["code"], c["code"]])
-
-    dem = client.get(URL_INBOX, params={**ky, "status": "approved"}, headers=h).json()
-    assert dem["total"] == 1
-    # Số tab đếm SAU kỳ, TRƯỚC trạng thái: chọn tab nào thì số các tab khác vẫn nguyên.
-    assert dem["dem_theo_tab"]["tat_ca"] == 2
-    assert dem["dem_theo_tab"]["pending_approval"] == 1
-    assert dem["dem_theo_tab"]["approved"] == 1
-    assert "draft" not in dem["dem_theo_tab"]
-
-
-def test_inbox_loc_theo_ngay_can_va_ncc(client):
-    h = _headers(client)
-    ncc1 = _supplier(client, h, name="NCC Mot Ke Toan")
-    ncc2 = _supplier(client, h, name="NCC Hai Ke Toan")
-    a = _pmh(client, h, ncc1["id"])
-    b = _pmh(client, h, ncc2["id"])
-    _dat(PurchaseRequest, a["id"], needed_date=date(2026, 11, 5))
-    _dat(PurchaseRequest, b["id"], needed_date=date(2026, 12, 5))
-
-    ky_can = {"tu_ngay": "2026-11-01", "den_ngay": "2026-11-30", "moc": "can"}
-    assert _ma(client.get(URL_INBOX, params=ky_can, headers=h)) == [a["code"]]
-    assert _ma(client.get(URL_INBOX, params={"supplier_id": ncc2["id"]}, headers=h)) == [b["code"]]
-
-    # Ô "Nhà cung cấp": NCC đang có đơn trong hộp, kèm số đơn.
-    ds = {o["id"]: o for o in client.get(f"{URL_INBOX}/loc-ncc", headers=h).json()}
-    assert ds[ncc1["id"]]["so"] == 1 and ds[ncc1["id"]]["ten"] == "NCC Mot Ke Toan"
-    assert ds[ncc2["id"]]["so"] == 1
-
-
-def test_inbox_bo_tham_so_ngay_cu(client):
-    """`created_from/needed_from` đã thay bằng `tu_ngay/den_ngay/moc` — mốc lạ bị chặn."""
-    h = _headers(client)
-    assert client.get(URL_INBOX, params={"moc": "xyz"}, headers=h).status_code == 422
-    r = client.get(URL_INBOX, params={"tu_ngay": "2026-10-31", "den_ngay": "2026-10-01"}, headers=h)
-    assert r.status_code == 422
 
 
 # --- Phiếu chi / Phiếu thu: mốc Ngày tạo ---------------------------------------------------------

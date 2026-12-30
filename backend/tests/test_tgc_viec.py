@@ -199,5 +199,5 @@ def test_ban_giao_sang_viec_thue_ngoai_khong_xac_nhan_tay(sess, orders, lsx_svc,
                           batch_ids=[b.id])
     assert ra["tgc_viec_id"] == can.tgc_viec_id
     bg_id = ra["ban_giao_id"]
-    with pytest.raises(ValueError, match="nhận bằng Phiếu giao ở màn Thuê gia công"):
+    with pytest.raises(ValueError, match="nút Mang đi ở màn Thuê gia công"):
         ban_giao.xac_nhan(sess, user=admin, ban_giao_id=bg_id)

@@ -240,7 +240,7 @@ export function LapPhieuChiCuocModal({
                   <tr key={r.phuong_thuc_giao_hp_id}>
                     <td>{r.ma_lan_xuat ?? ""}</td>
                     <td>{ngay(r.created_at)}</td>
-                    <td>{r.order_no ?? ""}</td>
+                    <td>{r.order_id == null ? r.don.map((so) => <div key={so}>{so}</div>) : r.order_no ?? ""}</td>
                     <td>{r.ma_van_don ?? ""}</td>
                     <td className="n">{vietSo(r.con)}</td>
                     <td className="n">

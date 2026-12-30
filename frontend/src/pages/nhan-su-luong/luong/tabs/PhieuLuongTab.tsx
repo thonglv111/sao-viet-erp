@@ -41,11 +41,21 @@ function lyDoChuaCoPhieu(cp: ChoPhat | null): { tieu_de: string; mo_ta: string }
   };
 }
 
+function docKy(chu?: string): { year: number; month: number } | null {
+  const [year, month] = (chu ?? "").split("-").map(Number);
+  return year && month ? { year, month } : null;
+}
+
 export function PhieuLuongTab({
   token,
   eventTick,
+  kyMo,
+  navSeq,
 }: {
   token: string;
+  /** Mở từ tin "phiếu lương đã công bố": kỳ "YYYY-MM" cần xem. */
+  kyMo?: string;
+  navSeq?: number;
   /** Nhảy theo sự kiện nhóm nhân sự — có `phieu_luong_cong_bo` khi HCNS công bố (#39). */
   eventTick?: number;
 }) {
@@ -54,7 +64,10 @@ export function PhieuLuongTab({
   > | null>(null);
   // Kỳ đang xem. `null` = để máy chủ chọn kỳ mới nhất đang mở — mở màn luôn về phiếu mới nhất,
   // KHÔNG nhớ lựa chọn cũ: người ta vào đây để xem lương tháng này, tra lại là việc phụ.
-  const [ky, setKy] = useState<{ year: number; month: number } | null>(null);
+  const [ky, setKy] = useState<{ year: number; month: number } | null>(() => docKy(kyMo));
+  useEffect(() => {
+    if (kyMo) setKy(docKy(kyMo));
+  }, [kyMo, navSeq]);
   // Lỗi mạng / máy chủ PHẢI hiện thành lỗi có nút Thử lại. Trước đây lỗi gán `data = null` ⇒ màn
   // đứng "Đang tải dữ liệu..." vĩnh viễn, người dùng chỉ biết F5.
   const [loi, setLoi] = useState<string | null>(null);

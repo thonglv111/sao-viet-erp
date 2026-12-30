@@ -28,6 +28,9 @@ from ..models.late_early import (
 )
 from ..models.role import SCOPE_ALL
 from .bien_che import ly_do_ngoai_bien_che
+from .duyet.dang_ky import LoiDuyet
+from .duyet.loai import _don_nhan_su as don_duyet
+from .duyet.loai import di_muon  # noqa: F401 — nạp là đăng ký loại với bộ máy duyệt
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.late_early_repo import LateEarlyRepository
@@ -124,6 +127,14 @@ class LateEarlyService:
         self.leaves = leaves
 
     # --- helpers ------------------------------------------------------------
+
+    def _may(self, ham, *a, **kw) -> None:
+        """Gọi bộ máy duyệt; lỗi của nó đổi sang lỗi của màn đi muộn. Không commit."""
+        try:
+            ham(self.late_early.db, *a, **kw)
+        except LoiDuyet as e:
+            self.late_early.db.rollback()
+            raise (LateEarlyForbidden if e.http == 403 else LateEarlyValidationError)(e.message) from None
 
     def _employee_for_user(self, user):
         emp = self.employees.get_by_user_id(user.id)
@@ -263,24 +274,19 @@ class LateEarlyService:
 
         approved = bool(auto_approve)
         if approved:
-            # Khai HỘ = duyệt luôn, không đi qua `_decide` — phải chặn ở đây nữa, nếu không
-            # "khai hộ" thành đường vòng miễn phạt / trừ phép cho tháng đã chốt...
-            # ...và đường vòng TỰ MIỄN PHẠT cho chính mình (bản rà liên thông E1, 08/09/2026).
-            if employee_id is not None:
-                self._chan_tu_duyet(emp.id, scope=scope, actor=actor)
+            # Khai hộ có thể xong ngay ⇒ tháng đã chốt phải chặn ở đây (miễn phạt, trừ phép). Ai được
+            # duyệt, có được tự duyệt hay không là việc của luồng duyệt, không lọc thêm ở service.
             self._chan_neu_ky_cong_da_chot(work_date, "khai phiếu đi muộn / về sớm đã duyệt")
         r = self.late_early.create_request(
-            employee_id=emp.id, work_date=work_date, from_minute=from_minute,
+            commit=False, employee_id=emp.id, work_date=work_date, from_minute=from_minute,
             to_minute=to_minute, reason=_clean(reason),
             leave_type_id=lt_id, leave_cong=leave_cong,
-            status=STATUS_APPROVED if approved else STATUS_PENDING,
-            created_by=actor.id,
-            decided_by=actor.id if approved else None,
-            decided_at=datetime.now(timezone.utc) if approved else None,
+            status=STATUS_PENDING, created_by=actor.id,
         )
+        self._may(don_duyet.gui, "di_muon", r.id, actor=actor, lap_ho=approved)
         self.audit.create(
             actor_user_id=actor.id,
-            action="create_late_early_request" + ("_approved" if approved else ""),
+            action="create_late_early_request" + ("_approved" if r.status == STATUS_APPROVED else ""),
             target=f"late_early_request:{r.id}",
             detail=(f"{emp.code} {work_date} {hhmm(from_minute)}–{hhmm(to_minute)}"
                     + (f" · trừ {leave_cong:g} ngày phép" if lt_id else " · không trừ phép")),
@@ -342,43 +348,25 @@ class LateEarlyService:
         if loi:
             raise LateEarlyValidationError(loi)
 
-    def _decide(self, *, actor, request_id: int, new_status: str, note,
-                scope: str | None = None) -> LateEarlyRequest:
+    def _decide(self, *, actor, request_id: int, duyet: bool, note,
+                scope: str | None) -> LateEarlyRequest:
         r = self.late_early.get_request(request_id)
         if r is None:
             raise LateEarlyNotFound("Không tìm thấy phiếu xin vắng.")
-        emp = self.employees.get_by_id(r.employee_id)
-        if emp is not None:
-            self._guard_scope(emp, scope=scope, actor=actor)
-        # Không TỰ duyệt phiếu của mình khi phạm vi chỉ là tổ (07/09/2026) — cùng luật tăng ca/nghỉ phép.
-        self._chan_tu_duyet(r.employee_id, scope=scope, actor=actor)
-        if r.status != STATUS_PENDING:
-            raise LateEarlyValidationError("Chỉ duyệt/từ chối được phiếu đang chờ.")
-        if new_status == STATUS_APPROVED:
-            if emp is not None:
-                ly_do_bc = ly_do_ngoai_bien_che(emp, self.employees.list_events(emp.id), r.work_date)
-                if ly_do_bc:
-                    raise LateEarlyValidationError(ly_do_bc)
-            self._chan_neu_ky_cong_da_chot(r.work_date, "duyệt phiếu đi muộn / về sớm")
-        self.late_early.update_request(
-            r, status=new_status, decided_by=actor.id,
-            decided_at=datetime.now(timezone.utc), decision_note=_clean(note),
-        )
-        self.audit.create(actor_user_id=actor.id, action=f"late_early_{new_status}",
-                          target=f"late_early_request:{r.id}", detail=f"→ {new_status}")
+        self._may(don_duyet.quyet, "di_muon", r.id, actor=actor, duyet=duyet, y_kien=_clean(note),
+                  con_cho=r.status == STATUS_PENDING, employee_id=r.employee_id, scope=scope)
+        self.late_early.db.commit()
         return r
 
     def approve(self, *, actor, request_id: int, note=None,
                 scope: str | None = None) -> LateEarlyRequest:
-        return self._decide(actor=actor, request_id=request_id,
-                            new_status=STATUS_APPROVED, note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=True, note=note, scope=scope)
 
     def reject(self, *, actor, request_id: int, note,
                scope: str | None = None) -> LateEarlyRequest:
         if not _clean(note):
             raise LateEarlyValidationError("Từ chối phải ghi lý do.")
-        return self._decide(actor=actor, request_id=request_id,
-                            new_status=STATUS_REJECTED, note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=False, note=note, scope=scope)
 
     def bulk_approve(self, *, actor, request_ids, note=None,
                      scope: str | None = None) -> list[LateEarlyRequest]:
@@ -412,7 +400,7 @@ class LateEarlyService:
     def update_request(self, *, actor, request_id: int, work_date: date, from_minute: int,
                        to_minute: int, reason=None, leave_type_id=None) -> LateEarlyRequest:
         """Sửa phiếu ĐANG CHỜ DUYỆT. Chỉ người TẠO sửa được, và chỉ khi còn `pending`."""
-        r = self.late_early.get_request(request_id)
+        r = self.late_early.khoa_don(request_id)
         if r is None:
             raise LateEarlyNotFound("Không tìm thấy phiếu xin vắng.")
         if r.created_by != actor.id:
@@ -426,10 +414,13 @@ class LateEarlyService:
         lt_id, leave_cong = self._resolve_leave(
             emp, work_date, to_minute - from_minute, leave_type_id, exclude_id=r.id
         )
+        # Sửa = đóng lượt cũ rồi gửi lại trong cùng một giao dịch, để điều kiện được xét lại.
+        self._may(don_duyet.dong, "di_muon", r.id, "Người lập sửa phiếu.")
         self.late_early.update_request(
-            r, work_date=work_date, from_minute=from_minute, to_minute=to_minute,
+            r, commit=False, work_date=work_date, from_minute=from_minute, to_minute=to_minute,
             reason=_clean(reason), leave_type_id=lt_id, leave_cong=leave_cong,
         )
+        self._may(don_duyet.gui, "di_muon", r.id, actor=actor)
         self.audit.create(actor_user_id=actor.id, action="late_early_updated",
                           target=f"late_early_request:{r.id}",
                           detail=f"{work_date} {hhmm(from_minute)}–{hhmm(to_minute)}")
@@ -438,7 +429,7 @@ class LateEarlyService:
     def cancel(self, *, actor, request_id: int, is_manager: bool = False,
                scope: str | None = None) -> LateEarlyRequest:
         """Hủy phiếu: người TẠO tự hủy, hoặc người có quyền duyệt hủy hộ (trong tổ mình)."""
-        r = self.late_early.get_request(request_id)
+        r = self.late_early.khoa_don(request_id)
         if r is None:
             raise LateEarlyNotFound("Không tìm thấy phiếu xin vắng.")
         if is_manager and r.created_by != actor.id:
@@ -451,7 +442,10 @@ class LateEarlyService:
             raise LateEarlyValidationError("Phiếu này không còn để hủy.")
         if r.status == STATUS_APPROVED:
             self._chan_neu_ky_cong_da_chot(r.work_date, "hủy phiếu đi muộn / về sớm đã duyệt")
-        self.late_early.update_request(r, status=STATUS_CANCELLED)
+        cho_duyet = r.status == STATUS_PENDING
+        self.late_early.update_request(r, commit=False, status=STATUS_CANCELLED)
+        if cho_duyet:
+            self._may(don_duyet.dong, "di_muon", r.id, "Phiếu đã hủy.")
         self.audit.create(actor_user_id=actor.id, action="late_early_cancelled",
                           target=f"late_early_request:{r.id}", detail="→ cancelled")
         return r

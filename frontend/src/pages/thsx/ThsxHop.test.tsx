@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import { ThsxHop } from "./ThsxHop";
+import { LoiGhiContext, ThsxHop } from "./ThsxHop";
 
 function ve(p: Partial<Parameters<typeof ThsxHop>[0]> = {}) {
   const onDong = vi.fn();
@@ -51,6 +51,23 @@ describe("ThsxHop", () => {
     fireEvent.keyDown(screen.getByLabelText("Số lượng"), { key: "Escape" });
     expect(onDong).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Mất kết nối");
+  });
+
+  it("câu máy chủ từ chối hiện trong hộp, còn tới khi sửa ô hoặc bấm trong thân hộp", () => {
+    const xoa = vi.fn();
+    render(
+      <LoiGhiContext.Provider value={{ loi: "Công đoạn chưa có đơn vị sản lượng", xoa }}>
+        <ThsxHop tieuDe="Ghi sản lượng" nutChinh="Ghi sản lượng" onDong={vi.fn()} onChinh={vi.fn()}>
+          <input aria-label="Số lượng" />
+          <button type="button">+10</button>
+        </ThsxHop>
+      </LoiGhiContext.Provider>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Công đoạn chưa có đơn vị sản lượng");
+    xoa.mockClear(); // lúc mở hộp đã xoá câu cũ một lần
+    fireEvent.input(screen.getByLabelText("Số lượng"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "+10" }));
+    expect(xoa).toHaveBeenCalledTimes(2);
   });
 
   it("nút phụ mặc định Huỷ gọi onDong", () => {

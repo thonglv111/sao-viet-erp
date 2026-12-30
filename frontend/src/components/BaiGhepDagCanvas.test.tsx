@@ -1,12 +1,10 @@
-// Bằng chứng THẬT cho canvas bài ghép: render nó, bấm vào nó, đọc lại những gì nó hiện.
+// Bằng chứng THẬT cho canvas bài ghép: render nó rồi đọc lại những gì nó hiện.
 //
 // Trước đây phần FE của module này chỉ được "khoá" bằng mấy dòng `assert "n.buoc.map" in source`
 // bên pytest — grep chuỗi trên mã nguồn. Nó chứng minh KÝ TỰ tồn tại, không chứng minh render:
 // đổi `n.buoc.map(...)` thành `n.buoc.filter(...).map(...)` là đỏ dù đúng, còn để nguyên chuỗi đó
 // trong một comment thì xanh dù đã xoá sạch UI.
-import { StrictMode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 // Nhãn chặng/đơn vị nạp qua `useNapTenDonVi` (cần token + `authed`) — giả hai bảng nhỏ.
@@ -22,137 +20,12 @@ import { BaiGhepDagCanvas, sapHang, tinhCot } from "./BaiGhepDagCanvas";
 import { buoc, gop, nhanh, soDo } from "../test/baiGhepSoDoFixture";
 import type { BaiGhepSoDo } from "../api/client";
 
-/** Thẻ bước mang tên `ten` — bấm vào chính thẻ, không bấm vào nhãn con bên trong. */
+/** Thẻ bước mang tên `ten`. */
 function the(ten: string): HTMLElement {
   const el = screen.getByTitle(ten).closest(".dag-node");
   if (!el) throw new Error(`không tìm thấy thẻ "${ten}"`);
   return el as HTMLElement;
 }
-
-/** Thanh nổi khi đang chọn bước. Không dùng `getByRole("status")`: ô tỉ lệ zoom ở thanh công cụ
- *  cũng là `status`, và đó là chủ ý — người đọc màn hình cần nghe tỉ lệ khi thu phóng. */
-function thanhChon(): HTMLElement | null {
-  return document.querySelector(".bgsd-selbar__info");
-}
-
-/** Hai lệnh, mỗi lệnh một bước in cùng công đoạn — hình đơn giản nhất còn gộp được. */
-function haiLenhChuaGop(): BaiGhepSoDo {
-  return soDo({
-    nhanh: [
-      nhanh({ lsx_id: 1, buoc: [buoc({ step_key: "a-in", ten: "In A" })] }),
-      nhanh({ lsx_id: 2, buoc: [buoc({ step_key: "b-in", ten: "In B" })] }),
-    ],
-  });
-}
-
-function hoan<T>() {
-  let xong!: (v: T) => void;
-  const p = new Promise<T>((res) => { xong = res; });
-  return { p, xong };
-}
-
-describe("chọn bước để gộp", () => {
-  it("thẻ công đoạn chọn được bằng bàn phím và báo trạng thái đã chọn", async () => {
-    const hoi = vi.fn().mockResolvedValue({});
-    render(
-      <BaiGhepDagCanvas sd={haiLenhChuaGop()} chon={null} onChon={() => {}}
-                        onGop={async () => {}} onHoiUngVien={hoi} />,
-    );
-
-    const node = the("In A");
-    node.focus();
-    await userEvent.keyboard("{Enter}");
-
-    await waitFor(() => expect(hoi).toHaveBeenCalledWith(["a-in"]));
-    expect(node).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("không làm sáng bước cùng LSX hoặc khác công đoạn dù phản hồi ứng viên bị rộng", async () => {
-    const data = soDo({
-      nhanh: [
-        nhanh({ lsx_id: 1, buoc: [
-          buoc({ step_key: "a-in", ten: "In A", cong_doan_id: 20 }),
-          buoc({ step_key: "a-in-2", ten: "In A lần 2", cong_doan_id: 20 }),
-        ] }),
-        nhanh({ lsx_id: 2, buoc: [
-          buoc({ step_key: "b-can", ten: "Cán B", cong_doan_id: 30 }),
-          buoc({ step_key: "b-in", ten: "In B", cong_doan_id: 20 }),
-        ] }),
-      ],
-    });
-    const hoi = vi.fn().mockResolvedValue({
-      "a-in-2": { gop_duoc: true, ly_do: null },
-      "b-can": { gop_duoc: true, ly_do: null },
-      "b-in": { gop_duoc: true, ly_do: null },
-    });
-    render(<BaiGhepDagCanvas sd={data} chon={null} onChon={() => {}} onGop={async () => {}} onHoiUngVien={hoi} />);
-
-    await userEvent.click(the("In A"));
-    await waitFor(() => expect(the("In B")).toHaveClass("is-ung-vien"));
-
-    expect(the("In A lần 2")).not.toHaveClass("is-ung-vien");
-    expect(the("Cán B")).not.toHaveClass("is-ung-vien");
-  });
-
-  it("một cú bấm = MỘT lượt hỏi server, kể cả dưới StrictMode", async () => {
-    // StrictMode gọi updater của `setState` HAI lần để soi hàm thuần. Đặt lời gọi mạng bên trong
-    // updater là mỗi cú bấm bắn hai request — và hai request ấy còn đua nhau ghi kết quả.
-    const hoi = vi.fn().mockResolvedValue({});
-    render(
-      <StrictMode>
-        <BaiGhepDagCanvas sd={haiLenhChuaGop()} chon={null} onChon={() => {}}
-                          onGop={async () => {}} onHoiUngVien={hoi} />
-      </StrictMode>,
-    );
-
-    await userEvent.click(the("In A"));
-    await waitFor(() => expect(hoi).toHaveBeenCalledTimes(1));
-    expect(hoi).toHaveBeenCalledWith(["a-in"]);
-  });
-
-  it("câu trả lời của tập chọn CŨ về muộn thì bị bỏ, không sáng nhầm thẻ", async () => {
-    // Bấm nhanh hai thẻ: lượt hỏi thứ nhất về SAU lượt thứ hai. Không có seq token thì kết quả cũ
-    // ghi đè lên tập chọn mới → thẻ sáng sai → bấm Gộp ăn 409, đúng cái mà "kiểm TRƯỚC" định tránh.
-    const cham = hoan<Record<string, { gop_duoc: boolean; ly_do: string | null }>>();
-    const nhanh_ = hoan<Record<string, { gop_duoc: boolean; ly_do: string | null }>>();
-    const hoi = vi.fn()
-      .mockReturnValueOnce(cham.p)
-      .mockReturnValueOnce(nhanh_.p);
-
-    const { container } = render(
-      <BaiGhepDagCanvas sd={haiLenhChuaGop()} chon={null} onChon={() => {}}
-                        onGop={async () => {}} onHoiUngVien={hoi} />,
-    );
-
-    await userEvent.click(the("In A"));
-    await userEvent.click(the("In B"));          // ungVien còn rỗng → chọn lại từ đầu
-    await waitFor(() => expect(hoi).toHaveBeenCalledTimes(2));
-
-    nhanh_.xong({});                              // lượt MỚI về trước, trả rỗng
-    cham.xong({ "a-in": { gop_duoc: true, ly_do: null } });   // lượt CŨ về sau
-    await waitFor(() => expect(thanhChon()).toHaveTextContent(/Đã chọn/));
-
-    expect(container.querySelectorAll(".is-ung-vien")).toHaveLength(0);
-  });
-
-  it("bấm thẻ mờ vì sinh vòng thì NÓI lý do, không im lặng nuốt cú bấm", async () => {
-    const hoi = vi.fn().mockResolvedValue({
-      "b-in": { gop_duoc: false, ly_do: "Gộp sẽ sinh vòng: In B đang chờ Cán A" },
-    });
-    render(
-      <BaiGhepDagCanvas sd={haiLenhChuaGop()} chon={null} onChon={() => {}}
-                        onGop={async () => {}} onHoiUngVien={hoi} />,
-    );
-
-    await userEvent.click(the("In A"));
-    await waitFor(() => expect(the("In B")).toHaveClass("is-mo"));
-
-    await userEvent.click(the("In B"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("In B đang chờ Cán A");
-    // Và tập chọn KHÔNG đổi — thẻ mờ vì vòng thì vẫn không được chọn.
-    expect(thanhChon()).toHaveTextContent(/Đã chọn\s*1\s*bước/);
-  });
-});
 
 describe("nhãn đơn vị trên thẻ", () => {
   // E2E 27/09/2026: màn Bài ghép mở thẳng (chưa màn nào nạp bảng chặng) thì thẻ in mã trần "to"/"cai".
@@ -160,7 +33,7 @@ describe("nhãn đơn vị trên thẻ", () => {
     render(
       <BaiGhepDagCanvas
         sd={soDo({ nhanh: [nhanh({ lsx_id: 1, buoc: [buoc({ step_key: "a-be", ten: "Bế A", don_vi_ra: "cai" })] })] })}
-        chon={null} onChon={() => {}} onGop={async () => {}} onHoiUngVien={vi.fn().mockResolvedValue({})} />,
+        chon={null} onChon={() => {}} />,
     );
     const the_ = the("Bế A");
     await waitFor(() => expect(the_.textContent).toContain("thành phẩm"));
@@ -248,5 +121,25 @@ describe("xếp hàng & xếp cột", () => {
       ],
     });
     expect(tinhCot(sd).hoiTu).toBe(false);
+  });
+});
+
+describe("toàn màn hình", () => {
+  it("cả khung gồm thanh công cụ vào toàn màn hình, thoát bằng Esc thì nút đổi theo", () => {
+    let dang: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => dang });
+    const xin = vi.fn(function (this: Element) { dang = this; fireEvent(document, new Event("fullscreenchange")); });
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, value: xin });
+    render(<BaiGhepDagCanvas sd={soDo({ nhanh: [nhanh({ lsx_id: 1, buoc: [buoc({ step_key: "a", ten: "Bế" })] })] })}
+      chon={null} onChon={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem sơ đồ toàn màn hình" }));
+    const khung = xin.mock.contexts[0] as HTMLElement;
+    expect(khung.contains(screen.getByRole("button", { name: "Phóng to sơ đồ" }))).toBe(true);
+    expect(screen.getByRole("button", { name: "Thoát toàn màn hình" })).toBeInTheDocument();
+
+    dang = null;
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(screen.getByRole("button", { name: "Xem sơ đồ toàn màn hình" })).toBeInTheDocument();
   });
 });

@@ -239,7 +239,18 @@ def cac_dong(db: Session, cv, *, gio=thuc_te_hien_thi) -> list[dict]:
             don_vi = dv(b.don_vi) if b else dv_ra
             m = re.search(r"tot=([\d.]+)->([\d.]+)", l.detail or "")
             cau = (f"Sửa số sản lượng từ {_so(m[1])} thành {_so(m[2])} {don_vi}" if m else "Sửa số sản lượng").replace("  ", " ")
-            return d("san_luong", cau, ["chờ bước nhận xác nhận lại" if " cho_nhan_lai" in (l.detail or "") else None,
+            # Màn xưởng ghi từng người: Hỏng cũng sửa được, và chia lại giữa người mà hai tổng đứng yên.
+            h = re.search(r" hong=([\d.]+)->([\d.]+)", l.detail or "")
+            tot_dung = bool(m) and m[1] == m[2]
+            hong_ct = None
+            if h and tot_dung:
+                cau = f"Sửa số hỏng từ {_so(h[1])} thành {_so(h[2])} {don_vi}".rstrip()
+            elif h:
+                hong_ct = f"hỏng từ {_so(h[1])} thành {_so(h[2])}"
+            elif tot_dung and " so_tung_nguoi=" in l.detail and " tuy_chon=" not in l.detail:
+                cau = "Sửa số từng người"
+            return d("san_luong", cau, [hong_ct,
+                                        "chờ bước nhận xác nhận lại" if " cho_nhan_lai" in (l.detail or "") else None,
                                         nguoi], ly_do=_ly_do(l.detail))
         if a == "san_xuat_sua_nguoi_batch":
             m = re.match(r"bot=([^;]*);them=(.*?)(?: \| |$)", l.detail or "")

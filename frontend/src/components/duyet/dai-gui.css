@@ -1,0 +1,65 @@
+/* Dải "gửi đi sẽ qua ai", dải bị trả và dải đã sửa trên ngăn chứng từ. Đo theo bề rộng khung chứa. */
+.dy-gui { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3); border: 1px solid var(--rule-soft); border-radius: var(--r-6); background: var(--canvas); }
+/* Trong hộp lập phiếu, dải cách ô phía trên như các ô cách nhau. */
+.ns-modal__body > .dy-gui { margin-top: var(--sp-3); }
+.dy-gui.is-chan { border-color: color-mix(in srgb, var(--tt-do-dot) 45%, var(--canvas)); background: color-mix(in srgb, var(--tt-do-bg) 30%, var(--canvas)); }
+.dy-gui__hang { display: flex; min-width: 0; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.dy-gui__o { display: flex; align-items: center; gap: var(--sp-2); }
+.dy-gui__chu { display: grid; font-size: var(--fs-md); line-height: 1.3; }
+.dy-gui__duoi { color: var(--ash-2); font-size: var(--fs-sm); }
+.dy-gui__duoi.is-thay { color: var(--tt-vang-fg); }
+.dy-gui__noi { display: flex; color: var(--ash-2); font-size: var(--fs-sm); }
+.dy-gui__vach { color: var(--ash-2); }
+.dy-gui__ai { justify-self: start; padding: 0; border: 0; background: none; color: var(--tt-xanh-fg); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.dy-gui__nhanh { padding: 2px var(--sp-2); border-radius: var(--r-6); background: var(--tt-tim-bg); color: var(--tt-tim-fg); font-size: var(--fs-sm); }
+.dy-gui__thieu { width: 24px; height: 24px; flex: 0 0 auto; border: 2px dashed var(--tt-do-dot); border-radius: 50%; }
+.dy-gui__do { color: var(--tt-do-fg); }
+.dy-gui__cau { display: none; flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--fs-md); }
+.dy-gui__xem { margin-left: auto; padding: 0 var(--sp-1); border: 0; background: none; color: var(--tt-xanh-fg); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.dy-gui__xem:hover { text-decoration: underline; }
+.dy-gui__loi { display: flex; flex-basis: 100%; flex-direction: column; gap: 2px; color: var(--tt-do-fg); font-size: var(--fs-sm); }
+
+/* Khung hẹp (hộp lập đơn): tới ba người đứng một hàng, mũi tên ngang; đông hơn thì xếp dọc, mũi tên xuống. */
+@container (min-width: 420px) and (max-width: 639px) {
+  .dy-gui__hang { flex-wrap: nowrap; }
+  .dy-gui__o { min-width: 0; }
+  .dy-gui__noi { flex: 0 0 auto; }
+  .dy-gui__hang:has(> li:nth-child(7)) { flex-direction: column; align-items: flex-start; }
+  .dy-gui__hang:has(> li:nth-child(7)) > .dy-gui__noi { padding-left: var(--sp-1); }
+  .dy-gui__hang:has(> li:nth-child(7)) .dy-gui__vach { transform: rotate(90deg); }
+}
+
+@container (max-width: 419px) {
+  .dy-gui.is-chan .dy-gui__xem { order: 1; margin-left: 0; }
+  .dy-gui__hang { display: none; }
+  .dy-gui__cau { display: block; }
+  .dy-gui__xem { min-height: 44px; }
+}
+
+/* Tấm "Xem quy trình": điện thoại trượt từ đáy lên. */
+@media (max-width: 640px) {
+  .dy-gui__tam .dmodal-overlay { align-items: flex-end; padding: 0; }
+  .dy-gui__tam .dmodal { width: 100% !important; max-height: 85dvh; border-radius: 16px 16px 0 0; }
+  .dy-gui__tam .dmodal__x { min-width: 44px; min-height: 44px; }
+  .dy-gui__nut { width: 100%; min-height: 48px; justify-content: center; }
+}
+
+.dy-tra { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dy-tra__bao { display: flex; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid color-mix(in srgb, var(--tt-do-dot) 45%, var(--canvas)); border-radius: var(--r-6); background: color-mix(in srgb, var(--tt-do-bg) 50%, var(--canvas)); color: var(--tt-do-fg); }
+.dy-tra__bao svg { flex: 0 0 auto; margin-top: 2px; }
+.dy-tra__chu { display: flex; min-width: 0; flex-direction: column; gap: 2px; overflow-wrap: anywhere; color: var(--ink); font-size: var(--fs-md); }
+.dy-tra__ai { color: var(--tt-do-fg); }
+.dy-tra__dong { margin: var(--sp-1) 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.dy-tra__nhan { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--ash); font-size: var(--fs-sm); }
+.dy-tra__nhan .input { width: 100%; }
+
+.dy-sua { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3); border: 1px solid color-mix(in srgb, var(--tt-xanh-dot) 35%, var(--canvas)); border-radius: var(--r-6); background: color-mix(in srgb, var(--tt-xanh-bg) 40%, var(--canvas)); font-size: var(--fs-md); }
+.dy-sua > span { color: var(--tt-xanh-fg); }
+.dy-sua ul { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+
+@media (pointer: coarse) {
+  .dy-gui__xem, .dy-tra__nhan .input { min-height: 44px; }
+}
+
+/* Hộp lập đơn có dải người duyệt: tiêu đề để chữ thường. */
+.ns-modal__box:has(.dy-gui) :is(.ns-modal__head h2, .cc-modal-header__title) { font-weight: var(--fw-regular); }

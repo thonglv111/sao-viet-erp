@@ -109,6 +109,8 @@ button.kna-hang__anh:hover { border-color: var(--rule); }
 .kna-kv dd small { display: block; font-size: var(--fs-xs); color: var(--ash-2); font-weight: 400; }
 .kna-kv dd small.kna-tre { color: var(--tt-do-fg); }
 .kna-kv dd .kna-lon { font-size: var(--fs-lg); font-weight: 700; }
+/* Điện thoại: nút link cao 44px để chạm, ăn vào khoảng trống hai bên chứ không đẩy lệch dòng. */
+@media (max-width: 768px) { .kna-kv dd .lds-lk { margin-block: -13px; } }
 .kna-ghi { color: var(--ash); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Thanh tiến độ ở danh sách */

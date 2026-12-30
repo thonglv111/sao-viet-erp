@@ -286,10 +286,13 @@ def _da_xuat_tu_kho(db: Session, cv_id: int, khuon_ids: list[int]) -> dict[int, 
 
 
 def lam_giau(db: Session, cv, item: dict) -> dict:
-    """Thêm vào thẻ việc: mỗi khuôn có `dang_o`, và `khuon_yeu_cau` = yêu cầu xuất / trả đang mở."""
+    """Thêm vào thẻ việc: mỗi khuôn có `dang_o`, `khuon_yeu_cau` = yêu cầu xuất / trả đang mở, và
+    `khuon_tra_can_kho` = khuôn đã xuất từ kho nên trả đòi quyền Kho (cùng phép hỏi với `tra`)."""
     if not item.get("khuons"):
         return item
-    return {**item, "khuons": dang_o_chu(db, item["khuons"]), "khuon_yeu_cau": yeu_cau_dang_mo(db, cv)}
+    ids = [int(k["id"]) for k in item["khuons"] if k.get("id")]
+    return {**item, "khuons": dang_o_chu(db, item["khuons"]), "khuon_yeu_cau": yeu_cau_dang_mo(db, cv),
+            "khuon_tra_can_kho": bool(_da_xuat_tu_kho(db, cv.id, ids))}
 
 
 def khuon_cua_lenh_ma(db: Session, khuon_id: int) -> str:

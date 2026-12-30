@@ -182,7 +182,7 @@ def test_nghi_phep_moc_nghi_giao_ky_va_loc_loai(client):
     assert sorted(_ids(r)) == sorted([vat, sau])
     r = client.get("/api/leaves", params={**THANG_10, "employee_id": a}, headers=h).json()
     assert [x["id"] for x in r["items"]] == [sau, truoc], "mốc tạo + mới tạo nhất lên đầu"
-    assert r["dem_theo_tab"] == {"pending": 1, "approved": 1, "tat_ca": 2}
+    assert r["dem_theo_tab"] == {"pending": 1, "approved": 1, "tat_ca": 2, "xin_huy": 0}
     r = client.get("/api/leaves", params={"employee_id": a, "loai": l2}, headers=h)
     assert _ids(r) == [sau]
     r = client.get("/api/leaves", params={"employee_id": a, "status": "pending"}, headers=h).json()
@@ -205,7 +205,7 @@ def test_tang_ca_ky_theo_ngay_tao_va_ngay_cong(client):
     )
     r = client.get("/api/overtime", params={**THANG_10, "employee_id": a}, headers=h).json()
     assert [x["id"] for x in r["items"]] == [o1]
-    assert r["dem_theo_tab"] == {"approved": 1, "tat_ca": 1}
+    assert r["dem_theo_tab"] == {"approved": 1, "tat_ca": 1, "xin_huy": 0}
     r = client.get("/api/overtime", params={**THANG_10, "moc": "ngay_cong", "employee_id": a},
                    headers=h)
     assert _ids(r) == [o2]

@@ -119,6 +119,9 @@ class LocChuyen:
         return dk
 
 
+from ..models.phieu_giao_hang import PhieuGiaoHang, PhieuGiaoHangDong
+
+
 class DeliveryRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -499,18 +502,55 @@ class DeliveryRepository:
                    StockRequestLine.hang_loai == "vat_tu")
             .group_by(DeliveryTrip.request_id, StockRequestLine.hang_id)
         ).all()
-        return {(int(r), int(h)): float(sl or 0) for r, h, sl in rows}
+        ra = {(int(r), int(h)): float(sl or 0) for r, h, sl in rows}
+        # Chuyến của phiếu giao hàng: đề nghị chung, dòng nào của đơn nào đọc qua dòng phiếu.
+        for r, h, sl in self.db.execute(
+            select(DeliveryTrip.request_id, StockRequestLine.hang_id,
+                   func.coalesce(func.sum(StockRequestLine.sl_da_ung), 0))
+            .join(DeliveryRequest, DeliveryRequest.id == DeliveryTrip.request_id)
+            .join(StockRequest, StockRequest.phieu_giao_hang_id == DeliveryTrip.phieu_giao_hang_id)
+            .join(StockRequestLine, StockRequestLine.request_id == StockRequest.id)
+            .join(PhieuGiaoHangDong, and_(PhieuGiaoHangDong.id == StockRequestLine.phieu_giao_hang_dong_id,
+                                          PhieuGiaoHangDong.order_id == DeliveryRequest.order_id))
+            .where(DeliveryTrip.request_id.in_(ids), StockRequest.loai == "XUAT",
+                   StockRequest.trang_thai.notin_([REQ_CANCELLED, REQ_REJECTED]),
+                   StockRequestLine.hang_loai == "vat_tu")
+            .group_by(DeliveryTrip.request_id, StockRequestLine.hang_id)
+        ).all():
+            ra[(int(r), int(h))] = ra.get((int(r), int(h)), 0.0) + float(sl or 0)
+        return ra
+
+    def ma_phieu_giao_hang(self, phieu_id: int) -> str | None:
+        return self.db.scalar(select(PhieuGiaoHang.ma).where(PhieuGiaoHang.id == phieu_id))
 
     def yeu_cau_kho_cua_chuyen(self, trip_id: int, loai: str):
         """Yêu cầu kho còn sống (không huỷ/từ chối) của chuyến — đọc thẳng, không cần service kho."""
         from ..models.stock_request import REQ_CANCELLED, REQ_REJECTED, StockRequest
 
-        return self.db.execute(
+        rieng = self.db.execute(
             select(StockRequest).where(
                 StockRequest.delivery_trip_id == trip_id, StockRequest.loai == loai,
                 StockRequest.trang_thai.notin_([REQ_CANCELLED, REQ_REJECTED]),
             ).order_by(StockRequest.id.desc())
         ).scalars().first()
+        if rieng is not None or loai != "XUAT":
+            return rieng
+        return self._de_nghi_chung([trip_id]).get(trip_id)
+
+    def _de_nghi_chung(self, trip_ids) -> dict:
+        """`{trip_id: đề nghị xuất còn sống}` của các chuyến thuộc phiếu giao hàng."""
+        from ..models.stock_request import REQ_CANCELLED, REQ_REJECTED, StockRequest
+
+        ra: dict = {}
+        for trip_id, req in self.db.execute(
+            select(DeliveryTrip.id, StockRequest)
+            .join(StockRequest, StockRequest.phieu_giao_hang_id == DeliveryTrip.phieu_giao_hang_id)
+            .where(DeliveryTrip.id.in_(list(trip_ids)), StockRequest.loai == "XUAT",
+                   StockRequest.trang_thai.notin_([REQ_CANCELLED, REQ_REJECTED]))
+            .order_by(StockRequest.id.desc())
+        ).all():
+            ra.setdefault(trip_id, req)
+        return ra
 
     def phieu_kho_cua_yeu_cau(self, stock_request_id: int):
         """Phiếu kho chưa huỷ mới nhất lập theo một yêu cầu kho — None khi kho chưa lập phiếu."""
@@ -558,6 +598,11 @@ class DeliveryRepository:
             ra.setdefault(int(y.delivery_trip_id), y)
         return ra
 
+    def trips_cua_phieu(self, phieu_id: int) -> list[DeliveryTrip]:
+        return list(self.db.execute(
+            select(DeliveryTrip).where(DeliveryTrip.phieu_giao_hang_id == phieu_id)
+            .order_by(DeliveryTrip.id)).scalars())
+
     def da_giao_cua_nhieu_yeu_cau(self, request_ids: list[int]) -> dict[int, dict[int, int]]:
         """{request_id: {order_line_id: đã thực nhận}} — như `da_giao_cua_yeu_cau`."""
         ra: dict[int, dict[int, int]] = {i: {} for i in request_ids}
@@ -589,6 +634,10 @@ class DeliveryRepository:
             ).order_by(StockRequest.id.desc())
         ).scalars().all():
             ra.setdefault(r.delivery_trip_id, r)
+        if loai == "XUAT":
+            thieu = [i for i in trip_ids if i not in ra]
+            if thieu:
+                ra.update(self._de_nghi_chung(thieu))
         return ra
 
     def yeu_cau_kho_da_co_phieu(self, stock_request_ids: list[int]) -> set[int]:
@@ -970,6 +1019,10 @@ class DeliveryRepository:
         self.db.add(row)
         self.db.flush()
         return row
+
+    def chuyen_co_tep(self, url: str) -> set[int]:
+        return set(self.db.scalars(
+            select(DeliveryTripAttachment.trip_id).where(DeliveryTripAttachment.file_url == url)))
 
     def dinh_kem_cua_trip(self, trip_id: int) -> list[DeliveryTripAttachment]:
         return list(self.db.execute(

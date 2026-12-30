@@ -62,7 +62,7 @@ def test_xuat_mot_lan_bam_ghi_so_va_chup_gia_von(client, bat_tm):
         assert db.get(OrderLine, ol).cost_snapshot == 9000
     # Màn đơn bán không mang giá vốn của đơn thương mại.
     det = client.get(f"/api/orders/{d['id']}", headers=h).json()
-    assert det["lines"][0]["cost_snapshot"] is None and det.get("order_cost") is None
+    assert "cost_snapshot" not in det["lines"][0] and "order_cost" not in det
 
     # Vượt phần còn lại ⇒ chặn.
     r = client.post(f"/api/thuong-mai/don/{d['id']}/xuat", headers=h, json={

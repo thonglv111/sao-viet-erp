@@ -1,8 +1,11 @@
 // Permission context (spec-09): exposes `can(module, action)` so any screen can hide/disable
 // write actions the current user's role doesn't grant. Backend remains the real gate (403);
 // this only improves UX. AppShell loads the matrix once and provides it here.
-import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { khoaTonKho, laKhoaTonKho } from "./quyenKho";
+import { datChuBat } from "../lib/chuCon";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { ModuleCapability, Scope } from "../api/client";
+import { crud } from "../api/rebuildCatalog";
 import { datAppBat } from "../lib/appVo";
 
 export type PermAction =
@@ -62,7 +65,9 @@ export type PermAction =
   | "manage_leave_types"       // nghi_phep — danh mục loại nghỉ
   | "plan"                     // giao_hang — tab Yêu cầu chờ lên kế hoạch + phân công
   | "view_drivers"             // giao_hang — tab Nhân viên giao hàng
-  | "close_short";             // kcs — Đóng lệnh thiếu + mở lại nhóm đã đóng
+  | "handover"                 // thue_gia_cong — Nhận hàng gia công về
+  | "close_short"              // kcs — Đóng lệnh thiếu + mở lại nhóm đã đóng
+  | "view_cost_total";         // tinh_gia_thanh — Xem tổng giá vốn
 
 export type Capabilities = Map<string, ModuleCapability>;
 
@@ -72,6 +77,8 @@ interface PermissionsCtx {
   scopeOf: (moduleKey: string) => Scope | null;
   /** Hỏi lại máy chủ bộ quyền của CHÍNH người đang đăng nhập (menu + `can`). */
   reload: () => void;
+  /** Có Xem ở ít nhất một dòng quyền theo kho (`ton_kho_<id>`). */
+  xemKhoNao: boolean;
   /** Phân hệ TẮT theo bản cài (`PHAN_HE_TAT` ở máy chủ, docs/prd-tat-phan-he-theo-ban-cai.md). */
   phanHeTat: ReadonlySet<PhanHe>;
 }
@@ -97,14 +104,19 @@ export type PhanHe = "luong" | "khoan" | "hoa_hong" | "giao_hang" | "tai_san" | 
   // Nhãn "Nghi mặt giả" ở Nhật ký chấm công (10/12/2026): mặc định TẮT, Sao Việt Nhật bật bằng KHUON_MAT_NHAN_GIA.
   | "nhan_mat_gia"
   // Xuất kho âm (11/12/2026): mặc định TẮT, Sao Việt Nhật bật bằng XUAT_KHO_AM.
-  | "xuat_kho_am";
+  | "xuat_kho_am"
+  // KCS và Tiêu chí KCS (16/12/2026): In Hà Phương tắt bằng PHAN_HE_TAT, thành phẩm sang kho bằng nút Gửi nhập kho
+  // ở màn Sản xuất tại xưởng. Sao Việt Nhật bật.
+  | "kcs"
+  // Trưởng phòng chia việc (25/12/2026): mặc định ẨN, bật bằng PHAN_HE_BAT.
+  | "chia_viec";
 // Khi chưa có danh sách từ máy chủ (test dựng màn không bọc quyền), mấy phân hệ CHỈ In Hà Phương
 // mới thêm 18/11/2026 coi như tắt — đúng mặc định máy chủ (`phan_he.CHI_BAT_KHI_KHAI`), để màn Sao
 // Việt Nhật không tự đổi dáng. Thực tế danh sách luôn tới từ máy chủ nên dòng này không đổi gì.
 export const PHAN_HE_TAT_MAC_DINH: ReadonlySet<PhanHe> = new Set<PhanHe>([
   "sap_xep_giay", "chuyen_kho_tp", "san_luong_tung_nguoi", "chep_hang_khach_khac", "loc_theo_lien_he",
   "dieu_chuyen_hai_buoc", "app_dien_thoai", "khuon_mat",
-  "nhan_mat_gia", "xuat_kho_am",
+  "nhan_mat_gia", "xuat_kho_am", "chia_viec", "giao_hang_hp",
 ]);
 
 const PermissionsContext = createContext<PermissionsCtx>({
@@ -112,6 +124,7 @@ const PermissionsContext = createContext<PermissionsCtx>({
   scopeOf: () => null,
   reload: () => {},
   phanHeTat: PHAN_HE_TAT_MAC_DINH,
+  xemKhoNao: false,
 });
 
 export function buildCapabilities(rows: ModuleCapability[]): Capabilities {
@@ -122,15 +135,19 @@ export function PermissionsProvider({
   caps,
   onReload,
   phanHeTat = PHAN_HE_TAT_MAC_DINH,
+  chuBat = false,
   children,
 }: {
   caps: Capabilities;
   onReload?: () => void;
   phanHeTat?: ReadonlySet<PhanHe>;
+  /** Gọi sản phẩm trên tờ in là "bát" — CHỈ khi máy chủ nói rõ là bật (In Hà Phương). */
+  chuBat?: boolean;
   children: ReactNode;
 }) {
   // Báo cho lớp cầu nối app biết phân hệ app điện thoại bật hay tắt.
   datAppBat(!phanHeTat.has("app_dien_thoai"));
+  datChuBat(chuBat);
   function can(moduleKey: string, action: PermAction): boolean {
     // TRA THẲNG theo tên cờ, KHÔNG liệt kê từng động từ nữa (15/08/2026).
     //
@@ -149,10 +166,31 @@ export function PermissionsProvider({
     return caps.get(moduleKey)?.scope ?? null;
   }
   return (
-    <PermissionsContext.Provider value={{ can, scopeOf, reload: onReload ?? (() => {}), phanHeTat }}>
+    <PermissionsContext.Provider value={{ can, scopeOf, reload: onReload ?? (() => {}), phanHeTat,
+      xemKhoNao: [...caps].some(([k, r]) => laKhoaTonKho(k) && !!r.can_read) }}>
       {children}
     </PermissionsContext.Provider>
   );
+}
+
+/** Có được đọc SỐ tồn để điền form không. Khớp cửa của máy chủ (`/api/kho/phieu/lo/ton-khoa`): hỏi khi
+ *  không có quyền chỉ nhận về 403. Trả boolean nên đặt được vào mảng phụ thuộc của effect.
+ *  Số đó gộp mọi kho: người đi theo ô Xem của từng kho phải xem được MỌI kho đang dùng. */
+export function useDuocHoiTon(token: string | null): boolean {
+  const can = useCan();
+  const coDongKho = useContext(PermissionsContext).xemKhoNao;
+  const sanCo = can("san_xuat_xuong", "request")
+    || (can("kho", "read") && (can("kho", "create") || can("bao_cao_kho", "read")));
+  const canNapKho = !sanCo && coDongKho;
+  const [idKho, setIdKho] = useState<number[]>([]);
+  useEffect(() => {
+    if (!token || !canNapKho) return;
+    crud("/api/kho")
+      .list(token, { active: true })
+      .then((r) => setIdKho(r.items.map((w) => Number(w.id))))
+      .catch(() => setIdKho([]));
+  }, [token, canNapKho]);
+  return sanCo || (canNapKho && idKho.length > 0 && idKho.every((id) => can(khoaTonKho(id), "read")));
 }
 
 /** Có ô TỰ PHỤC VỤ hay không — việc người lao động làm với hồ sơ của CHÍNH MÌNH: tự chấm công,

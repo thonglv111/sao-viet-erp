@@ -124,7 +124,9 @@ def test_create_from_quote_line_total_is_net_after_discount(svc, admin, customer
     assert d.total_with_vat == 972_000
     assert d.deposit_pct == 50
     assert d.deposit_required == 486_000
-    assert d.margin_pct == 33            # (900k−600k)/900k
+    # Giá vốn và biên không đi theo đơn bán (24/12/2026) — ô Xem đơn không phải ô xem giá vốn.
+    assert not {"order_cost", "margin_pct"} & set(d.model_dump())
+    assert "cost_snapshot" not in d.lines[0].model_dump()
 
 
 def test_one_quote_one_order_guard(svc, admin, customer, db):
@@ -210,15 +212,16 @@ def test_order_giu_rieng_dvt_phan_va_dvt_cum(svc, admin, customer, db):
 def test_confirm_gate_blocks_then_locks_quote(svc, admin, customer, db):
     q = _accepted_quote(db, customer)
     d = svc.create(actor=admin, scope="all", payload=OrderCreate(quotation_id=q.id))
-    assert d.can_confirm is False
+    # Số PO khách không bắt buộc (25/12/2026): chỉ còn thiếu ngày giao.
+    assert d.can_confirm is False and d.confirm_blockers == ["Thiếu ngày giao cam kết"]
     with pytest.raises(OrderValidationError):
         svc.confirm(order_id=d.id, actor=admin, scope="all")
     svc.add_deposit_receipt(order_id=d.id, actor=admin, scope="all",
                     payload=OrderDepositReceiptIn(receipt_method="bank_transfer", amount=486_000))
     svc.update(order_id=d.id, actor=admin, scope="all",
-               payload=OrderUpdate(customer_po_no="PO1", delivery_committed_date=date.today()))
+               payload=OrderUpdate(delivery_committed_date=date.today()))
     d = svc.get(order_id=d.id, actor=admin, scope="all")
-    assert d.can_confirm is True
+    assert d.can_confirm is True and not d.customer_po_no
     d = svc.confirm(order_id=d.id, actor=admin, scope="all")
     assert d.status == "ordered" and d.ordered_at is not None
     assert db.get(Quote, q.id).status == "converted_to_order"

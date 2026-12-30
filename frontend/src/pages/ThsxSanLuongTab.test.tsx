@@ -47,6 +47,16 @@ describe("ThsxSanLuongTab (lưới)", () => {
     sanLuongTo.mockResolvedValue(du_lieu);
   });
 
+  it("con có chiều cao thì hiện đủ dài × rộng × cao, không có thì chỉ dài × rộng", async () => {
+    const l = du_lieu.lenh[0];
+    sanLuongTo.mockResolvedValue({ ...du_lieu, lenh: [{ ...l, quy_cach: { ...l.quy_cach!, con: { dai: 120, rong: 90, cao: 35 } } }] });
+    render(<ThsxSanLuongTab teamId={1} />);
+    const bang = await screen.findByRole("table");
+    const o = (nhan: string) => within(bang).getByText(nhan).parentElement?.querySelector("dd")?.textContent;
+    expect(o("Con")).toBe("12×9×3,5");
+    expect(o("Tờ in")).toBe("54×78");
+  });
+
   it("mỗi mẻ một dòng, lệnh và quy cách gộp ô một lần cho cả khối, kèm dòng Cộng theo công đoạn", async () => {
     render(<ThsxSanLuongTab teamId={1} />);
     const bang = await screen.findByRole("table");

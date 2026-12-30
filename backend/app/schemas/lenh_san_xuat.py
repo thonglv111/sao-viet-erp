@@ -196,6 +196,7 @@ class RoutingNodeOut(BaseModel):
     la_buoc_ghep: bool = False
     # Mã bài ghép đang phủ bước này — khi có, loại/tổ/nhà gia công ở trên là của BƯỚC CHUNG.
     bai_ghep_ma: str | None = None
+    bai_ghep_id: int | None = None
     la_buoc_hien_tai: bool = False
     trang_thai: str | None = None
     may: str | None = None
@@ -511,6 +512,9 @@ class TronGoiOut(BaseModel):
 
     nha_cung_cap: str | None = None
     xong: bool = False
+    # Số đạt đã nhận về — xưởng không ghi mẻ cho lệnh trọn gói.
+    da_nhan: float = 0.0
+    don_vi_ten: str | None = None
 
 
 class KcsCuoiNhomOut(BaseModel):

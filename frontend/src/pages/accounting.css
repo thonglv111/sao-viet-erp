@@ -2569,11 +2569,8 @@ td.acct-count-cell {
 
 /* `.acct-std` = cờ đặt lên <main> của màn Kế toán/Thu mua khác để ăn CHUẨN bảng của Đơn mua hàng
    (khung, tiêu đề cột, dòng hover/chọn, phân trang) mà không phải chép lại CSS. */
-/* ===== Kế toán / Đơn mua hàng — khoanh vùng .acct-dmh, KHÔNG sửa class dùng chung =====
-   Khoanh vùng bằng 3 class: `.acct-dmh` (main của AccountingPurchaseInboxPage),
-   `.acct-dmh-drawer` (aside của InboxDrawer/RejectModal), `.acct-dmh__body` (thân drawer).
-   Các class con (`acct-dmh__date`, `acct-dmh__state`, `acct-dmh__dot`, `acct-dmh__due`,
-   `acct-dmh__toolbar`, `acct-dmh__toolrow`) tự khoanh vùng bằng chính TÊN riêng của chúng
+/* ===== Khuôn bảng `.acct-std` / `.acct-dmh__*` =====
+   Các class con (`acct-dmh__frame`, `acct-dmh__toolbar-card`…) tự khoanh vùng bằng TÊN riêng của chúng
    (UI_DESIGN §11: mỗi màn một tiền tố BEM riêng), không cần lồng thêm ancestor. */
 
 /* `overflow:hidden` từng đặt ở đây để bo góc --r-5 không bị vỡ, NHƯNG đo thật (phát hiện lúc

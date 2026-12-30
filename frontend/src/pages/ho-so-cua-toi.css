@@ -217,7 +217,7 @@ div.mine__stat { cursor: default; }
 .mine__stat-val--money { font-size: 16.5px; }
 .mine__stat-val--none { font-family: var(--ff-sans); font-size: 15px; font-weight: var(--fw-medium); color: var(--ash-2); }
 .mine__stat-unit { font-family: var(--ff-sans); font-size: 12px; font-weight: var(--fw-medium); color: var(--ash); line-height: 1; }
-.mine__stat-sub { font-size: 12px; line-height: 1.35; color: var(--ash); }
+.mine__stat-sub { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 12px; line-height: 1.35; color: var(--ash); }
 .mine__stat-sub--err { color: var(--signal); }
 .mine__stat-go { position: absolute; top: var(--sp-3); right: var(--sp-3); color: var(--ash-2); opacity: 0; transition: opacity var(--duration-fast) var(--easing-standard); }
 .mine__stat:hover .mine__stat-go, .mine__stat:focus-visible .mine__stat-go { opacity: .7; }
@@ -577,7 +577,7 @@ div.mine__stat { cursor: default; }
   transition: color var(--duration-fast) var(--easing-standard);
 }
 
-.mine .ns-field input,
+.mine .ns-field input:not(.cn-khung__go),
 .mine .ns-field textarea,
 .mine__input-wrap input {
   width: 100% !important;
@@ -592,13 +592,16 @@ div.mine__stat { cursor: default; }
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
+/* Ô ngày: một khung, cùng áo và cùng chiều cao với ô chữ bên cạnh. */
+.mine .ns-field .cn-khung { height: 43px; border-color: var(--rule-soft); }
+
 .mine .ns-field .mine__input-wrap input,
 .mine__input-wrap input {
   padding-left: 40px !important;
   position: relative; z-index: 1;
 }
 
-.mine .ns-field input:focus,
+.mine .ns-field input:not(.cn-khung__go):focus,
 .mine .ns-field textarea:focus,
 .mine__input-wrap input:focus {
   border-color: var(--rust) !important;
@@ -732,3 +735,7 @@ input.mine__input-num::placeholder {
 @media (max-width: 640px) {
   .mine__chamcong { margin-left: 0; flex-basis: 100%; justify-content: center; min-height: 48px; font-size: 15px; }
 }
+
+/* Hộp xem đề nghị: tiêu đề và nhãn trạng thái để chữ thường. */
+.dmodal:has(.mine__diff-table) .dmodal__title,
+.dmodal:has(.mine__diff-table) .badge-sem { font-weight: 400; }

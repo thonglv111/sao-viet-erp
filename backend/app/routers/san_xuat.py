@@ -32,7 +32,7 @@ from fastapi import (
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..phan_he import SUA_CHUA, chan_khi_tat
+from ..phan_he import KCS, SUA_CHUA, chan_khi_tat, tat
 from ..deps import (
     get_authorization_service, get_current_user, require_permission, require_quyen_to,
 )
@@ -44,6 +44,7 @@ from ..repositories.san_xuat_repo import SanXuatRepository
 from ..storage import get_storage, make_key, url_from_key
 from ..tai_len import doc_gioi_han
 from ..schemas.loc_danh_sach import LuaChonLoc
+from ..schemas.san_xuat_xuong import GuiNhapKhoOut
 from ..schemas.san_xuat import (
     DungMayIn,
     DungMaySuaIn,
@@ -96,6 +97,7 @@ from ..schemas.san_xuat import (
     WorkItemsOut,
 )
 from ..services.rbac_service import AuthorizationService
+from ..services import tin_dich_danh
 from ..services.san_xuat import (
     ban_giao,
     board,
@@ -149,10 +151,28 @@ def _phat_sse(res: dict) -> None:
 
 
 
-def _cham_to(db: Session, to_id: int | None, loai: str, actor_id: int) -> None:
+def _cham_to(db: Session, to_id: int | None, loai: str, actor_id: int, ma: str | None = None) -> None:
     """Chấm đỏ trên mục bàn của tổ `to_id` (kênh `to_sx_<id>`)."""
     if to_id:
-        bao(db, kenh=kenh_to(to_id), loai=loai, actor_id=actor_id)
+        bao(db, kenh=kenh_to(to_id), loai=loai, actor_id=actor_id, ma=ma)
+
+
+def _phat_ban_giao(db: Session, res: dict, actor_id: int) -> None:
+    """Tin nổi bàn giao, rồi giữ lại ở Hộp thư những tin chưa có dòng nào."""
+    phat_ban_giao(res)
+    tin_dich_danh.ban_giao(db, res, actor_id=actor_id)
+
+
+def _phat_dong_lenh(db: Session, res: dict, actor_id: int | None) -> None:
+    """Tin nổi lệnh đóng / mở lại, rồi giữ một dòng cho người phụ trách đơn."""
+    phat_dong_lenh(res)
+    tin_dich_danh.lenh_dong(db, res, actor_id=actor_id)
+
+
+def _cham_ban_giao(db: Session, bg: dict, actor_id: int) -> None:
+    """Báo tổ nhận có hàng bàn giao tới, kèm mã lệnh."""
+    _cham_to(db, bg.get("dich_department_id"), "ban_giao_den", actor_id,
+             ban_giao.ma_lenh(db, bg.get("dich_cong_viec_id")))
 
 
 def _cham_kcs(db: Session, res: dict, actor_id: int) -> None:
@@ -161,7 +181,8 @@ def _cham_kcs(db: Session, res: dict, actor_id: int) -> None:
     if (res.get("so_loi_cua_to", res.get("so_loi")) or 0) > 0:
         to_loi.add(res.get("department_id"))
     for to in sorted(t for t in to_loi if t):
-        _cham_to(db, to, "kcs_bao_loi", actor_id)
+        _cham_to(db, to, "kcs_bao_loi", actor_id, res.get("lsx_ma"))
+    tin_dich_danh.kcs_dat(db, res, actor_id=actor_id)
 
 
 def _phat_sse_kcs(res: dict) -> None:
@@ -848,14 +869,14 @@ def tao_batch(
         lot_vao=[lot.model_dump() for lot in body.lot_vao],
         phat_sinh=[ps.model_dump() for ps in body.phat_sinh],
         nguoi_ids=body.nguoi_ids, tuy_chon=body.tuy_chon, mat_in=body.mat_in,
-        so_luong_nguoi=body.so_luong_nguoi, ngay_lam=body.ngay_lam,
+        so_luong_nguoi=body.so_luong_nguoi, ngay_lam=body.ngay_lam, hong_nguoi=body.hong_nguoi,
     ))
     _phat_sse(res)
     # Ghi xong tự đề xuất giao sang chặng sau — báo bên nhận như bấm Đề xuất giao.
     bg = res.get("ban_giao")
     if bg:
-        phat_ban_giao(bg)
-        _cham_to(db, bg.get("dich_department_id"), "ban_giao_den", user.id)
+        _phat_ban_giao(db, bg, user.id)
+        _cham_ban_giao(db, bg, user.id)
     return res
 
 
@@ -886,14 +907,14 @@ def sua_so_me(
     res = _chay(lambda: san_luong.sua_so_me(
         db, user=user, batch_id=batch_id, tot=body.tot, ly_do=body.ly_do,
         expected_version=body.expected_version, nguoi_ids=body.nguoi_ids, tuy_chon=body.tuy_chon,
-        so_luong_nguoi=body.so_luong_nguoi,
+        so_luong_nguoi=body.so_luong_nguoi, hong=body.hong, hong_nguoi=body.hong_nguoi,
     ))
     _phat_sse(res)
     bg = res.get("ban_giao")
     if bg:
-        phat_ban_giao(bg)
+        _phat_ban_giao(db, bg, user.id)
         if bg.get("notify_user_ids"):
-            _cham_to(db, bg.get("dich_department_id"), "ban_giao_den", user.id)
+            _cham_ban_giao(db, bg, user.id)
     return res
 
 
@@ -926,8 +947,8 @@ def de_xuat_ban_giao(
         db, user=user, nguon_cong_viec_id=cong_viec_id,
         dich_cong_viec_id=body.dich_cong_viec_id, don_vi=body.don_vi, batch_ids=body.batch_ids,
     ))
-    phat_ban_giao(res)
-    _cham_to(db, res.get("dich_department_id"), "ban_giao_den", user.id)
+    _phat_ban_giao(db, res, user.id)
+    _cham_ban_giao(db, res, user.id)
     return res
 
 
@@ -943,8 +964,8 @@ def sua_ban_giao(
         db, user=user, ban_giao_id=ban_giao_id,
         batch_ids=body.batch_ids, expected_version=body.expected_version,
     ))
-    phat_ban_giao(res)
-    _cham_to(db, res.get("dich_department_id"), "ban_giao_den", user.id)
+    _phat_ban_giao(db, res, user.id)
+    _cham_ban_giao(db, res, user.id)
     return res
 
 
@@ -959,7 +980,7 @@ def xac_nhan_ban_giao(
     res = _chay(lambda: ban_giao.xac_nhan(
         db, user=user, ban_giao_id=ban_giao_id, expected_version=body.expected_version,
     ))
-    phat_ban_giao(res)
+    _phat_ban_giao(db, res, user.id)
     return res
 
 
@@ -1191,7 +1212,7 @@ def _xlsx_response(content: bytes, filename: str) -> Response:
     )
 
 
-@router.get("/kcs/cong-doan", response_model=KcsCongDoanLocListOut)
+@router.get("/kcs/cong-doan", response_model=KcsCongDoanLocListOut, dependencies=[Depends(chan_khi_tat(KCS))])
 def cong_doan_loc_kcs(
     db: Annotated[Session, Depends(get_db)],
     _user: Annotated[User, Depends(require_quyen_to("read", ("kcs", "read")))],
@@ -1201,7 +1222,7 @@ def cong_doan_loc_kcs(
     return {"items": kcs_bao_cao.cong_doan_loc(db)}
 
 
-@router.get("/kcs/bao-cao", response_model=KcsBaoCaoOut)
+@router.get("/kcs/bao-cao", response_model=KcsBaoCaoOut, dependencies=[Depends(chan_khi_tat(KCS))])
 def bao_cao_kcs(
     db: Annotated[Session, Depends(get_db)],
     authz: Authz,
@@ -1297,8 +1318,33 @@ def tao_yeu_cau_nhap_kho_cong_doan(
     return res
 
 
+# --- GỬI NHẬP KHO ở bước cuối (`kcs` tắt, Sao Việt Nhật) ---------------------------------------
+@router.post("/work-items/{cong_viec_id}/gui-nhap-kho", response_model=GuiNhapKhoOut,
+             status_code=status.HTTP_201_CREATED)
+def gui_nhap_kho(
+    cong_viec_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[User, Depends(require_quyen_to("run_order"))],
+) -> dict:
+    """Nút Gửi nhập kho ở bước cuối trong Việc của tổ: lập MỘT yêu cầu NHẬP thành phẩm, máy chủ tự tính số còn
+    gửi. Quyền theo tổ gác ở service (403). 404 khi còn dùng KCS, 409 khi hết số, 400 lỗi nghiệp vụ. Không trả giá."""
+    if not tat(KCS):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Bản cài này gửi kho ở màn kiểm hàng, không gửi từ Việc của tổ")
+    try:
+        res = kho.tao_yeu_cau_nhap_kho_xuong(db, user=user, cong_viec_id=cong_viec_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except kho.KhongConSoDuGuiKho as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    # SSE tới bàn tổ + kho phát trong service sau commit (`kho.phat_su_kien_kho`).
+    return res
+
+
 # --- ĐÓNG LỆNH (KCS bấm tay — spec 2026-09-29-dong-lenh-thu-cong-design.md) ------------------
-@router.get("/kcs/nhom/{nhom_id}/dong", response_model=DongLenhTinhTrangOut)
+@router.get("/kcs/nhom/{nhom_id}/dong", response_model=DongLenhTinhTrangOut, dependencies=[Depends(chan_khi_tat(KCS))])
 def tinh_trang_dong_lenh(
     nhom_id: int,
     db: Annotated[Session, Depends(get_db)],
@@ -1318,7 +1364,7 @@ def dong_lenh_nhom(
     """Người KCS đóng mọi lệnh của nhóm. Ranh giới thật là `gate_kcs` ở service (403)."""
     res = _chay(lambda: dong_lenh.dong(
         db, user=user, nhom_id=nhom_id, expected_version=body.expected_version))
-    phat_dong_lenh(res)
+    _phat_dong_lenh(db, res, user.id)
     return res
 
 
@@ -1331,5 +1377,5 @@ def mo_lai_lenh_nhom(
 ) -> dict:
     res = _chay(lambda: dong_lenh.mo_lai(
         db, user=user, nhom_id=nhom_id, expected_version=body.expected_version))
-    phat_dong_lenh(res)
+    _phat_dong_lenh(db, res, user.id)
     return res

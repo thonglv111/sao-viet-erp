@@ -58,6 +58,7 @@ export const READ_IMPLYING_ACTIONS: ActionKey[] = [
   "can_confirm_output",
   "can_warehouse",
   "can_close_short",
+  "can_view_cost_total",
 ];
 
 /** Đã kéo sơ đồ cây ít nhất 1 lần → không nhắc "kéo để di chuyển" nữa. */

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.db import SessionLocal
+from app.models.attendance import AttendanceAppConfig
 from app.models.noi_quy import NoiQuyVersion
 from app.models.user import User
 from app.services import don_tep_mo_coi as dtmc
@@ -65,6 +66,24 @@ def test_xoa_object_khong_ai_tro_toi_va_giu_moi_thu_con_lai(client, kho):
     assert "kho/1/mo-coi.pdf" not in con
     assert {"avatars/admin.png", "crm/1/cu.png", "kho/1/vua-tai.pdf",
             "_thumb/w160/avatars/admin.png.jpg", *nen} <= con
+
+
+def test_giu_tep_cai_app_luu_khoa_tran(client, kho):
+    """`attendance_app_config.apk_key` lưu khoá trần, không có `/api/files/`: vẫn là tệp đang dùng."""
+    _nen(kho)
+    dang_dung = "app-dien-thoai/android/ab12cd34_sao-viet-nhat-1.0.5.apk"
+    ban_cu = "app-dien-thoai/android/ef56ab78_sao-viet-nhat-1.0.4.apk"
+    _ghi(kho, dang_dung)
+    _ghi(kho, ban_cu)
+    with SessionLocal() as db:
+        db.query(AttendanceAppConfig).delete()
+        db.add(AttendanceAppConfig(apk_key=dang_dung, apk_phien_ban="1.0.5"))
+        db.commit()
+
+    kq = _chay(kho)
+
+    assert kq.da_xoa == [ban_cu]
+    assert kho.ton_tai(dang_dung)
 
 
 def test_qua_ti_le_an_toan_thi_khong_xoa_gi(client, kho):

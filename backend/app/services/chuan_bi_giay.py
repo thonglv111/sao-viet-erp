@@ -1,11 +1,6 @@
 """Chọn nguồn giấy + dựng khâu chuẩn bị giấy khi lập lệnh (spec 2026-10-24-chuan-bi-giay §7).
 
-Hàm thuần: không đụng DB. Tồn tự do hỏi qua callable `ton_tu_do(khoa) -> float` với khoá `khoa_ton`
-như kho thật, nên lớp gọi tự quyết đọc tồn từ đâu (giữ chỗ, bài ghép).
-
-Thứ tự ưu tiên: tờ đúng khổ in (lấy thẳng) → tờ khổ nguyên (thêm Tề giấy in) → cuộn rộng bằng một
-cạnh khổ nguyên, dư tối đa 30 mm (thêm Cắt giấy cuộn, rồi Tề nếu khổ nguyên > khổ in) → đề nghị mua.
-Luật này nay chỉ còn bài ghép dùng; lệnh rời đi qua `phuong_an_lay` bên dưới.
+Hàm thuần: không đụng DB, lớp gọi tự đọc tồn tự do (giữ chỗ, bài ghép).
 
 Phương án lấy ở kho (12/11/2026, mockup chuan-bi-vat-lieu.html): mỗi khổ đang có trong kho chứa được khổ
 cần là một phương án, chấm 100 điểm = đủ tồn 50 + ít bước chuẩn bị 30 + ít thừa giấy 20, lấy 8 cao nhất.
@@ -14,10 +9,10 @@ Luôn có phương án "tờ đúng khổ cần" kể cả tồn 0: thiếu thì
 from __future__ import annotations
 
 import math
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 from app.models.cong_doan import CD_CAT_CUON, CD_TE_GIAY_IN, CD_TE_SONG
-from app.services.kho_giay import chuan_kho, kg_tu_to, khoa_ton
+from app.services.kho_giay import chuan_kho, kg_tu_to
 
 NGUON_GIAY = ("to_in", "to_nguyen", "cuon", "mua")
 CUON_DU_TOI_DA_MM = 30
@@ -61,52 +56,10 @@ def can_tgi(dv: DauVaoGiay) -> bool:
     return _co_kho_nguyen(dv) and chuan_kho(*dv.kho_nguyen) != chuan_kho(*dv.kho_in)
 
 
-def _to_nguyen_can(dv: DauVaoGiay) -> int:
-    return math.ceil(dv.so_to_in / dv.so_manh_xa)
-
-
 def _canh_con_lai(kho_nguyen: tuple[int, int], rong_cuon: int) -> int:
     """Cạnh khổ nguyên KHÔNG khớp rộng cuộn. Khớp cả hai cạnh ⇒ coi cạnh lớn là cạnh khớp."""
     ngan, dai = chuan_kho(*kho_nguyen)
     return ngan if dai <= rong_cuon <= dai + CUON_DU_TOI_DA_MM else dai
-
-
-def _khoa_to_in(dv: DauVaoGiay) -> tuple:
-    return khoa_ton("giay", dv.giay_id, goc="to", kho_rong=dv.kho_in[0], kho_dai=dv.kho_in[1])
-
-
-def _khoa_to_nguyen(dv: DauVaoGiay) -> tuple:
-    return khoa_ton("giay", dv.giay_id, goc="to", kho_rong=dv.kho_nguyen[0], kho_dai=dv.kho_nguyen[1])
-
-
-def _rong_cuon_thu(dv: DauVaoGiay) -> list[int]:
-    """Rộng cuộn dùng được: mỗi cạnh khổ nguyên, dư tối đa `CUON_DU_TOI_DA_MM`, hẹp trước."""
-    return sorted({w for canh in dv.kho_nguyen for w in range(canh, canh + CUON_DU_TOI_DA_MM + 1)})
-
-
-def _khoa_cuon(dv: DauVaoGiay, w: int) -> tuple:
-    return khoa_ton("giay", dv.giay_id, goc="kg", kho_rong=w, kho_dai=0)
-
-
-def khoa_ung_vien(dv: DauVaoGiay) -> list[tuple]:
-    """Mọi khoá tồn `chon_nguon` có thể hỏi — bên gọi đọc tồn tự do MỘT lượt cho cả danh sách."""
-    if not _co_kho_nguyen(dv):
-        return [_khoa_to_in(dv)]
-    return [_khoa_to_in(dv), _khoa_to_nguyen(dv), *(_khoa_cuon(dv, w) for w in _rong_cuon_thu(dv))]
-
-
-def chon_nguon(dv: DauVaoGiay, ton_tu_do: Callable[[tuple], float]) -> NguonChon:
-    if ton_tu_do(_khoa_to_in(dv)) >= dv.so_to_in:
-        return NguonChon("to_in", None, None)
-    if not _co_kho_nguyen(dv):
-        return NguonChon("mua", None, "thiếu khổ nguyên")
-    can = _to_nguyen_can(dv)
-    if can_tgi(dv) and ton_tu_do(_khoa_to_nguyen(dv)) >= can:
-        return NguonChon("to_nguyen", None, None)
-    for w in (_rong_cuon_thu(dv) if dv.gsm else ()):   # chưa khai định lượng ⇒ không tính được kg cuộn
-        if ton_tu_do(_khoa_cuon(dv, w)) >= kg_tu_to(can, w, _canh_con_lai(dv.kho_nguyen, w), dv.gsm):
-            return NguonChon("cuon", w, None)
-    return NguonChon("mua", None, None)
 
 
 def ma_buoc_giay(nguon: str, dv: DauVaoGiay) -> list[str]:
@@ -144,7 +97,7 @@ def dong_song(song_id: int, kho_in: tuple[int, int], so_to_vao_ts: int) -> dict:
             "kho_rong": kr, "kho_dai": kd}
 
 
-# ── Phương án lấy ở kho (lệnh rời) ───────────────────────────────────────────────────────────────
+# ── Phương án lấy ở kho (lệnh rời và bài ghép) ───────────────────────────────────────────────────────────────
 
 SO_PHUONG_AN = 8
 DIEM_TON, DIEM_BUOC, DIEM_THUA = 50, 30, 20
@@ -199,6 +152,16 @@ def ma_buoc_lay(vat_lieu: str, kho: KhoLay, kho_can: tuple[int, int]) -> list[st
     if kho.dang == "cuon":
         return [CD_CAT_CUON, CD_TE_GIAY_IN]
     return [] if chuan_kho(kho.rong, kho.dai) == chuan_kho(*kho_can) else [te]
+
+
+def kho_nguyen_cua(rong: int | None, dai: int | None, kho_can: tuple[int, int]) -> tuple[int, int] | None:
+    """Khổ nguyên của một khổ đang lấy: tờ = chính nó, cuộn (`dai` = 0) = rộng cuộn × cạnh cắt."""
+    if not rong:
+        return None
+    if dai:
+        return int(rong), int(dai)
+    canh = so_manh(KhoLay("cuon", int(rong), 0), kho_can)[1]
+    return (int(rong), canh) if canh else None
 
 
 def nguon_dan_xuat(kho: KhoLay, kho_can: tuple[int, int]) -> str:

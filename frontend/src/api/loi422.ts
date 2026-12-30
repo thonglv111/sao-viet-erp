@@ -19,6 +19,26 @@ const NHAN_TRUONG: Record<string, string> = {
   quantity: "Số lượng",
   kho_rong: "Khổ rộng",
   kho_dai: "Khổ dài",
+  ngay_giao: "Ngày giao",
+  dia_chi: "Địa chỉ",
+  nguoi_nhan: "Người nhận",
+  sdt_nguoi_nhan: "Điện thoại",
+  bien_so_xe: "Biển số xe",
+  customer_id: "Khách hàng",
+  kho_id: "Kho xuất",
+  dong: "Mặt hàng",
+  order_ids: "Đơn bán",
+  // Đơn từ (nghỉ phép, tăng ca, đi muộn, chỉnh công, tạm ứng).
+  leave_type_id: "Loại nghỉ",
+  start_date: "Từ ngày",
+  end_date: "Đến ngày",
+  work_date: "Ngày công",
+  date: "Ngày",
+  from_minute: "Giờ bắt đầu",
+  to_minute: "Giờ kết thúc",
+  advance_date: "Ngày ứng",
+  amount: "Số tiền",
+  reason: "Lý do",
 };
 
 const so = (v: unknown): string => (typeof v === "number" ? v.toLocaleString("vi-VN") : String(v));
@@ -71,7 +91,11 @@ export function cauLoi422(it: unknown): string | null {
     ? o.loc.filter((x) => x !== "body" && x !== "query" && x !== "path")
     : [];
   const duong = doan.join(" › ");
-  const nhan = doan.length === 1 ? (NHAN_TRUONG[String(doan[0])] ?? duong) : duong;
+  // Dòng trên phiếu (`dong › 0 › so_luong`): nói số dòng và nhãn ô, không in tên trường.
+  const nhan = doan.length === 1 ? (NHAN_TRUONG[String(doan[0])] ?? duong)
+    : doan.length === 3 && doan[0] === "dong" && typeof doan[1] === "number"
+      ? `Dòng ${doan[1] + 1}, ${NHAN_TRUONG[String(doan[2])] ?? "mặt hàng"}`
+      : duong;
   const ctx = (o.ctx && typeof o.ctx === "object" ? o.ctx : {}) as Record<string, unknown>;
   const vn = typeof o.type === "string" ? viNgu(o.type, ctx) : null;
   if (vn) return nhan ? `${nhan} ${vn}` : `Giá trị ${vn}`;

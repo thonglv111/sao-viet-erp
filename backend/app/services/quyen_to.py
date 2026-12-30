@@ -16,6 +16,9 @@ PHẠM VI tính từ VỊ TRÍ NGƯỜI XEM, trong VÙNG của dòng (vùng = n�
   · `all`        — toàn bộ vùng, dù mình đứng ở nấc nào.
 Phạm vi áp cho cả Xem lẫn 3 quyền chi tiết; nhiều dòng chồng nhau thì lấy phần RỘNG nhất.
 
+SẢN XUẤT TẠI XƯỞNG (17/12/2026, In Hà Phương bật `san_xuat_tai_xuong`): không còn màn Việc của tổ nên dòng
+theo tổ không có tác dụng; quyền ở mọi tổ lấy từ module `san_xuat_xuong` (`san_xuat/quyen_xuong.TU_VIEC_TO`).
+
 KHÔNG còn luật cứng "phải đứng tên trưởng tổ" — `head_user_id` chỉ còn là thông tin tổ chức.
 """
 from __future__ import annotations
@@ -323,8 +326,16 @@ def quyen_to_cua(db: Session, user: User, cay: CayKhoi | None = None) -> QuyenTo
             if khoa in memo:
                 return memo[khoa]
         cay = doc_cay(db)
-    dong = QuyenToRepository(db).dong_quyen_cua_vai(user.role_id) if user.role_id else []
-    q = QuyenTo(cay, user, dong)
+    from .san_xuat import quyen_xuong
+
+    if quyen_xuong.dang_bat():
+        q = QuyenTo(cay, user, [])
+        for viec, hanh_dong in quyen_xuong.TU_VIEC_TO.items():
+            if quyen_xuong.co_quyen(db, user, hanh_dong):
+                q.tron[viec] = set(cay.ten)
+    else:
+        dong = QuyenToRepository(db).dong_quyen_cua_vai(user.role_id) if user.role_id else []
+        q = QuyenTo(cay, user, dong)
     if memo is not None:
         memo[khoa] = q
     return q
@@ -404,6 +415,10 @@ def nguoi_co_quyen(db: Session, team_id: int | None, viec: str) -> list[int]:
     Phạm vi `own` không nhận thông báo cấp tổ (họ chỉ được đụng việc của chính mình)."""
     if team_id is None:
         return []
+    from .san_xuat import quyen_xuong
+
+    if quyen_xuong.dang_bat():
+        return quyen_xuong.nguoi_lam_duoc(db, viec)
     cay = doc_cay(db)
     ket: set[int] = set()
     for uid, dept, key, scope in QuyenToRepository(db).nguoi_giu_quyen(COT_VIEC[viec]):

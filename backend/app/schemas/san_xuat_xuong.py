@@ -16,6 +16,23 @@ from pydantic import BaseModel
 from .loc_danh_sach import LuaChonLoc
 
 
+class NguoiGhiXuongOut(BaseModel):
+    """Một người ở dải ghi sản lượng từng người. KHÔNG thêm số tiền hay dữ liệu hồ sơ nào khác."""
+
+    employee_id: int
+    ma: str | None = None
+    ho_ten: str
+    to_ten: str | None = None       # tổ hiện tại của người
+    san: bool                       # bày sẵn trong lưới
+    to_khac: bool                   # không thuộc tổ của công đoạn (kể cả tổ con); không có tổ ⇒ False
+    nghi: str | None = None         # lý do không làm ngày đó
+
+
+class DanhSachNguoiGhiOut(BaseModel):
+    co_to: bool                     # công đoạn có khai tổ
+    nguoi: list[NguoiGhiXuongOut]
+
+
 class BuocDangLamOut(BaseModel):
     ten: str = ""
     vi_tri: str
@@ -37,6 +54,7 @@ class LenhXuongDongOut(BaseModel):
     vat_tu_muc: str | None = None
     co_viec_can_ghi: bool = False
     loi_kcs_cho_xem: bool = False
+    chua_gui_kho: bool = False
     ghi_chu: str | None = None
 
 
@@ -71,6 +89,23 @@ class LuuYBuocOut(BaseModel):
     luc: datetime | None = None
 
 
+class NhapKhoBuocOut(BaseModel):
+    """Khối Gửi nhập kho của bước cuối (chỉ khi phân hệ `kcs` tắt), theo đơn vị ra của bước: số còn gửi được,
+    số đã gửi còn hiệu lực, số kho đã nhận. Không có số tiền."""
+    con_gui: float = 0
+    da_gui: float = 0
+    da_nhan: float = 0
+
+
+class InChungOut(BaseModel):
+    """Bước chạy CHUNG của bài ghép: tên bài, các lệnh còn lại cùng chạy, số đã ghi và số kế hoạch của CẢ bài."""
+    bai_ghep_id: int | None = None
+    bai_ghep_ma: str | None = None
+    cung_lenh: list[str] = []
+    da_ghi: float = 0
+    ke_hoach: float | None = None
+
+
 class BuocXuongOut(BaseModel):
     cong_viec_id: int
     ten: str | None = None
@@ -91,6 +126,8 @@ class BuocXuongOut(BaseModel):
     luu_y: list[LuuYBuocOut] = []
     la_thue_ngoai: bool = False
     version: int
+    nhap_kho: NhapKhoBuocOut | None = None
+    in_chung: InChungOut | None = None
 
 
 class VatTuXuongOut(BaseModel):
@@ -127,3 +164,15 @@ class LenhXuongChiTietOut(BaseModel):
     quy_cach: Any = None
     luu_y: LuuYXuongOut
     quyen: QuyenXuongOut
+    #: Phiên bản gói đang phát hành (None = chưa phát hành / đã thu hồi hết). Quét phiếu giấy bản cũ hơn
+    #: thì màn báo in lại.
+    phien_ban: int | None = None
+
+
+class GuiNhapKhoOut(BaseModel):
+    """Kết quả nút Gửi nhập kho: MỘT yêu cầu NHẬP của kho thật. `so_luong` theo đơn vị ra của bước. Không có giá."""
+    request_id: int
+    ma: str
+    cong_viec_id: int
+    so_luong: float
+    don_vi: str | None = None

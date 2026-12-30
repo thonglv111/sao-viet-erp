@@ -7,7 +7,6 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import and_, asc, desc, exists, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from ..models.audit import AuditLog
 from ..models.customer import Customer
 from ..models.quotation import (
     STATUS_ACCEPTED,
@@ -20,8 +19,9 @@ from ..models.quotation import (
     QuoteVersion,
 )
 from ..models.order import Order
-from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN, RolePermission
+from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
 from ..models.user import User
+from .duyet_repo import DuyetRepository
 from .loc_danh_sach import dk_khoang_ngay, hom_nay_vn
 from .org_scope import dept_subtree_ids
 from .org_scope import chu_cua, chu_theo_khach, nhom_dung_chung_user_ids
@@ -127,12 +127,9 @@ class QuotationRepository:
             ).scalars()
         )
 
-    def create_approval(self, **fields) -> QuoteApproval:
-        row = QuoteApproval(**fields)
-        self.db.add(row)
-        self.db.commit()
-        self.db.refresh(row)
-        return row
+    def add_approval(self, **fields) -> None:
+        """Không commit: đi chung giao dịch của bộ máy duyệt."""
+        self.db.add(QuoteApproval(**fields))
 
     def cua_phieu(self, phieu_tinh_gia_id: int) -> Quote | None:
         """Báo giá DUY NHẤT của một phiếu tính giá, mọi trạng thái (1 phiếu ↔ 1 báo giá, mg 0365)."""
@@ -198,16 +195,6 @@ class QuotationRepository:
             return chu.in_(dept_sales)
         raise ValueError(f"Unknown scope: {scope!r}")
 
-    def count_pending_approval(self, *, scope: str, actor) -> int:
-        """Số báo giá đang 'Chờ duyệt' TRONG PHẠM VI của người duyệt (badge nav 'chờ tôi duyệt')."""
-        stmt = select(func.count()).select_from(Quote).where(
-            Quote.status == STATUS_PENDING_APPROVAL
-        )
-        cond = self._scope_condition(scope=scope, actor=actor)
-        if cond is not None:
-            stmt = stmt.where(cond)
-        return int(self.db.execute(stmt).scalar_one())
-
     # --- Real-time "gửi duyệt": quyết định GĐ chưa xem phía Sale ---------------
     _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -236,6 +223,12 @@ class QuotationRepository:
         )
         self.db.commit()
 
+    def id_trong_pham_vi(self, ids, *, scope: str, actor) -> set[int]:
+        """Bản theo lô của `can_access`."""
+        q = select(Quote.id).where(Quote.id.in_(ids))
+        dk = self._dk_pham_vi(scope=scope, actor=actor)
+        return set(self.db.scalars(q if dk is None else q.where(dk)))
+
     def can_access(self, *, quote: Quote, scope: str, actor) -> bool:
         if scope == SCOPE_ALL:
             return True
@@ -253,44 +246,6 @@ class QuotationRepository:
             return owner.department_id in dept_subtree_ids(self.db, actor.department_id)
         raise ValueError(f"Unknown scope: {scope!r}")
 
-    def _xem_duoc_nhieu(self, quotes: list[Quote]):
-        """Bản lô của `can_access` cho nhiều báo giá × nhiều người: trả hàm `(quote, scope, actor) ->
-        bool` cùng luật, nhưng chủ của mọi báo giá, phòng của mọi chủ đọc MỘT lần; nhóm dùng chung và
-        cây phòng nhớ theo người duyệt. Gọi `can_access` từng cặp là 2–3 câu mỗi cặp (26/10/2026)."""
-        cids = {q.customer_id for q in quotes if q.customer_id is not None}
-        sale = dict(self.db.execute(
-            select(Customer.id, Customer.sale_user_id).where(Customer.id.in_(cids))).all()) if cids else {}
-        chu = {}
-        for q in quotes:
-            s = sale.get(q.customer_id) if q.customer_id is not None else None
-            chu[q.id] = s if s is not None else q.salesperson_id
-        chu_ids = {c for c in chu.values() if c is not None}
-        phong_chu = dict(self.db.execute(
-            select(User.id, User.department_id).where(User.id.in_(chu_ids))).all()) if chu_ids else {}
-        nhom: dict[int, set[int]] = {}
-        cay: dict[int | None, list[int]] = {}
-
-        def xem(quote: Quote, scope: str, actor) -> bool:
-            if scope == SCOPE_ALL:
-                return True
-            c = chu[quote.id]
-            if scope == SCOPE_OWN:
-                if actor.id not in nhom:
-                    nhom[actor.id] = nhom_dung_chung_user_ids(self.db, actor.id)
-                return c in nhom[actor.id]
-            if scope == SCOPE_DEPARTMENT:
-                if c is None:
-                    return False
-                if c == actor.id:
-                    return True
-                if phong_chu.get(c) is None:
-                    return False
-                if actor.department_id not in cay:
-                    cay[actor.department_id] = dept_subtree_ids(self.db, actor.department_id)
-                return phong_chu[c] in cay[actor.department_id]
-            raise ValueError(f"Unknown scope: {scope!r}")
-
-        return xem
 
     def _dk_loc(self, *, q: str | None, nguoi: int | None, loc: LocBaoGia | None) -> list:
         """Mọi điều kiện của bảng TRỪ phạm vi và tab trạng thái — thanh tab đếm bằng đúng bộ này."""
@@ -507,8 +462,8 @@ class QuotationRepository:
     def tom_tat_duyet(self, rows: list[Quote]) -> dict[int, dict]:
         """Cột "Người duyệt" của danh sách, cho các báo giá TRÊN TRANG (vài câu cho cả trang).
 
-        - Đang chờ duyệt: người CÓ THỂ duyệt (ô "Duyệt báo giá đặc thù" + báo giá nằm trong phạm vi
-          của họ — đúng tập người thấy nó trong hàng "chờ tôi duyệt") và lúc trình.
+        - Đang chờ duyệt: người đang giữ việc duyệt của lượt đang chạy (kể cả người được ủy quyền)
+          và lúc trình.
         - Đã có quyết định: người ra quyết định gần nhất, lúc quyết, ý kiến.
         - Chưa từng qua duyệt mà đã tới tay khách (gửi / khách chốt / lên đơn): báo giá thường,
           không cần duyệt. Còn lại (nháp, hết hạn, huỷ) để trống."""
@@ -523,36 +478,10 @@ class QuotationRepository:
         ).scalars():
             cuoi.setdefault(a.quote_id, a)
 
-        cho = [r for r in rows if r.status == STATUS_PENDING_APPROVAL]
-        luc_trinh: dict[int, datetime] = {}
-        ung_vien: dict[int, list[int]] = {}
-        if cho:
-            muc_tieu = {f"quote:{r.id}": r.id for r in cho}
-            for target, luc in self.db.execute(
-                select(AuditLog.target, func.max(AuditLog.created_at))
-                .where(AuditLog.action == "transition_pending_approval", AuditLog.target.in_(muc_tieu))
-                .group_by(AuditLog.target)
-            ):
-                luc_trinh[muc_tieu[target]] = luc
-            nguoi_duyet = list(self.db.execute(
-                select(User, RolePermission.scope)
-                .join(RolePermission, RolePermission.role_id == User.role_id)
-                .where(
-                    RolePermission.module_key == "bao_gia",
-                    RolePermission.can_approve_exception.is_(True),
-                    User.is_active.is_(True),
-                )
-                .order_by(User.name)
-            ).all())
-            xem = self._xem_duoc_nhieu(cho)
-            for r in cho:
-                ung_vien[r.id] = [
-                    u.id for u, pham_vi in nguoi_duyet
-                    if pham_vi and xem(r, pham_vi, u)
-                ]
-
+        cho = [r.id for r in rows if r.status == STATUS_PENDING_APPROVAL]
+        giu = DuyetRepository(self.db).dang_giu("bao_gia", cho) if cho else {}
         user_ids = {a.decided_by for a in cuoi.values() if a.decided_by}
-        for ds in ung_vien.values():
+        for ds, _ in giu.values():
             user_ids.update(ds)
         ten: dict[int, str] = {}
         if user_ids:
@@ -563,8 +492,8 @@ class QuotationRepository:
             if r.status == STATUS_PENDING_APPROVAL:
                 out[r.id] = {
                     "trang_thai": "cho",
-                    "nguoi": [ten[i] for i in ung_vien.get(r.id, []) if i in ten],
-                    "luc": luc_trinh.get(r.id),
+                    "nguoi": sorted(ten[i] for i in giu.get(r.id, ([], None))[0] if i in ten),
+                    "luc": giu.get(r.id, ([], None))[1],
                     "y_kien": None,
                 }
             elif r.id in cuoi:
@@ -609,6 +538,14 @@ class QuotationRepository:
             .where(QuoteAttachment.quote_id == quote_id)
             .order_by(QuoteAttachment.id.desc())
         ).scalars())
+
+    def bao_gia_co_tep(self, url: str) -> set[int]:
+        """Báo giá có tệp này, kể cả ảnh minh họa của dòng (bản sao báo giá trỏ lại tệp của bản gốc)."""
+        dinh_kem = select(QuoteAttachment.quote_id).where(QuoteAttachment.file_url == url)
+        anh = (select(QuoteVersion.quote_id)
+               .join(QuoteItem, QuoteItem.quote_version_id == QuoteVersion.id)
+               .where(QuoteItem.anh_minh_hoa == url))
+        return set(self.db.scalars(dinh_kem)) | set(self.db.scalars(anh))
 
     def get_attachment(self, attachment_id: int) -> QuoteAttachment | None:
         return self.db.get(QuoteAttachment, attachment_id)

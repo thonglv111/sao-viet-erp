@@ -37,7 +37,7 @@ def _phieu(cid: int, created_by: int | None) -> int:
                          gia_von_don=0, ktv="KTV")
         s.add(p)
         s.flush()
-        s.add(PhieuThanhPhan(phieu_id=p.id, thu_tu=0, ten="Tờ rơi", so_luong=1000,
+        s.add(PhieuThanhPhan(giay_id=giay_mau(s), phieu_id=p.id, thu_tu=0, ten="Tờ rơi", so_luong=1000,
                              gia_von_tp=1_000_000, loai_thanh_phan="to_roi"))
         s.commit()
         return p.id
@@ -116,5 +116,6 @@ def test_goi_y_tai_ban_khach_ngoai_pham_vi(client):
 
 import pytest as _pytest  # noqa: E402
 from tests.che_do_cu import che_do_ha_phuong  # noqa: E402,F401
+from tests.khach_phieu_fixtures import giay_mau
 
 pytestmark = _pytest.mark.usefixtures("che_do_ha_phuong")  # chế độ báo giá cũ, xem tests/che_do_cu.py

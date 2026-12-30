@@ -164,14 +164,15 @@ describe("ô Cách đo lượng ĐÃ GỠ khỏi Máy · Vật tư khác (06/09/
   });
 
   it("Công đoạn: ô Tổ phụ trách chọn NHIỀU tổ, gửi lên luôn là MẢNG", () => {
-    // 18/09/2026 (mg `0312`): "Cán màng mờ" do tổ Cán lẫn tổ Thành phẩm làm. Bước lệnh chọn MỘT
-    // trong số này; tổ đầu danh sách là tổ mặc định lúc lên lệnh (nhãn `nhanDau`).
+    // 18/09/2026 (mg `0312`): "Cán màng mờ" do tổ Cán lẫn tổ Thành phẩm làm. Lên lệnh thì
+    // bước về bộ phận có nhiều tổ tick nhất, tổ tick đầu chỉ phân định khi bằng nhau (24/12/2026).
     const keys = CFG_CONG_DOAN.fields.map((f) => f.key);
     expect(keys).not.toContain("department_id");
     const f = truong(CFG_CONG_DOAN, "department_ids");
     expect(f.type).toBe("to-multi");
     expect(f.refPrefix).toBe("/api/cong-doan/phong-ban");
-    expect(f.nhanDau).toBe("mặc định");
+    expect(f.nhanDau).toBe("chọn đầu");
+    expect(f.hint).not.toContain("mặc định");
     // Chưa chọn tổ nào phải gửi MẢNG RỖNG (= gỡ hết), không phải bỏ khoá — bỏ khoá thì backend
     // hiểu là "giữ nguyên" và tổ vừa gỡ ở drawer sống lại sau khi lưu.
     expect(CFG_CONG_DOAN.transformSubmit?.({ ma: "CD-0002" }, {}, null).department_ids).toEqual([]);

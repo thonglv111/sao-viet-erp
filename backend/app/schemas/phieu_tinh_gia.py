@@ -100,7 +100,9 @@ class ThanhPhamIn(BaseModel):
     vat_tus: list[BuocVatTuIn] | None = None
 
 
-class ThanhPhamOut(BaseModel):
+class ThanhPhamKhaiOut(BaseModel):
+    """Dòng gia công cho người KHAI phiếu mà không xem chi tiết giá vốn: đủ ô để sửa, không có đơn giá.
+    `phi_khuon` / `khuons[].chi_phi` vẫn trả vì chính người khai gõ vào."""
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -108,7 +110,6 @@ class ThanhPhamOut(BaseModel):
     thu_tu: int
     cong_doan_id: int | None = None
     ten: str
-    don_gia: float
     so_luong: int
     bu_hao: bool
     so_mat: int
@@ -120,6 +121,10 @@ class ThanhPhamOut(BaseModel):
     khuon_nguon: str | None = None
     khuons: list[KhuonDongOut] = Field(default_factory=list)
     vat_tus: list[BuocVatTuOut] = Field(default_factory=list)
+
+
+class ThanhPhamOut(ThanhPhamKhaiOut):
+    don_gia: float
 
 
 # ============================ SẢN PHẨM TÁI BẢN (docs/spec-san-pham-tai-ban.md) ============================
@@ -235,7 +240,9 @@ class ThanhPhanIn(BaseModel):
     tai_ban_thanh_pham_id: int | None = None
 
 
-class ThanhPhanOut(BaseModel):
+class ThanhPhanKhaiOut(BaseModel):
+    """Cấu hình một sản phẩm KHÔNG kèm đơn giá giấy, chế bản, công in — cho người khai phiếu mà không có ô
+    "Xem chi tiết giá vốn". Bản đủ tiền là `ThanhPhanOut` kế thừa thêm, nên thiếu cắt là chuyện không có."""
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -260,21 +267,18 @@ class ThanhPhanOut(BaseModel):
     kho_nguyen: str | None = None
     kho_nguyen_dai: float = 0
     kho_nguyen_rong: float = 0
-    don_gia_giay: float
     don_gia_don_vi: str
     nguon_giay: str
     chua_nhip: float
     # In
     co_in: bool
     che_ban_loai: str | None = None
-    che_ban_don_gia: float
     quy_cach_in: str
     kho_in_dai: float
     kho_in_rong: float
     so_con: int
     con_auto: bool
     may_id: int | None = None
-    don_gia_cong_in: float
     # Mực in — tập mã mỗi mặt; ba số dưới là dẫn xuất engine đã chốt.
     muc_a: list[str] = Field(default_factory=list)
     muc_b: list[str] = Field(default_factory=list)
@@ -283,11 +287,19 @@ class ThanhPhanOut(BaseModel):
     so_mau_pha: int = 0
     ghi_chu_ky_thuat: str | None = None   # note KỸ THUẬT/SX theo sản phẩm → drawer lệnh
     phi_giao_hang: float = 0
-    gia_von_tp: float
-    thanh_phams: list[ThanhPhamOut] = Field(default_factory=list)
+    gia_von_tp: float | None = None    # None = không có ô "Xem tổng giá vốn"
+    thanh_phams: list[ThanhPhamKhaiOut] = Field(default_factory=list)
     chi_phi_khacs: list[ChiPhiKhacOut] = Field(default_factory=list)
     tai_ban_thanh_pham_id: int | None = None
     tai_ban_thanh_pham: TaiBanNhan | None = None
+
+
+class ThanhPhanOut(ThanhPhanKhaiOut):
+    don_gia_giay: float
+    che_ban_don_gia: float
+    don_gia_cong_in: float
+    gia_von_tp: float
+    thanh_phams: list[ThanhPhamOut] = Field(default_factory=list)
 
 
 # ============================ PHIẾU (header) ============================
@@ -390,7 +402,7 @@ class PhieuTinhGiaOut(BaseModel):
 
 
 class ThanhPhanRutGonOut(BaseModel):
-    """1 dòng sản phẩm KHÔNG kèm cấu hình — cho vai thiếu `tinh_gia_thanh:view_cost`.
+    """1 dòng sản phẩm KHÔNG kèm cấu hình — cho vai chỉ XEM, không có ô "Xem chi tiết giá vốn".
 
     Đủ để bày bảng "Sản phẩm trong phiếu" (tên · loại · SL · giá vốn) và đi chào khách; KHÔNG
     có giấy/khổ/máy/công đoạn ⇒ không suy ngược ra định mức hay giá mua vào.
@@ -403,7 +415,7 @@ class ThanhPhanRutGonOut(BaseModel):
     loai_thanh_phan: str
     so_luong: int
     don_vi_tinh: str
-    gia_von_tp: float
+    gia_von_tp: float | None = None    # None = không có ô "Xem tổng giá vốn"
 
 
 class NhomTongOut(BaseModel):
@@ -417,7 +429,8 @@ class NhomTongOut(BaseModel):
 
 
 class PhieuTinhGiaOutRutGon(BaseModel):
-    """Phiếu KHÔNG kèm ruột giá — thiếu `view_cost` thì `GET /{id}` trả cái này.
+    """Phiếu KHÔNG kèm ruột giá — vai chỉ xem, thiếu `view_cost` thì `GET /{id}` trả cái này. Thiếu nốt
+    `view_cost_total` thì mọi ô tiền là None, `nhom_tong` rỗng.
 
     CỐ Ý là model RIÊNG chứ không phải `PhieuTinhGiaOut` với vài field để None: model riêng thì
     field thừa không thể lọt ra theo đường "quên cắt một chỗ" (Pydantic nuốt field im lặng).
@@ -429,8 +442,8 @@ class PhieuTinhGiaOutRutGon(BaseModel):
     ten_san_pham: str
     kho_thanh_pham: str | None = None
     so_luong: int
-    tong_gia_von: float
-    gia_von_don: float
+    tong_gia_von: float | None = None
+    gia_von_don: float | None = None
     ktv: str | None = None
     ghi_chu: str | None = None
     customer_id: int | None = None
@@ -452,6 +465,15 @@ class PhieuTinhGiaOutRutGon(BaseModel):
     updated_at: datetime | None = None
 
 
+class PhieuTinhGiaOutKhai(PhieuTinhGiaOutRutGon):
+    """Phiếu cho người có Thao tác mà KHÔNG có "Xem chi tiết giá vốn" (29/12/2026): đủ cấu hình để khai và
+    lưu, không có đơn giá hay dòng tiền nào. `result` là bản đã lọc của `ptg_an_tien.ket_qua_khong_tien`."""
+    thanh_phans: list[ThanhPhanKhaiOut] = Field(default_factory=list)
+    result: dict | None = None
+    warnings: list[str] | None = Field(default=None, validation_alias="warnings_json")
+    danh_muc_doi: DanhMucDoi | None = None
+
+
 class PhieuTinhGiaListItem(BaseModel):
     """Dòng nhẹ cho bảng — KHÔNG kèm result_json / thành phần."""
     model_config = ConfigDict(from_attributes=True)
@@ -463,8 +485,10 @@ class PhieuTinhGiaListItem(BaseModel):
     # Σ SL CÁC SẢN PHẨM bên trong phiếu — không phải ô SL mặc định ở đầu phiếu. Router tính lại
     # (xem `list_items`) để cột SL × cột giá vốn/đơn ra đúng cột tổng giá vốn.
     so_luong: int
-    gia_von_don: float
-    tong_gia_von: float
+    gia_von_don: float | None = None    # None = không có ô "Xem tổng giá vốn"
+    tong_gia_von: float | None = None
+    # Phiếu đã ra giá chưa: nhãn trạng thái đọc cờ này, người không xem giá vốn vẫn biết phiếu tính xong.
+    da_tinh: bool = False
     ktv: str | None = None
     ghi_chu: str | None = None
     customer_id: int | None = None
@@ -489,7 +513,7 @@ class PhieuTinhGiaListItem(BaseModel):
 class PhieuTinhGiaListOut(BaseModel):
     items: list[PhieuTinhGiaListItem]
     total: int
-    tong_gia_von: float = 0   # Σ của mọi dòng khớp bộ lọc — dòng "Cộng" cuối bảng
+    tong_gia_von: float | None = 0   # Σ của mọi dòng khớp bộ lọc — dòng "Cộng" cuối bảng
 
 
 class PhieuTinhGiaStatsOut(BaseModel):

@@ -47,18 +47,18 @@ def test_nguoi_tao_khong_thay_cham_cua_minh(client):
     assert tom_tat(client, dang_nhap(client, "tu_tao")) == {}
 
 
-def test_quyen_duyet_va_pham_vi_phong(client):
+def test_quyen_va_pham_vi_phong(client):
     p_a, p_b = _phong("Phòng A chấm"), _phong("Phòng B chấm")
-    tao_nguoi("duyet_a", {"luong": dict(can_read=True, can_approve=True, scope=SCOPE_DEPARTMENT)},
+    tao_nguoi("duyet_a", {"san_xuat": dict(can_read=True, can_reassign=True, scope=SCOPE_DEPARTMENT)},
               phong="Phòng A chấm")
-    tao_nguoi("duyet_all", {"luong": dict(can_read=True, can_approve=True, scope=SCOPE_ALL)})
-    tao_nguoi("chi_xem", {"luong": dict(can_read=True, scope=SCOPE_ALL)})
-    _bao(kenh="luong", loai="tam_ung_moi", actor_id=None, quyen="approve", phong_id=p_b)
-    assert "luong" not in tom_tat(client, dang_nhap(client, "duyet_a"))
-    assert "luong" in tom_tat(client, dang_nhap(client, "duyet_all"))
-    assert "luong" not in tom_tat(client, dang_nhap(client, "chi_xem"))
-    _bao(kenh="luong", loai="tam_ung_moi", actor_id=None, quyen="approve", phong_id=p_a)
-    assert "luong" in tom_tat(client, dang_nhap(client, "duyet_a"))
+    tao_nguoi("duyet_all", {"san_xuat": dict(can_read=True, can_reassign=True, scope=SCOPE_ALL)})
+    tao_nguoi("chi_xem", {"san_xuat": dict(can_read=True, scope=SCOPE_ALL)})
+    _bao(kenh="san_xuat", loai="don_chuyen_sx", actor_id=None, quyen="reassign", phong_id=p_b)
+    assert "san_xuat" not in tom_tat(client, dang_nhap(client, "duyet_a"))
+    assert "san_xuat" in tom_tat(client, dang_nhap(client, "duyet_all"))
+    assert "san_xuat" not in tom_tat(client, dang_nhap(client, "chi_xem"))
+    _bao(kenh="san_xuat", loai="don_chuyen_sx", actor_id=None, quyen="reassign", phong_id=p_a)
+    assert "san_xuat" in tom_tat(client, dang_nhap(client, "duyet_a"))
 
 
 def test_dich_danh_khong_can_quyen_man(client):

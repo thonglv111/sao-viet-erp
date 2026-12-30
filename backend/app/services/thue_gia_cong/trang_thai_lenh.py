@@ -1,6 +1,6 @@
 """Trạng thái CHỈ ĐỌC của từng việc thuê gia công trên màn lệnh (spec 2026-11-13 §3).
 
-"Chưa đặt" · "Đơn nháp GC-…" · "Đã đặt GC-… hẹn về dd/mm" · "Đang ở <NCC> x/y" · "Xong x (hụt z)".
+"Chưa đặt" · "Đã đặt hẹn về dd/mm" · "Đang ở ngoài x/y" · "Xong x (hụt z)". Tên nhà gia công là ô riêng.
 Trả cả số liệu rời để giao diện tự bày (không nối chuỗi bằng dấu phẩy)."""
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
 from . import nhan_dv_chang, so_lieu, so_vi
 
 TT_CHUA_DAT = "chua_dat"
-TT_NHAP = "nhap"
 TT_DA_DAT = "da_dat"
 TT_DANG_O_NGOAI = "dang_o_ngoai"
 TT_DA_VE = "da_ve"
@@ -53,10 +52,8 @@ def cua_viec(db: Session, viecs) -> list[dict]:
             "sl_dat": float(dd.sl_dat) if dd is not None else None,
             "hao_hut": float(dd.hao_hut) if dd is not None and dd.hao_hut is not None else None,
         }
-        if don is None:
+        if don is None or don.dat_luc is None:      # đơn nháp lập trước 24/12/2026 cũng là chưa đặt
             tt, nhan = TT_CHUA_DAT, "Chưa đặt"
-        elif don.dat_luc is None:
-            tt, nhan = TT_NHAP, f"Đơn nháp {don.ma}"
         elif dd.hoan_tat_luc is not None:
             tt = TT_XONG
             nhan = f"Xong {so_vi(s['dat'])} {dv}".strip()
@@ -67,10 +64,10 @@ def cua_viec(db: Session, viecs) -> list[dict]:
             nhan = f"Đã về {so_vi(s['dat'])}/{so_vi(dd.sl_dat)} {dv}".strip()
         elif s and s["da_giao"] > 0:
             tt = TT_DANG_O_NGOAI
-            nhan = f"Đang ở {don.nha_cung_cap_ten} {so_vi(s['con_ngoai'])}/{so_vi(s['giao_quy_doi'])} {dv}".strip()
+            nhan = f"Đang ở ngoài {so_vi(s['con_ngoai'])}/{so_vi(so_lieu.quy_doi_len(s['giao_quy_doi'], 1))} {dv}".strip()
         else:
             tt = TT_DA_DAT
-            nhan = f"Đã đặt {don.ma}" + (f" hẹn về {_ngay(don.ngay_hen_ve)}" if don.ngay_hen_ve else "")
+            nhan = "Đã đặt" + (f" hẹn về {_ngay(don.ngay_hen_ve)}" if don.ngay_hen_ve else "")
         r["trang_thai"], r["nhan"] = tt, nhan
         out.append(r)
     return out

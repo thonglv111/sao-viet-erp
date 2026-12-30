@@ -8,6 +8,8 @@ let coQuyenGia = false;
 vi.mock("../auth/permissions", async (goc) => ({
   ...(await goc<typeof import("../auth/permissions")>()),
   useCan: () => () => coQuyenGia,
+  // Người xin vật tư ở đây đọc được số tồn; vai không đọc được thì form không hỏi máy chủ.
+  useDuocHoiTon: () => true,
 }));
 const tonKhoa = vi.fn();
 const donVi = vi.fn();

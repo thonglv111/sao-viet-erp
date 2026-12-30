@@ -25,6 +25,9 @@ from ..models.yeu_cau_huy import (
     TT_RUT_LAI,
 )
 from .bien_che import ly_do_ngoai_bien_che
+from .duyet.dang_ky import LoiDuyet
+from .duyet.loai import _don_nhan_su as don_duyet
+from .duyet.loai import huy_tang_ca, tang_ca  # noqa: F401 — nạp là đăng ký loại với bộ máy duyệt
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.employee_repo import EmployeeRepository
 from ..repositories.overtime_repo import OvertimeRepository
@@ -111,6 +114,14 @@ class OvertimeService:
             raise OvertimeValidationError(loi)
 
     # --- helpers ------------------------------------------------------------
+
+    def _may(self, ham, *a, **kw) -> None:
+        """Gọi bộ máy duyệt; lỗi của nó đổi sang lỗi của màn tăng ca. Không commit."""
+        try:
+            ham(self.overtime.db, *a, **kw)
+        except LoiDuyet as e:
+            self.overtime.db.rollback()
+            raise (OvertimeForbidden if e.http == 403 else OvertimeValidationError)(e.message) from None
 
     def _tran_thang(self) -> int:
         """Số PHÚT làm thêm tối đa một người trong một tháng. `0` = TẮT trần."""
@@ -224,24 +235,18 @@ class OvertimeService:
 
         approved = bool(auto_approve)
         if approved:
-            # Tổ trưởng tạo hộ = DUYỆT LUÔN, không qua `_decide`. Thiếu cửa này thì "tạo hộ"
-            # thành đường vòng ghi thẳng phút tăng ca vào tháng đã chốt.
-            # ...và cũng là đường vòng TỰ DUYỆT: gõ mã của chính mình là có phiếu duyệt sẵn
-            # (bản rà liên thông D4/E1, 08/09/2026) ⇒ cùng chốt "không tự ký" như nút Duyệt.
-            if employee_id is not None:
-                self._chan_tu_duyet(emp.id, scope=scope, actor=actor)
+            # Tổ trưởng tạo hộ có thể xong ngay ⇒ tháng đã chốt phải chặn ở đây. Ai được duyệt, có
+            # được tự duyệt hay không là việc của luồng duyệt, không lọc thêm ở service.
             self._chan_neu_ky_cong_da_chot(work_date, "tạo phiếu tăng ca đã duyệt")
         r = self.overtime.create_request(
-            employee_id=emp.id, work_date=work_date, from_minute=from_minute,
-            to_minute=to_minute, reason=_clean(reason),
-            status=STATUS_APPROVED if approved else STATUS_PENDING,
+            commit=False, employee_id=emp.id, work_date=work_date, from_minute=from_minute,
+            to_minute=to_minute, reason=_clean(reason), status=STATUS_PENDING,
             created_by=actor.id,
-            decided_by=actor.id if approved else None,
-            decided_at=datetime.now(timezone.utc) if approved else None,
         )
+        self._may(don_duyet.gui, "tang_ca", r.id, actor=actor, lap_ho=approved)
         self.audit.create(
             actor_user_id=actor.id,
-            action="create_overtime_request" + ("_approved" if approved else ""),
+            action="create_overtime_request" + ("_approved" if r.status == STATUS_APPROVED else ""),
             target=f"overtime_request:{r.id}",
             detail=f"{emp.code} {work_date} {hhmm(from_minute)}–{hhmm(to_minute)}",
         )
@@ -331,39 +336,22 @@ class OvertimeService:
         if me is not None and me.id == employee_id:
             raise OvertimeForbidden("Không tự duyệt phiếu tăng ca của chính mình — nhờ cấp trên duyệt.")
 
-    def _decide(self, *, actor, request_id: int, new_status: str, note,
-                scope: str) -> OvertimeRequest:
+    def _decide(self, *, actor, request_id: int, duyet: bool, note, scope: str) -> OvertimeRequest:
         r = self.overtime.get_request(request_id)
         if r is None:
             raise OvertimeNotFound("Không tìm thấy phiếu tăng ca.")
-        self._guard_scope(r.employee_id, scope=scope, actor=actor)
-        self._chan_tu_duyet(r.employee_id, scope=scope, actor=actor)
-        if r.status != STATUS_PENDING:
-            raise OvertimeValidationError("Chỉ duyệt/từ chối được phiếu đang chờ.")
-        # Chỉ chặn chiều DUYỆT: phiếu chờ chưa ra phút tăng ca nào, từ chối nó không đổi số.
-        if new_status == STATUS_APPROVED:
-            emp = self.employees.get_by_id(r.employee_id)
-            if emp is not None:
-                self._chan_ngoai_bien_che(emp, r.work_date)
-                self._chan_ngay_nghi(emp, r.work_date)
-            self._chan_neu_ky_cong_da_chot(r.work_date, "duyệt phiếu tăng ca")
-        self.overtime.update_request(
-            r, status=new_status, decided_by=actor.id,
-            decided_at=datetime.now(timezone.utc), decision_note=_clean(note),
-        )
-        self.audit.create(actor_user_id=actor.id, action=f"overtime_{new_status}",
-                          target=f"overtime_request:{r.id}", detail=f"→ {new_status}")
+        self._may(don_duyet.quyet, "tang_ca", r.id, actor=actor, duyet=duyet, y_kien=_clean(note),
+                  con_cho=r.status == STATUS_PENDING, employee_id=r.employee_id, scope=scope)
+        self.overtime.db.commit()
         return r
 
     def approve(self, *, actor, request_id: int, scope: str, note=None) -> OvertimeRequest:
-        return self._decide(actor=actor, request_id=request_id,
-                            new_status=STATUS_APPROVED, note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=True, note=note, scope=scope)
 
     def reject(self, *, actor, request_id: int, note, scope: str) -> OvertimeRequest:
         if not _clean(note):
             raise OvertimeValidationError("Từ chối phải ghi lý do.")
-        return self._decide(actor=actor, request_id=request_id,
-                            new_status=STATUS_REJECTED, note=note, scope=scope)
+        return self._decide(actor=actor, request_id=request_id, duyet=False, note=note, scope=scope)
 
     def bulk_approve(self, *, actor, request_ids, scope: str, note=None) -> list[OvertimeRequest]:
         """Duyệt cả mẻ (cả tổ tăng ca cùng một tối). Phiếu không-còn-chờ hoặc NGOÀI PHẠM VI thì
@@ -402,7 +390,7 @@ class OvertimeService:
         """Sửa phiếu ĐANG CHỜ DUYỆT (chủ chốt 2026-07-24). Chỉ người TẠO sửa được phiếu của mình,
         và chỉ khi còn `pending` — duyệt/từ chối/hủy rồi thì khóa. Chạy lại đúng bộ validate như tạo
         (loại chính phiếu này khỏi luật 1 phiếu/ngày)."""
-        r = self.overtime.get_request(request_id)
+        r = self.overtime.khoa_don(request_id)
         if r is None:
             raise OvertimeNotFound("Không tìm thấy phiếu tăng ca.")
         if r.created_by != actor.id:
@@ -413,8 +401,11 @@ class OvertimeService:
         from_minute, to_minute = self._validate_window(
             r.employee_id, work_date, from_minute, to_minute, exclude_id=r.id
         )
-        self.overtime.update_request(r, work_date=work_date, from_minute=from_minute,
+        # Sửa = đóng lượt cũ rồi gửi lại trong cùng một giao dịch, để điều kiện được xét lại.
+        self._may(don_duyet.dong, "tang_ca", r.id, "Người lập sửa phiếu.")
+        self.overtime.update_request(r, commit=False, work_date=work_date, from_minute=from_minute,
                                      to_minute=to_minute, reason=_clean(reason))
+        self._may(don_duyet.gui, "tang_ca", r.id, actor=actor)
         self.audit.create(actor_user_id=actor.id, action="overtime_updated",
                           target=f"overtime_request:{r.id}",
                           detail=f"{work_date} {hhmm(from_minute)}–{hhmm(to_minute)}")
@@ -468,7 +459,7 @@ class OvertimeService:
         """Hủy THẲNG. Phiếu đang chờ: người tạo / người đứng tên tự hủy, hoặc người duyệt hủy hộ
         TRONG PHẠM VI (07/09/2026). Phiếu ĐÃ DUYỆT: chỉ người duyệt, phải ghi lý do — người lao
         động đi đường XIN hủy (`xin_huy`)."""
-        r = self.overtime.get_request(request_id)
+        r = self.overtime.khoa_don(request_id)
         if r is None:
             raise OvertimeNotFound("Không tìm thấy phiếu tăng ca.")
         quan_ly = self._quan_ly_duoc(r, actor, is_manager=is_manager, scope=scope)
@@ -490,15 +481,18 @@ class OvertimeService:
                 raise OvertimeValidationError("Hủy phiếu đã duyệt phải ghi lý do để người lao động biết.")
             # Hủy phiếu ĐÃ DUYỆT của tháng đã chốt = rút phút tăng ca đã đóng băng.
             self._chan_neu_ky_cong_da_chot(r.work_date, "hủy phiếu tăng ca đã duyệt")
-        self.overtime.update_request(r, status=STATUS_CANCELLED)
+        self.overtime.update_request(r, commit=False, status=STATUS_CANCELLED)
+        if not da_duyet:
+            self._may(don_duyet.dong, "tang_ca", r.id, "Phiếu đã hủy.")
         if da_duyet and self._yc is not None:
             cho = self._yc.get_cho(LOAI_TANG_CA, r.id)
             bay_gio = datetime.now(timezone.utc)
             if cho is not None:
-                self._yc.update(cho, trang_thai=TT_DONG_Y, decided_by=actor.id, decided_at=bay_gio,
-                                ly_do_quyet=ly_do)
+                self._yc.update(cho, commit=False, trang_thai=TT_DONG_Y, decided_by=actor.id,
+                                decided_at=bay_gio, ly_do_quyet=ly_do)
+                self._may(don_duyet.dong, "huy_tang_ca", cho.id, "Phiếu đã được hủy thẳng.")
             else:
-                self._yc.create(loai=LOAI_TANG_CA, request_id=r.id, employee_id=r.employee_id,
+                self._yc.create(commit=False, loai=LOAI_TANG_CA, request_id=r.id, employee_id=r.employee_id,
                                 ly_do=ly_do, trang_thai=TT_DONG_Y, truc_tiep=True,
                                 created_by=actor.id, decided_by=actor.id, decided_at=bay_gio,
                                 ly_do_quyet=ly_do)
@@ -541,10 +535,13 @@ class OvertimeService:
         if yc_repo.get_cho(LOAI_TANG_CA, r.id) is not None:
             raise OvertimeValidationError("Phiếu này đã có yêu cầu hủy đang chờ duyệt.")
         self._chan_neu_ky_cong_da_chot(r.work_date, "xin hủy phiếu tăng ca")
-        yc = yc_repo.create(loai=LOAI_TANG_CA, request_id=r.id, employee_id=r.employee_id,
+        yc = yc_repo.create(commit=False, loai=LOAI_TANG_CA, request_id=r.id, employee_id=r.employee_id,
                             ly_do=ly_do, trang_thai=TT_CHO, created_by=actor.id)
         self.audit.create(actor_user_id=actor.id, action="overtime_cancel_requested",
-                          target=f"overtime_request:{r.id}", detail=f"xin hủy — {ly_do}")
+                          target=f"overtime_request:{r.id}", detail=f"xin hủy — {ly_do}", commit=False)
+        self._may(don_duyet.gui, "huy_tang_ca", yc.id, actor=actor)
+        self.overtime.db.commit()
+        self.audit.bao_co_dong_moi()
         return r, yc
 
     def rut_lai_xin_huy(self, *, actor, yc_id: int):
@@ -556,7 +553,8 @@ class OvertimeService:
             raise OvertimeForbidden("Bạn chỉ rút lại được yêu cầu của mình.")
         if yc.trang_thai != TT_CHO:
             raise OvertimeValidationError("Yêu cầu này đã được xử lý, không rút lại được.")
-        yc_repo.update(yc, trang_thai=TT_RUT_LAI, decided_at=datetime.now(timezone.utc))
+        yc_repo.update(yc, commit=False, trang_thai=TT_RUT_LAI, decided_at=datetime.now(timezone.utc))
+        self._may(don_duyet.dong, "huy_tang_ca", yc.id, "Người xin đã rút lại.")
         self.audit.create(actor_user_id=actor.id, action="overtime_cancel_request_withdrawn",
                           target=f"overtime_request:{yc.request_id}", detail="rút lại yêu cầu hủy")
         return self.overtime.get_request(yc.request_id), yc
@@ -570,29 +568,13 @@ class OvertimeService:
         r = self.overtime.get_request(yc.request_id)
         if r is None:
             raise OvertimeNotFound("Không tìm thấy phiếu tăng ca.")
-        self._guard_scope(r.employee_id, scope=scope, actor=actor)
-        self._chan_tu_duyet(r.employee_id, scope=scope, actor=actor)
-        if yc.trang_thai != TT_CHO:
-            raise OvertimeValidationError("Yêu cầu hủy này đã được xử lý.")
         ghi_chu = _clean(ghi_chu)
-        bay_gio = datetime.now(timezone.utc)
-        if not dong_y:
-            if not ghi_chu:
-                raise OvertimeValidationError("Giữ nguyên phiếu phải ghi lý do để người lao động biết.")
-            yc_repo.update(yc, trang_thai=TT_GIU_NGUYEN, decided_by=actor.id, decided_at=bay_gio,
-                           ly_do_quyet=ghi_chu)
-            self.audit.create(actor_user_id=actor.id, action="overtime_cancel_request_rejected",
-                              target=f"overtime_request:{r.id}", detail=f"giữ nguyên phiếu — {ghi_chu}")
-            return r, yc
-        if r.status != STATUS_APPROVED:
-            raise OvertimeValidationError("Phiếu không còn ở trạng thái đã duyệt — không cần hủy nữa.")
-        self._chan_neu_ky_cong_da_chot(r.work_date, "đồng ý hủy phiếu tăng ca")
-        self.overtime.update_request(r, status=STATUS_CANCELLED)
-        yc_repo.update(yc, trang_thai=TT_DONG_Y, decided_by=actor.id, decided_at=bay_gio,
-                       ly_do_quyet=ghi_chu)
-        self.audit.create(actor_user_id=actor.id, action="overtime_cancel_request_approved",
-                          target=f"overtime_request:{r.id}",
-                          detail="hủy phiếu" + (f" — {ghi_chu}" if ghi_chu else ""))
+        if not dong_y and not ghi_chu and yc.trang_thai == TT_CHO:
+            raise OvertimeValidationError("Giữ nguyên phiếu phải ghi lý do để người lao động biết.")
+        self._may(don_duyet.quyet, "huy_tang_ca", yc.id, actor=actor, duyet=dong_y, y_kien=ghi_chu,
+                  con_cho=yc.trang_thai == TT_CHO, employee_id=r.employee_id, scope=scope,
+                  het_cho="Yêu cầu hủy này đã được xử lý.")
+        self.overtime.db.commit()
         return r, yc
 
     def xin_huy_cho_duyet(self, *, scope: str, actor) -> list:

@@ -152,6 +152,8 @@ class StockRequest(Base):
     # bàn hoặc NHẬP khuôn trả về kho. Soft ref, cột RIÊNG: hai cột trên đang đếm vật tư và thành phẩm
     # nên khuôn mà dùng chung là sai số ở bảng đối chiếu vật tư và số thành phẩm đã gửi kho.
     khuon_cong_viec_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+    # NGUỒN PHIẾU GIAO HÀNG (mg 0544): một đề nghị xuất chung cho mọi đơn trong phiếu.
+    phieu_giao_hang_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
 
     trang_thai: Mapped[str] = mapped_column(
         String(16), index=True, nullable=False, server_default=REQ_DRAFT, default=REQ_DRAFT
@@ -219,6 +221,8 @@ class StockRequestLine(Base):
     # đều tiếp tục hiện "còn thiếu".
     lsx_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     bai_ghep_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+    # Dòng phiếu giao hàng mà dòng này xuất cho (mg 0544), soft ref. Trống ở đề nghị không qua phiếu giao.
+    phieu_giao_hang_dong_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     # Đơn vị NGƯỜI ĐỀ NGHỊ chọn — phải nằm trong tập đổi được của mặt hàng
     # (`quy_doi_service.don_vi_dung_duoc`). Số lượng lưu THEO ĐƠN VỊ NÀY; quy về đơn vị gốc chỉ
     # xảy ra lúc ghi sổ, để phiếu in ra vẫn đúng con số người ta đề nghị.

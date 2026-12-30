@@ -173,9 +173,6 @@ class Supplier(Base):
     # `purchase_requests.debt_cutoff_day` sang đây.
     debt_cutoff_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SUPPLIER_ACTIVE)
-    # NHÀ LÀM KHUÔN (mg 0517, 12/12/2026): tick ở màn Nhà cung cấp. Dòng khuôn (bế đứt, bế nổi, ép kim, FIM)
-    # chỉ mua được của nhà có cờ này và không đòi bảng giá; giấy, vật tư chỉ mua của nhà không tick.
-    lam_khuon: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Hai cột chỉ để khớp file danh sách MISA (mg 0491): "Nhóm KH, NCC" và "Chi nhánh". Tách khỏi
     # `supplier_group` (nhóm nội bộ của Thu mua) — giữ nguyên chữ MISA, không dùng vào nghiệp vụ.
     nhom_misa: Mapped[str | None] = mapped_column(String(255), nullable=True)

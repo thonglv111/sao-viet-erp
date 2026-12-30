@@ -85,7 +85,7 @@ def test_khac_ncc_bi_chan(client, sess, orders, lsx_svc, admin, customer, hai_ph
     _a, _d, pn1, _pn2 = hai_phieu
     b = dung_lenh_gia_cong(sess, orders, lsx_svc, admin, customer, buoc=_BUOC)
     d2 = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "Cán màng Hưng Thịnh").id, ngay_dat=date.today(),
-                     dong=[{"viec_id": _viec(sess, b).id, "sl_dat": 100, "don_gia": 500}], dat=True)
+                     dong=[{"viec_id": _viec(sess, b).id, "sl_dat": 100, "don_gia": 500}])
     from app.services.thue_gia_cong import phieu_giao as pg_svc
     from tests.gia_cong_fixtures import cv_ten, giao_sang
 

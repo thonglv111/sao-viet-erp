@@ -58,6 +58,8 @@ class LateEarlyRequestOut(BaseModel):
     decided_at: datetime | None = None
     decision_note: str | None = None
     created_at: datetime | None = None
+    #: False khi mở đơn của người khác (người duyệt): giao diện không hiện nút của chủ đơn.
+    cua_toi: bool = True
 
 
 class LateEarlyRequestsOut(BaseModel):

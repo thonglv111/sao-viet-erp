@@ -44,7 +44,10 @@ from typing import Any
 
 from ..shift_notify import tat_bao_doi_ca
 from .catalog_excel import ExcelSaiMan, mot_giao_dich
-from .employee_service import EDITABLE_FIELDS, SENSITIVE_FIELDS, EmployeeError
+from ..phan_he import LUONG, tat
+from .employee_service import (
+    EDITABLE_FIELDS, O_TAI_KHOAN, SENSITIVE_FIELDS, EmployeeError, bo_o_khong_duoc_ghi,
+)
 from .payroll_service import PayrollError
 
 #: Sheet dữ liệu. Không dấu — vài bản Excel cũ đặt tên sheet có dấu là hỏng công thức tham chiếu.
@@ -611,7 +614,8 @@ def nhap_excel(du_lieu: bytes, *, svc, nc: NguCanh, actor, scope: str,
     # Ô lương/BHXH thiếu quyền `edit_salary` ⇒ BỎ cột khỏi lượt nhập (không chặn cả file):
     # cùng luật với `create_employee` / `update_employee`, không lưu lén.
     if not co_sua_luong:
-        co_mat = [c for c in co_mat if not c.nhay_cam]
+        # Phân hệ lương tắt: hai cột tài khoản ngân hàng nhập được bằng ô Thao tác (ô trống không xóa).
+        co_mat = [c for c in co_mat if not c.nhay_cam or (tat(LUONG) and c.field in O_TAI_KHOAN)]
     nhan_ma = next(c.nhan for c in co_mat if c.field == "code")
     nhan_ten = next(c.nhan for c in co_mat if c.field == "full_name")
 
@@ -832,8 +836,7 @@ def _cap_nhat(svc, nc: NguCanh, emp, gia_tri: dict, *, actor, scope: str, co_sua
     # 4. Phần còn lại của hồ sơ — qua service (validate + nhật ký + đồng bộ tài khoản).
     sua = {f: v for f, v in gia_tri.items()
            if f in EDITABLE_FIELDS and not _bang_nhau(getattr(emp, f, None), v)}
-    if not co_sua_luong:
-        sua = {f: v for f, v in sua.items() if f not in SENSITIVE_FIELDS}
+    sua = bo_o_khong_duoc_ghi(sua, co_sua_luong)
     if sua:
         svc.update_employee(employee_id=emp.id, scope=scope, actor=actor, fields=sua,
                             can_edit_salary=co_sua_luong)

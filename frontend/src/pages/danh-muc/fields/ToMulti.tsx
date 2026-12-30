@@ -18,7 +18,7 @@ export function ToMultiField({ value, options, nhanDau, onChange }: {
     onChange(chon.includes(id) ? chon.filter((x) => x !== id) : [...chon, id]);
   const coThat = new Set(options.map((o) => Number(o.id)));
   const daXoa = chon.filter((id) => !coThat.has(id));
-  // Tổ ĐẦU danh sách đang chọn (thứ tự bấm, không phải thứ tự chip) — công đoạn dùng làm tổ mặc định.
+  // Tổ ĐẦU danh sách đang chọn (thứ tự bấm, không phải thứ tự chip) — công đoạn dùng để phân định khi hai bộ phận bằng nhau.
   const dau = nhanDau && chon.length > 1 ? chon[0] : null;
 
   return (
@@ -33,7 +33,7 @@ export function ToMultiField({ value, options, nhanDau, onChange }: {
           <label key={id} className={`seg${on ? " is-active" : ""}`} title={o.ma ? String(o.ma) : undefined}>
             <input type="checkbox" checked={on} onChange={() => toggle(id)} />
             {String(o.ten)}
-            {id === dau && <span className="rc-to-multi__dau"> · {nhanDau}</span>}
+            {id === dau && <span className="rc-to-multi__dau">({nhanDau})</span>}
           </label>
         );
       })}
@@ -41,7 +41,7 @@ export function ToMultiField({ value, options, nhanDau, onChange }: {
         <label key={id} className="seg is-active" title="Không còn là tổ (đã xoá hoặc đã có tổ con) — bỏ chọn để gỡ">
           <input type="checkbox" checked onChange={() => toggle(id)} />
           Tổ #{id} (không còn trong danh sách)
-          {id === dau && <span className="rc-to-multi__dau"> · {nhanDau}</span>}
+          {id === dau && <span className="rc-to-multi__dau">({nhanDau})</span>}
         </label>
       ))}
     </div>

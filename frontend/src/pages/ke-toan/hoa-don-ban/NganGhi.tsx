@@ -6,7 +6,7 @@
  *
  *  Tiền ở màn này là số tạm; máy chủ chốt khi lưu. Lỗi 409 và 422 của máy chủ hiện nguyên câu ở chân ngăn. */
 import { CircleAlert } from "lucide-react";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError, api, type HoaDonBan, type HoaDonBanLuot } from "../../../api/client";
 import { useAuth } from "../../../auth/useAuth";
@@ -30,10 +30,17 @@ const chiSo = (v: string) => v.replace(/\D/g, "");
 const khoaCua = (l: HoaDonBanLuot) => khoaLuot(l.kind_luot, l.luot_id);
 
 export function NganGhi({
-  khachSan, onDong, onDaGhi,
+  khachSan, donSan, phieuGiaoHangId, dauPhieu, nutTra, onDong, onDaGhi,
 }: {
   /** Mở từ hàng chờ: khách chọn sẵn. */
   khachSan?: KhachDaChon | null;
+  /** Mở từ việc được giao: lúc đầu chỉ tích lượt của đơn này. */
+  donSan?: number;
+  /** Mở từ phiếu giao hàng: lúc đầu chỉ tích các lượt của phiếu này. */
+  phieuGiaoHangId?: number;
+  /** Dải việc đầu ngăn và nút trả việc ở chân. */
+  dauPhieu?: ReactNode;
+  nutTra?: ReactNode;
   onDong: () => void;
   onDaGhi: (hd: HoaDonBan) => void;
 }) {
@@ -55,6 +62,7 @@ export function NganGhi({
   /** Người ghi đã tự sửa gì chưa: chỉ khi đó đóng ngăn mới hỏi. */
   const [daSua, setDaSua] = useState(false);
   const demKhac = useRef(0);
+  const daTichTheoDon = useRef(false);
   const luoi = useCauHinhLuoi("ke-toan-hdb-ghi");
   const dienThoai = useLaDienThoai();
   const cot = luoi.rongHien(COT_HANG);
@@ -70,10 +78,17 @@ export function NganGhi({
     let conHieuLuc = true;
     setLuot(null);
     setLoiLuot(null);
-    api.hoaDonBan.luotChuaGhi(token, khachId)
-      .then((r) => {
+    api.hoaDonBan.luotChuaGhi(token, khachId, phieuGiaoHangId)
+      .then((ds) => {
         if (!conHieuLuc) return;
+        // Lượt của phiếu giao hàng hiện số phiếu thay cho mã lượt.
+        const r = ds.map((l) => (l.phieu_giao_hang_ma ? { ...l, ma: l.phieu_giao_hang_ma } : l));
         setLuot(r);
+        if ((donSan != null || phieuGiaoHangId != null) && !daTichTheoDon.current) {
+          daTichTheoDon.current = true;
+          const giu = (l: HoaDonBanLuot) => (phieuGiaoHangId != null ? !!l.cua_phieu : l.order_id === donSan);
+          setBoTich(new Set(r.filter((l) => !giu(l)).map(khoaCua)));
+        }
         // Nạp lại (đổi phiên đăng nhập) không được đè số người ghi đã sửa. Đổi khách thì `dong` đã rỗng.
         setDong((cu) => [
           ...r.flatMap((l) => l.dong.map((d) => {
@@ -88,7 +103,7 @@ export function NganGhi({
     return () => {
       conHieuLuc = false;
     };
-  }, [token, khachId]);
+  }, [token, khachId, donSan, phieuGiaoHangId]);
 
   const theoDon = useMemo(() => {
     const ra = new Map<number, { ma: string; ds: HoaDonBanLuot[] }>();
@@ -325,6 +340,7 @@ export function NganGhi({
             {loiMayChu && <Loi chu={loiMayChu} />}
           </span>
           <span className="hdb-chan-phai">
+            {nutTra}
             <NutDong />
             <button type="submit" form={idForm} className="kt-btn kt-btn--chinh" disabled={dangGhi || dongGhiVao.length === 0}>
               {dangGhi ? "Đang ghi…" : "Ghi chứng từ"}
@@ -333,6 +349,7 @@ export function NganGhi({
         </>
       )}
     >
+      {dauPhieu}
       <form id={idForm} className="hdb-ghi" noValidate onSubmit={(e) => void ghi(e)}>
         <div className="hdb-ghi__khach">
           <OChonKhach value={khach} onChange={doiKhach} />

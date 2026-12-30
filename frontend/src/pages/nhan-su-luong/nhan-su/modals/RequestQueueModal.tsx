@@ -2,34 +2,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type UpdateRequest } from "../../../../api/client";
 import { EmptyState } from "../../../../components/EmptyState";
-import { RowActionButton } from "../../../../components/RowActionButton";
 import { fmtDateTime } from "../../../../utils/format";
 import { AlertTriangle, ArrowRight, Clock, User } from "lucide-react";
 import { REQ_FIELD_LABEL } from "../shared/constants";
-import { errMsg, reqQuaDai, reqValue } from "../shared/helpers";
+import { errMsg, reqQuaDai } from "../shared/helpers";
+import { SU_KIEN_HOP_THU } from "../../../../lib/demHopThu";
+import { CAU_CHE, coSoChe, giaTriDeNghi } from "../../don/deNghiHoSo";
+import { useViecDangGiu } from "../../don/useViecDangGiu";
+import { DongLoiViecGiu } from "../../don/DongLoiViecGiu";
 
 export function RequestQueueModal({
   token,
   onClose,
-  onDecided,
+  onMo,
   onCount,
 }: {
   token: string;
   onClose: () => void;
-  /** `approved`: duyệt thì hồ sơ đã đổi ⇒ trang cha tải lại danh sách; từ chối thì không. */
-  onDecided: (approved: boolean) => void;
+  /** Mở ngăn chi tiết: nút quyết, ô lý do và quy trình nằm ở đó. */
+  onMo: (r: UpdateRequest) => void;
   /** Số yêu cầu còn chờ sau mỗi lần tải — trang cha cập nhật nhãn nút mà khỏi tự gọi lại API. */
   onCount?: (n: number) => void;
 }) {
   const onCountRef = useRef(onCount);
   onCountRef.current = onCount;
   const [items, setItems] = useState<UpdateRequest[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { ds: choToi, loi: loiGiu, thuLai } = useViecDangGiu(token, "cap_nhat_ho_so", (items ?? []).map((r) => r.id));
   /** Lỗi TẢI hàng đợi. Trước đây `.catch` nuốt lỗi rồi `setItems([])` ⇒ máy chủ chết mà bảng
    *  vẫn in "không có yêu cầu": HCNS tưởng sạch việc và đóng màn. */
   const [listError, setListError] = useState<string | null>(null);
-  /** Lỗi khi DUYỆT/TỪ CHỐI (khác lỗi tải danh sách) — vd nội dung dài hơn ô hồ sơ. */
-  const [actionError, setActionError] = useState<string | null>(null);
   const load = useCallback(() => {
     setListError(null);
     api.employees
@@ -47,22 +48,11 @@ export function RequestQueueModal({
     load();
   }, [load]);
 
-  async function decide(id: number, approve: boolean) {
-    setBusy(true);
-    setActionError(null);
-    try {
-      if (approve) await api.employees.approveRequest(token, id);
-      else await api.employees.rejectRequest(token, id, "Từ chối");
-      load();
-      onDecided(approve);
-    } catch (e) {
-      // Trước đây lỗi duyệt rơi vào hư không: người duyệt bấm, không thấy gì đổi, tưởng máy
-      // đơ. Hay gặp nhất là ô dài hơn cột (BE trả câu "… tối đa N ký tự").
-      setActionError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    window.addEventListener(SU_KIEN_HOP_THU, load);
+    return () => window.removeEventListener(SU_KIEN_HOP_THU, load);
+  }, [load]);
+
   return (
     <div className="ns-modal" role="dialog" aria-modal="true" aria-labelledby="nsq-title">
       <div className="ns-modal__box ns-modal__box--wide">
@@ -73,11 +63,7 @@ export function RequestQueueModal({
           </button>
         </header>
         <div className="ns-modal__body">
-          {actionError && (
-            <div className="banner banner--error" role="alert">
-              {actionError}
-            </div>
-          )}
+          {loiGiu && <DongLoiViecGiu onThuLai={thuLai} />}
           {!items && !listError && <EmptyState trangThai="dang-tai" inline />}
           {listError && (
             <EmptyState trangThai="loi" loi={listError} onThuLai={load} inline />
@@ -125,7 +111,7 @@ export function RequestQueueModal({
                             {REQ_FIELD_LABEL[k] ?? k}
                           </span>
                           <span className="nsq__chip nsq__chip--old">
-                            {reqValue(k, r.current?.[k], "(chưa có)")}
+                            {giaTriDeNghi(k, r.current?.[k], "(chưa có)")}
                           </span>
                           <ArrowRight
                             size={13}
@@ -133,11 +119,13 @@ export function RequestQueueModal({
                             aria-hidden="true"
                           />
                           <span className="nsq__chip nsq__chip--new">
-                            {reqValue(k, v, "(bỏ trống)")}
+                            {giaTriDeNghi(k, v, "(bỏ trống)")}
                           </span>
                         </div>
                       ))}
                     </div>
+
+                    {coSoChe(r) && <p className="nsq__reason">Số đang che vì {CAU_CHE.charAt(0).toLowerCase() + CAU_CHE.slice(1)}</p>}
 
                     {r.reason && (
                       <p className="nsq__reason">
@@ -150,32 +138,17 @@ export function RequestQueueModal({
                       <p className="nsq__warn" role="alert">
                         <AlertTriangle size={13} />
                         <span>
-                          Nội dung dài hơn ô hồ sơ cho phép ({quaDai.join(" · ")}) — duyệt
+                          Nội dung dài hơn ô hồ sơ cho phép ({quaDai.join("; ")}) nên duyệt
                           sẽ bị chặn. Đề nghị nhân viên gửi lại bản ngắn gọn.
                         </span>
                       </p>
                     )}
 
                     <div className="nsq__foot">
-                      <div className="cc-rowact ns-rowact">
-                        <RowActionButton
-                          dense
-                          label="Duyệt"
-                          icon="check"
-                          disabled={busy || quaDai.length > 0}
-                          onClick={() => decide(r.id, true)}
-                        />
-                        {/* GIỮ tín hiệu nguy hiểm: từ chối là quyết định NV nhận được ngay,
-                            mất màu đỏ là bấm nhầm ô bên cạnh. */}
-                        <RowActionButton
-                          dense
-                          danger
-                          label="Từ chối"
-                          icon="ban"
-                          disabled={busy}
-                          onClick={() => decide(r.id, false)}
-                        />
-                      </div>
+                      <button type="button" className={`btn ${choToi.has(r.id) ? "btn--primary" : "btn--ghost"}`}
+                        onClick={() => onMo(r)}>
+                        {choToi.has(r.id) ? "Mở để duyệt" : "Xem quy trình"}
+                      </button>
                     </div>
                   </li>
                 );

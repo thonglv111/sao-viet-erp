@@ -156,13 +156,16 @@ export function locDHLenUrl(loc: LocDonHang): GiaTriUrl {
 
 /** Giá trị ô "Đang chờ" kèm số đơn của từng giá trị (đếm ở máy chủ, trong tầm nhìn). */
 function useDangCho(loai?: LoaiDon): GiaTriDK[] {
+  const boKcs = useTat()("kcs");
   const { token } = useAuth();
   const [dem, setDem] = useState<Partial<Record<DangCho, number>>>({});
   useEffect(() => {
     if (!token) return;
     api.orders.dangChoDem(token, loai).then(setDem).catch(() => setDem({}));
   }, [token, loai]);
-  return DANG_CHO.map((d) => ({ ...d, so: dem[d.value] }));
+  return DANG_CHO.map((d) => ({
+    ...d, so: dem[d.value], ...(boKcs && d.value === "kho" ? { nhan: "Nhập kho" } : {}),
+  }));
 }
 
 /** Nhân viên giao hàng + đơn vị vận chuyển cho ô lọc Người giao (chỉ bản giao hàng kiểu Hà Phương). */

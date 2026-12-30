@@ -10,6 +10,7 @@ bật bởi đúng đường nhập tay, nên bỏ nhập tay là luồng duyệ
 """
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
@@ -55,6 +56,9 @@ from ..schemas.order import (
 from ..storage import get_storage, key_from_url, make_key, url_from_key
 from .accounting_service import AccountingService, AccountingValidationError
 from .coc import co_coc, coc_phai_thu
+
+
+_log = logging.getLogger(__name__)
 
 
 class OrderError(Exception):
@@ -182,12 +186,6 @@ _NHAN_SUA_DON = {
 
 
 
-def _che_gia_von_tm(order, out):
-    """Dòng đơn thương mại không mang giá vốn ra màn đơn bán (xem `_money`)."""
-    if order.source_type == SOURCE_THUONG_MAI:
-        out.cost_snapshot = None
-    return out
-
 class OrderService:
     def __init__(
         self,
@@ -239,32 +237,22 @@ class OrderService:
         if agg is None:
             total = self.repo.line_total_sum(order.id)
             total_with_vat = self.repo.total_with_vat(order.id)
-            order_cost = self.repo.order_cost_sum(order.id)
         else:
             # Đơn không có dòng nào thì vắng mặt trong map → mặc định ĐÚNG như bản lẻ.
             total = agg.get("total")
             total_with_vat = agg.get("total_with_vat", 0)
-            order_cost = agg.get("order_cost")
-        # Đơn thương mại: giá vốn là giá nhập lô kho thực xuất — chỉ đường `/api/thuong-mai` trả ra,
-        # gác theo ô Xem giá thành của Kho. Màn đơn bán không mang số này.
-        if order.source_type == SOURCE_THUONG_MAI:
-            order_cost = None
+        # Giá vốn và biên KHÔNG đi theo màn đơn bán (24/12/2026): không màn nào hiện, mà ô Xem đơn không
+        # phải ô xem giá vốn. Đơn thương mại đọc giá vốn ở `/api/thuong-mai`, gác theo Xem giá thành của Kho.
         # V5: cọc đọc từ phiếu thu THẬT (Kế toán) — Σ PaymentReceipt(order, source=đơn, received).
         if received is None:
             received = self.accounting_repo.received_deposit_sum(order.id)
         required = coc_phai_thu(order.deposit_pct, order.deposit_amount, total_with_vat)
-        # biên: chỉ khi có giá vốn (cost_basis=quote) + có total
-        margin = None
-        if order.cost_basis == COST_BASIS_QUOTE and order_cost is not None and total:
-            margin = round((total - order_cost) * 100 / total)
         return dict(
             total=total,
             total_with_vat=total_with_vat,
-            order_cost=order_cost,
             deposit_received=received,
             deposit_required=required,
             deposit_ok=(required == 0) or (received >= required),
-            margin_pct=margin,
         )
 
     def _confirm_gate(self, order: Order) -> tuple[bool, list[str]]:
@@ -287,9 +275,7 @@ class OrderService:
                 blockers.append("Báo giá đã hết hạn — cần báo giá lại")
         # (b) CỌC KHÔNG còn là cổng chốt — Chốt = chốt THÔNG TIN; thu tiền cọc là bước SAU chốt
         # (kế toán thu → Sales "Chuyển xuống SX"). Chỉ cần đủ THÔNG TIN dưới đây để chốt.
-        # (c) đủ PO + ngày giao
-        if not order.customer_po_no:
-            blockers.append("Thiếu số PO khách")
+        # (c) ngày giao. Số PO khách không bắt buộc (chủ dự án 25/12/2026): nhiều khách không có PO.
         if not order.delivery_committed_date:
             blockers.append("Thiếu ngày giao cam kết")
         # còn dòng chưa định giá → tổng/cọc bị thiếu, chặn chốt
@@ -414,7 +400,7 @@ class OrderService:
             # Truyền số tiền ĐÃ TÍNH ở trên: để trống thì `_row` gọi `_money` lần nữa ⇒ bốn câu SUM
             # chạy hai lần mỗi lần mở ngăn đơn (13/10/2026).
             **self._row(order, cust_name, None if khach_chua_gan else names.get(order.sale_user_id), q_code,
-                        agg={k: m[k] for k in ("total", "total_with_vat", "order_cost")},
+                        agg={k: m[k] for k in ("total", "total_with_vat")},
                         received=m["deposit_received"], refunded=da_tra_lai,
                         tien_khach=tien_khach).model_dump(),
             quotation_version=order.quotation_version,
@@ -429,8 +415,6 @@ class OrderService:
             production_note=order.production_note,
             vat_pct_estimate=order.vat_pct_estimate,
             lines=self._dong_don(order),
-            order_cost=m["order_cost"],
-            margin_pct=m["margin_pct"],
             cancel_reason=order.cancel_reason,
             cancel_fault=order.cancel_fault,
             deposits=deposits,
@@ -448,7 +432,7 @@ class OrderService:
         ma = self.repo.ma_thanh_pham(ln.thanh_pham_id for ln in order.lines)
         out = []
         for ln in order.lines:
-            d = _che_gia_von_tm(order, OrderLineOut.model_validate(ln))
+            d = OrderLineOut.model_validate(ln)
             d.ma_thanh_pham = ma.get(ln.thanh_pham_id) if ln.thanh_pham_id else None
             out.append(d)
         return out
@@ -696,6 +680,7 @@ class OrderService:
             raise OrderNotFound("Không tìm thấy báo giá")
         if quote.status != STATUS_ACCEPTED:
             raise OrderValidationError("Báo giá chưa được khách đồng ý (accepted)")
+        self.repo.khoa_bao_gia(quote.id)
         if self.repo.active_order_for_quotation(quote.id) is not None:
             raise OrderConflict("Báo giá này đã có đơn (1 báo giá → 1 đơn)")
         version = next((v for v in quote.versions if v.id == quote.current_version_id), None)
@@ -812,7 +797,7 @@ class OrderService:
         return self._detail(self.repo.get_with_lines(order_id))
 
     def update_production_hint(self, *, order_id: int, actor, scope: str, payload) -> OrderDetailOut:
-        """Sale đổi 'hint sản xuất' (gấp / lưu ý SX) SAU khi đơn đã CHỐT — đường HẸP duy nhất được sửa
+        """Đổi 'hint sản xuất' (gấp / lưu ý SX) SAU khi đơn đã CHỐT — đường HẸP duy nhất được sửa
         khi `status=ORDERED` (`update()` khóa DRAFT). Chỉ 2 field; realtime tới bàn kế hoạch do router
         phát. KHÔNG nới `update()` cũ (giữ cổng nháp cho phần còn lại của đơn)."""
         order = self.repo.get_with_lines(order_id)
@@ -867,7 +852,25 @@ class OrderService:
             target=f"order:{order.id}", detail=f"Chuyển đơn {order.order_no} xuống sản xuất (đủ cọc)",
         )
         self.vua_chuyen_sx = True
+        self._tu_sinh_lenh(order, actor)
         return True
+
+    def _tu_sinh_lenh(self, order: Order, actor) -> None:
+        """Mỗi dòng đơn một lệnh Nháp, chưa giao (spec 2026-12-23 mục 5.1). Không bao giờ ném: phiếu
+        thu / chốt đơn đã ghi, dòng hỏng nằm lại ở chip "Chưa có lệnh"."""
+        from ..repositories.document_sequence_repo import DocumentSequenceRepository
+        from ..repositories.lsx_repo import LsxRepository
+        from .lsx_service import LsxService
+        from .sequence_service import SequenceService
+
+        order_id = order.id
+        try:
+            LsxService(self.db, LsxRepository(self.db), self.audit,
+                       SequenceService(DocumentSequenceRepository(self.db))
+                       ).tu_sinh_cho_don(order_id, actor=actor)
+        except Exception:
+            _log.exception("Tự sinh lệnh cho đơn %s hỏng", order_id)
+            self.db.rollback()
 
     def extend_source_quote(self, *, order_id: int, actor, scope: str) -> OrderDetailOut:
         """Việc 4 — Gia hạn báo giá NGUỒN ngay từ đơn (gỡ blocker 'báo giá hết hạn' ở cổng chốt).
@@ -1072,17 +1075,29 @@ class OrderService:
         if not reason or not reason.strip():
             raise OrderValidationError("Hủy đơn phải nêu lý do")
         if order.status == STATUS_ORDERED:
-            # Hủy sau chốt: chỉ TP/GĐ (approve_exception); bắt lỗi tại ai. Cọc KHÔNG xóa (giữ
+            # Hủy sau chốt: ô riêng `approve_exception`; bắt lỗi tại ai. Cọc KHÔNG xóa (giữ
             # nguyên order_deposits → "còn cọc chưa quyết toán" suy từ data); báo giá KHÔNG mở lại
             # (giữ converted_to_order). Hoàn/giữ cọc bao nhiêu = đàm phán NGOÀI hệ thống.
             if not can_cancel_ordered:
-                raise OrderForbidden("Hủy đơn đã chốt cần quyền duyệt (TP KD / Giám đốc)")
+                raise OrderForbidden("Hủy đơn đã chốt cần quyền Sửa, hủy đơn đã chốt ở Đơn hàng bán")
             if fault not in (FAULT_KHACH, FAULT_XUONG):
                 raise OrderValidationError("Hủy đơn đã chốt phải nêu lỗi tại ai (khách / xưởng)")
             if self.accounting_repo.don_co_hoa_don_hieu_luc(order.id):
                 raise OrderConflict(
                     "Đơn đã có hóa đơn còn hiệu lực; hãy hủy hóa đơn trước khi hủy đơn."
                 )
+            from ..repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
+
+            dang_xuat = PhieuGiaoHangRepository(self.db).ma_phieu_dang_cho_kho_cua_don(order.id)
+            if dang_xuat:
+                raise OrderConflict(
+                    f"Đơn còn chờ kho xuất theo phiếu giao hàng {', '.join(dang_xuat)}. Hủy phiếu hoặc nhờ "
+                    "kho hủy phần còn lại rồi mới hủy đơn.")
+            cho = PhieuGiaoHangRepository(self.db).ma_phieu_chua_gui_cua_don(order.id)
+            if cho:
+                raise OrderConflict(
+                    f"Đơn còn nằm trên phiếu giao hàng {', '.join(cho)} chưa gửi kho. "
+                    "Hủy phiếu hoặc bỏ đơn khỏi phiếu trước.")
             # Nghiệm thu #12 giao hàng: còn yêu cầu / chuyến giao đang chạy thì chặn — huỷ đơn mà
             # xe vẫn đang chở hàng của nó đi là hai bộ phận nói hai chuyện.
             from ..repositories.delivery_repo import DeliveryRepository
@@ -1102,7 +1117,12 @@ class OrderService:
         self.db.commit()
         self.audit.create(actor_user_id=actor.id, action="cancel_order", target=f"order:{order.id}",
             detail=f"Hủy đơn {order.order_no}" + (f" (lỗi tại {_LOI_TAI.get(fault, fault)})" if fault else "") + f" — {reason}")
-        return self._detail(self.repo.get_with_lines(order_id))
+        from .ghep_bai.huy_don import go_lenh_cua_don_huy
+
+        canh_bao = go_lenh_cua_don_huy(self.db, order, actor=actor)
+        ra = self._detail(self.repo.get_with_lines(order_id))
+        ra.canh_bao_huy = canh_bao
+        return ra
 
     def _chan_huy_khi_hang_da_ra(self, order: Order) -> None:
         """Khách đã nhận hàng (dù một phần) thì khoản đó phải thành công nợ: huỷ đơn là nó rụng khỏi
@@ -1118,13 +1138,14 @@ class OrderService:
                    else DeliveryRepository(self.db).da_giao_theo_dong(order.id))
         if any(sl > 0 for sl in da_giao.values()):
             raise OrderConflict(
-                "Đơn đã giao hàng cho khách nên không huỷ được. "
-                "Khách trả hàng thì ghi hóa đơn rồi lập hóa đơn điều chỉnh.")
+                "Đơn đã giao hàng cho khách nên không hủy được. "
+                "Khách trả hàng thì bấm Khách trả hàng ở phiếu giao hàng; "
+                "phần đã ghi hóa đơn thì Kế toán điều chỉnh hoặc thay thế hóa đơn trước.")
         if la_tm:
             cho = [l.ma for l in tm.luot_cua_don(order.id) if l.trang_thai == LXTM_CHO_XUAT]
             if cho:
                 raise OrderConflict(
-                    f"Đơn còn lượt xuất đang chờ kho: {', '.join(cho)}. Huỷ yêu cầu xuất ở kho trước.")
+                    f"Đơn còn lượt xuất đang chờ kho: {', '.join(cho)}. Hủy yêu cầu xuất ở kho trước.")
 
     # --- Tệp đính kèm của đơn (chỉ thêm/xoá khi nháp) ----
     def _load_editable_draft(self, order_id: int, actor, scope: str) -> Order:

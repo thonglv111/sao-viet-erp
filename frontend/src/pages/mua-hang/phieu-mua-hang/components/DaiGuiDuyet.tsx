@@ -10,13 +10,14 @@
 // MỘT HÀNG GỌN (user 15/10/2026: bản thẻ hai tầng "to đùng"): nợ NCC là chip nhỏ rê chuột ra số.
 // Điện thoại xếp dọc, nút Gửi duyệt cuối và rộng hết hàng.
 //
-// Chỉ hiện ở Nháp, Bị từ chối (gửi duyệt) và Chờ duyệt (vẫn sửa được cọc — luật máy chủ cho tới khi
-// duyệt). Duyệt xong cọc khoá; cột phải ngăn hiện ổ khoá.
+// Chỉ hiện ở Nháp và Bị từ chối (gửi duyệt). Chờ duyệt thì khoá, cột phải ngăn hiện số cọc đã gửi; dải chỉ
+// còn khi đơn kẹt không lượt duyệt nào chạy hay bản cài không duyệt đơn mua. Bên dưới là "gửi đi sẽ qua ai".
 import { useEffect, useState } from "react";
-import { ApiError, api, type PurchaseRequestRow, type SupplierCredit } from "../../../../api/client";
+import { type PurchaseRequestRow, type SupplierCredit } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
 import { useTat } from "../../../../auth/permissions";
 import { Button } from "../../../../components/Button";
+import { DaiGuiDuyet as DaiSeQuaAi, useXemTruoc } from "../../../../components/duyet/DaiGuiDuyet";
 import { Icon } from "../../../../components/Icons";
 import { OGoDinhDang } from "../../../../components/OGoDinhDang";
 import { money } from "../../../../utils/format";
@@ -28,14 +29,14 @@ export function DaiGuiDuyet({
   credit,
   guiBusy,
   onGui,
-  onDoi,
+  onRut,
   onMoNcc,
 }: {
   row: PurchaseRequestRow;
   credit?: SupplierCredit | null;
   guiBusy: boolean;
   onGui: (coc: number) => void;
-  onDoi: (next: PurchaseRequestRow) => void;
+  onRut: () => void;
   onMoNcc?: (supplierId: number) => void;
 }) {
   const { token } = useAuth();
@@ -45,27 +46,18 @@ export function DaiGuiDuyet({
   const choDuyet = row.status === "pending_approval" && !khongDuyet;
   const [coc, setCoc] = useState(String(row.deposit_expected || ""));
   useEffect(() => setCoc(String(row.deposit_expected || "")), [row.deposit_expected]);
-  const [busy, setBusy] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
 
   const soCoc = Math.max(0, Math.round(Number(coc) || 0));
   const tong = row.total_estimate ?? 0;
   const cocVuot = soCoc > tong;
-  const cocDoi = soCoc !== (row.deposit_expected || 0);
   const han = moTaHanTra(row.supplier_credit_days, row.supplier_debt_cutoff_day);
 
-  async function luuCoc(deposit_expected: number) {
-    if (!token || busy) return false;
-    setBusy(true);
-    setLoi(null);
-    try {
-      onDoi(await api.purchaseRequests.updateContract(token, row.id, { contract_number: row.contract_number ?? null, deposit_expected }));
-    } catch (err) {
-      setLoi(err instanceof ApiError ? err.message : "Không lưu được.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  // "Gửi đi sẽ qua ai": hỏi theo đơn đã lưu, cộng số cọc đang gõ.
+  const xemTruoc = useXemTruoc(token ?? "", "don_mua_hang", {
+    id: row.id, giaTri: { coc: soCoc }, nhip: `${row.status}:${tong}`,
+    bat: !khongDuyet && (row.status === "draft" || row.status === "rejected"),
+  });
 
   function gui() {
     if (cocVuot) {
@@ -77,6 +69,7 @@ export function DaiGuiDuyet({
   }
 
   return (
+    <div style={{ display: "grid", gap: 12 }}>
     <section className="mh-tiep" aria-label={choDuyet ? "Đơn đang chờ duyệt" : khongDuyet ? "Việc tiếp theo: chốt đơn" : "Việc tiếp theo: gửi duyệt"}>
       <span className="mh-tiep__nhan">
         {choDuyet ? "Đang chờ duyệt" : khongDuyet ? "Tiếp theo: chốt đơn"
@@ -84,7 +77,7 @@ export function DaiGuiDuyet({
       </span>
       <label
         className="mh-tiep__o"
-        title={choDuyet ? "Đổi được tới khi duyệt." : khongDuyet ? "Chốt đơn xong là khoá."
+        title={khongDuyet ? "Chốt đơn xong là khoá."
           : "Người duyệt đồng ý đúng số này, duyệt xong là khoá."}
       >
         Cọc
@@ -118,21 +111,24 @@ export function DaiGuiDuyet({
           Vượt hạn mức nợ {money(credit.vuot_bao_nhieu)}
         </span>
       )}
+      {khongDuyet && row.ket_duyet && (
+        <span className="mh-tiep__o" role="status">Đơn gửi duyệt từ trước, nay không cần duyệt. Bấm Chốt đơn để đi tiếp.</span>
+      )}
       <span className="mh-gian" />
-      {choDuyet ? (
-        cocDoi && (
-          <button type="button" className="mh-nut" disabled={busy || cocVuot}
-            onClick={() => void luuCoc(soCoc)}>
-            Lưu cọc
-          </button>
-        )
+      {choDuyet && row.ket_duyet ? (
+        <>
+          <span className="mh-tiep__o" role="status">Đơn không nằm trong lượt duyệt nào, rút về nháp rồi gửi lại.</span>
+          <Button variant="secondary" loading={guiBusy} onClick={onRut}>Rút về nháp</Button>
+        </>
       ) : (
-        <Button variant="accent" loading={guiBusy} disabled={busy} onClick={gui}>
+        <Button variant="accent" loading={guiBusy} onClick={gui}>
           {khongDuyet ? <><Icon name="check" size={14} /> Chốt đơn</>
             : <><Icon name="send" size={14} /> {row.status === "rejected" ? "Gửi duyệt lại" : "Gửi duyệt"}</>}
         </Button>
       )}
       {loi && <small className="mh-tiep__loi" role="alert">{loi}</small>}
     </section>
+    <DaiSeQuaAi xemTruoc={xemTruoc} gui={{ onGui: gui, dangGui: guiBusy }} />
+    </div>
   );
 }

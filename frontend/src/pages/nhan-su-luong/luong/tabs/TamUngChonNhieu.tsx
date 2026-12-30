@@ -39,7 +39,7 @@ export function TamUngChonNhieu({
   chiXemChon,
   setChiXemChon,
   busy,
-  canDuyet,
+  choToi,
   canLapPhieuChi,
   canXuat,
   onDuyet,
@@ -60,7 +60,8 @@ export function TamUngChonNhieu({
   chiXemChon: boolean;
   setChiXemChon: (v: boolean) => void;
   busy: boolean;
-  canDuyet: boolean;
+  /** Phiếu đang chờ chính người xem quyết. */
+  choToi: ReadonlySet<number>;
   canLapPhieuChi: boolean;
   canXuat: boolean;
   onDuyet: (advs: SalaryAdvance[]) => void;
@@ -68,7 +69,9 @@ export function TamUngChonNhieu({
   onLapPhieuChi: (advs: SalaryAdvance[]) => void;
   onXuatExcel: (advs: SalaryAdvance[]) => void;
 }) {
-  const choDuyet = tab === "cho_duyet" && canDuyet;
+  const soCuaToi = daChon.filter((a) => choToi.has(a.id)).length;
+  // Còn phiếu chờ mình trong tab (hoặc còn tick dở) thì thanh hiện: để chọn tất cả và bỏ chọn được.
+  const choDuyet = tab === "cho_duyet" && (choToi.size > 0 || daChon.length > 0);
   const choChi = tab === "cho_chi" && (canLapPhieuChi || canXuat);
   if ((!choDuyet && !choChi) || !coPhieuTrongTab) return null;
 
@@ -93,12 +96,9 @@ export function TamUngChonNhieu({
       {daChon.length > 0 && (
         <>
           <span className="lg-tu-chon__dem">
-            Đã chọn <b>{daChon.length}</b> phiếu — tổng {money(tong)}đ
+            Đã chọn {daChon.length} phiếu. Tổng {money(tong)}đ
             {biChe > 0 && (
-              <span className="lg-tu-chon__che">
-                {" "}
-                — {biChe} phiếu đang không hiện vì bộ lọc
-              </span>
+              <span className="lg-tu-chon__che">. {biChe} phiếu đang không hiện vì bộ lọc</span>
             )}
           </span>
           {(biChe > 0 || chiXemChon) && (
@@ -110,7 +110,14 @@ export function TamUngChonNhieu({
               {chiXemChon ? "Xem lại theo bộ lọc" : "Chỉ xem phiếu đã chọn"}
             </button>
           )}
-          {choDuyet && (
+          {choDuyet && soCuaToi === 0 && (
+            <span className="lg-tu-chon__dem">
+              {daChon.every((a) => a.status === "pending")
+                ? "Phiếu đã chọn đang chờ người khác duyệt."
+                : "Không phiếu đã chọn nào đang chờ bạn duyệt."}
+            </span>
+          )}
+          {choDuyet && soCuaToi > 0 && (
             <>
               <button
                 type="button"
@@ -118,7 +125,7 @@ export function TamUngChonNhieu({
                 disabled={busy}
                 onClick={() => onDuyet(daChon)}
               >
-                Duyệt {daChon.length} phiếu
+                Duyệt {soCuaToi} phiếu
               </button>
               <button
                 type="button"
@@ -126,7 +133,7 @@ export function TamUngChonNhieu({
                 disabled={busy}
                 onClick={() => onTuChoi(daChon)}
               >
-                Từ chối {daChon.length} phiếu
+                Từ chối {soCuaToi} phiếu
               </button>
             </>
           )}

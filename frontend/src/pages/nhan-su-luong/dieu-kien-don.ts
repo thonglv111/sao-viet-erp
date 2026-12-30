@@ -54,7 +54,11 @@ export const TAB_TRANG_THAI: [string, string][] = [
   ["cancelled", "Đã hủy"],
   ["", "Tất cả"],
 ];
-const MA_TAB = new Set(TAB_TRANG_THAI.map(([k]) => k));
+/** Đơn nghỉ và phiếu tăng ca có thêm mục lọc "Đang xin hủy". */
+export const TAB_DON_HUY: [string, string][] = [
+  ...TAB_TRANG_THAI.slice(0, -1), ["xin_huy", "Đang xin hủy"], ["", "Tất cả"],
+];
+const MA_TAB = new Set(TAB_DON_HUY.map(([k]) => k));
 
 /** Tab có số — `dem` là `dem_theo_tab` máy chủ trả (đếm sau kỳ + bộ lọc); chưa có thì không hiện số. */
 export function tabTrangThai(
@@ -70,7 +74,7 @@ export function tabTrangThai(
 }
 
 /** Màu chấm hàng lọc nhanh — cùng bộ sắc `--tt-*` với chip trạng thái trong bảng. */
-const MAU_TT: Record<string, MauTT> = { pending: "vang", approved: "la", rejected: "do", cancelled: "xam" };
+const MAU_TT: Record<string, MauTT> = { pending: "vang", approved: "la", rejected: "do", cancelled: "xam", xin_huy: "cam" };
 
 /** Hàng lọc nhanh trạng thái (`LocNhanhTrangThai`) theo khuôn lưới chung: "Tất cả" đứng đầu. */
 export function mucLocNhanh(dem: Record<string, number> | null | undefined, tabs: [string, string][] = TAB_TRANG_THAI) {

@@ -20,6 +20,9 @@ export type BuocDai = {
   /** Chữ xanh "tổ mình" sau chữ phụ. */
   minh?: boolean;
   thueNgoai?: boolean;
+  /** Bước do một bài ghép đảm nhiệm. Có `mo` thì mã bài là nút mở thẳng bài đó; vắng `mo` (không có
+   *  quyền xem Bài ghép, hoặc màn không điều hướng được) thì chỉ là chữ. */
+  bai?: { ma: string; mo?: () => void };
 };
 
 export type ODuoi = { icon: "warehouse" | "truck" | "arrowRight"; ten: string; so: string[] };
@@ -65,6 +68,9 @@ export function DaiHangToiDau({ cau, chamCau = "toi", phu, buoc, duoi }: {
                 <div className="thsx-b-vs__nm">{o.ten}</div>
                 <div className="thsx-b-vs__to">
                   {o.phu.map((t) => <span key={t}>{t}</span>)}
+                  {o.bai && (o.bai.mo
+                    ? <button type="button" className="thsx-b-vs__bai" onClick={o.bai.mo}>in ghép bài {o.bai.ma}</button>
+                    : <span>in ghép bài {o.bai.ma}</span>)}
                   {o.minh && <span className="thsx-b-vs__minh">tổ mình</span>}
                 </div>
               </div>

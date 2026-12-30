@@ -21,6 +21,7 @@ from ..models.order import (
     EXC_KE_OUT,
     EXC_LOW_MARGIN,
     EXC_MARKUP_OUT,
+    EXC_THIEU_GIAY,
 )
 
 DECISIONS = (DECISION_APPROVED, DECISION_REJECTED)
@@ -36,6 +37,7 @@ _LABELS = {
     EXC_DISCOUNT_OUT: "Chiết khấu ngoài mức cho phép của khách",
     EXC_MARKUP_OUT: "Biên lợi nhuận ngoài mức cho phép của khách",
     EXC_KE_OUT: "Kê ngoài mức cho phép của khách",
+    EXC_THIEU_GIAY: "Giá vốn chưa có tiền giấy",
 }
 
 
@@ -83,6 +85,7 @@ def evaluate_quote(
     ke_lines: list[dict] | None = None,
     ke_min_pct: float | None = None,
     ke_max_pct: float | None = None,
+    thieu_giay: list[str] | None = None,
     high_value_threshold: int = DEFAULT_HIGH_VALUE_THRESHOLD,
 ) -> dict:
     """Cổng đặc thù cho **BÁO GIÁ** — rào theo TỪNG KHÁCH HÀNG (Đơn hàng vẫn dùng `evaluate` ngưỡng chung).
@@ -155,6 +158,10 @@ def evaluate_quote(
         if lech:
             triggers.append({"key": EXC_KE_OUT, "label": f"{_LABELS[EXC_KE_OUT]}: {', '.join(lech)}"})
 
+    # Giá vốn hụt tiền giấy (tên sản phẩm do service tra ở phiếu tính giá): báo giá vẫn lập được, chỉ phải duyệt.
+    if thieu_giay:
+        triggers.append({"key": EXC_THIEU_GIAY, "label": f"{_LABELS[EXC_THIEU_GIAY]}: {', '.join(thieu_giay)}"})
+
     return {
         "subtotal": subtotal,
         "total_gross": total_gross,
@@ -206,7 +213,10 @@ def approval_status(exc: dict, latest: dict | None) -> dict:
     if latest["decision"] == DECISION_REJECTED:
         return {"required": True, "status": "rejected", "cleared": False,
                 "note": latest.get("note"), "decided_at": latest.get("decided_at")}
-    covered = covers(exc, appr_total=latest["total"], appr_subtotal=latest["subtotal"],
+    # Lý do mới xuất hiện sau lần duyệt (bỏ giấy ở phiếu) thì người duyệt chưa hề thấy.
+    chua_ky = (EXC_THIEU_GIAY in {t["key"] for t in exc["triggers"]}
+               and EXC_THIEU_GIAY not in (latest.get("triggers") or []))
+    covered = not chua_ky and covers(exc, appr_total=latest["total"], appr_subtotal=latest["subtotal"],
                      appr_cost=latest["cost"])
     return {
         "required": True,

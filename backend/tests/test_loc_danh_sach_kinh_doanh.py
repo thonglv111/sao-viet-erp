@@ -13,6 +13,7 @@ from app.models.customer import Customer
 from app.models.order import Order, OrderLine
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuTinhGia
 from app.models.quotation import Quote, QuoteVersion
+from tests.khach_phieu_fixtures import giay_mau
 
 from .test_quotation_approval import _h, _make_high_value_quote, _seed_ptg, _token
 
@@ -56,6 +57,8 @@ def test_bao_gia_hien_nguoi_duyet_va_loc_theo_ket_qua_duyet(client, monkeypatch)
     # Nhật không gửi thẳng từ Nháp được, nên dựng ca này ở chế độ Hà Phương.
     from app.config import settings
     monkeypatch.setattr(settings, "phan_he_bat", "thuong_mai")
+    from tests.che_do_cu import dung_lai_luong
+    dung_lai_luong()
     r = client.post(f"/api/quotations/{thuong['id']}/transition", json={"to_status": "sent"}, headers=_h(t))
     assert r.status_code == 200, r.text
 
@@ -205,8 +208,8 @@ def test_don_hang_tab_san_sang_chot_va_cho_coc_dem_o_may_chu(client, monkeypatch
 
         du = don("DH-DL1", status="draft", customer_po_no="PO1", delivery_committed_date=date(2026, 11, 5))
         db.add(OrderLine(order_id=du.id, description="Hộp", line_total=1_000_000, vat_pct_estimate=8))
-        thieu_po = don("DH-DL2", status="draft", delivery_committed_date=date(2026, 11, 5))
-        db.add(OrderLine(order_id=thieu_po.id, description="Hộp", line_total=1_000_000))
+        khong_po = don("DH-DL2", status="draft", delivery_committed_date=date(2026, 11, 5))
+        db.add(OrderLine(order_id=khong_po.id, description="Hộp", line_total=1_000_000))
         chua_gia = don("DH-DL3", status="draft", customer_po_no="PO3", delivery_committed_date=date(2026, 11, 5))
         db.add(OrderLine(order_id=chua_gia.id, description="Hộp", line_total=None))
         cho = don("DH-DL4", status="ordered", ordered_at=_vn(2026, 10, 2),
@@ -223,10 +226,11 @@ def test_don_hang_tab_san_sang_chot_va_cho_coc_dem_o_may_chu(client, monkeypatch
         assert r.status_code == 200, r.text
         return sorted(i["order_no"] for i in r.json()["items"])
 
-    assert ma({"status": "san_sang"}) == ["DH-DL1"]
+    # Số PO khách không bắt buộc: DH-DL2 không có PO vẫn sẵn sàng chốt.
+    assert ma({"status": "san_sang"}) == ["DH-DL1", "DH-DL2"]
     assert ma({"status": "cho_coc"}) == ["DH-DL4"]
     st = client.get("/api/orders/stats", params={"khach": kh}, headers=_h(t)).json()
-    assert (st["all"], st["draft"], st["ordered"], st["san_sang"], st["cho_coc"]) == (5, 3, 2, 1, 1)
+    assert (st["all"], st["draft"], st["ordered"], st["san_sang"], st["cho_coc"]) == (5, 3, 2, 2, 1)
 
     assert ma({"moc": "giao", "tu_ngay": "2026-10-01", "den_ngay": "2026-10-31"}) == ["DH-DL4"]
     assert ma({"moc": "chot", "tu_ngay": "2026-10-03", "den_ngay": "2026-10-03"}) == ["DH-DL5"]
@@ -264,7 +268,7 @@ def test_ptg_loc_ky_khach_gia_von_va_da_len_bao_gia(client):
                              tong_gia_von=gv, gia_von_don=0)
             db.add(p)
             db.flush()
-            db.add(PhieuThanhPhan(phieu_id=p.id, thu_tu=0, ten="SP", so_luong=1, loai_thanh_phan="to_roi"))
+            db.add(PhieuThanhPhan(giay_id=giay_mau(db), phieu_id=p.id, thu_tu=0, ten="SP", so_luong=1, loai_thanh_phan="to_roi"))
             if co_bg:
                 db.add(Quote(quote_number=f"BG-PL{i}", phieu_tinh_gia_id=p.id, status="draft"))
         db.commit()

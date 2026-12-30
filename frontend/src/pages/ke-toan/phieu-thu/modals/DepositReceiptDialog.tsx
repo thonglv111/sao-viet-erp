@@ -18,6 +18,7 @@ import {
   type PaymentVoucherType,
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
+import { useCan } from "../../../../auth/permissions";
 import { BanXemPhieu } from "../../shared/BanXemPhieu";
 import { tien, vietSo } from "../../shared/dinhDang";
 import {
@@ -51,7 +52,10 @@ export function DepositReceiptDialog({
   order: Pick<
     OrderDetail,
     "id" | "order_no" | "customer_id" | "customer_name" | "deposit_pct" | "deposit_required" | "deposit_received"
-  >;
+  > & {
+    /** Phần cọc còn đòi được theo hàng chờ thu (đã trừ phần nằm trong nợ hoá đơn). Bỏ trống: quy định − đã thu. */
+    con_thieu?: number;
+  };
   /** Được tải chứng từ gốc lên phiếu thu (`phieu_thu.create`) — không có thì ẩn ô ảnh chứng từ. */
   coTheTaiTep: boolean;
   /** Đơn thương mại: chặng "Thu tiền" thu theo cả đơn, không theo cọc (docs/design-hang-thuong-mai-ha-phuong.md
@@ -62,9 +66,11 @@ export function DepositReceiptDialog({
   onSaved: (d: OrderDetail, canhBao?: string) => void;
 }) {
   const { token } = useAuth();
+  // Danh bạ khách cần quyền xem Khách hàng; không có thì đừng gọi (máy chủ trả 403).
+  const xemKhach = useCan()("khach_hang", "read");
   const conThieu = thuTien
     ? Math.max(0, thuTien.tong - thuTien.daThu)
-    : Math.max(0, order.deposit_required - order.deposit_received);
+    : order.con_thieu ?? Math.max(0, order.deposit_required - order.deposit_received);
   const [form, setForm] = useState<PaymentReceiptInput>(() => ({
     payer_name: order.customer_name ?? "",
     payer_address: null,
@@ -87,7 +93,7 @@ export function DepositReceiptDialog({
   // Danh bạ liên hệ của khách cho chip người nộp — không có quyền xem / tải hỏng thì chỉ còn chip tên khách.
   const [lienHe, setLienHe] = useState<CustomerContact[]>([]);
   useEffect(() => {
-    if (!token || !order.customer_id) return;
+    if (!token || !xemKhach || !order.customer_id) return;
     let song = true;
     api.customers
       .contacts(token, order.customer_id)
@@ -96,7 +102,7 @@ export function DepositReceiptDialog({
     return () => {
       song = false;
     };
-  }, [token, order.customer_id]);
+  }, [token, xemKhach, order.customer_id]);
   const [files, setFiles] = useState<File[]>([]);
   const [loiTep, setLoiTep] = useState<string | null>(null);
   const isBank = form.receipt_method === "bank_transfer";

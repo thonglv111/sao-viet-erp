@@ -14,6 +14,7 @@ import {
   type SxSlQuyCach,
 } from "../../../../api/client";
 import { CongThucTip } from "../../../../components/CongThucTip";
+import { chuConHoa } from "../../../../lib/chuCon";
 import { EmptyState } from "../../../../components/EmptyState";
 import { ChipTT } from "../../../../components/LuoiDs";
 import { MonthPicker } from "../../../../components/MonthPicker";
@@ -53,7 +54,7 @@ function cm(mm: number): string {
 function QuyCach({ qc }: { qc: SxSlQuyCach | null }) {
   if (!qc) return <span className="ktt-trong">Chưa có quy cách</span>;
   const giay = Array.isArray(qc.giay) ? qc.giay : qc.giay ? [qc.giay] : [];
-  const kho: [string, SxSlQuyCach["con"]][] = [["Tờ nguyên", qc.to_nguyen], ["Tờ in", qc.to_in], ["Con", qc.con]];
+  const kho: [string, SxSlQuyCach["con"]][] = [["Tờ nguyên", qc.to_nguyen], ["Tờ in", qc.to_in], [chuConHoa(), qc.con]];
   return (
     <div className="ktt-qc">
       <div className="ktt-qc__giay">
@@ -64,7 +65,7 @@ function QuyCach({ qc }: { qc: SxSlQuyCach | null }) {
         {kho.map(([nhan, k]) => (
           <div key={nhan}>
             <dt>{nhan}</dt>
-            <dd>{k ? `${cm(k.dai)} × ${cm(k.rong)}` : "—"}</dd>
+            <dd>{k ? [k.dai, k.rong, k.cao].filter((x): x is number => !!x).map(cm).join(" × ") : "—"}</dd>
           </div>
         ))}
       </dl>

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -65,3 +65,17 @@ class ModuleNotificationRead(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
+
+
+class ThongBaoDaDoc(Base):
+    """Dòng tin người này đã đọc RIÊNG trong Hộp thư (ngoài mốc đã xem theo kênh ở `ModuleNotificationRead`)."""
+
+    __tablename__ = "thong_bao_da_doc"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    thong_bao_id: Mapped[int] = mapped_column(
+        ForeignKey("module_notifications.id", ondelete="CASCADE"), primary_key=True)
+    # Người này đã xóa tin khỏi Hộp thư và chuông của mình; người khác vẫn thấy.
+    da_xoa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Người này đánh dấu lại là chưa đọc: thắng cả mốc đã xem của kênh, tới khi họ đọc.
+    chua_doc: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())

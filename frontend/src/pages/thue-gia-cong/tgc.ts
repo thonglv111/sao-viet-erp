@@ -1,8 +1,8 @@
-/** Hàm THUẦN của Thuê gia công (spec docs/superpowers/specs/2026-11-13-module-gia-cong-ngoai-design.md).
+/** Hàm THUẦN của Thuê gia công (spec docs/superpowers/specs/2026-12-24-thue-gia-cong-gon-design.md).
  *  Không gọi API, không React — vitest soi thẳng. */
 import type { LsxListGiaCong, LsxLoaiBuoc } from "../../api/client";
 import type { MauTT } from "../../components/LuoiDs";
-import type { TgcTinhTrangHangCho, TgcTrangThai, TgcTrangThaiDon } from "../../api/thueGiaCong";
+import type { TgcNoiVe, TgcNut, TgcTinhTrang, TgcTrangThai, TgcViec } from "../../api/thueGiaCong";
 
 /** Tối thiểu một bước cần có để suy dải — `EditRow` của bảng routing khớp kiểu này. */
 export interface BuocDai {
@@ -46,11 +46,68 @@ export function viTriTrongDai(rows: BuocDai[], i: number): ViTriDai | null {
   return { truoc, sau, laCuoi: sau == null };
 }
 
-export const NHAN_TINH_TRANG: Record<TgcTinhTrangHangCho, string> = {
-  san_sang_giao: "Sẵn sàng giao",
-  cho_buoc_truoc: "Chờ bước trước",
-  chua_dat: "Chưa đặt",
+export const NHAN_TINH_TRANG: Record<TgcTinhTrang, string> = {
+  dat: "Chưa đặt",
+  di: "Chờ mang đi",
+  ngoai: "Đang ở ngoài",
+  tra: "Chờ trả tiền",
+  xong: "Xong",
 };
+
+export const MAU_TINH_TRANG: Record<TgcTinhTrang, MauTT> = {
+  dat: "vang",
+  di: "xanh",
+  ngoai: "tim",
+  tra: "cam",
+  xong: "la",
+};
+
+/** Chữ trên nút của việc kế tiếp. */
+export const NHAN_NUT: Record<TgcNut, string> = {
+  dat: "Đặt nhà",
+  di: "Mang đi",
+  nhan: "Nhận về",
+  ket_thuc: "Chốt xong",
+  tra: "Lập phiếu chi",
+};
+
+export const NHAN_NOI_VE: Record<TgcNoiVe, string> = {
+  xuong: "Về xưởng", kho: "Kho thành phẩm", khach: "Giao thẳng cho khách",
+};
+
+/** Quyền từng thao tác của người đang xem. */
+export type QuyenTgc = Record<TgcNut | "sua" | "huy", boolean>;
+
+/** Nút của dòng với người đang xem: nút bấm được, chữ chờ, hoặc trống. */
+export function nutCuaDong(v: TgcViec, q: QuyenTgc): { nut: TgcNut } | { cho: string } | null {
+  if (v.nut == null) return v.cho ? { cho: v.cho } : null;
+  if (q[v.nut]) return { nut: v.nut };
+  return v.nut === "tra" ? { cho: "Chờ kế toán" } : null;
+}
+
+/** Tick nhiều dòng làm một lượt: thao tác chung, hoặc lý do chưa làm được. */
+export function thaoTacChung(ds: TgcViec[], q: QuyenTgc): { nut: TgcNut } | { loi: string } {
+  if (new Set(ds.map((v) => v.tinh_trang)).size > 1) return { loi: "Chọn các việc cùng tình trạng để làm một lượt" };
+  if (ds[0].tinh_trang !== "dat" && new Set(ds.map((v) => v.nha_id)).size > 1) {
+    return { loi: "Chọn các việc cùng một nhà gia công" };
+  }
+  if (ds.some((v) => v.nut == null)) return { loi: "Có việc tổ trước chưa giao hàng sang" };
+  if (new Set(ds.map((v) => v.nut)).size > 1) return { loi: "Có việc đã về hết hàng, chốt xong riêng việc đó" };
+  const nut = ds[0].nut!;
+  if (nut === "ket_thuc" && ds.length > 1) return { loi: "Chốt xong từng việc một" };
+  if (!q[nut]) return { loi: nut === "tra" ? "Việc trả tiền do kế toán làm" : "Bạn chưa có quyền làm việc này" };
+  return { nut };
+}
+
+/** Mốc so của "Đã về": trọn gói so số đặt, một phần so số đã mang đi. */
+export const mocDaVe = (v: TgcViec) => (v.kieu === "tron_goi" ? v.so_luong ?? 0 : v.da_mang_di);
+
+/** Phần còn thiếu sau lần nhận đang gõ và câu phải hỏi. `con` = phần chưa về trước lần này. */
+export function hoiSauKhiNhan(con: number, lanNay: number, hetLaXong: boolean): { thieu: number; hoi: "thieu" | "to_truoc" | null } {
+  const thieu = Math.round((con - lanNay) * 1000) / 1000;
+  if (thieu > 0) return { thieu, hoi: "thieu" };
+  return { thieu: 0, hoi: hetLaXong ? null : "to_truoc" };
+}
 
 /** Nhãn NGẮN cho chip dòng bảng lệnh. */
 export const NHAN_NGAN_LENH: Record<LsxListGiaCong["trang_thai"], string> = {
@@ -62,17 +119,10 @@ export const NHAN_NGAN_LENH: Record<LsxListGiaCong["trang_thai"], string> = {
 /** Màu chip theo trạng thái việc trên lệnh (bộ `--tt-*` qua `ChipTT`). */
 export const MAU_TRANG_THAI_VIEC: Record<TgcTrangThai, MauTT> = {
   chua_dat: "vang",
-  nhap: "xam",
-  da_dat: "cyan",
-  dang_o_ngoai: "cam",
-  da_ve: "tim",
+  da_dat: "xanh",
+  dang_o_ngoai: "tim",
+  da_ve: "cam",
   xong: "la",
-};
-
-export const MAU_TINH_TRANG: Record<TgcTinhTrangHangCho, MauTT> = {
-  san_sang_giao: "la",
-  cho_buoc_truoc: "xam",
-  chua_dat: "vang",
 };
 
 export const so = (n: number | null | undefined) =>
@@ -93,26 +143,6 @@ export function ngayNgan(iso: string | null | undefined): string {
   return y && m && d ? `${d}/${m}` : "";
 }
 
-export const NHAN_TRANG_THAI_DON: Record<TgcTrangThaiDon, string> = {
-  nhap: "Nháp",
-  da_dat: "Đã đặt",
-  giao_mot_phan: "Đã giao một phần",
-  giao_du: "Đã giao đủ",
-  ve_mot_phan: "Đã về một phần",
-  hoan_tat: "Hoàn tất",
-  huy: "Đã huỷ",
-};
-
-export const MAU_TRANG_THAI_DON: Record<TgcTrangThaiDon, MauTT> = {
-  nhap: "xam",
-  da_dat: "cyan",
-  giao_mot_phan: "cam",
-  giao_du: "cam",
-  ve_mot_phan: "tim",
-  hoan_tat: "la",
-  huy: "do",
-};
-
 /** Số gõ trong ô định dạng (chấm nghìn, phẩy thập phân) ⇒ số; trống ⇒ null. */
 export function docSoVi(s: string): number | null {
   const t = s.replace(/\./g, "").replace(",", ".").trim();
@@ -129,3 +159,7 @@ export function vietSoGo(s: string): string {
   const co = n ? Number(n).toLocaleString("vi-VN") : "";
   return le.length ? `${co || "0"},${le.join("").slice(0, 3)}` : co;
 }
+
+/** Số sẵn có ⇒ chữ trong ô gõ ("1.234,5"); trống hoặc 0 ⇒ ô trống. */
+export const oSo = (n: number | null | undefined) =>
+  n == null || n <= 0 ? "" : vietSoGo(String(Math.round(n * 1000) / 1000).replace(".", ","));

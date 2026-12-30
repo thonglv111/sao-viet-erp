@@ -1,11 +1,16 @@
 /* Form lập / sửa đơn mua — bản A (mockup A4). Thân dùng `kna-*` + ô `ycf-*` của form yêu cầu. */
 .dfa-dau { display: flex; align-items: baseline; gap: 12px; }
 .dfa-dau h3 { margin: 0; font-size: var(--fs-md, 15px); }
+/* Hộp ghi đợt giao dùng chữ thường. */
+.dfa-dau h3.dfa-thuong, .kna-the__dau h3.dfa-thuong { font-weight: 400; }
 .dfa-ten { display: flex; align-items: flex-start; gap: 10px; }
 .dfa-ten > input[type="checkbox"] { margin-top: 3px; }
 .ycf-gi.dfa-gi { width: 100%; height: 30px; }
 .ycf-gi.dfa-gi--nho { width: 108px; height: 30px; }
 .dfa-vat { height: 30px; width: 72px; padding: 0 6px; }
+/* Đơn vị chỉ đọc đứng cùng hàng với các ô nhập 30px; nút chân ngăn luôn ở mép phải. */
+.dfa-dvt-chu { display: block; line-height: 30px; }
+.dfa-chan__nut { display: inline-flex; gap: 8px; margin-left: auto; }
 .dfa-duoi { font-size: var(--fs-xs); color: var(--ash-2); margin-top: 3px; }
 .dfa-tyle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dfa-tyle .dfa-ty-le { width: 52px; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--rule); border-radius: 6px; font: inherit; }

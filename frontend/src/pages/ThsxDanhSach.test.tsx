@@ -1,3 +1,4 @@
+import { conPhaiLam, mocTienDo, slText } from "./thsxShared";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type { SxLenhNhom, SxRoutingBuoc, SxWorkItem } from "../api/client";
@@ -159,6 +160,15 @@ describe("ThsxDanhSach — Workstation Studio Modern Table View", () => {
     expect(cham[2].className).toContain("is-ngoai");
     expect(cham[3].className).toContain("is-me");
     expect(screen.getByLabelText("Còn 2 bước nữa mới tới tổ mình")).toBeInTheDocument();
+  });
+
+  it("bước không mang số lượng thì cột Sản lượng gạch, không ghi 0 / 0", () => {
+    const w = mockViec({ id: 3, ten_cong_doan: "Ghi kẽm CTP", so_luong_vao: 0, so_luong_ra: 0, muc_tieu: null, da_lam: 0 });
+    const { container } = render(<ThsxDanhSach lenh={mockLenh([w])} selectedId={null} onPick={vi.fn()} />);
+    expect(container.textContent).not.toContain("/ 0");
+    expect(mocTienDo(w)).toBeNull();
+    expect(conPhaiLam(w)).toBeNull();
+    expect(slText({ ...w, ngoai_dong: true })).toBe("—");
   });
 
   it("lệnh gấp có thẻ GẤP cạnh mã ở mọi dòng của lệnh, lệnh thường thì không", () => {

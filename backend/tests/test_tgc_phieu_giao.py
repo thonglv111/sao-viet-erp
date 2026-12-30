@@ -1,10 +1,11 @@
-"""Phiếu giao gia công (plan đợt 4): bán thành phẩm lấy theo bàn giao tổ bước trước, dải đầu lệnh gõ
+"""Mang đi (phiếu giao gia công, `/viec/mang-di`): bán thành phẩm lấy theo bàn giao tổ bước trước, dải đầu lệnh gõ
 số, vật tư xưởng cấp thành đề nghị xuất kho, giấy trọn gói chọn khổ, huỷ trả bàn giao về chờ."""
 from __future__ import annotations
 
 from datetime import date
 
 import pytest
+from sqlalchemy.orm import object_session
 
 from app.models.kho_hang import KhoHang
 from app.models.lsx import LB_THUE_NGOAI, LsxCongDoan, LsxCongDoanVatTu
@@ -12,7 +13,7 @@ from app.models.san_xuat import SanXuatCongViec
 from app.models.san_xuat_san_luong import BG_DE_XUAT, BG_XAC_NHAN, SanXuatBanGiao
 from app.models.stock_lot import LOT_AVAILABLE, StockLot
 from app.models.stock_request import REQ_CANCELLED, REQ_XUAT, StockRequest
-from app.models.thue_gia_cong import TgcViec
+from app.models.thue_gia_cong import TgcDonDong, TgcPhieuGiao, TgcPhieuGiaoDong, TgcViec
 from app.models.vat_lieu_kho import VatTuInAn
 from app.services.lsx_service import LsxConflict
 from app.services.stock_request_service import StockRequestService
@@ -43,10 +44,9 @@ def _viec(sess, lsx_id) -> TgcViec:
     return sess.query(TgcViec).filter_by(lsx_id=lsx_id).one()
 
 
-def _don(sess, admin, viec, *, dat=True, sl=1660):
+def _don(sess, admin, viec, *, sl=1660):
     return don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "NCC phiếu giao").id,
-                       ngay_dat=date.today(), dong=[{"viec_id": viec.id, "sl_dat": sl, "don_gia": 600}],
-                       dat=dat)
+                       ngay_dat=date.today(), dong=[{"viec_id": viec.id, "sl_dat": sl, "don_gia": 600}])
 
 
 def _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC):
@@ -54,17 +54,37 @@ def _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC):
     return a, _don(sess, admin, _viec(sess, a))
 
 
-def _moi(client, h, don_id):
-    r = client.get(f"/api/thue-gia-cong/don/{don_id}/phieu-giao/moi", headers=h)
+def _viec_cua(d) -> int:
+    return object_session(d).query(TgcDonDong).filter_by(don_id=d.id, huy_luc=None).one().viec_id
+
+
+def _moi(client, h, d) -> dict:
+    r = client.get("/api/thue-gia-cong/viec/mang-di/moi", headers=h, params={"viec_id": _viec_cua(d)})
     assert r.status_code == 200, r.text
-    return r.json()
+    (v,) = r.json()["viec"]
+    return v
 
 
-def _lap(client, h, don_id, dong, *, version=None):
-    if version is None:
-        version = client.get(f"/api/thue-gia-cong/don/{don_id}", headers=h).json()["version"]
-    return client.post(f"/api/thue-gia-cong/don/{don_id}/phieu-giao", headers=h,
-                       json={"version": version, "dong": dong})
+def _lap(client, h, d, dong: dict):
+    vid = _viec_cua(d)
+    pb = client.get(f"/api/thue-gia-cong/viec/{vid}", headers=h).json()["phien_ban"]
+    return client.post("/api/thue-gia-cong/viec/mang-di", headers=h,
+                       json={"viec": [{"viec_id": vid, "phien_ban": pb, **dong}]})
+
+
+def _pg(sess, d) -> TgcPhieuGiao:
+    sess.expire_all()
+    return sess.query(TgcPhieuGiao).filter_by(don_id=d.id).order_by(TgcPhieuGiao.id.desc()).first()
+
+
+def _dong_pg(sess, pg) -> list[TgcPhieuGiaoDong]:
+    return sess.query(TgcPhieuGiaoDong).filter_by(phieu_id=pg.id).order_by(TgcPhieuGiaoDong.id).all()
+
+
+def _huy(client, h, d, ly_do):
+    vid = _viec_cua(d)
+    pb = client.get(f"/api/thue-gia-cong/viec/{vid}", headers=h).json()["phien_ban"]
+    return client.post(f"/api/thue-gia-cong/viec/{vid}/huy-lan-cuoi", headers=h, json={"phien_ban": pb, "ly_do": ly_do})
 
 
 def _vat_tu_buoc_thue(sess, lsx_id, *, tu_lo: bool, so_luong=5.0) -> LsxCongDoanVatTu:
@@ -88,73 +108,65 @@ def test_dien_san_ban_thanh_pham_theo_ban_giao(client, sess, orders, lsx_svc, ad
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer)
     _giao_in_sang_can(sess, admin, a, 1600)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     btp = dong["ban_thanh_pham"]
     assert [b["so_luong"] for b in btp["ban_giao"]] == [1600] and not btp["go_tay"]
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True}])
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True})
     assert r.status_code == 200, r.text
-    pg = r.json()
-    assert pg["ma"].startswith("GG")
-    assert [(x["loai"], x["so_luong"], x["tu_ban_giao"]) for x in pg["dong"]] == [("ban_thanh_pham", 1600, True)]
+    pg = _pg(sess, d)
+    assert pg.ma.startswith("GG")
+    assert [(x.loai, float(x.so_luong), bool(x.ban_giao_id)) for x in _dong_pg(sess, pg)] == [("ban_thanh_pham", 1600, True)]
     assert sess.query(SanXuatBanGiao).filter_by(dich_cong_viec_id=cv_ten(sess, a, "Cán màng").id).one().trang_thai \
         == BG_XAC_NHAN
-    don = client.get(f"/api/thue-gia-cong/don/{d.id}", headers=h).json()
-    assert don["trang_thai"] == "giao_mot_phan" and don["dong"][0]["da_giao"] == 1600
-    assert [p["ma"] for p in don["phieu_giao"]] == [pg["ma"]]
-    # Danh sách phiếu giao tìm theo mã lệnh.
-    ds = client.get("/api/thue-gia-cong/phieu-giao", headers=h, params={"q": don["lenh"][0]["lsx_ma"]}).json()
-    assert pg["id"] in {x["id"] for x in ds["items"]} and ds["facets"]["con_hieu_luc"] >= 1
+    v = client.get(f"/api/thue-gia-cong/viec/{_viec_cua(d)}", headers=h).json()
+    assert (v["tinh_trang"], v["nut"], v["con_ngoai"]) == ("ngoai", "nhan", 1600)
+    assert [(x["loai"], x["ma"]) for x in v["lan_ghi"]] == [("di", pg.ma), ("dat", d.ma)]
 
 
 def test_khong_go_tay_khi_co_ban_giao(client, sess, orders, lsx_svc, admin, customer):
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer)
     _giao_in_sang_can(sess, admin, a, 1600)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True, "sl_go": 2000}])
+    dong = _moi(client, h, d)
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True, "sl_go": 2000})
     assert r.status_code == 400 and "không gõ tay" in r.json()["detail"]
 
 
 def test_cho_buoc_truoc_chua_giao_duoc(client, sess, orders, lsx_svc, admin, customer):
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     assert dong["ban_thanh_pham"]["cho_buoc_truoc"] is True
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True, "sl_go": 100}])
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True, "sl_go": 100})
     assert r.status_code == 400 and "chưa bàn giao" in r.json()["detail"]
 
 
 def test_dai_dau_lenh_go_so(client, sess, orders, lsx_svc, admin, customer):
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     assert dong["ban_thanh_pham"]["go_tay"] is True
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True}])
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True})
     assert r.status_code == 400 and "Nhập số" in r.json()["detail"]
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True, "sl_go": 1660}])
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True, "sl_go": 1660})
     assert r.status_code == 200, r.text
-    assert [(x["so_luong"], x["tu_ban_giao"]) for x in r.json()["dong"]] == [(1660, False)]
-    don = client.get(f"/api/thue-gia-cong/don/{d.id}", headers=h).json()
-    assert don["trang_thai"] == "giao_du"
+    assert [(float(x.so_luong), x.ban_giao_id) for x in _dong_pg(sess, _pg(sess, d))] == [(1660, None)]
 
 
 def test_vat_tu_xuong_cap_thanh_de_nghi_xuat(client, sess, orders, lsx_svc, admin, customer):
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=False, so_luong=5)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     (v,) = dong["vat_tu"]
     assert v["lsx_cong_doan_vat_tu_id"] == vt.id and v["dinh_muc"] == 5 and v["goi_y"] == 5
     # Vượt định mức không chặn — bù hao người giao quyết.
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"],
-                                "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 6}]}])
+    r = _lap(client, h, d, {"vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 6}]})
     assert r.status_code == 200, r.text
-    pg = r.json()
-    (dn,) = pg["de_nghi"]
-    req = sess.get(StockRequest, dn["id"])
-    assert req.loai == REQ_XUAT and req.tgc_phieu_giao_id == pg["id"]
+    req = sess.query(StockRequest).filter_by(tgc_phieu_giao_id=_pg(sess, d).id).one()
+    assert req.loai == REQ_XUAT
     assert [(float(l.sl_de_nghi), l.lsx_id) for l in req.lines] == [(6.0, a)]
-    (v,) = _moi(client, h, d.id)["dong"][0]["vat_tu"]
+    (v,) = _moi(client, h, d)["vat_tu"]
     assert v["da_giao"] == 6 and v["goi_y"] == 0
 
 
@@ -173,9 +185,9 @@ def test_vat_tu_kem_ton_kho_va_gac_quyen(client, sess, orders, lsx_svc, admin, c
                           sl_ban_dau=sl, sl_con_lai=sl, ngay_nhap=date.today(), trang_thai=LOT_AVAILABLE,
                           don_vi_goc="kg", kho_rong=0, kho_dai=0))
     sess.commit()
-    moi = _moi(client, _h(client), d.id)
+    r = client.get("/api/thue-gia-cong/viec/mang-di/moi", headers=_h(client), params={"viec_id": _viec_cua(d)}).json()
     # Qua API: số tồn tuỳ dòng quyền kho của vai admin trong DB test — chỉ kiểm trường có mặt.
-    assert "xem_ton" in moi and "ton" in moi["dong"][0]["vat_tu"][0]
+    assert "xem_ton" in r and "ton" in r["viec"][0]["vat_tu"][0]
     assert pg_svc.du_lieu_moi(sess, d.id, kho_xem={kho.id})["dong"][0]["vat_tu"][0]["ton"] == 7.5
     assert pg_svc.du_lieu_moi(sess, d.id, kho_xem={kho.id + 999})["dong"][0]["vat_tu"][0]["ton"] == 0
     kin = pg_svc.du_lieu_moi(sess, d.id, kho_xem=set())
@@ -186,10 +198,9 @@ def test_vat_tu_tu_lo_khong_co_dong(client, sess, orders, lsx_svc, admin, custom
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=True)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     assert dong["vat_tu"] == []
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"],
-                                "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 1}]}])
+    r = _lap(client, h, d, {"vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 1}]})
     assert r.status_code == 400 and "tự lo" in r.json()["detail"]
 
 
@@ -198,68 +209,54 @@ def test_giay_tron_goi_chon_kho(client, sess, orders, lsx_svc, admin, customer):
     v = dat_tron_goi(sess, user=admin, lsx_id=lenh.id, sl_can=5000, xuong_cap_giay=True)
     d = _don(sess, admin, v, sl=5000)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
+    dong = _moi(client, h, d)
     assert dong["ban_thanh_pham"] is None
     g = dong["giay"]
     assert g["giay_id"] and g["kho"], g
     assert all(k["ton"] is None for k in pg_svc.du_lieu_moi(sess, d.id, kho_xem=set())["dong"][0]["giay"]["kho"])
     kho = g["kho"][0]
-    r = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"],
-                                "giay": {"kho_rong": kho["kho_rong"], "kho_dai": kho["kho_dai"], "so_luong": 500}}])
+    r = _lap(client, h, d, {"giay": {"kho_rong": kho["kho_rong"], "kho_dai": kho["kho_dai"], "so_luong": 500}})
     assert r.status_code == 200, r.text
-    (x,) = r.json()["dong"]
-    assert x["loai"] == "vat_tu" and x["so_luong"] == 500 and x["kho_rong"] == kho["kho_rong"]
-    req = sess.get(StockRequest, r.json()["de_nghi"][0]["id"])
+    pg = _pg(sess, d)
+    (x,) = _dong_pg(sess, pg)
+    assert x.loai == "vat_tu" and float(x.so_luong) == 500 and x.kho_rong == kho["kho_rong"]
+    req = sess.query(StockRequest).filter_by(tgc_phieu_giao_id=pg.id).one()
     assert [(l.hang_loai, int(l.hang_id), float(l.sl_de_nghi)) for l in req.lines] == [("giay", g["giay_id"], 500.0)]
 
 
-def test_chon_cap_giay_o_don(client, sess, orders, lsx_svc, admin, customer):
-    """Lệnh chỉ gắn cờ trọn gói; xưởng cấp giấy hay nhà gia công tự lo chọn ở đơn (lập và sửa).
-    Đã có phiếu giao mang giấy thì không đổi được nữa."""
+def test_chon_cap_giay_luc_dat(client, sess, orders, lsx_svc, admin, customer):
+    """Lệnh chỉ gắn cờ trọn gói; xưởng cấp giấy hay nhà gia công tự lo chọn ở hộp Đặt nhà. Đổi ý thì huỷ
+    đặt rồi đặt lại."""
     lenh = lenh_chua_phat(sess, orders, lsx_svc, admin, customer)
-    v = dat_tron_goi(sess, user=admin, lsx_id=lenh.id, sl_can=5000, xuong_cap_giay=True)
+    vid = dat_tron_goi(sess, user=admin, lsx_id=lenh.id, sl_can=5000, xuong_cap_giay=True).id
     h = _h(client)
     nha = ncc(sess, "NCC cấp giấy").id
-    r = client.post("/api/thue-gia-cong/don", headers=h, json={
-        "nha_cung_cap_id": nha, "ngay_dat": date.today().isoformat(), "dat": True,
-        "dong": [{"viec_id": v.id, "sl_dat": 5000, "don_gia": 100, "xuong_cap_giay": False}]})
+    sess.commit()
+
+    def xem():
+        return client.get(f"/api/thue-gia-cong/viec/{vid}", headers=h).json()
+
+    def dat(cap):
+        r = client.post("/api/thue-gia-cong/viec/dat-nha", headers=h, json={"nha_cung_cap_id": nha, "viec": [
+            {"viec_id": vid, "phien_ban": xem()["phien_ban"], "don_gia": 100, "xuong_cap_giay": cap}]})
+        assert r.status_code == 200, r.text
+        return xem()
+
+    v = dat(False)
+    assert (v["xuong_cap_giay"], v["tinh_trang"], v["nut"]) == (False, "ngoai", "nhan")
+    r = client.post(f"/api/thue-gia-cong/viec/{vid}/huy-lan-cuoi", headers=h,
+                    json={"phien_ban": v["phien_ban"], "ly_do": "Đổi ý, xưởng cấp giấy"})
     assert r.status_code == 200, r.text
-    d = r.json()
-    sess.expire_all()
-    assert sess.get(TgcViec, v.id).xuong_cap_giay is False
-    assert d["dong"][0]["xuong_cap_giay"] is False
-    assert _moi(client, h, d["id"])["dong"][0]["giay"] is None
-
-    def _sua(cap: bool):
-        dd = client.get(f"/api/thue-gia-cong/don/{d['id']}", headers=h).json()
-        return client.put(f"/api/thue-gia-cong/don/{d['id']}", headers=h, json={
-            "version": dd["version"], "nha_cung_cap_id": nha, "ngay_dat": dd["ngay_dat"],
-            "dong": [{"viec_id": v.id, "sl_dat": 5000, "don_gia": 100, "xuong_cap_giay": cap}]})
-
-    r = _sua(True)
+    assert xem()["tinh_trang"] == "dat"
+    v = dat(True)
+    assert (v["xuong_cap_giay"], v["tinh_trang"], v["nut"]) == (True, "di", "di")
+    moi = client.get("/api/thue-gia-cong/viec/mang-di/moi", headers=h, params={"viec_id": vid}).json()["viec"][0]
+    kho = moi["giay"]["kho"][0]
+    r = client.post("/api/thue-gia-cong/viec/mang-di", headers=h, json={"viec": [
+        {"viec_id": vid, "phien_ban": v["phien_ban"],
+         "giay": {"kho_rong": kho["kho_rong"], "kho_dai": kho["kho_dai"], "so_luong": 10}}]})
     assert r.status_code == 200, r.text
-    (dong,) = _moi(client, h, d["id"])["dong"]
-    assert dong["giay"] and dong["giay"]["kho"]
-    kho = dong["giay"]["kho"][0]
-    r = _lap(client, h, d["id"], [{"don_dong_id": dong["don_dong_id"],
-                                   "giay": {"kho_rong": kho["kho_rong"], "kho_dai": kho["kho_dai"], "so_luong": 10}}])
-    assert r.status_code == 200, r.text
-    r = _sua(False)
-    assert r.status_code == 400 and "phiếu giao mang giấy" in r.json()["detail"]
-    sess.expire_all()
-    assert sess.get(TgcViec, v.id).xuong_cap_giay is True
-
-
-def test_don_nhap_khong_giao_duoc(client, sess, orders, lsx_svc, admin, customer):
-    a = dung_lenh_gia_cong(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
-    d = _don(sess, admin, _viec(sess, a), dat=False)
-    h = _h(client)
-    r = client.get(f"/api/thue-gia-cong/don/{d.id}/phieu-giao/moi", headers=h)
-    assert r.status_code == 400 and "nháp" in r.json()["detail"]
-    dd = client.get(f"/api/thue-gia-cong/don/{d.id}", headers=h).json()
-    r = _lap(client, h, d.id, [{"don_dong_id": dd["dong"][0]["id"], "giao_ban_thanh_pham": True, "sl_go": 10}],
-             version=dd["version"])
-    assert r.status_code == 400
+    assert xem()["tinh_trang"] == "ngoai"
 
 
 def test_huy_phieu_giao_tra_ban_giao_ve_cho(client, sess, orders, lsx_svc, admin, customer):
@@ -267,39 +264,36 @@ def test_huy_phieu_giao_tra_ban_giao_ve_cho(client, sess, orders, lsx_svc, admin
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=False)
     _giao_in_sang_can(sess, admin, a, 1600)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
-    pg = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"], "giao_ban_thanh_pham": True,
-                                 "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]}]).json()
-    r = client.post(f"/api/thue-gia-cong/phieu-giao/{pg['id']}/huy", headers=h,
-                    json={"version": pg["version"], "ly_do": "Giao nhầm nhà"})
+    dong = _moi(client, h, d)
+    r = _lap(client, h, d, {"giao_ban_thanh_pham": True,
+                                 "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]})
     assert r.status_code == 200, r.text
-    assert r.json()["huy_luc"] is not None and r.json()["ly_do_huy"] == "Giao nhầm nhà"
+    r = _huy(client, h, d, "Giao nhầm nhà")
+    assert r.status_code == 200, r.text
     sess.expire_all()
+    pg = sess.query(TgcPhieuGiao).filter_by(don_id=d.id).one()
+    assert pg.huy_luc is not None and pg.ly_do_huy == "Giao nhầm nhà"
     bg = sess.query(SanXuatBanGiao).filter_by(dich_cong_viec_id=cv_ten(sess, a, "Cán màng").id).one()
     assert bg.trang_thai == BG_DE_XUAT and bg.xac_nhan_luc is None
-    assert sess.get(StockRequest, pg["de_nghi"][0]["id"]).trang_thai == REQ_CANCELLED
-    (dong,) = _moi(client, h, d.id)["dong"]
+    assert sess.query(StockRequest).filter_by(tgc_phieu_giao_id=pg.id).one().trang_thai == REQ_CANCELLED
+    dong = _moi(client, h, d)
     assert [b["so_luong"] for b in dong["ban_thanh_pham"]["ban_giao"]] == [1600]
     assert dong["vat_tu"][0]["da_giao"] == 0
-    hc = client.get("/api/thue-gia-cong/don", headers=h, params={"q": d.ma}).json()["items"][0]
-    assert hc["trang_thai"] == "da_dat"
-    # Huỷ lần hai báo rõ.
-    r = client.post(f"/api/thue-gia-cong/phieu-giao/{pg['id']}/huy", headers=h,
-                    json={"version": r.json()["version"], "ly_do": "Lần nữa"})
-    assert r.status_code == 400 and "đã huỷ" in r.json()["detail"]
+    assert client.get(f"/api/thue-gia-cong/viec/{_viec_cua(d)}", headers=h).json()["tinh_trang"] == "di"
 
 
 def test_huy_phieu_giao_kho_da_xuat_bi_chan(client, sess, orders, lsx_svc, admin, customer, monkeypatch):
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=False)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
-    pg = _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"],
-                                 "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]}]).json()
+    dong = _moi(client, h, d)
+    r = _lap(client, h, d, {"vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]})
+    assert r.status_code == 200, r.text
     monkeypatch.setattr(StockRequestService, "kho_da_lap_phieu", lambda self, req: True)
-    r = client.post(f"/api/thue-gia-cong/phieu-giao/{pg['id']}/huy", headers=h,
-                    json={"version": pg["version"], "ly_do": "Đổi ý"})
-    assert r.status_code == 400 and "Kho đã lập phiếu xuất" in r.json()["detail"]
+    assert "Kho đã xuất vật tư" in client.get(
+        f"/api/thue-gia-cong/viec/{_viec_cua(d)}", headers=h).json()["ly_do_khong_huy"]
+    r = _huy(client, h, d, "Đổi ý")
+    assert r.status_code == 400 and "Kho đã xuất vật tư" in r.json()["detail"]
 
 
 def test_chan_doi_y_tu_lo_sau_khi_giao(client, sess, orders, lsx_svc, admin, customer):
@@ -311,9 +305,8 @@ def test_chan_doi_y_tu_lo_sau_khi_giao(client, sess, orders, lsx_svc, admin, cus
     a, d = _lenh_va_don(sess, orders, lsx_svc, admin, customer, buoc=_BUOC_DAU)
     vt = _vat_tu_buoc_thue(sess, a, tu_lo=False)
     h = _h(client)
-    (dong,) = _moi(client, h, d.id)["dong"]
-    assert _lap(client, h, d.id, [{"don_dong_id": dong["don_dong_id"],
-                                   "vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]}]).status_code == 200
+    dong = _moi(client, h, d)
+    assert _lap(client, h, d, {"vat_tu": [{"lsx_cong_doan_vat_tu_id": vt.id, "so_luong": 5}]}).status_code == 200
     sess.expire_all()
     with pytest.raises(LsxConflict, match="đã phát hành"):
         lsx_svc.replace_routing(lsx_id=a, rows_in=[], actor=admin)

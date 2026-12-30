@@ -21,6 +21,7 @@ from app.models.role import SCOPE_ALL, SCOPE_OWN
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.che_do_cu import dung_lai_luong
 
 
 def _headers(client) -> dict[str, str]:
@@ -49,6 +50,7 @@ def _nhan_vien_thu_mua(username: str, *, scope: str = SCOPE_OWN, phong: str = "M
             )
             u = users.create(username=username, name=username, password_hash=hash_password("x"))
             users.set_assignment(u, department_id=dept.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return {"Authorization": f"Bearer {create_access_token(str(u.id))}"}
     finally:
         db.close()
@@ -72,6 +74,7 @@ def _token_duyet(username: str, *, scope: str = SCOPE_ALL, phong: str = "Ban gi�
                                  can_read=True, can_approve=True)
             u = users.create(username=username, name=username, password_hash=hash_password("x"))
             users.set_assignment(u, department_id=dept.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return {"Authorization": f"Bearer {create_access_token(str(u.id))}"}
     finally:
         db.close()
@@ -98,6 +101,7 @@ def _phieu_cua(client, headers, supplier_id: int, *, admin) -> dict:
 
     Yêu cầu nguồn do BỘ PHẬN tạo (ở đây mượn admin) — thu mua không có quyền tạo yêu cầu hộ phòng
     ban, đó là đúng luồng thật."""
+    _token_duyet("pv-gd")  # người duyệt phải có trong luồng trước khi đơn được gửi
     src = client.post(
         "/api/department-purchase-requests",
         json={
@@ -266,6 +270,7 @@ def _nv_xem_luong(username: str, *, scope: str, phong: str = "Sản xuất") -> 
                                  can_view_payroll_table=True)
             u = users.create(username=username, name=username, password_hash=hash_password("x"))
             users.set_assignment(u, department_id=dept.id, role_id=role.id, is_active=True)
+            dung_lai_luong()  # vai duyệt tạo giữa test phải có trong luồng
         return {"Authorization": f"Bearer {create_access_token(str(u.id))}"}
     finally:
         db.close()

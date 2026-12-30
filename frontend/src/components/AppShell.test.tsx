@@ -11,7 +11,7 @@
 // nhiều fetch riêng của nó (đã canh riêng ở `LenhSanXuatPage.test.tsx`); mount `AppShell` thật đã
 // kéo theo hàng chục side-effect khác không liên quan (badge tổ/kho, kênh SSE...). Mock để cô lập
 // ĐÚNG khúc dây chuyền cần canh, không phải bắt nó thoả luôn thân từng trang con.
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Bản dò "Hồ sơ của tôi" (màn mở mặc định, ô quyền `self_service` mọi vai đều có) kèm một nút gọi `useReloadPermissions` — đứng thay cho màn Phòng ban (lưu vai
@@ -19,16 +19,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../pages/nhan-su-luong/ho-so-cua-toi", async () => {
   const { useReloadPermissions } = await import("../auth/permissions");
   return {
-    HoSoCuaToiPage: () => {
+    HoSoCuaToiPage: ({ navigate }: { navigate: (man: string, thamSo?: object) => void }) => {
       const reload = useReloadPermissions();
       return (
         <div data-testid="probe-ho-so-cua-toi">
           <button type="button" onClick={reload}>probe-tai-lai-quyen</button>
+          <button type="button" onClick={() => navigate("mua-hang", { focusRequestCode: "PMH-9", openDonMuaId: 9 })}>
+            probe-mo-don-mua
+          </button>
+          <button type="button" onClick={() => navigate("ke-toan-don-mua-hang", { focusRequestCode: "PMH-9", openDonMuaId: 9 })}>
+            probe-tin-ke-toan
+          </button>
         </div>
       );
     },
   };
 });
+
+vi.mock("../pages/mua-hang/phieu-mua-hang/PurchaseRequestsPage", () => ({
+  PurchaseRequestsPage: (p: { openDonMuaId?: number | null; navSeq?: number }) => (
+    <div data-testid="probe-mua-hang" data-don={String(p.openDonMuaId)} data-seq={String(p.navSeq)} />
+  ),
+}));
+
+// Liên kết cũ "Đơn mua hàng" của Kế toán đi qua `LienKetDonMuaCu` (giữ THẬT: nó là khúc đang kiểm). Cùng
+// tệp đó còn ngăn đơn mua và CSS của nó, nạp mất nhiều giây trên máy chậm làm bài đỏ oan ⇒ thay phần nặng.
+vi.mock("../pages/mua-hang/don-mua-chung/NganDonMua", () => ({ NganDonMua: () => null }));
+vi.mock("../pages/ke-toan/shared/NganPhai", () => ({ NganPhai: () => null }));
+vi.mock("../pages/mua-hang/mua-cho/OMuaCho", () => ({ useMoLenh: () => undefined }));
+vi.mock("../pages/accounting.css", () => ({}));
+vi.mock("../pages/purchase.css", () => ({}));
+vi.mock("../pages/ke-toan/ke-toan.css", () => ({}));
 
 vi.mock("../pages/nhan-su-luong/luong", () => ({ LuongPage: () => <div data-testid="probe-luong" /> }));
 
@@ -61,6 +82,20 @@ vi.mock("../api/client", async (importOriginal) => {
   };
 });
 
+// Bản dò màn Sản xuất tại xưởng: chỉ cần thấy lệnh, phiên bản và lượt quét được bơm vào.
+vi.mock("../pages/san-xuat-xuong/SanXuatXuongPage", () => ({
+  SanXuatXuongPage: (props: { openLsxId?: number | null; openPv?: number | null; openSeq?: number | null }) => (
+    <div
+      data-testid="probe-xuong"
+      data-lsx={String(props.openLsxId)}
+      data-pv={String(props.openPv)}
+      data-seq={String(props.openSeq)}
+    />
+  ),
+}));
+
+// Nạp sẵn khúc chuyển hướng lúc gom bài (không tính giờ): để `lazy` nạp giữa bài thì máy chậm đỏ oan.
+import "../pages/mua-hang/don-mua-chung/XemDonMuaTheoMa";
 import { AppShell } from "./AppShell";
 import { AuthContext, type AuthState } from "../auth/AuthContext";
 
@@ -155,6 +190,82 @@ describe("AppShell · deep link QR nối hash → props của LenhSanXuatPage (T
     const probe = await screen.findByTestId("probe-lenh-san-xuat");
     expect(probe.dataset.openHoSoId).toBe("88");
     expect(probe.dataset.openHoSoPv).toBe("5");
+  });
+});
+
+// Quét QR ở bản cài có màn Sản xuất tại xưởng (17/12/2026, In Hà Phương): đích chỉ chọn SAU khi quyền và cờ nạp xong.
+describe("AppShell · deep link QR tới màn Sản xuất tại xưởng", () => {
+  const XUONG = { modules: ["self_service", "lenh_san_xuat", "san_xuat_xuong"] };
+  const quet = (hash: string) => act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  beforeEach(() => {
+    window.location.hash = "";
+    window.history.replaceState(null, "", "/");
+  });
+  afterEach(() => {
+    window.location.hash = "";
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("có quyền màn xưởng ⇒ mở thẳng màn xưởng đúng lệnh, không mount màn nào khác trước", async () => {
+    window.location.hash = "#lsx=77&pv=2";
+    stubApi(XUONG);
+    ve();
+    expect(screen.queryByTestId("probe-ho-so-cua-toi")).not.toBeInTheDocument();
+    const probe = await screen.findByTestId("probe-xuong");
+    expect(probe.dataset.lsx).toBe("77");
+    expect(probe.dataset.pv).toBe("2");
+    expect(Number(probe.dataset.seq)).toBeGreaterThan(0);
+    expect(screen.queryByTestId("probe-lenh-san-xuat")).not.toBeInTheDocument();
+  });
+
+  it("chỉ có quyền Lệnh sản xuất ⇒ màn cũ", async () => {
+    window.location.hash = "#lsx=77&pv=2";
+    stubApi({ modules: ["self_service", "lenh_san_xuat"] });
+    ve();
+    expect((await screen.findByTestId("probe-lenh-san-xuat")).dataset.openHoSoId).toBe("77");
+    expect(screen.queryByTestId("probe-xuong")).not.toBeInTheDocument();
+  });
+
+  it("đang ở màn xưởng, quét mã khác rồi quét lại ⇒ lần nào cũng đổi lệnh", async () => {
+    stubApi(XUONG);
+    ve();
+    await screen.findByTestId("probe-ho-so-cua-toi");
+    quet("#lsx=1&pv=1");
+    const dau = Number((await screen.findByTestId("probe-xuong")).dataset.seq);
+    quet("#lsx=2&pv=1");
+    await waitFor(() => expect(screen.getByTestId("probe-xuong").dataset.lsx).toBe("2"));
+    quet("#lsx=1&pv=1");
+    await waitFor(() => expect(screen.getByTestId("probe-xuong").dataset.lsx).toBe("1"));
+    expect(Number(screen.getByTestId("probe-xuong").dataset.seq)).toBeGreaterThan(dau);
+  });
+
+  it("lượt hỏi quyền đầu hỏng rồi Thử lại ⇒ vẫn tới đúng lệnh, lấy mã quét sau cùng", async () => {
+    window.location.hash = "#lsx=77&pv=2";
+    let lan = 0;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      let status = 200;
+      let data: unknown = { kenh: {} };
+      if (url.includes("/api/auth/permissions")) {
+        lan += 1;
+        status = lan === 1 ? 500 : 200;
+        data = lan === 1 ? { detail: "Lỗi máy chủ thử nghiệm." } : { ...XUONG, permissions: [] };
+      }
+      return Promise.resolve({
+        ok: status === 200, status, headers: new Headers({ "content-type": "application/json" }),
+        json: async () => data, text: async () => JSON.stringify(data),
+      } as Response);
+    }));
+    ve();
+    const thuLai = await screen.findByRole("button", { name: "Thử lại" });
+    quet("#lsx=99&pv=3");
+    act(() => thuLai.click());
+    const probe = await screen.findByTestId("probe-xuong");
+    expect(probe.dataset.lsx).toBe("99");
+    expect(probe.dataset.pv).toBe("3");
   });
 });
 
@@ -380,5 +491,42 @@ describe("AppShell · tóm tắt chấm đỏ không gọi dồn", () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(soLuot).toBe(2);
+  });
+});
+
+describe("AppShell · tin nổi chỉ tới người xem được màn", () => {
+  it.each([
+    [["self_service", "san_xuat"], 0],
+    [["self_service", "ke_hoach_vat_tu"], 1],
+  ])("quyền %j thì thấy %i tin Kế hoạch vật tư", async (modules, so) => {
+    window.location.hash = "";
+    kenh.phat = null;
+    stubApi({ modules });
+    ve();
+    await screen.findByTestId("probe-ho-so-cua-toi");
+    await waitFor(() => expect(kenh.phat).not.toBeNull());
+    await act(async () => { await Promise.resolve(); });
+    act(() => kenh.phat!({ type: "ke_hoach_vat_tu_thay_doi" } as import("../api/client").QuoteEvent));
+    expect(screen.queryAllByText("Kế hoạch vật tư vừa cập nhật.")).toHaveLength(so);
+  });
+});
+
+describe("AppShell · mở đơn mua từ Công việc, Hộp thư, chuông", () => {
+  it("người có màn Mua hàng: màn đó nhận mã đơn và lượt bấm", async () => {
+    window.location.hash = "";
+    stubApi({ modules: ["self_service", "thu_mua"] });
+    ve();
+    fireEvent.click(await screen.findByRole("button", { name: "probe-mo-don-mua" }));
+    const probe = await screen.findByTestId("probe-mua-hang");
+    expect(probe.dataset.don).toBe("9");
+    expect(Number(probe.dataset.seq)).toBeGreaterThan(0);
+  });
+
+  it("tin kênh Kế toán đi qua liên kết cũ vẫn mang mã đơn sang màn Mua hàng", async () => {
+    window.location.hash = "";
+    stubApi({ modules: ["self_service", "thu_mua"] });
+    ve();
+    fireEvent.click(await screen.findByRole("button", { name: "probe-tin-ke-toan" }));
+    expect((await screen.findByTestId("probe-mua-hang")).dataset.don).toBe("9");
   });
 });

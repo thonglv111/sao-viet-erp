@@ -36,9 +36,11 @@ import { CO_NHIN, NhanKhoang, khoangTheoCo, laCoNhin, soTuan, type CoNhin } from
 import { dauTuan, gioChu, soNgayGiua, themNgay } from "./xlShared";
 import { COT_THSX, ThsxDanhSach } from "./ThsxDanhSach";
 import { ChipKcs, ChipKhuon, ChipLoaiBuoc, chipKhuonTuDs } from "../components/ChipBuoc";
+import { LoiGhiContext } from "./thsx/ThsxHop";
 import { ThsxTamDungHop } from "./thsx/ThsxTamDungHop";
 import { ThsxDrawer, type ThsxDrawerTab } from "./ThsxDrawer";
 import { type ThsxExec } from "./ThsxExecPanels";
+import { useTat } from "../auth/permissions";
 import { BaoDungMayModal, type DungMayExec } from "./BaoDungMayModal";
 import { ThsxChoNgoaiBan } from "./ThsxChoNgoaiBan";
 import { ThsxTuyenChuGiai } from "./ThsxTuyenNho";
@@ -116,6 +118,8 @@ export function ThucHienSxPage({
   dinhKemDem,
   onXemCongViec,
   onBadgeStale,
+  timMa,
+  navSeq,
 }: {
   teamId: number;
   tenTo?: string;
@@ -136,6 +140,9 @@ export function ThucHienSxPage({
   /** Báo lên AppShell việc đang mở drawer, để nó khỏi bắn toast cho chính việc đó. */
   onXemCongViec?: (id: number | null) => void;
   onBadgeStale?: () => void;
+  /** Mã lệnh tới từ tin báo: điền sẵn vào ô tìm. `navSeq` để bấm lại cùng tin vẫn điền. */
+  timMa?: string;
+  navSeq?: number;
 }) {
   const { token } = useAuth();
   // Bàn tổ hiện TÊN đơn vị lấy từ danh mục ("tờ", "bản kẽm") chứ không hiện MÃ ("to", "kem") —
@@ -227,7 +234,8 @@ export function ThucHienSxPage({
   const [view, setView] = useState<ThsxView>(readView);
   useEffect(() => { localStorage.setItem(VIEW_KEY, view); }, [view]);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(timMa ?? "");
+  useEffect(() => { if (timMa) setQ(timMa); }, [timMa, navSeq]);
   const qd = useDebounced(q, 200);
   // Cột của lưới bước (view Bảng): ẩn / đổi chỗ nhớ theo máy người xem, dùng chung mọi lệnh.
   const luoi = useCauHinhLuoi("thsx-ds");
@@ -236,7 +244,8 @@ export function ThucHienSxPage({
   // Số đếm cạnh giá trị lọc — cùng tổ + kỳ + ô tìm, KHÔNG kèm điều kiện (đếm "chọn cái này thì còn
   // bao nhiêu"). Nạp lại theo SSE và khi đổi tổ/kỳ/ô tìm; đổi trang hay đổi điều kiện thì không.
   const [locDem, setLocDem] = useState<SxWorkItemsLocDem | null>(null);
-  const dieuKienBan = useMemo(() => dieuKienBanTo(locDem), [locDem]);
+  const boKcs = useTat()("kcs");
+  const dieuKienBan = useMemo(() => dieuKienBanTo(locDem, boKcs), [locDem, boKcs]);
   const ngoaiBan = useMemo(() => choNgoaiBan(choXn), [choXn]);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -251,6 +260,10 @@ export function ThucHienSxPage({
 
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [loiGhi, setLoiGhi] = useState<string | null>(null);
+  const xoaLoiGhi = useCallback(() => setLoiGhi(null), []);
+  const loiGhiRef = useRef<string | null>(null);
+  const loiGhiCtx = useMemo(() => ({ loi: loiGhi, xoa: xoaLoiGhi }), [loiGhi, xoaLoiGhi]);
   const [reason, setReason] = useState<Reason | null>(null);
   const [moDungMay, setMoDungMay] = useState(false);
   const dungMayExec = useMemo<DungMayExec>(() => ({
@@ -335,12 +348,14 @@ export function ThucHienSxPage({
   }, [token, toCuaViec, ungVienTick]);
 
   // Ứng viên HỖ TRỢ CHÉO (§9) — thợ tổ SX khác đang làm; đổi tổ → dọn cache lý do (danh mục chung, giữ được).
+  // Chỉ hỏi khi mở một việc mà mình ghi được: máy chủ trả 403 cho người chỉ xem tổ.
+  const ghiDuoc = chiTiet?.quyen_muc?.run_order != null;
   useEffect(() => {
-    if (!token) return;
+    if (!token || !ghiDuoc) { setHoTroUngVien([]); return; }
     api.sanXuat.hoTroUngVien(token, toCuaViec)
       .then((r) => setHoTroUngVien(r.nhan_vien))
       .catch(() => setHoTroUngVien([]));
-  }, [token, toCuaViec, ungVienTick]);
+  }, [token, ghiDuoc, toCuaViec, ungVienTick]);
 
   // Máy chọn được cho "Đổi máy" §7.2 — endpoint hẹp `may-chon` (KHÔNG dùng `mayThietBi.list`: đòi
   // quyền `dm_thiet_bi` mà thợ đứng máy không có). Danh mục máy CHUNG toàn hệ thống, không theo tổ.
@@ -549,18 +564,21 @@ export function ThucHienSxPage({
 
   // ---- ghi (khoá lạc quan) ----
   const handleErr = useCallback((e: unknown) => {
+    // Toast cho thao tác bấm thẳng; hộp đang mở thì đọc `loiGhi` (CSS giấu toast lúc đó).
+    const baoLoi = (cau: string) => { loiGhiRef.current = cau; setToast(cau); setLoiGhi(cau); };
     if (e instanceof ApiError) {
-      if (e.isForbidden) { setToast("Ngoài phạm vi — bạn không thao tác được việc này."); return; }
-      setToast(e.message || "Không lưu được — đã tải lại bản mới.");
+      if (e.isForbidden) { baoLoi("Ngoài phạm vi, bạn không thao tác được việc này."); return; }
+      baoLoi(e.message || "Không lưu được, đã tải lại bản mới.");
       void loadChiTiet(selectedId);
       return;
     }
-    setToast("Lỗi mạng — thử lại.");
+    baoLoi("Lỗi mạng, thử lại.");
   }, [loadChiTiet, selectedId]);
 
   const mutate = useCallback(async <T,>(run: () => Promise<T>, ok: string): Promise<T | null> => {
     if (!token || selectedId == null) return null;
     setBusy(true);
+    setLoiGhi(null);
     // Mốc đặt TRƯỚC cả `run()`: BE gọi `hub.broadcast(...)` TRƯỚC khi `return`, nên gói SSE của
     // chính cú bấm này có thể tới trình duyệt SỚM HƠN lúc `run()` resolve. Mốc đặt sau `run()` là
     // đã muộn — tín hiệu cần chặn đã đi qua cửa rồi.
@@ -696,12 +714,14 @@ export function ThucHienSxPage({
   const exec = useMemo<ThsxExec>(() => {
     const ok = (p: Promise<unknown | null>) => p.then((r) => r != null);
     return {
+      loiVuaRoi: () => loiGhiRef.current,
       doiMay: onDoiMay,
       taoBatch: (b) => mutate(() => api.sanXuat.taoBatch(token!, selectedId!, b), "Đã ghi sản lượng.")
         .then((r) => (r ? r.ket_qua_lsx ?? [] : null)),
       deXuatBanGiao: (b) => ok(mutate(() => api.sanXuat.deXuatBanGiao(token!, selectedId!, b), "Đã đề xuất bàn giao.")),
       suaBanGiao: (id, b) => ok(mutate(() => api.sanXuat.suaBanGiao(token!, id, b), "Đã chọn lại sản lượng của lần giao.")),
       xacNhanBanGiao: (id, v) => ok(mutate(() => api.sanXuat.xacNhanBanGiao(token!, id, { expected_version: v }), "Đã xác nhận bàn giao.")),
+      guiNhapKho: (cvId, bao) => ok(mutate(() => api.sanXuat.guiNhapKho(token!, cvId), bao)),
       suaSoMe: (batchId, b) => ok(mutate(() => api.sanXuat.suaSoMe(token!, batchId, b), "Đã sửa số sản lượng.")),
       // Đề nghị cấp vật tư: 400 = vi phạm nghiệp vụ, `handleErr` hiện NGUYÊN VĂN câu tiếng Việt
       // của BE (kho đã lập phiếu, đề nghị đã huỷ…) — không nuốt thành "Có lỗi xảy ra".
@@ -871,6 +891,7 @@ export function ThucHienSxPage({
 
   // ============================ render =======================================
   return (
+    <LoiGhiContext.Provider value={loiGhiCtx}>
     <div className="thsx">
       {/* Thanh trên */}
       <div className="thsx-top">
@@ -1052,6 +1073,7 @@ export function ThucHienSxPage({
       )}
       {toast && <div className="thsx-toast" role="status">{toast}</div>}
     </div>
+    </LoiGhiContext.Provider>
   );
 }
 

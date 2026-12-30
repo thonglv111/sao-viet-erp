@@ -64,6 +64,8 @@ function khopLoc(row: PayableItemRow, loc: string | null): boolean {
   return row.aging_bucket === loc;
 }
 
+const NGAN_RONG = { khoa: "kt-ngan-w-phai-tra", macDinh: 1280 };
+
 export function PayablesDrawer({
   supplierId,
   supplierName,
@@ -77,6 +79,7 @@ export function PayablesDrawer({
   len,
   xuong,
   onClose,
+  onMoDonMua,
   onChanged,
 }: {
   supplierId: number;
@@ -95,6 +98,7 @@ export function PayablesDrawer({
   len?: () => void;
   xuong?: () => void;
   onClose: () => void;
+  onMoDonMua?: (code: string) => void;
   onChanged: () => void;
 }) {
   const { token } = useAuth();
@@ -189,12 +193,8 @@ export function PayablesDrawer({
     setChon(new Set());
   };
 
-  const moDon = quyen.xemDonMua
-    ? (code: string) => {
-        onClose();
-        navigate("ke-toan-don-mua-hang", { focusRequestCode: code });
-      }
-    : undefined;
+  // Đơn mua mở chồng ngay trên ngăn này, chỉ xem — đóng là về lại đúng nhà cung cấp.
+  const moDon = quyen.xemDonMua ? onMoDonMua : undefined;
   const moHoaDon = quyen.xemHoaDonMua
     ? (ma: string) => {
         onClose();
@@ -223,6 +223,9 @@ export function PayablesDrawer({
     <>
       <NganCongNo
         nhanMan="Công nợ phải trả"
+        // Như ngăn phải thu: rộng tới sát thanh bên, cột thuộc tính hẹp để thấy Còn nợ và Số dư (27/12/2026).
+        lop="kt-ngan--conno"
+        rong={NGAN_RONG}
         nhanDoiTac="Nhà cung cấp"
         tieuDe={ten}
         ma={ma}

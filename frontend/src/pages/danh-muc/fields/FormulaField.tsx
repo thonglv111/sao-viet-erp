@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { catToken, laSo, laToanTu } from "../formulaTokens";
+import { chuCon } from "../../../lib/chuCon";
 import {
   boDau, inDangChu, khopNgoac, khungHam, kiemCongThuc, lienNhau, nhanDoiBac, noiGon, nhomNghin, timBac,
   tinhDongDoan, viTriToken, xoaBac, type Bac, type Dong,
@@ -1569,7 +1570,7 @@ export function FormulaField({
           <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("min(")} title="Hàm min">min</button>
           <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("round(")} title="Làm tròn gần nhất">round</button>
           <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("ceil(")} title="Làm tròn LÊN — vd số thùng: ceil(SL ÷ số cái mỗi thùng)">ceil</button>
-          <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("floor(")} title="Làm tròn XUỐNG — vd số con trọn trên một tờ">floor</button>
+          <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("floor(")} title={`Làm tròn XUỐNG — vd số ${chuCon()} trọn trên một tờ`}>floor</button>
           <button type="button" className="rc-formula__op-btn" onClick={() => insertVar("if(")} title="Hàm if — điều kiện">if</button>
         </div>
 

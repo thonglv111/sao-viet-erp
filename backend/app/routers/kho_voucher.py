@@ -26,6 +26,7 @@ from fastapi import (
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..db import SessionLocal, get_db
 from ..deps import (
     get_authorization_service,
@@ -663,6 +664,9 @@ def update_lot_vi_tri(
         lot = svc.set_lot_vi_tri(lot_id, payload.vi_tri)
     except StockVoucherError as e:
         raise _err(e) from None
+    ghi_thao_tac(svc.vouchers.db, user, "kho_lo_vi_tri", f"stock_lot:{lot.id}",
+                 f"Lô {lot.ma_lo} cất ở {lot.vi_tri}" if lot.vi_tri else f"Bỏ vị trí cất của lô {lot.ma_lo}",
+                 commit=True)
     return {"id": lot.id, "vi_tri": lot.vi_tri}
 
 
@@ -713,6 +717,8 @@ def set_voucher_vi_tri(
         svc.set_draft_line_vi_tri(voucher_id, [ln.model_dump() for ln in payload.lines])
     except StockVoucherError as e:
         raise _err(e) from None
+    ghi_thao_tac(svc.vouchers.db, user, "kho_phieu_vi_tri", f"voucher:{voucher_id}",
+                 "Khai vị trí cất lô trên phiếu nhập", commit=True)
     return {"ok": True}
 
 
@@ -882,155 +888,6 @@ def dc_request_by_voucher(
     if rid is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không phải phiếu điều chuyển.")
     return {"request_id": rid}
-
-
-# --- Xuất Excel Báo cáo Kho ---
-_XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-
-def _xlsx_response(content: bytes, filename: str) -> Response:
-    return Response(
-        content=content,
-        media_type=_XLSX_MEDIA,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-    )
-
-
-def _build_stock_xlsx(rows) -> bytes:
-    from io import BytesIO
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Bao cao ton kho"
-
-    headers = [
-        "Mã Kho", "Tên Kho", "Mã Vật Tư", "Tên Vật Tư", "Nhóm Vật Tư",
-        "Đơn Vị Tính", "Mã Lô", "Ngày Nhập", "Hạn Sử Dụng", "Vị Trí Kệ/Ô",
-        "Trạng Thái Lô", "Số Lượng Ban Đầu", "Số Lượng Còn Lại", "Đơn Giá Nhập", "Thành Tiền"
-    ]
-    ws.append(headers)
-
-    header_font = Font(name="Arial", size=11, bold=True, color="FFFFFF")
-    header_fill = PatternFill(start_color="4F81BD", end_color="4F81BD", fill_type="solid")
-    center_align = Alignment(horizontal="center", vertical="center")
-    left_align = Alignment(horizontal="left", vertical="center")
-    right_align = Alignment(horizontal="right", vertical="center")
-
-    for col_num, header in enumerate(headers, 1):
-        cell = ws.cell(row=1, column=col_num)
-        cell.font = header_font
-        cell.fill = header_fill
-        cell.alignment = center_align
-
-    thin_border = Border(
-        left=Side(style='thin', color='DDDDDD'),
-        right=Side(style='thin', color='DDDDDD'),
-        top=Side(style='thin', color='DDDDDD'),
-        bottom=Side(style='thin', color='DDDDDD')
-    )
-
-    # Nhóm hiển thị theo loại mặt hàng của lô (kho không còn bảng Material, mặt hàng nằm ở các danh mục).
-    group_map = {"giay": "Giấy", "vat_tu": "Vật tư", "khuon": "Khuôn", "thanh_pham": "Thành phẩm"}
-
-    status_map = {
-        "available": "Sẵn sàng",
-        "hold": "Giữ chỗ",
-        "qc_wait": "Chờ KCS",
-        "defect": "Lỗi",
-        "empty": "Hết hàng"
-    }
-
-    for r_num, row_data in enumerate(rows, 2):
-        lot, mat, kho, thay_gia = row_data
-
-        group_vn = group_map.get(lot.hang_loai, lot.hang_loai or "")
-        status_vn = status_map.get(lot.trang_thai, lot.trang_thai or "")
-
-        qty_rem = float(lot.sl_con_lai)
-        qty_orig = float(lot.sl_ban_dau)
-        # Tiền chỉ ra khi người xuất có ô Xem giá thành của kho này; không thì để trống, không phải 0.
-        price = float(lot.don_gia_nhap or 0) if thay_gia else None
-        value = int(round(qty_rem * price)) if thay_gia else None
-
-        hsd_str = lot.hsd.strftime("%d/%m/%Y") if lot.hsd else ""
-        ngay_nhap_str = lot.ngay_nhap.strftime("%d/%m/%Y") if lot.ngay_nhap else ""
-
-        values = [
-            kho.ma,
-            kho.ten,
-            getattr(mat, "ma", None) or "",
-            getattr(mat, "ten", None) or f"{lot.hang_loai}#{lot.hang_id}",
-            group_vn,
-            lot.don_vi_goc or getattr(mat, "don_vi_gia", None) or "",
-            lot.ma_lo,
-            ngay_nhap_str,
-            hsd_str,
-            lot.vi_tri or "",
-            status_vn,
-            qty_orig,
-            qty_rem,
-            price,
-            value
-        ]
-
-        for col_num, val in enumerate(values, 1):
-            cell = ws.cell(row=r_num, column=col_num, value=val)
-            cell.border = thin_border
-
-            if col_num in [1, 3, 6, 7, 8, 9, 10, 11]:
-                cell.alignment = center_align
-            elif col_num in [2, 4, 5]:
-                cell.alignment = left_align
-            else:
-                cell.alignment = right_align
-
-            if col_num in [12, 13]:
-                cell.number_format = '#,##0.00'
-            elif col_num in [14, 15]:
-                cell.number_format = '#,##0'
-
-    for col in ws.columns:
-        max_len = 0
-        col_letter = col[0].column_letter
-        for cell in col:
-            val_str = str(cell.value or '')
-            if len(val_str) > max_len:
-                max_len = len(val_str)
-        ws.column_dimensions[col_letter].width = max(max_len + 3, 10)
-
-    buf = BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
-
-
-@router.get("/lo/export.xlsx")
-def export_stock_xlsx(
-    svc: Service, db: Db, authz: Authz,
-    user: Annotated[User, Depends(require_permission(MODULE, "export"))],
-    kho_id: int | None = Query(default=None),
-    con_hang: bool = Query(default=True),
-) -> Response:
-    from ..models.kho_hang import KhoHang
-
-    # Số tồn và tiền gác như màn Tồn kho: không được xem tồn thì 403, không có ô Xem giá thành của kho
-    # nào thì cột Đơn giá và Thành tiền của kho đó để trống.
-    _chan_neu_khong_xem_ton(db, authz, user, kho_id)
-    gia_kho = gia_lo_theo_man(authz, user, "ton")
-    lots = svc.lots.list_lots(hang=None, kho_id=kho_id, con_hang=con_hang, goc=None, kho_rong=0, kho_dai=0)
-    hang_map = svc.hang.map_theo_cap([(lo.hang_loai, lo.hang_id) for lo in lots])
-    khos = {k.id: k for k in db.query(KhoHang).filter(KhoHang.id.in_({lo.kho_id for lo in lots})).all()} if lots else {}
-    rows = [(lo, hang_map.get((lo.hang_loai, lo.hang_id)), khos[lo.kho_id], gia_kho(lo.kho_id)) for lo in lots]
-    rows.sort(key=lambda r: (r[2].ten or "", getattr(r[1], "ten", None) or "", r[0].ngay_nhap or date.min))
-
-    filename = "bao-cao-ton-kho.xlsx"
-    if kho_id is not None:
-        kho = khos.get(kho_id) or db.get(KhoHang, kho_id)
-        if kho:
-            filename = f"bao-cao-ton-kho-{kho.ma}.xlsx"
-
-    return _xlsx_response(_build_stock_xlsx(rows), filename)
 
 
 def _chan_neu_khong_xem_ton(db, authz, user: User, kho_id: int | None) -> None:
@@ -1495,6 +1352,7 @@ def sua_ghi_chu_lan_sua(
             or log.target not in _target_lich_su_sua(svc, kho_id, hang, loc)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không thấy lần sửa này ở dòng tồn đang mở.")
     repo.dat_ghi_chu(log_id, payload.ghi_chu.strip(), getattr(user, "name", "") or "")
+    ghi_thao_tac(db, user, "kho_ghi_chu_lan_sua", f"kho:{kho_id}", f"Ghi chú một lần sửa tồn: {payload.ghi_chu.strip()}")
     db.commit()
     can_view_cost = gia_lo_theo_man(authz, user, "ton")(kho_id)
     return _dong_lich_su_sua(db, [log], can_view_cost)[0]

@@ -64,6 +64,25 @@ def test_cho_coc_du_coc_va_chuyen_san_xuat(client):
         db.close()
 
 
+def test_bam_chuyen_san_xuat_doi_o_sua_huy_don_da_chot(client):
+    """Ô Thao tác của Đơn hàng bán không đủ để bấm chuyển đơn đã chốt xuống sản xuất."""
+    ha = admin(client)
+    thao_tac = dict(can_read=True, can_create=True, can_update=True, scope=SCOPE_ALL)
+    tao_nguoi("sale_thao_tac", {"don_hang_ban": thao_tac})
+    tao_nguoi("sale_co_o", {"don_hang_ban": {**thao_tac, "can_approve_exception": True}})
+    r = client.post("/api/orders", json={"source_type": "bao_gia", "quotation_id": _bao_gia_da_chot(),
+                                         "deposit_pct": 0}, headers=ha)
+    d = r.json()
+    client.put(f"/api/orders/{d['id']}", json={"customer_po_no": "PO1",
+                                               "delivery_committed_date": date.today().isoformat()}, headers=ha)
+    ch = client.post(f"/api/orders/{d['id']}/confirm", headers=ha)
+    assert ch.status_code == 200 and ch.json()["san_xuat_released_at"], ch.text  # đường tự chuyển
+    duong = f"/api/orders/{d['id']}/release-production"
+    assert client.post(duong, headers=dang_nhap(client, "sale_thao_tac")).status_code == 403
+    rel = client.post(duong, headers=dang_nhap(client, "sale_co_o"))
+    assert rel.status_code == 200, rel.text
+
+
 def test_chot_truoc_thu_coc_sau_thi_du_coc_tu_xuong_san_xuat(client):
     ha = admin(client)
     tao_nguoi("ke_toan_coc3", {"don_hang_ban": dict(can_read=True, scope=SCOPE_ALL),

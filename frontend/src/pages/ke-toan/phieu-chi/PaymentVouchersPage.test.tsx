@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { viecDuocGiaoApi, type DuongViec, type ViecDuocGiao } from "../../../api/viecDuocGiao";
 import { khoangSo } from "../shared/kyKeToan";
 import { phieu } from "./components/phieuMau";
 
@@ -350,5 +351,63 @@ describe("PaymentVouchersPage — nối dây", () => {
     expect(bang).toHaveTextContent("AA/26E 0004571");
     expect(bang).toHaveTextContent("Dịch vụ");
     expect(bang).toHaveTextContent("Xăng dầu tháng 11");
+  });
+});
+
+/** Mở từ việc được giao "Lập phiếu chi": form của đúng các khoản còn phải chi trên đơn mua đó. */
+function viecChi(status: "assigned" | "done") {
+  const create = status === "assigned";
+  vi.spyOn(viecDuocGiaoApi, "xem").mockResolvedValue({
+    item: {
+      id: 7, step: "lap_phieu_chi", title: "Lập phiếu chi", status, assignee: { id: 2, name: "Phúc" },
+      assignedBy: null, source: { type: "don_mua_hang", id: 9, number: "PMH26-0009" }, summary: { party: null },
+    },
+    actions: { create, giveBack: create },
+  } as unknown as ViecDuocGiao);
+  vi.spyOn(viecDuocGiaoApi, "duong").mockResolvedValue(
+    { source: { approvals: [], made: null }, next: [] } as unknown as DuongViec);
+}
+
+const donCho = (id: number, coc: number, noDot: number) => ({
+  don: {
+    id, code: `PMH26-000${id}`, supplier_id: 1, supplier_name: "Giấy Tân Mai", deposit_expected: coc, coc_da_chi: 0,
+    tran_dat_coc: coc, total_estimate: 2_000_000, gia_tri_da_giao: noDot, net_paid: 0, lines: [], content: null, coc_da_lap: [],
+    deliveries: noDot
+      ? [{ id: 20 + id, seq_no: 1, con_no: noDot, amount: noDot, paid_amount: 0, coc_bu: 0,
+          delivery_date: "2026-10-01", due_date: "2026-10-31", lines: [], phieu_chi: [] }]
+      : [],
+  },
+  coc_can_chi: coc, so_dot_no: noDot ? 1 : 0, no_dot: noDot, tong_can_chi: coc + noDot, han_gan_nhat: null,
+  qua_han: false,
+});
+
+describe("PaymentVouchersPage — mở từ việc được giao", () => {
+  it("đơn còn cọc và đợt nợ: một phiếu gộp đúng 2 khoản của đơn đó, có dải việc và nút trả lại", async () => {
+    viecChi("assigned");
+    muaHangChoChi.mockResolvedValue([donCho(8, 111_000, 0), donCho(9, 400_000, 864_000)]);
+    render(<PaymentVouchersPage navigate={() => {}} viecId={7} />);
+    expect(await screen.findByText("Lập phiếu chi 2 khoản")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Trả lại việc" })).toBeInTheDocument();
+    expect(screen.getByText("Phúc")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("400.000")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("864.000")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("111.000")).toBeNull();
+  });
+
+  it("đơn chỉ còn một khoản: mở form phiếu chi của đơn, điền sẵn số còn phải chi", async () => {
+    viecChi("assigned");
+    muaHangChoChi.mockResolvedValue([donCho(9, 400_000, 0)]);
+    render(<PaymentVouchersPage navigate={() => {}} viecId={7} />);
+    expect(await screen.findByRole("button", { name: "Trả lại việc" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("PMH26-0009");
+    expect(screen.getByDisplayValue("400.000")).toBeInTheDocument();
+  });
+
+  it("việc đã xong nơi khác: nói rõ, không mở form", async () => {
+    viecChi("done");
+    muaHangChoChi.mockResolvedValue([donCho(9, 400_000, 0)]);
+    render(<PaymentVouchersPage navigate={() => {}} viecId={7} />);
+    expect(await screen.findByText("Việc này đã xong. Không cần lập nữa.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

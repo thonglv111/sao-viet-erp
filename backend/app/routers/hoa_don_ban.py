@@ -66,9 +66,10 @@ def _dong(d) -> dict:
 def luot_chua_ghi(
     svc: Svc, _: Annotated[User, Depends(require_permission(MODULE, "read"))],
     customer_id: int = Query(gt=0),
+    phieu_giao_hang_id: int | None = Query(None, gt=0),
 ):
     try:
-        return svc.luot_chua_ghi(customer_id)
+        return svc.luot_chua_ghi(customer_id, phieu_giao_hang_id)
     except HoaDonBanError as exc:
         raise _map_error(exc) from None
 

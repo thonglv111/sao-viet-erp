@@ -5,6 +5,7 @@
 //
 // Lớp CSS ở `lenh-sx-chung.css` (tiền tố `lsc-tuyen`, `lsa-`). Tệp nào dùng thì tự import CSS đó.
 import type { LenhSxChang, LenhSxRoutingNode } from "../api/client";
+import { useTat } from "../auth/permissions";
 
 /** MỘT bước của lệnh — khớp `BuocDonOut` (Theo dõi) và dựng được từ `RoutingNodeOut` (Hồ sơ). */
 export interface BuocDoc {
@@ -66,6 +67,7 @@ export function TuyenBuoc({
   /** Lệnh trọn gói đã qua khâu sản xuất ⇒ chấm xám đặc thay vòng "đang ở". */
   xong?: boolean;
 }) {
+  const boKcs = useTat()("kcs");
   if (tronGoi) {
     return (
       <span className="lsc-tuyen lsc-tuyen--mot" role="img" aria-label={`Gia công trọn gói ${nhaGiaCong ?? ""}${xong ? " đã xong" : ""}`}>
@@ -88,7 +90,7 @@ export function TuyenBuoc({
             `is-${c.trang_thai}`,
             c.ngoai ? "is-ngoai" : "",
             c.hien_tai && c.trang_thai !== "xong" ? "is-o" : "",
-            c.kcs_loi ? "is-loi" : "",
+            c.kcs_loi && !boKcs ? "is-loi" : "",
           ].filter(Boolean).join(" ")}
           title={c.ten}
         >
@@ -181,12 +183,13 @@ export function LichSu({ dong, rong }: { dong: DongLichSu[]; rong?: string }) {
 
 /** Chấm trạng thái MỘT bước ở cột đầu bảng Các bước — cùng màu với tuyến bước `lsc-tuyen`. */
 export function ChamBuoc({ b }: { b: BuocDoc }) {
+  const boKcs = useTat()("kcs");
   const lop = [
     "lsa-cham",
     `is-${b.trang_thai}`,
     b.ngoai ? "is-ngoai" : "",
     b.hien_tai ? "is-o" : "",
-    b.kcs_khong_dat > 0 ? "is-loi" : "",
+    b.kcs_khong_dat > 0 && !boKcs ? "is-loi" : "",
   ].filter(Boolean).join(" ");
   return <i className={lop} aria-hidden="true" />;
 }

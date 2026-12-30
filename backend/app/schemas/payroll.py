@@ -449,6 +449,8 @@ class AdvancesOut(BaseModel):
     ids_tab: list[int] | None = None
     #: Id mọi phiếu khớp lọc của tab (mọi trang) — "n phiếu đã chọn đang bị bộ lọc che", xuất Excel.
     ids_loc: list[int] | None = None
+    #: Id phiếu đang chờ CHÍNH người xem quyết — nút Duyệt / Từ chối chỉ hiện cho những phiếu này.
+    ids_cho_toi: list[int] | None = None
 
 
 class MyAdvancesOut(BaseModel):
@@ -1031,6 +1033,7 @@ class KttPhatSinhOut(BaseModel):
 class KttSxKhoOut(BaseModel):
     dai: float
     rong: float
+    cao: float | None = None   # chỉ con (hộp) mới có chiều cao
 
 
 class KttQuyCachOut(BaseModel):

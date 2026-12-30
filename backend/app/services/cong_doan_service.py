@@ -8,9 +8,11 @@ import keyword
 import re
 
 from ..models.cong_doan import (
+    cong_doan_he_thong,
     CD_HE_THONG, CHE_DO_TINH, DON_VI_BAC, KIEU_BU_HAO, NHOM, O_KHOA_HE_THONG, PRICING_BASIS,
     TOOLING_TYPE, CongDoan, la_cong_doan_he_thong,
 )
+from ..phan_he import chu_con
 from ..models.don_vi_do import TRAM_DONG_GIAY, tram_chay_xuoi
 from ..repositories.cong_doan_repo import CongDoanRepository
 from .bien_cong_thuc import BIEN, LOAI_CONG_DOAN, LOAI_KHOAN, LOAI_QUY_DOI, TEN_HAM_CAM
@@ -298,7 +300,7 @@ class CongDoanService(CatalogService):
         bảng `CD_HE_THONG`, không ngừng dùng — kể cả qua Excel (nhập Excel cũng đi `update`)."""
         if obj is None or not la_cong_doan_he_thong(obj.ma):
             return
-        chuan = {"ma": obj.ma, **CD_HE_THONG[obj.ma]}
+        chuan = {"ma": obj.ma, **cong_doan_he_thong(obj.ma)}
         for o in O_KHOA_HE_THONG:
             if o in data and ((data.get(o) or "").strip() or None) != chuan[o]:
                 raise CongDoanValidationError(
@@ -413,12 +415,12 @@ class CongDoanService(CatalogService):
             if la := [m for m in dict.fromkeys((dv_vao, dv_ra)) if m not in TRAM_DONG_GIAY]:
                 raise CongDoanValidationError(
                     f"Đơn vị {' · '.join(la)} không nằm trên dòng giấy. Ô đơn vị của công đoạn "
-                    f"chỉ nhận 5 chặng: tờ nguyên · tờ in · con · tay sách · thành phẩm — hoặc "
+                    f"chỉ nhận 5 chặng: tờ nguyên · tờ in · {chu_con()} · tay sách · thành phẩm — hoặc "
                     f"để TRỐNG cả hai nếu bước không chạm giấy. [E-CD-DONVI]")
             if not tram_chay_xuoi(dv_vao, dv_ra):
                 raise CongDoanValidationError(
                     f"Không quy đổi được {dv_vao} → {dv_ra}. Dòng giấy chỉ chảy một chiều: "
-                    f"tờ nguyên → tờ in → con/tay → thành phẩm. [E-CD-DONVI]"
+                    f"tờ nguyên → tờ in → {chu_con()}/tay → thành phẩm. [E-CD-DONVI]"
                 )
         # W-CD-PRINT-SPOIL: bước in không nên có spoilage (bù hao lấy từ máy) — ép 0.
         if data.get("nhom") == "print" and data.get("spoilage_pct"):

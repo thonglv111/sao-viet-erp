@@ -16,6 +16,7 @@ from app.models.lsx import Lsx
 from app.models.order import STATUS_ORDERED, Order, OrderLine
 from app.repositories.lsx_repo import LsxRepository
 from app.services.lenh_sx import danh_sach
+from app.services.lsx_giao import LsxGiaoService
 from app.services.san_xuat import kcs
 from tests.lenh_sx_fixtures import _h, _lenh_tho, _tok
 from tests.test_san_xuat_kcs import _batch
@@ -103,25 +104,29 @@ def _don_cho(db, so: str, *, customer_id=None, tao=None, chuyen=None) -> Order:
     return don
 
 
-def test_hang_cho_loc_ngay_tao_va_chuyen(db):
+def test_chua_co_lenh_loc_ngay_tao_va_han_giao(db):
     repo = LsxRepository(db)
     _don_cho(db, "DH-CHO-A", tao=TRONG, chuyen=datetime(2026, 11, 2, 3))
     _don_cho(db, "DH-CHO-B", tao=NGOAI, chuyen=datetime(2026, 10, 2, 3))
-    rows, total = repo.orders_ban_giao(moc="tao", **THANG_10)
-    assert {o.order_no for o in rows} >= {"DH-CHO-A"} and "DH-CHO-B" not in {o.order_no for o in rows}
-    rows, _ = repo.orders_ban_giao(moc="chuyen", **THANG_10)
-    so = {o.order_no for o in rows}
-    assert "DH-CHO-B" in so and "DH-CHO-A" not in so
+    db.query(Order).filter_by(order_no="DH-CHO-A").one().delivery_committed_date = date(2026, 11, 2)
+    db.query(Order).filter_by(order_no="DH-CHO-B").one().delivery_committed_date = date(2026, 10, 2)
+    db.commit()
+
+    def _so(moc: str) -> set[str]:
+        don = [o for o, _ in repo.dong_chua_co_lenh(owner_ids=None, moc=moc, **THANG_10)]
+        return {o.order_no for o in repo.don_kem_dong(don)}
+
+    assert "DH-CHO-A" in _so("tao") and "DH-CHO-B" not in _so("tao")
+    assert "DH-CHO-B" in _so("han_giao") and "DH-CHO-A" not in _so("han_giao")
 
 
-def test_hang_cho_loc_khach_va_o_khach(db, lsx_svc):
+def test_chua_co_lenh_loc_khach_va_o_khach(db, lsx_svc):
     kh = _khach(db, "Khách Hàng Chờ")
     _don_cho(db, "DH-CHO-K1", customer_id=kh.id)
     _don_cho(db, "DH-CHO-K2")
-    items, total = lsx_svc.hang_cho(customer_id=kh.id)
-    assert [i["order_no"] for i in items] == ["DH-CHO-K1"] and total == 1
-    assert items[0]["created_at"] is not None
-    assert (kh.id, "Khách Hàng Chờ", 1) in lsx_svc.khach_hang_cho()
+    kq = LsxGiaoService(lsx_svc).chua_co_lenh(page=1, size=50, owner_ids=None, customer_id=kh.id)
+    assert [i["order_no"] for i in kq["dong"]] == ["DH-CHO-K1"] and kq["tong"] == 1
+    assert (kh.id, "Khách Hàng Chờ", 1) in lsx_svc.repo.khach_chua_co_lenh(owner_ids=None)
 
 
 # --- Hồ sơ lệnh sản xuất ------------------------------------------------------------------------
@@ -217,10 +222,12 @@ def test_http_nhan_tham_so_ky_va_duong_tinh(client, seed_credentials):
     h = _h(_tok(client, seed_credentials))
     for url in (
         "/api/lsx?moc=han_giao&tu_ngay=2026-10-01&den_ngay=2026-10-31&order_id=1",
-        "/api/lsx/hang-cho?moc=chuyen&tu_ngay=2026-10-01&customer_id=1",
+        "/api/lsx/danh-sach?tab=cho&moc=han_giao&tu_ngay=2026-10-01&customer_id=1",
+        "/api/lsx/chua-co-lenh?moc=tao&tu_ngay=2026-10-01&customer_id=1",
         "/api/lsx/khach-loc",
         "/api/lsx/don-loc",
-        "/api/lsx/hang-cho/khach-loc",
+        "/api/lsx/danh-sach/khach-loc?tab=cho",
+        "/api/lsx/chua-co-lenh/khach-loc",
         "/api/lenh-san-xuat?moc=han_sx&tu_ngay=2026-10-01&order_id=1&gia_cong=tron_goi",
         "/api/lenh-san-xuat/khach-loc",
         "/api/lenh-san-xuat/don-loc",

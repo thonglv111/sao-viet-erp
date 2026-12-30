@@ -63,10 +63,19 @@ export interface CachGiaoRow {
   created_at: string;
 }
 
+/** Cách giao gửi khi lưu phiếu nháp: `loai` trống là chưa chọn. */
+export type CachGiaoDoDang = Omit<CachGiaoInput, "loai"> & { loai: LoaiCachGiao | null };
+
 export interface CuocChoChi {
   phuong_thuc_giao_hp_id: number;
-  order_id: number;
+  /** Trống khi cước ghi cho cả phiếu giao hàng; `don` là các đơn của phiếu. */
+  order_id: number | null;
   order_no: string | null;
+  don: string[];
+  /** Id của từng đơn trong `don`, cùng thứ tự. */
+  don_ids: number[];
+  phieu_giao_hang_id: number | null;
+  phieu_ma: string | null;
   customer_name: string | null;
   ma_lan_xuat: string | null;
   don_vi_vc_id: number;
@@ -120,13 +129,6 @@ export const giaoHangHpApi = {
   },
   xe(token: string): Promise<{ items: XeGiaoHang[] }> {
     return authed<{ items: XeGiaoHang[] }>("/api/xe-giao-hang?size=200&active=true", token);
-  },
-  /** Xuất hàng đơn sản xuất kèm cách giao (thay `api.giaoHang.xuatHang` ở bản cài Hà Phương). */
-  xuatHang(token: string, body: {
-    order_id: number; ngay_can_giao: string; lines: { order_line_id: number; qty: number }[];
-    ghi_chu?: string | null; dia_chi_id?: number | null; lien_he_id?: number | null; phuong_thuc: CachGiaoInput;
-  }): Promise<{ request_code: string; phieu_kho: string | null; phuong_thuc_id: number }> {
-    return authed("/api/giao-hang-hp/xuat-hang", token, { method: "POST", body: JSON.stringify(body) });
   },
   cuaDon(token: string, orderId: number): Promise<{ items: CachGiaoRow[] }> {
     return authed<{ items: CachGiaoRow[] }>(`/api/giao-hang-hp/don/${orderId}`, token);

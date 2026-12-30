@@ -19,6 +19,11 @@ export function applyPermissionDependency(
   if (action === "can_edit_salary" && value) {
     next.can_view_salary = true;
   }
+  // Tính giá: thấy từng dòng giá vốn thì cộng ra được tổng, nên hai ô đi cùng nhau.
+  if (row.module_key === "tinh_gia_thanh") {
+    if (action === "can_view_cost" && value) next.can_view_cost_total = true;
+    if (action === "can_view_cost_total" && !value) next.can_view_cost = false;
+  }
   if (value && READ_IMPLYING_ACTIONS.includes(action)) next.can_read = true;
   return next;
 }

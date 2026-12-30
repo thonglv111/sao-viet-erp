@@ -145,11 +145,11 @@ function CungKhoKhac({ ds }: { ds: CungKhoKhacDonVi[] | undefined }) {
   );
 }
 
-function GhiChu({ ds }: { ds: string[] }) {
+export function GhiChu({ ds }: { ds: string[] }) {
   if (!ds.length) return null;
   return (
     <span className="lvt-ghichu">
-      {ds.map((g) => (
+      {[...new Set(ds)].map((g) => (
         <span key={g} className="lvt-warn">
           <AlertTriangle size={12} aria-hidden="true" />
           {g}
@@ -509,7 +509,7 @@ export function LuoiVatTu({
 }
 
 // ============================================================================
-function NhomDong({
+export function NhomDong({
   n, xem, mo, onDoi, chon, onChon, canMua, coGiu, ban, onGiu, onNha, moPhieu, onMoLenh, onMoHang,
 }: {
   n: LuoiOut["items"][number];
@@ -555,7 +555,8 @@ function NhomDong({
                     {ban === `giu:${l.ma}` ? "Đang giữ…" : "Giữ hàng"}
                   </button>
                 )}
-                {coGiu && conGiu && (
+                {/* Còn cờ giữ thì còn nút, kể cả đang giữ 0: cờ đó chặn ghép bài và câu báo chỉ tới nút này. */}
+                {coGiu && (l.bat || conGiu) && (
                   <button type="button" className="lvt-btn lvt-btn--xs" onClick={() => onNha(l)}
                     title="Nhả hàng đang giữ cho lệnh khác dùng">
                     Nhả hàng
@@ -700,7 +701,7 @@ function LichSu({ ds }: { ds: { luc: string | null; chu: string }[] }) {
 }
 
 // ============================================================================
-function NganLenh({
+export function NganLenh({
   chu, hoiNhaNgay, eventTick, coGiu, coHuy, moPhieu, onOpenLsx, onDong, onDoi,
 }: {
   chu: { lsx_id: number | null; bai_ghep_id: number | null };
@@ -935,7 +936,9 @@ function NganLenh({
             </div>
           </>
         )}
-        <p className="lvt-hop">Lệnh khác cần sớm hơn sẽ giữ phần vừa nhả, giữ lại sau có thể không còn.</p>
+        {dangGiu.length > 0 && (
+          <p className="lvt-hop">Lệnh khác cần sớm hơn sẽ giữ phần vừa nhả, giữ lại sau có thể không còn.</p>
+        )}
       </ConfirmDialog>
       <HopHuyPhieu p={huy} onHuy={() => setHuy(null)} onXong={() => { setHuy(null); onDoi(); }} />
     </NganPhai>

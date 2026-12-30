@@ -432,3 +432,15 @@ class EmployeeMetaOut(BaseModel):
 
     departments: list[DepartmentOption]
     roles: list[RoleOption] = []
+
+
+class TaiKhoanMoi(BaseModel):
+    """Bản tắt lương: số tài khoản, ngân hàng mới. Để trống là giữ nguyên."""
+
+    bank_account: str | None = None
+    bank_name: str | None = None
+
+
+class TaiKhoanCoChua(BaseModel):
+    co_so_tai_khoan: bool
+    co_ngan_hang: bool

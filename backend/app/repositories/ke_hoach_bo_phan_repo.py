@@ -7,7 +7,7 @@ from datetime import date
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models.bai_ghep import BaiGhep
+from ..models.bai_ghep import BaiGhep, BaiGhepThanhVien
 from ..models.bai_ghep_cong_doan import BaiGhepCongDoan
 from ..models.customer import Customer
 from ..models.lsx import TT_DA_PHAT_HANH, TT_DA_XUONG_XUONG, Lsx, LsxCongDoan
@@ -16,6 +16,7 @@ from ..models.order import Order
 from ..models.san_xuat import CV_HOAN_THANH, GOI_DA_THU_HOI, SanXuatCongViec, SanXuatGoiPhatHanh
 from ..models.san_xuat_san_luong import SanXuatBatch
 from ..models.san_xuat_thuc_thi import PC_HOAT_DONG, SanXuatPhanCong, SanXuatPhienChay
+from ..models.vat_lieu_kho import GiayNguyen
 from .loc_danh_sach import dk_khoang_ngay
 
 
@@ -76,7 +77,11 @@ class KeHoachBoPhanRepository:
         if tim:
             mau = f"%{tim.strip()}%"
             dk.append(or_(Lsx.ma.ilike(mau), Lsx.ten.ilike(mau), Customer.name.ilike(mau),
-                          BaiGhep.ma.ilike(mau), cv.ten_cong_doan.ilike(mau), MayThietBi.ten.ilike(mau),
+                          BaiGhep.ma.ilike(mau),
+                          cv.bai_ghep_id.in_(select(BaiGhepThanhVien.bai_ghep_id)
+                                             .join(Lsx, Lsx.id == BaiGhepThanhVien.lsx_id)
+                                             .where(Lsx.ma.ilike(mau))),
+                          cv.ten_cong_doan.ilike(mau), MayThietBi.ten.ilike(mau),
                           MayThietBi.ma.ilike(mau)))
         dk.extend(dk_khoang_ngay(cv.created_at, tu_ngay, den_ngay))
         if may_id is not None:
@@ -206,11 +211,28 @@ class KeHoachBoPhanRepository:
         ).all()
         return {l.id: (l, ten, l.han_giao_khach or han) for l, ten, han in rows}
 
-    def ma_bai(self, ids: Iterable[int]) -> dict[int, str]:
+    def bai(self, ids: Iterable[int]) -> dict[int, dict]:
+        """`{bai_id: {ma, lenh, giay, gsm, han}}`: mã các lệnh trong bài, giấy của bài, hạn giao gần nhất
+        của các lệnh (hạn của lệnh, không thì hạn đơn). Hai câu cho cả lô."""
         ids = {int(i) for i in ids if i}
         if not ids:
             return {}
-        return dict(self.db.execute(select(BaiGhep.id, BaiGhep.ma).where(BaiGhep.id.in_(ids))).all())
+        ra = {i: {"ma": ma, "lenh": [], "giay": ten, "gsm": float(gsm) if gsm else None, "han": None}
+              for i, ma, ten, gsm in self.db.execute(
+                  select(BaiGhep.id, BaiGhep.ma, GiayNguyen.ten, GiayNguyen.gsm)
+                  .outerjoin(GiayNguyen, GiayNguyen.id == BaiGhep.giay_id).where(BaiGhep.id.in_(ids)))}
+        for bai_id, ma, han_lenh, han_don in self.db.execute(
+            select(BaiGhepThanhVien.bai_ghep_id, Lsx.ma, Lsx.han_giao_khach, Order.delivery_committed_date)
+            .join(Lsx, Lsx.id == BaiGhepThanhVien.lsx_id)
+            .join(Order, Order.id == Lsx.order_id)
+            .where(BaiGhepThanhVien.bai_ghep_id.in_(ids)).order_by(Lsx.ma)
+        ):
+            b = ra[bai_id]
+            b["lenh"].append(ma)
+            han = han_lenh or han_don
+            if han and (b["han"] is None or han < b["han"]):
+                b["han"] = han
+        return ra
 
     def may_cua_to(self, to_ids: Iterable[int]) -> list[MayThietBi]:
         """Máy CÒN DÙNG thuộc một trong các tổ, sắp theo mã."""

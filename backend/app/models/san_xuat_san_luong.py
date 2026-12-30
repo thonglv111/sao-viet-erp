@@ -27,6 +27,7 @@ trắng). Mọi bảng mang `version` chống bấm trùng (trừ bảng LỊCH 
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint,
@@ -173,6 +174,9 @@ class SanXuatBatchNguoi(Base):
     # Số làm được của RIÊNG người này (18/11/2026, mg 0486, chỉ In Hà Phương bật `san_luong_tung_nguoi`):
     # tổng tốt của lần ghi = Σ cột này. Trống = lần ghi theo số tổng (Sao Việt Nhật, lần ghi cũ).
     so_luong: Mapped[float | None] = mapped_column(Numeric(18, 3), nullable=True)
+    # Số HỎNG của riêng người này (17/12/2026, mg 0529, màn Sản xuất tại xưởng của In Hà Phương): hỏng của
+    # lần ghi = Σ cột này. Trống = lần ghi không có số hỏng từng người.
+    hong: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 

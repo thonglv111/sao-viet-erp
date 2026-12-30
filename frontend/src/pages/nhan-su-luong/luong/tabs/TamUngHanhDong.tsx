@@ -9,7 +9,7 @@ import { advPrintData } from "../shared/helpers";
 /** Nhãn + màu chip trạng thái / loại phiếu của tab Tạm ứng. */
 export const STATUS: Record<string, [string, string]> = {
   pending: ["Chờ duyệt", "ns-badge--warn"],
-  approved: ["Đã duyệt — chờ phiếu chi", "ns-badge--info"],
+  approved: ["Chờ phiếu chi", "ns-badge--info"],
   // Kế toán đã lập phiếu chi (07/09/2026): CHỈ phiếu này mới trừ vào lương.
   paid: ["Đã chi", "ns-badge--ok"],
   rejected: ["Từ chối", "ns-badge--danger"],
@@ -25,6 +25,8 @@ export function TamUngHanhDong({
   pc,
   navigate,
   canApproveAdvance,
+  choToi,
+  onTuChoi,
   canLapPhieuChi,
   act,
   token,
@@ -35,6 +37,9 @@ export function TamUngHanhDong({
   pc: { id: number; code: string } | null;
   navigate?: NavigateFn;
   canApproveAdvance: boolean;
+  /** Phiếu này đang chờ chính người xem quyết. */
+  choToi: boolean;
+  onTuChoi: (a: SalaryAdvance) => void;
   canLapPhieuChi: boolean;
   act: (fn: () => Promise<unknown>) => void;
   token: string;
@@ -50,7 +55,7 @@ export function TamUngHanhDong({
         icon="printer"
         onClick={() => printAdvanceRequest(advPrintData(a))}
       />
-      {canApproveAdvance && a.status === "pending" && (
+      {choToi && a.status === "pending" && (
         <>
           <RowActionButton
             dense
@@ -65,9 +70,7 @@ export function TamUngHanhDong({
             danger
             label="Từ chối"
             icon="x"
-            onClick={() =>
-              act(() => api.luong.rejectAdvance(token, a.id))
-            }
+            onClick={() => onTuChoi(a)}
           />
         </>
       )}
@@ -117,7 +120,7 @@ export function TamUngHanhDong({
           disabled={pc != null}
           label={
             pc
-              ? `Đã lập phiếu chi ${pc.code} — huỷ phiếu chi trước`
+              ? `Đã lập phiếu chi ${pc.code} — hủy phiếu chi trước`
               : "Hủy phiếu đã duyệt"
           }
           icon="ban"

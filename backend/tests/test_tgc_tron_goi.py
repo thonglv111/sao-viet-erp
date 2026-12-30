@@ -93,11 +93,11 @@ def test_lenh_bai_ghep_khong_tron_goi(sess, orders, lsx_svc, admin, customer):
         dat(sess, user=admin, lsx_id=a, sl_can=1000, xuong_cap_giay=False)
 
 
-@pytest.mark.parametrize("cap, mong", [(False, False), (True, True)])
-def test_co_gi_de_giao_theo_ai_lo_giay(sess, admin, lenh, cap, mong):
-    """Trọn gói nhà gia công tự lo giấy, lệnh không vật tư xưởng cấp ⇒ không có gì phải giao: ngăn đơn
-    làm mờ nút Giao hàng (16/11/2026). Xưởng cấp giấy ⇒ còn giấy phải giao."""
-    from app.services.thue_gia_cong.phieu_giao import co_gi_de_giao
+@pytest.mark.parametrize("cap, mong", [(False, ("ngoai", "nhan")), (True, ("di", "di"))])
+def test_nut_ke_tiep_theo_ai_lo_giay(sess, admin, lenh, cap, mong):
+    """Trọn gói nhà gia công tự lo giấy: đặt xong là ở ngoài, chờ nhận về. Xưởng cấp giấy: còn phải
+    mang giấy đi."""
+    from app.services.thue_gia_cong.danh_sach_viec import mot
 
     v = _dat_tron_goi(sess, admin, lenh, xuong_cap_giay=cap)
     s = ncc(sess, "Bế Minh Phát")
@@ -107,4 +107,5 @@ def test_co_gi_de_giao_theo_ai_lo_giay(sess, admin, lenh, cap, mong):
     sess.flush()
     sess.add(TgcDonDong(don_id=don.id, viec_id=v.id, sl_dat=20_000, don_gia=0))
     sess.commit()
-    assert co_gi_de_giao(sess, don.id) is mong
+    r = mot(sess, v.id)
+    assert (r["tinh_trang"], r["nut"]) == mong

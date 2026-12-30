@@ -5,6 +5,7 @@
  *  · `BangSanXuatMon` — khối Sản xuất trong ngăn đơn (phương án B của
  *    `docs/mockups/don-hang-san-xuat-3-phuong-an.html`): mỗi mặt hàng một hàng, bấm hàng mở lệnh. */
 import type { DonTienDo, DonTienDoCum } from "../../../api/client";
+import { useTat } from "../../../auth/permissions";
 import { EmptyState } from "../../../components/EmptyState";
 import {
   chiTietO, hangVe, kieuLam, lenhDaiDien, nhanO, type MonCoBan,
@@ -13,8 +14,8 @@ import { coHangCum, coTuTonCum, NHAN_LY_DO_TRE } from "./TienDoDon";
 
 const so = (n: number) => n.toLocaleString("vi-VN");
 
-function TheO({ m }: { m: MonCoBan }) {
-  const { nhan, mau } = nhanO(m);
+function TheO({ m, boKcs }: { m: MonCoBan; boKcs: boolean }) {
+  const { nhan, mau } = nhanO(m, boKcs);
   return <span className={`sxm-the sxm-the--${mau}`}>{nhan}</span>;
 }
 
@@ -35,6 +36,7 @@ export function BangSanXuatMon({
   td: DonTienDo | null;
   onMoLenh?: (lsxId: number) => void;
 }) {
+  const boKcs = useTat()("kcs");
   if (!td) return <EmptyState trangThai="dang-tai" gon nhanTai="Đang tải tiến độ…" />;
   if (td.cum.length === 0) return <p className="dhb__td-note">Đơn chưa có sản phẩm.</p>;
   return (
@@ -62,7 +64,7 @@ export function BangSanXuatMon({
             const l = lenhDaiDien(m);
             const mo = l && onMoLenh ? () => onMoLenh(l.id) : undefined;
             const pct = m.dat > 0 ? Math.min(100, (m.co_hang / m.dat) * 100) : 0;
-            const ct = chiTietO(m);
+            const ct = chiTietO(m, boKcs);
             const tre = m.o === "du_hang" ? [] : c.lenh.flatMap((l) => l.xong ? [] : l.canh_bao)
               .filter((w, i, a) => a.indexOf(w) === i);
             return (
@@ -95,7 +97,7 @@ export function BangSanXuatMon({
                 <td>{kieuLam(m)}</td>
                 <td>
                   <span className="sxm-o-cot">
-                    <TheO m={m} />
+                    <TheO m={m} boKcs={boKcs} />
                     {ct && <span className="sxm-mo-nhat">{ct}</span>}
                   </span>
                 </td>

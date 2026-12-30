@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { SxWorkItemChiTiet } from "../api/client";
 import { ThsxDrawer } from "./ThsxDrawer";
 import type { ThsxExec } from "./ThsxExecPanels";
@@ -32,6 +32,9 @@ function chiTiet(runOrder: boolean, daNhan = false, muc?: "all" | "own"): SxWork
 }
 
 const cotPhai = () => screen.getByRole("complementary", { name: "Thông tin việc" });
+// Khung "làm các việc này rồi mới bắt đầu được" đầu tab Làm việc.
+const khungVuong = () => screen.getByRole("region", { name: /Việc cần làm trước khi/ });
+const khoi = (ten: string) => screen.getByRole("region", { name: ten });
 
 function mo(runOrder: boolean, daNhan = false, muc?: "all" | "own") {
   const onNhanKhuon = vi.fn();
@@ -44,15 +47,24 @@ function mo(runOrder: boolean, daNhan = false, muc?: "all" | "own") {
   return { onNhanKhuon };
 }
 
+/** Một lần ghi đủ trường cho bảng. */
+function me(id: number, gio: string) {
+  return {
+    id, bat_dau: `2026-10-09T${gio}:00`, ket_thuc: `2026-10-09T${gio}:00`, tong: 100, tot: 80, hong: 0, don_vi: "to",
+    ghi_chu: null, mo_ta_loi: null, version: 1, may_ten: null, ca_ten: null, so_nguoi: 0, su_co: [], nguoi_tham_gia: [],
+    lot_vao: [], da_ban_giao: false, phat_sinh: [], danh_muc_doi: [], viec_khoan_id: null, viec_khoan_don_gia: null,
+    viec_khoan_don_vi: null,
+  };
+}
+
 describe("ThsxDrawer · khuôn chưa nhận", () => {
   it("có quyền Thực hiện lệnh: nút Đã nhận khuôn hiện, cảnh báo gọi đúng tên nút và mục", () => {
     const { onNhanKhuon } = mo(true);
     screen.getByRole("button", { name: "Đã nhận khuôn" }).click();
     expect(onNhanKhuon).toHaveBeenCalledTimes(1);
-    // Câu vướng nằm ở cột phải (ngăn B), gọi đúng tên nút và đúng dòng có nút.
-    expect(cotPhai().textContent).toContain(
-      "Chưa nhận khuôn KB-0004 — bấm “Đã nhận khuôn” ở dòng Khuôn bên dưới rồi mới Bắt đầu.",
-    );
+    // Nút nằm ngay trên dòng lý do, thẻ Người và máy không lặp nút.
+    expect(khungVuong().textContent).toContain("Chưa nhận khuôn KB-0004");
+    expect(within(khungVuong()).getByRole("button", { name: "Đã nhận khuôn" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("khối trên");
     expect(document.body.textContent).not.toContain("Cần quyền Thực hiện lệnh");
   });
@@ -60,27 +72,22 @@ describe("ThsxDrawer · khuôn chưa nhận", () => {
   it("thiếu quyền: không có nút, cả khối lẫn cảnh báo nói lý do thay vì bảo đi tìm nút", () => {
     mo(false);
     expect(screen.queryByRole("button", { name: "Đã nhận khuôn" })).toBeNull();
-    expect(screen.getByText("Cần quyền Thực hiện lệnh ở tổ này mới xác nhận nhận khuôn được.")).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      "Chưa nhận khuôn KB-0004 — cần quyền Thực hiện lệnh ở tổ này mới xác nhận được.",
-    );
+    expect(khungVuong().textContent).toContain("Chưa nhận khuôn KB-0004");
+    expect(screen.getByText("Cần quyền Thực hiện lệnh ở tổ này mới xác nhận được")).toBeTruthy();
   });
 
   it("quyền Của tôi mà việc chưa giao: nói là chưa giao cho bạn, không bảo đi xin quyền", () => {
     mo(false, false, "own");
     expect(screen.queryByRole("button", { name: "Đã nhận khuôn" })).toBeNull();
-    expect(screen.getByText(
-      "Việc này chưa giao cho bạn — quyền Thực hiện lệnh của bạn ở tổ này là “Của tôi”, chỉ áp cho việc được giao.",
-    )).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      "Chưa nhận khuôn KB-0004 — việc chưa giao cho bạn, mà quyền của bạn ở tổ này là “Của tôi”.",
-    );
+    expect(khungVuong().textContent).toContain("Chưa nhận khuôn KB-0004");
+    expect(screen.getByText("Việc chưa giao cho bạn, quyền của bạn ở tổ này là “Của tôi”")).toBeTruthy();
     expect(document.body.textContent).not.toContain("Cần quyền");
     expect(document.body.textContent).not.toContain("cần quyền");
   });
 
   it("khuôn còn trong kho: cảnh báo gọi đúng tên nút Yêu cầu xuất khuôn", () => {
     const ct = chiTiet(true);
+    ct.quyen.warehouse = true;
     (ct.cong_viec.khuons as { trong_kho?: boolean }[])[0].trong_kho = true;
     render(
       <ThsxDrawer chiTiet={ct} loading={false} candidates={[]} hoTroUngVien={[]}
@@ -88,10 +95,8 @@ describe("ThsxDrawer · khuôn chưa nhận", () => {
         onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onYeuCauXuatKhuon={vi.fn()} onTraKhuon={vi.fn()}
         onTamDung={vi.fn()} onKetThuc={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(screen.getByRole("button", { name: "Yêu cầu xuất khuôn" })).toBeTruthy();
-    expect(cotPhai().textContent).toContain(
-      "Chưa nhận khuôn KB-0004 — bấm “Yêu cầu xuất khuôn” ở dòng Khuôn bên dưới rồi mới Bắt đầu.",
-    );
+    expect(within(khungVuong()).getByRole("button", { name: "Yêu cầu xuất khuôn" })).toBeTruthy();
+    expect(khungVuong().textContent).toContain("Khuôn KB-0004 còn trong kho");
   });
 
   it("đã nhận: không còn cảnh báo, không còn dòng thiếu quyền", () => {
@@ -126,10 +131,11 @@ describe("ThsxDrawer · thợ được giao", () => {
 
   it("chưa giao ai: chỉ báo cần giao thợ, không báo lệch kíp (dễ đọc nhầm là lệch giờ)", () => {
     const txt = moKip(0);
-    // Ngăn B: ô vướng nói lý do (kèm nút Giao người), dòng Thợ ghi "chưa giao ai" — một ý nói một lần.
-    expect(within(cotPhai()).getByText("chưa giao ai")).toBeTruthy();
-    expect(txt).toContain("Cần giao ít nhất 1 thợ mới bắt đầu được.");
-    expect(within(cotPhai()).getAllByRole("button", { name: /Giao người/ }).length).toBeGreaterThan(0);
+    // Khung vướng nói lý do (kèm nút Giao người), dòng Thợ ghi "Chưa giao ai".
+    expect(within(cotPhai()).getByText("Chưa giao ai")).toBeTruthy();
+    expect(khungVuong().textContent).toContain("Chưa giao cho thợ nào");
+    fireEvent.click(within(khungVuong()).getByRole("button", { name: "Giao người" }));
+    expect(screen.getByRole("dialog", { name: "Chọn người để giao" })).toBeTruthy();
     expect(txt).not.toContain("kíp chuẩn");
     expect(txt).not.toContain("Kíp lệch");
     expect(txt).not.toContain("khoán");
@@ -150,6 +156,7 @@ describe("ThsxDrawer · thợ được giao", () => {
     );
     expect(screen.queryByText("Chưa bắt đầu được vì")).toBeNull();
     expect(document.body.textContent).not.toContain("Cần giao ít nhất 1 thợ");
+    expect(document.body.textContent).not.toContain("Chưa giao cho thợ nào");
   });
 
   it("giao 1 thợ: không còn câu kíp chuẩn nào, thẻ thợ không gắn chữ khoán", () => {
@@ -157,14 +164,14 @@ describe("ThsxDrawer · thợ được giao", () => {
     expect(txt).not.toContain("kíp chuẩn");
     expect(txt).not.toContain("chọn lý do");
     expect(txt).not.toContain("khoán");
-    expect(txt).not.toContain("Cần giao ít nhất 1 thợ");
-    expect(cotPhai().querySelectorAll(".thsx-b-tho__the").length).toBe(1);
+    expect(txt).not.toContain("Chưa giao cho thợ nào");
+    expect(cotPhai().querySelectorAll(".nv-tho__dong").length).toBe(1);
   });
 
   it("người đang giao toàn công nhật: không gắn thẻ, KHÔNG chặn Bắt đầu", () => {
     const txt = moKip(2, "released", false);
     expect(txt).not.toContain("công nhật");
-    expect(txt).not.toContain("Cần giao ít nhất 1 thợ");
+    expect(txt).not.toContain("Chưa giao cho thợ nào");
     expect(txt).not.toContain("khoán");
   });
 
@@ -254,23 +261,23 @@ describe("ThsxDrawer · tab Nhận (§11.5)", () => {
     return { xacNhanBanGiao };
   }
 
-  it("mở từ bàn giao chờ nhận: vào thẳng tab Nhận, có chấm, nút Xác nhận ngay đầu danh sách", () => {
+  it("mở từ bàn giao chờ nhận: bảng lần nhận mở sẵn, có chấm, nút Nhận ở ô Nhận từ", () => {
     const { xacNhanBanGiao } = moNhan({ tabDau: "gn", cho: { nhan: 1, kcs: 0 } });
-    expect(screen.getByRole("tab", { name: /Giao và nhận/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /Làm việc/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTitle("Có bàn giao chờ tổ nhận")).toBeTruthy();
     const dong = document.querySelectorAll(".thsx-x-bg");
     expect(dong).toHaveLength(2);
     // Lần chờ nhận đứng trước lần đã xác nhận.
     expect(dong[0].textContent).toContain("chờ xác nhận");
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Nhận 30 to/ }));
     expect(xacNhanBanGiao).toHaveBeenCalledWith(6, 1);
   });
 
-  it("không có việc chờ: mở ở Quy cách, không chấm; bấm tab Giao và nhận vẫn thấy lịch sử bàn giao đến", () => {
+  it("không có việc chờ: bảng lần nhận gấp, không chấm; bấm số đã nhận thì mở", () => {
     moNhan();
     expect(screen.queryByTitle("Có bàn giao chờ tổ nhận")).toBeNull();
     expect(document.querySelectorAll(".thsx-x-bg")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("tab", { name: /Giao và nhận/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Đã nhận 50 to/ }));
     expect(document.querySelectorAll(".thsx-x-bg")).toHaveLength(2);
   });
 
@@ -278,9 +285,9 @@ describe("ThsxDrawer · tab Nhận (§11.5)", () => {
     moNhan({ tabDau: "gn" });
     const [cho, daNhan] = Array.from(document.querySelectorAll<HTMLElement>(".thsx-x-bg"));
     expect(cho.textContent).toContain("Lê Cán Màng");
-    // Nút Xác nhận đứng ngay ô Bên nhận; bảng Nhận vào không có cột thao tác (16/11/2026).
+    // Bảng lần nhận không có cột thao tác (16/11/2026); nút Nhận đứng ở ô Nhận từ, không lặp trong bảng.
     expect(cho.querySelectorAll("td")).toHaveLength(5);
-    expect(cho.querySelectorAll("td")[3].textContent).toBe("Xác nhận");
+    expect(cho.querySelectorAll("td")[3].textContent).toBe("Chưa xác nhận");
 
     // Một dòng bảng: công đoạn + tổ đầu kia, bên giao ai lúc nào, bên nhận ai lúc nào — tách ô, không nối bằng dấu chấm giữa.
     expect(daNhan.textContent).toMatch(/Cán màng mờTổ cán phủLê Cán Màng.*08:30/);
@@ -294,7 +301,7 @@ describe("ThsxDrawer · tab Nhận (§11.5)", () => {
 
   it("thiếu quyền Xác nhận sản lượng: không có nút, nói rõ cần quyền gì", () => {
     moNhan({ tabDau: "gn", confirm: false });
-    expect(screen.queryByRole("button", { name: "Xác nhận" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Nhận |^Xác nhận/ })).toBeNull();
     expect(document.querySelector(".thsx-x-bg")!.textContent).toContain("Chưa xác nhận");
     expect(screen.getByText("Xác nhận nhận hàng cần quyền Xác nhận sản lượng của tổ.")).toBeTruthy();
   });
@@ -324,15 +331,15 @@ describe("ThsxDrawer · công đoạn trước", () => {
     );
   }
 
-  it("chưa nhận: nút Bắt đầu khoá, cột phải gọi tên công đoạn trước và chỉ tab Giao và nhận", () => {
+  it("chưa nhận: nút Bắt đầu khoá, khung vướng gọi tên công đoạn trước", () => {
     moTruoc(["In offset"], 1000);
     expect((screen.getByRole("button", { name: "Bắt đầu" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(cotPhai().textContent).toContain(
-      "Chưa nhận hàng từ In offset — tổ trước giao sang và tổ mình xác nhận ở tab “Giao và nhận” rồi mới Bắt đầu được.",
-    );
-    // Tab Nhận CHỈ liệt kê các lần nhận — không còn khối tổng Kế hoạch/Thực tế/Giao sang/Đã nhận.
-    expect(document.body.textContent).not.toMatch(/Thực tế1\.150|Giao sang|Kế hoạch1\.200/);
-    expect(document.body.textContent).toContain("Chưa nhận lần nào từ công đoạn trước.");
+    expect(khungVuong().textContent).toContain("Chưa nhận hàng từ In offset");
+    expect(khungVuong().textContent).toContain("Tổ trước chưa giao sang");
+    // Ô Nhận từ chỉ nói số thật của mình — không bày Kế hoạch / Thực tế của tổ trước.
+    expect(document.body.textContent).not.toMatch(/Thực tế1\.150|Kế hoạch1\.200/);
+    expect(khoi("Nhận và giao").textContent).toContain("lần 1 trên 2");
+    expect(khoi("Nhận và giao").textContent).toContain("Chưa có lần giao nào");
   });
 
   it("bước trước cùng tổ: danh sách trống nhưng nói rõ vì sao không có lần nhận nào", () => {
@@ -350,7 +357,8 @@ describe("ThsxDrawer · công đoạn trước", () => {
         onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
         onKetThuc={vi.fn()} onClose={vi.fn()} tabDau="gn" />,
     );
-    expect(document.body.textContent).toContain("Tề giấy cùng tổ — hàng không qua bàn giao");
+    expect(khoi("Nhận và giao").textContent).toContain("Tề giấy");
+    expect(khoi("Nhận và giao").textContent).toContain("Cùng tổ, không cần giao nhận");
   });
 
   it("đã nhận: Bắt đầu mở, không còn câu chưa nhận hàng", () => {
@@ -358,6 +366,25 @@ describe("ThsxDrawer · công đoạn trước", () => {
     expect((screen.getByRole("button", { name: "Bắt đầu" }) as HTMLButtonElement).disabled).toBe(false);
     expect(document.body.textContent).not.toContain("Chưa nhận hàng từ");
     expect(document.body.textContent).not.toContain("chờ xác nhận");
+  });
+});
+
+describe("ThsxDrawer · thiếu quyền chạy lệnh", () => {
+  it("nút Bắt đầu xám kèm câu nói vì sao, đủ quyền thì không có câu đó", () => {
+    mo(false, true);
+    expect((screen.getByRole("button", { name: "Bắt đầu" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(khungVuong().textContent).toContain("Bạn chưa có quyền chạy việc của tổ này.");
+  });
+
+  it("quyền chỉ ở mức Của tôi: nói việc chưa giao cho bạn", () => {
+    mo(false, true, "own");
+    expect(khungVuong().textContent).toContain("Việc này chưa giao cho bạn");
+    expect(khungVuong().textContent).not.toContain("Bạn chưa có quyền chạy việc của tổ này.");
+  });
+
+  it("đủ quyền: không có câu thiếu quyền", () => {
+    mo(true, true);
+    expect(document.body.textContent).not.toContain("chưa có quyền chạy việc");
   });
 });
 
@@ -379,10 +406,10 @@ describe("ThsxDrawer · vật tư chưa sẵn sàng", () => {
     );
   }
 
-  it("máy chủ báo chưa sẵn sàng: Bắt đầu khoá, cột phải nói đúng câu máy chủ", () => {
+  it("máy chủ báo chưa sẵn sàng: Bắt đầu khoá, khung vướng nói đúng câu máy chủ", () => {
     mo("Vật tư chưa sẵn sàng: kho đang soạn. Đợi kho xuất xong mới bắt đầu được.");
     expect((screen.getByRole("button", { name: "Bắt đầu" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(cotPhai().textContent).toContain(
+    expect(khungVuong().textContent).toContain(
       "Vật tư chưa sẵn sàng: kho đang soạn. Đợi kho xuất xong mới bắt đầu được.",
     );
   });
@@ -415,7 +442,7 @@ describe("ThsxDrawer · chân ngăn theo trạng thái", () => {
     for (const ten of ["Bắt đầu", "Tiếp tục", "Tạm dừng", "Kết thúc", "Đổi máy", "Báo sự cố", "Thêm thao tác"]) {
       expect(screen.queryByRole("button", { name: ten })).toBeNull();
     }
-    expect(screen.queryByText("Chưa bắt đầu được vì")).toBeNull();
+    expect(screen.queryByRole("region", { name: /Việc cần làm trước khi/ })).toBeNull();
   });
 
   it("việc chưa làm vẫn có Bắt đầu; tạm dừng có Tiếp tục + Kết thúc; đang chạy có Tạm dừng + Kết thúc", () => {
@@ -442,8 +469,52 @@ describe("ThsxDrawer · thẻ Quy cách chạy máy", () => {
         onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
         onKetThuc={vi.fn()} onClose={vi.fn()} />,
     );
-    return screen.getByRole("heading", { name: "Quy cách" }).closest(".thsx-b-qc") as HTMLElement;
+    moDu();
+    return khoi("Quy cách");
   }
+  const moDu = () => fireEvent.click(screen.getByRole("button", { name: "Xem đủ thông số" }));
+  it.each([
+    [0, 0, "—"],
+    [1200, 0, "1.200 con"],
+    [null, 500, "500 cái"],
+    [1200, 500, "1.200 con → 500 cái"],
+  ])("mục Kế hoạch, khối lượng vào %s ra %s", (so_luong_vao, so_luong_ra, chu) => {
+    const ct = chiTiet(true, true);
+    Object.assign(ct.cong_viec, { so_luong_vao, so_luong_ra, don_vi_vao: "con", don_vi_ra: "cai", don_vi_tinh: "cái" });
+    render(
+      <ThsxDrawer chiTiet={ct} loading={false} candidates={[]} hoTroUngVien={[]}
+        mayOptions={[]} exec={{} as ThsxExec} busy={false} onGiao={vi.fn()} onRut={vi.fn()}
+        onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
+        onKetThuc={vi.fn()} onClose={vi.fn()} />,
+    );
+    moDu();
+    expect(screen.getByText("Khối lượng").nextElementSibling?.textContent).toBe(chu);
+  });
+
+  const A = "2026-10-20T08:00:00+07:00", B = "2026-10-20T10:00:00+07:00";
+  it.each([
+    [null, null, /^—$/],
+    [A, null, /^từ (?!.*đến)/],
+    [null, B, /^đến /],
+    [A, B, /^(?!từ )\d.* đến \d/],
+  ])("mục Kế hoạch, dự kiến %s tới %s", (du_kien_bat_dau, du_kien_ket_thuc, chu) => {
+    const ct = chiTiet(true, true);
+    Object.assign(ct.cong_viec, { du_kien_bat_dau, du_kien_ket_thuc });
+    render(
+      <ThsxDrawer chiTiet={ct} loading={false} candidates={[]} hoTroUngVien={[]}
+        mayOptions={[]} exec={{} as ThsxExec} busy={false} onGiao={vi.fn()} onRut={vi.fn()}
+        onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
+        onKetThuc={vi.fn()} onClose={vi.fn()} />,
+    );
+    moDu();
+    expect(screen.getByText("Dự kiến").nextElementSibling?.textContent).toMatch(chu);
+  });
+
+  it("số đặt của đơn trên thẻ có dấu chấm nghìn", () => {
+    const the = moQuyCach({ so_luong: 20000 });
+    expect(within(the).getByText("SL đặt của đơn").nextElementSibling?.textContent).toBe("20.000");
+  });
+
   // Ngăn B: nhãn trên, giá trị dưới, không dấu ":" — đọc giá trị ngay sau nhãn.
   const giaTri = (the: HTMLElement, nhan: string) => within(the).getByText(nhan).nextElementSibling?.textContent;
 
@@ -477,13 +548,30 @@ describe("ThsxDrawer · thẻ Quy cách chạy máy", () => {
     expect(within(the).queryByText("Mực in")).toBeNull();
   });
 
-  it("ghi chú kỹ thuật không nằm trong thẻ quy cách mà ở mục riêng sau Kế hoạch", () => {
+  it("ghi chú kỹ thuật không nằm trong thẻ quy cách mà ở thẻ Dặn dò", () => {
     const the = moQuyCach({ giay: "Giấy C300", ghi_chu_ky_thuat: "Cắt sát mép trái" });
     expect(within(the).queryByText("Cắt sát mép trái")).toBeNull();
-    const muc = screen.getByRole("heading", { name: "Ghi chú kỹ thuật" }).closest("section") as HTMLElement;
-    expect(within(muc).getByText("Cắt sát mép trái")).toBeTruthy();
-    const keHoach = screen.getByRole("heading", { name: "Kế hoạch" });
-    expect(keHoach.compareDocumentPosition(muc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(khoi("Dặn dò")).getByText("Cắt sát mép trái")).toBeTruthy();
+    expect(within(khoi("Dặn dò")).getByText("Kỹ thuật dặn")).toBeTruthy();
+  });
+
+  it("thẻ gọn chỉ bốn dòng người đứng máy cần; Xem đủ thông số mới ra phần còn lại", () => {
+    const ct = chiTiet(true, true);
+    (ct.cong_viec as unknown as { quy_cach: unknown }).quy_cach = {
+      giay: "Giấy C300", dinh_luong: 300, kho_nguyen: "860 × 650", kho_in: "790 × 545", kho_tp: "86 × 54", so_con: 8, so_mau: 4,
+    };
+    render(
+      <ThsxDrawer chiTiet={ct} loading={false} candidates={[]} hoTroUngVien={[]}
+        mayOptions={[]} exec={{} as ThsxExec} busy={false} onGiao={vi.fn()} onRut={vi.fn()}
+        onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
+        onKetThuc={vi.fn()} onClose={vi.fn()} />,
+    );
+    const nhan = () => Array.from(khoi("Quy cách").querySelectorAll("dt")).map((d) => d.textContent);
+    expect(nhan()).toEqual(["Giấy", "Khổ tờ in", "Con / tờ", "Khổ thành phẩm"]);
+    fireEvent.click(screen.getByRole("button", { name: "Xem đủ thông số" }));
+    expect(nhan()).toEqual(expect.arrayContaining(["Định lượng", "Khổ giấy nguyên", "Số màu", "Khối lượng", "Dự kiến"]));
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(nhan()).toHaveLength(4);
   });
 });
 
@@ -512,7 +600,7 @@ describe("ThsxDrawer · khung ngăn B", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
     try {
       moB();
-      expect(screen.getByRole("tab", { name: "Tổng quan" })).toBeTruthy();   // bố cục hẹp
+      expect(document.querySelector(".nv.is-hep")).not.toBeNull();   // bố cục hẹp
       expect(screen.getByRole("separator")).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
@@ -540,19 +628,21 @@ describe("ThsxDrawer · khung ngăn B", () => {
     }
   });
 
-  it("có đủ 6 tab, máy tính không có tab Tổng quan, mở sẵn tab Quy cách", () => {
+  it("tab Làm việc, Vật tư, KCS, Lịch sử; mở sẵn Làm việc", () => {
     moB();
     const ten = screen.getAllByRole("tab").map((t) => t.textContent?.trim());
-    expect(ten).toEqual(["Quy cách", "Sản lượng", "Giao và nhận", "Vật tư", "KCS", "Lịch sử"]);
-    expect(screen.getByRole("tab", { name: "Quy cách" }).getAttribute("aria-selected")).toBe("true");
+    expect(ten).toEqual(["Làm việc", "Vật tư", "KCS", "Lịch sử"]);
+    expect(screen.getByRole("tab", { name: "Làm việc" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("tab Sản lượng ghi số mẻ bằng chữ mờ, không badge", () => {
-    moB({ san_luong: { tong_tot: 200, da_giao: 120, batches: [{ id: 1 }, { id: 2 }], don_vi: "to_in" } });
-    expect(screen.getByRole("tab", { name: /Sản lượng/ }).textContent).toBe("Sản lượng2 lần");
+  it("bảng lần ghi đánh số Lần N, lần mới nhất đứng đầu", () => {
+    moB({ san_luong: { tong_tot: 200, da_giao: 0, batches: [me(1, "08:50"), me(2, "10:40")], don_vi: "to" } });
+    const dong = Array.from(khoi("Sản lượng").querySelectorAll(".nv-lan__dong")).map((d) => d.textContent);
+    expect(dong[0]).toContain("Lần 2");
+    expect(dong[1]).toContain("Lần 1");
   });
 
-  it("cột phải có Hàng đang tới đâu khi có routing: câu vị trí, bước m trên N, từng bước có tổ", () => {
+  it("có routing: Bước m trên N, bấm mở đủ tuyến kèm tổ, trạng thái; bước mình được đánh dấu", () => {
     const o = (thu_tu: number, ten: string, to: string, extra: Record<string, unknown> = {}) => ({
       thu_tu, step_key: `s${thu_tu}`, ten_cong_doan: ten, to_id: thu_tu, to_ten: to, la_cua_toi: false,
       la_kcs_cuoi: false, trang_thai: "released", phan_doan_tong: 1, chay_chung: false, ke_hoach: null,
@@ -563,17 +653,22 @@ describe("ThsxDrawer · khung ngăn B", () => {
       o(2, "Bế", "Tổ bế", { la_cua_toi: true, cong_viec_id: 1, trang_thai: "running" }),
       o(3, "Dán hộp", "Gia công Thành Công", { thue_ngoai: true }),
     ] });
-    const cot = within(cotPhai());
-    expect(cot.getByText("Hàng đang tới đâu")).toBeTruthy();
-    expect(cot.getByText("Hàng đã tới tổ mình")).toBeTruthy();
-    expect(cot.getByText("tổ mình ở bước 2 trên 3")).toBeTruthy();
-    expect(cot.getByText("Dán hộp")).toBeTruthy();
-    expect(cot.getByText("tổ mình")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Các bước của lệnh" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bước 2 trên 3, xem tất cả" }));
+    const ds = screen.getByRole("list", { name: "Các bước của lệnh" });
+    const dong = within(ds).getAllByRole("listitem");
+    expect(dong).toHaveLength(3);
+    expect(dong[0].textContent).toContain("Tổ In");
+    expect(dong[0].textContent).toContain("Đã xong");
+    expect(dong[1].getAttribute("aria-current")).toBe("step");
+    expect(dong[1].textContent).toContain("Đang chạy");
+    expect(dong[2].textContent).toContain("Thuê ngoài");
+    expect(document.body.textContent).not.toContain("Đã qua tổ mình");
   });
 
-  it("không có routing thì không có khối Hàng đang tới đâu", () => {
+  it("không có routing thì không có nút xem tuyến", () => {
     moB();
-    expect(within(cotPhai()).queryByText("Hàng đang tới đâu")).toBeNull();
+    expect(screen.queryByRole("button", { name: /xem tất cả/ })).toBeNull();
   });
 
   it("đang chạy: chip trạng thái kèm giờ phiên cuối; nút ⋯ chỉ còn Đổi máy (Báo sự cố gộp vào Báo dừng máy)", () => {
@@ -590,7 +685,7 @@ describe("ThsxDrawer · khung ngăn B", () => {
     expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Đổi máy"]);
   });
 
-  it("tạm dừng: cột phải ghi giờ dừng và lý do của phiên", () => {
+  it("tạm dừng: chip ghi giờ dừng, đầu tab ghi lý do của phiên", () => {
     moB(
       { trang_thai: "paused", phan_cong: [{ id: 1, employee_id: 100, ho_ten: "Thợ 1", trang_thai: "active" }],
         phien_chay: [{ id: 1, so_thu_tu: 1, may_id: null, may_ten: null, bat_dau: "2026-10-09T11:41:00",
@@ -598,9 +693,7 @@ describe("ThsxDrawer · khung ngăn B", () => {
       { trang_thai: "paused" },
     );
     expect(screen.getByText("Tạm dừng từ 12:10")).toBeTruthy();
-    const cot = within(cotPhai());
-    expect(cot.getByText("Tạm dừng lúc 12:10")).toBeTruthy();
-    expect(cot.getByText("Thay dao cắt")).toBeTruthy();
+    expect(screen.getByText("Lý do tạm dừng").nextElementSibling?.textContent).toBe("Thay dao cắt");
   });
 });
 
@@ -624,28 +717,28 @@ describe("ThsxDrawer · nội dung các tab (ngăn B)", () => {
   }
   const chang = [{ cong_viec_id: 9, ten_cong_doan: "Dán hộp", to_ten: "Tổ dán", loai_buoc: "to", nha_cung_cap: null }];
 
-  it("Quy cách: có khối Kế hoạch, không có ghi chú kỹ thuật thì nói Không có", () => {
+  it("Dặn dò trống hết thì nói Không có", () => {
     moTab("qc");
-    expect(screen.getByRole("heading", { name: "Kế hoạch" })).toBeTruthy();
-    const kyThuat = screen.getByRole("heading", { name: "Ghi chú kỹ thuật" }).closest("section") as HTMLElement;
-    expect(within(kyThuat).getByText("Không có")).toBeTruthy();
-    const keHoach = screen.getByRole("heading", { name: "Ghi chú kế hoạch" }).closest("section") as HTMLElement;
-    expect(within(keHoach).getByText("Không có")).toBeTruthy();
+    expect(within(khoi("Dặn dò")).getByText("Không có")).toBeTruthy();
   });
 
-  it("Quy cách: Ghi chú kế hoạch hiện chữ, người ghi và lúc ghi", () => {
-    moTab("qc", { ghi_chu_ke_hoach: { noi_dung: "Chạy trước 10 giờ", nguoi: "Nguyễn Văn A", luc: "2026-11-12T09:30:00" } });
-    const keHoach = screen.getByRole("heading", { name: "Ghi chú kế hoạch" }).closest("section") as HTMLElement;
-    expect(within(keHoach).getByText("Chạy trước 10 giờ")).toBeTruthy();
-    expect(within(keHoach).getByText(/Nguyễn Văn A ghi lúc .*09:30/)).toBeTruthy();
+  it("Dặn dò gộp: bước, kỹ thuật, kế hoạch; mỗi câu ghi ai dặn", () => {
+    moTab("qc", { ghi_chu_ke_hoach: { noi_dung: "Chạy trước 10 giờ", nguoi: "Nguyễn Văn A", luc: "2026-11-12T09:30:00" } },
+      { ghi_chu: "Bế sâu vừa đủ", quy_cach: { ghi_chu_ky_thuat: "Cắt sát mép trái" } });
+    const dan = within(khoi("Dặn dò"));
+    for (const chu of ["Dặn ở bước này", "Bế sâu vừa đủ", "Kỹ thuật dặn", "Cắt sát mép trái", "Kế hoạch dặn", "Chạy trước 10 giờ"]) {
+      expect(dan.getByText(chu)).toBeTruthy();
+    }
+    expect(dan.getByText(/Nguyễn Văn A ghi lúc .*09:30/)).toBeTruthy();
+    expect(dan.queryByText("Không có")).toBeNull();
   });
 
-  it("Sản lượng: Các mẻ đã ghi + nút Ghi mẻ, không còn bảng Phiên chạy; số tốt không lặp lại (đã ở cột phải)", () => {
+  it("Sản lượng: bảng các lần ghi + nút Ghi sản lượng, không còn bảng Phiên chạy", () => {
     moTab("sl", { ban_giao_chang_sau: chang });
-    expect(screen.getByRole("heading", { name: "Sản lượng đã ghi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sản lượng" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Ghi sản lượng/ })).toBeTruthy();
     expect(screen.queryByText(/Phiên chạy/)).toBeNull();
-    expect(screen.getByText("Chưa ghi sản lượng lần nào.")).toBeTruthy();
+    expect(screen.getByText("Bắt đầu việc rồi ghi sản lượng ở đây")).toBeTruthy();
     expect(document.querySelector(".thsx-batch-metric-strip")).toBeNull();
   });
 
@@ -676,31 +769,146 @@ describe("ThsxDrawer · nội dung các tab (ngăn B)", () => {
 
   it("Sản lượng: việc chưa bắt đầu thì khoá nút Ghi sản lượng và nói lý do", () => {
     moTab("sl", { trang_thai: "released" });
-    expect(screen.getByRole("button", { name: /Ghi sản lượng/ })).toBeDisabled();
-    expect(screen.getByText(/Bấm Bắt đầu ở đầu ngăn rồi mới ghi sản lượng/)).toBeTruthy();
+    const nut = screen.getByRole("button", { name: /Ghi sản lượng/ });
+    expect(nut).toBeDisabled();
+    expect(nut.getAttribute("title")).toBe("Bấm Bắt đầu trước rồi mới ghi sản lượng");
   });
 
-  it("Sản lượng của bài ghép có câu chia mẻ sang các lệnh trong bài", () => {
-    moTab("sl", {}, { nguon_loai: "bai_ghep" });
-    expect(screen.getByText(/mỗi lần ghi tự chia sang các lệnh trong bài theo số con trên tờ/)).toBeTruthy();
+  it("Các lệnh trong bài: đủ cột ở bước tách ra, bước chung chỉ có con trên tờ và cần", () => {
+    const l = (lsx_id: number, con: number, can: number, da_in: number | null) => ({
+      lsx_id, lsx_ma: `LSX-${lsx_id}`, ten: `Hộp ${lsx_id}`, con, can, da_in,
+      con_thieu: da_in == null ? null : can - da_in,
+    });
+    moTab("sl", { lenh_trong_bai: [l(1, 1, 1000, 1500), l(2, 2, 6000, 3000), l(3, 1, 500, 500)] }, { nguon_loai: "bai_ghep" });
+    const dong = () => within(screen.getByRole("table", { name: "Các lệnh trong bài" })).getAllByRole("row")
+      .map((r) => Array.from(r.children, (o) => o.textContent));
+    expect(dong()).toEqual([
+      ["Lệnh", "Con trên tờ", "Cần", "Đã in được", "Còn thiếu"],
+      ["LSX-1Hộp 1", "1", "1.000", "1.500", "Dư 500"],
+      ["LSX-2Hộp 2", "2", "6.000", "3.000", "3.000"],
+      ["LSX-3Hộp 3", "1", "500", "500", "Đủ"],
+    ]);
+    cleanup();
+    moTab("sl", { lenh_trong_bai: [l(1, 1, 1000, null)] }, { nguon_loai: "bai_ghep" });
+    expect(dong()).toEqual([["Lệnh", "Con trên tờ", "Cần"], ["LSX-1Hộp 1", "1", "1.000"]]);
+    cleanup();
+    moTab("sl", {});
+    expect(screen.queryByRole("table", { name: "Các lệnh trong bài" })).toBeNull();
   });
 
-  it("Giao và nhận: Nhận vào, Giao đi (nút Đề xuất giao, bảng các lần giao), không còn Hỗ trợ chéo", () => {
+  it("menu ⋯ đang mở: Esc chỉ đóng menu, không lọt xuống trình đóng ngăn", () => {
+    moTab("sl", {}, { loai_buoc: "may" });
+    const dongNgan = vi.fn();
+    const nghe = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) dongNgan(); };
+    document.addEventListener("keydown", nghe);
+    fireEvent.click(screen.getByRole("button", { name: "Thêm thao tác" }));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(dongNgan).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", nghe);
+  });
+
+  it("còn hàng chưa giao: ô Giao sang gọi tên nơi nhận kèm nút Giao đúng số; không còn Hỗ trợ chéo", () => {
     moTab("gn", { ban_giao_chang_sau: chang, san_luong: { tong_tot: 80, da_giao: 0, batches: [], don_vi: "to" } });
-    for (const h of ["Nhận vào", "Giao đi"]) {
-      expect(screen.getByRole("heading", { name: h })).toBeTruthy();
-    }
+    const o = within(khoi("Nhận và giao"));
+    for (const chu of ["Nhận từ", "Tổ mình", "Giao sang", "Dán hộp", "Tổ dán"]) expect(o.getByText(chu)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Hỗ trợ chéo" })).toBeNull();
-    expect(screen.getByText("sang Dán hộp")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Đề xuất giao" })).toBeTruthy();
-    expect(screen.getByText(/còn 80 .*tốt chưa giao/)).toBeTruthy();
+    fireEvent.click(o.getByRole("button", { name: /^Giao 80 to/ }));
+    expect(screen.getByRole("dialog", { name: "Đề xuất giao" })).toBeTruthy();
   });
 
-  it("Giao và nhận ở bước cuối: không có Giao đi thật, câu chỉ sang tab KCS, không có khối Các lần giao", () => {
+  it("bước cuối: không có nút Giao, câu chỉ sang tab KCS, không có bảng Các lần giao", () => {
     moTab("gn");
-    expect(screen.getByText("Bước cuối, hàng tốt đề nghị nhập kho ở tab KCS.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Đề xuất giao" })).toBeNull();
+    expect(screen.getByText("Đề nghị nhập kho ở tab KCS")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Giao \d/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Các lần giao" })).toBeNull();
+  });
+
+  it("tuyến rẽ nhánh: hiện đủ mọi nguồn vào và mọi nơi giao tới", () => {
+    moTab("lv", {
+      cong_doan_truoc: [
+        { cong_viec_id: 7, ten_cong_doan: "In ruột", to_ten: "Tổ In", phan_doan_so: 1, phan_doan_tong: 1 },
+        { cong_viec_id: 8, ten_cong_doan: "In bìa", to_ten: "Tổ In 2", phan_doan_so: 1, phan_doan_tong: 1 },
+      ],
+      ban_giao_chang_sau: [...chang, { cong_viec_id: 10, ten_cong_doan: "Khâu chỉ", to_ten: "Tổ khâu", loai_buoc: "to",
+        nha_cung_cap: null, phan_doan_so: 1, phan_doan_tong: 1 }],
+    });
+    const o = within(khoi("Nhận và giao"));
+    for (const chu of ["In ruột", "In bìa", "Dán hộp", "Khâu chỉ"]) expect(o.getByText(chu)).toBeTruthy();
+  });
+
+  it("đã giao mà tổ sau chưa nhận: báo đang chờ, bấm vào mở bảng có nút Chọn lại", () => {
+    moTab("lv", {
+      ban_giao_chang_sau: chang,
+      ban_giao_di: [{ id: 4, doi_tac_cong_viec_id: 9, doi_tac_ten: "Dán hộp", cung_to: false, so_luong: 80, don_vi: "to",
+        trang_thai: "proposed", version: 1, batch_ids: [1], nguoi_de_xuat: "A", de_xuat_luc: null,
+        nguoi_xac_nhan: null, xac_nhan_luc: null }],
+      san_luong: { tong_tot: 80, da_giao: 80, batches: [{ ...me(1, "08:00"), da_ban_giao: true }], don_vi: "to" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^80 to.* chờ tổ sau nhận$/ }));
+    expect(screen.getByRole("heading", { name: "Các lần giao" })).toBeTruthy();
+    expect(within(khoi("Nhận và giao")).getByRole("button", { name: "Chọn lại" })).toBeTruthy();
+  });
+
+  it("bấm một lần ghi: mở chi tiết kèm Sửa số và Chọn lại lần giao", () => {
+    moTab("lv", {
+      trang_thai: "running", ban_giao_chang_sau: chang,
+      ban_giao_di: [{ id: 4, doi_tac_ten: "Dán hộp", so_luong: 80, don_vi: "to", trang_thai: "proposed", version: 1,
+        batch_ids: [1], cung_to: false }],
+      san_luong: { tong_tot: 80, da_giao: 80, batches: [{ ...me(1, "08:00"), da_ban_giao: true, ghi_chu: "Thay dao" }], don_vi: "to" },
+    });
+    expect(screen.queryByRole("button", { name: "Sửa số" })).toBeNull();
+    const dong = khoi("Sản lượng").querySelector<HTMLElement>(".nv-lan__dong")!;
+    expect(dong.textContent).toContain("Chờ nhận");
+    fireEvent.click(dong);
+    expect(screen.getByText("Thay dao")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sửa số" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Chọn lại lần giao" }));
+    expect(screen.getByRole("dialog", { name: "Chọn lại sản lượng của lần giao" })).toBeTruthy();
+  });
+
+  it("bài ghép đã giao đủ mọi lệnh: lần ghi ghi Đã nhận, số theo từng lệnh không cộng, mã nói một lần", () => {
+    const noi = (id: number, lsx_ma: string, ten: string) => ({ ...chang[0], cong_viec_id: id, ten_cong_doan: ten, lsx_ma });
+    const lan = (id: number, dich: number) => ({
+      id, doi_tac_cong_viec_id: dich, doi_tac_ten: "Cán", cung_to: false, so_luong: 1500, don_vi: "to",
+      trang_thai: "confirmed", version: 1, batch_ids: [], nguoi_de_xuat: "A", de_xuat_luc: null,
+      nguoi_xac_nhan: "A", xac_nhan_luc: "2026-12-28T13:00:00",
+    });
+    moTab("lv", {
+      chia_sang_lenh: true,
+      ban_giao_chang_sau: [noi(20, "LSX26-0036", "Cán màng bóng"), noi(21, "LSX26-0038", "Cán màng metalize")],
+      ban_giao_di: [lan(26, 20), lan(27, 21)],
+      san_luong: { tong_tot: 1500, da_giao: 1500, batches: [{ ...me(1, "08:00"), tot: 1500, ban_giao_toa: [26, 27] }], don_vi: "to" },
+    }, { nguon_loai: "bai_ghep", nguon_ma: "GB26-0003", nguon_ten: "Bài ghép GB26-0003", khach_hang: "Khách A · Khách B" });
+    expect(khoi("Sản lượng").querySelector(".nv-lan__dong")!.textContent).toContain("Đã nhận");
+    expect(khoi("Sản lượng").textContent).not.toContain("Chưa giao");
+    const o = within(khoi("Nhận và giao"));
+    expect(o.getAllByText("Đã nhận 1.500 to")).toHaveLength(2);
+    expect(khoi("Nhận và giao").textContent).not.toContain("3.000");
+    for (const chu of ["LSX26-0036", "LSX26-0038"]) expect(o.getByText(chu)).toBeTruthy();
+    const dau = document.querySelector(".nv-hd__ma")!;
+    expect(dau.textContent).toBe("Bài ghép GB26-0003Khách AKhách B");
+  });
+
+  it("lệnh chưa có số kế hoạch: nói thẳng, không có thanh tiến độ và Còn phải làm", () => {
+    moTab("lv", { trang_thai: "running" }, { chua_co_ke_hoach: true, so_luong_ra: null, da_lam: 4177 });
+    const o = within(khoi("Sản lượng"));
+    expect(o.getByText("Chưa có số kế hoạch")).toBeTruthy();
+    expect(o.queryByText("Còn phải làm")).toBeNull();
+    expect(o.queryByRole("img")).toBeNull();
+    expect(document.body.textContent).not.toContain("1.000.000.000");
+  });
+
+  it("có số kế hoạch: Cần làm, Đã làm, Còn phải làm, thanh tiến độ; hàng hỏng vẫn thấy", () => {
+    moTab("lv", { trang_thai: "running",
+      san_luong: { tong_tot: 300, da_giao: 0, batches: [{ ...me(1, "08:00"), tot: 300, hong: 12 }], don_vi: "to" } },
+      { muc_tieu: 1000, da_lam: 300 });
+    const o = within(khoi("Sản lượng"));
+    expect(o.getByText("Cần làm").nextElementSibling?.textContent).toContain("1.000");
+    expect(o.getByText("Còn phải làm").nextElementSibling?.textContent).toBe("700");
+    expect(o.getByRole("img", { name: "Đã làm 30 phần trăm" })).toBeTruthy();
+    expect(khoi("Sản lượng").querySelector(".nv-loi")?.textContent).toContain("Hỏng 12");
   });
 
   it("Vật tư: Vật tư theo kế hoạch, Đề nghị và phiếu kho, nút Yêu cầu cấp vật tư và Yêu cầu nhập kho", () => {
@@ -742,12 +950,12 @@ describe("ThsxDrawer · Giao người ở cột phải", () => {
         onBatDau={vi.fn()} onNhanKhuon={vi.fn()} onTraKhuon={vi.fn()} onTamDung={vi.fn()}
         onKetThuc={vi.fn()} onClose={vi.fn()} />,
     );
-    fireEvent.click(within(cotPhai()).getByRole("button", { name: "+ Giao người" }));
+    fireEvent.click(within(cotPhai()).getByRole("button", { name: "Giao người" }));
     const pop = screen.getByRole("dialog", { name: "Chọn người để giao" });
     expect(within(pop).getByRole("button", { name: /Đỗ Minh Quân/ }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Chọn người để giao" })).toBeNull();
-    fireEvent.click(within(cotPhai()).getByRole("button", { name: "+ Giao người" }));
+    fireEvent.click(within(cotPhai()).getByRole("button", { name: "Giao người" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Chọn người để giao" })).getByRole("button", { name: /Phạm Văn Long/ }));
     expect(onGiao).toHaveBeenCalledWith(1);
   });

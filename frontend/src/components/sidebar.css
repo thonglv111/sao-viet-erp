@@ -404,3 +404,18 @@
     transition: none;
   }
 }
+
+/* Số cạnh Hộp thư: số duy nhất trên menu, còn lại chỉ chấm. */
+.sidebar__so {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--tt-do-dot);
+  color: #fff;
+  font-size: var(--fs-2xs);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar__link.is-active .sidebar__so { background: #fff; color: var(--tt-do-fg); }

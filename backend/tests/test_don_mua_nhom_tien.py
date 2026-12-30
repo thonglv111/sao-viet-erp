@@ -23,7 +23,6 @@ from .test_payables_api import (
 )
 
 URL_PMH = "/api/purchase-requests"
-URL_KT = "/api/accounting/inbox"
 
 
 def _dot(client, headers, don: dict, so: int) -> int:
@@ -40,7 +39,7 @@ def _ma(r) -> list[str]:
     return sorted(i["code"] for i in r.json()["items"])
 
 
-def test_nhom_tien_dem_va_loc_o_hai_man(client):
+def test_nhom_tien_dem_va_loc(client):
     h = _headers(client)
     ncc = _supplier(client, h, name="NCC Nhom Tien")
     chua_tra = _don(client, h, ncc["id"])
@@ -65,24 +64,24 @@ def test_nhom_tien_dem_va_loc_o_hai_man(client):
 
     _don(client, h, ncc["id"])  # đã duyệt, chưa có hàng về ⇒ không vào nhóm tiền nào
 
-    for url in (URL_PMH, URL_KT):
-        r = client.get(url, headers=h)
-        assert r.status_code == 200, r.text
-        assert r.json()["dem_theo_tien"] == {"chua_tra": 1, "mot_phan": 1, "qua_han": 1, "da_tra": 1}
-        assert _ma(client.get(url, params={"tien": "qua_han"}, headers=h)) == [qua_han["code"]]
-        # Chip trên dòng đọc cùng một hàm với bộ lọc.
-        assert client.get(url, params={"tien": "qua_han"}, headers=h).json()["items"][0]["nhom_tien"] == "qua_han"
-        assert _ma(client.get(url, params={"tien": "chua_tra"}, headers=h)) == [chua_tra["code"]]
-        assert _ma(client.get(url, params={"tien": "mot_phan"}, headers=h)) == [mot_phan["code"]]
-        # Hai nhóm lọc chồng nhau: đơn trả đủ là đơn đã về đủ, không phải về một phần.
-        assert _ma(client.get(url, params={"tien": "da_tra", "status": "received"}, headers=h)) == [
-            da_tra["code"]
-        ]
-        assert _ma(client.get(url, params={"tien": "da_tra", "status": "partially_received"}, headers=h)) == []
-        # Số trên nhóm Tiền không đổi theo chip đang chọn.
-        j = client.get(url, params={"tien": "da_tra", "status": "received"}, headers=h).json()
-        assert j["total"] == 1 and j["dem_theo_tien"]["chua_tra"] == 1
-        assert client.get(url, params={"tien": "no"}, headers=h).status_code == 422
+    url = URL_PMH
+    r = client.get(url, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["dem_theo_tien"] == {"chua_tra": 1, "mot_phan": 1, "qua_han": 1, "da_tra": 1}
+    assert _ma(client.get(url, params={"tien": "qua_han"}, headers=h)) == [qua_han["code"]]
+    # Chip trên dòng đọc cùng một hàm với bộ lọc.
+    assert client.get(url, params={"tien": "qua_han"}, headers=h).json()["items"][0]["nhom_tien"] == "qua_han"
+    assert _ma(client.get(url, params={"tien": "chua_tra"}, headers=h)) == [chua_tra["code"]]
+    assert _ma(client.get(url, params={"tien": "mot_phan"}, headers=h)) == [mot_phan["code"]]
+    # Hai nhóm lọc chồng nhau: đơn trả đủ là đơn đã về đủ, không phải về một phần.
+    assert _ma(client.get(url, params={"tien": "da_tra", "status": "received"}, headers=h)) == [
+        da_tra["code"]
+    ]
+    assert _ma(client.get(url, params={"tien": "da_tra", "status": "partially_received"}, headers=h)) == []
+    # Số trên nhóm Tiền không đổi theo chip đang chọn.
+    j = client.get(url, params={"tien": "da_tra", "status": "received"}, headers=h).json()
+    assert j["total"] == 1 and j["dem_theo_tien"]["chua_tra"] == 1
+    assert client.get(url, params={"tien": "no"}, headers=h).status_code == 422
 
 
 def test_nhom_tien_cat_trang_dung_thu_tu(client):

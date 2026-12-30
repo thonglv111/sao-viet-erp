@@ -52,6 +52,14 @@ def _thay_gia(svc: CongDoanService, user: User) -> bool:
 
 
 def _che_tien_khoan(svc: CongDoanService, user: User, rows: list) -> None:
+    # Công thức giá mang đơn giá gõ thẳng: người chỉ mượn danh mục để chọn công đoạn ở phiếu tính giá mà
+    # không xem chi tiết giá vốn thì không nhận. Ai mở được màn Công đoạn thì vẫn thấy.
+    authz = AuthorizationService(RoleRepository(svc.audit.db))
+    if not (authz.can(user, MODULE, "read") or authz.can(user, "tinh_gia_thanh", "view_cost")):
+        for r in rows:
+            r.cong_thuc_gia = None
+            for m in [*(r.may_lam_duoc or []), *(r.may_khai or [])]:
+                m.cong_thuc_gia = None
     if _thay_gia(svc, user):
         return
     for r in rows:

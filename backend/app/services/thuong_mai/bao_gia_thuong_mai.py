@@ -138,7 +138,9 @@ class BaoGiaThuongMaiService:
             quote.contact_email_snapshot = mac_dinh["contact_email"]
             quote.contact_id = mac_dinh["contact_id"]
             quote.delivery_address = mac_dinh["delivery_address"]
-        if contact_id is not ... and (doi_khach or contact_id != quote.contact_id):
+        # Gửi None mà chưa trỏ ai trong danh bạ thì GIỮ ảnh chụp: khách chưa có danh bạ, tên đang hiện
+        # trên màn là liên hệ ở hồ sơ khách, xoá đi là lưu khác cái người dùng thấy.
+        if contact_id is not ... and contact_id != quote.contact_id:
             self._gan_lien_he(quote, contact_id)
 
     def _gan_lien_he(self, quote: Quote, contact_id: int | None) -> None:
@@ -249,7 +251,9 @@ class BaoGiaThuongMaiService:
                 "vat_pct": int(round(float(it.vat_percent or 0))),
                 "ck_pct": pct, "ck_tien": 0.0 if pct > 0 else float(it.discount_amount or 0),
             })
-        return {"quotation_id": quote.id, "quote_number": quote.quote_number,
+        nguoi = self.q.effective_contact(quote)   # đúng người màn báo giá đang hiện
+        return {"contact_name": nguoi["name"], "contact_phone": nguoi["phone"],
+                "quotation_id": quote.id, "quote_number": quote.quote_number,
                 "customer_id": quote.customer_id, "customer_name": quote.customer_name_snapshot,
                 "contact_id": quote.contact_id, "lines": dong}
 

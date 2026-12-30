@@ -591,6 +591,7 @@ class RoleRepository:
         can_confirm_output: bool = False,
         can_warehouse: bool = False,
         can_close_short: bool = False,
+        can_view_cost_total: bool = False,
         commit: bool = True,
         co_san: dict[str, RolePermission] | None = None,
     ) -> RolePermission:
@@ -665,6 +666,7 @@ class RoleRepository:
         perm.can_confirm_output = can_confirm_output
         perm.can_warehouse = can_warehouse
         perm.can_close_short = can_close_short
+        perm.can_view_cost_total = can_view_cost_total
         if commit:
             self.db.commit()
             self.db.refresh(perm)

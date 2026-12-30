@@ -258,7 +258,7 @@ def test_khoa_ky_chan_phieu_chi_dich_vu(client):
     }))
     # Hóa đơn mua CÓ dịch vụ có ngày trong kỳ khoá: không ghi mới, không sửa, không huỷ.
     _bi_chan(client.post(URL, headers=h, json={
-        "supplier_id": ncc["id"], "invoice_number": "DV-KK-2", "invoice_date": _hom_nay().isoformat(),
+        "supplier_id": ncc["id"], "invoice_number": "DV-KK-2", "invoice_date": _hom_nay().isoformat(), "tien_truoc_thue_go": 0, "tien_thue_go": 0, "tong_go": 0,
         "lines": [{"kind": "dich_vu", "dien_giai": "Xăng", "qty": 1, "don_gia": 1000}],
     }))
     _bi_chan(client.post(f"{URL}/{hd['id']}/huy", json={"reason": "Nhầm"}, headers=h))

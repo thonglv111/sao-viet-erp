@@ -191,11 +191,8 @@ def test_don_mua_loc_ba_vai_nguoi_va_o_chon(client, auth_headers):
     for k in ("nv_yc_id", "nv_mua_id", "nv_duyet_id"):
         assert ma(**{k: toi}) == [a["code"]]
         assert ma(**{k: 999999}) == []
-        assert ma("/api/accounting/inbox", **{k: toi}) == [a["code"]]
 
     for vai in ("yc", "mua", "duyet"):
         ds = client.get(f"{URL_PMH}/loc-nguoi", params={"vai": vai}, headers=auth_headers).json()
         assert [(o["id"], o["so"]) for o in ds] == [(toi, 1)]
     assert client.get(f"{URL_PMH}/loc-nguoi", params={"vai": "xx"}, headers=auth_headers).status_code == 422
-    kt = client.get("/api/accounting/inbox/loc-nguoi", params={"vai": "mua"}, headers=auth_headers).json()
-    assert [(o["id"], o["so"]) for o in kt] == [(toi, 1)]

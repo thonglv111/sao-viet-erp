@@ -15,21 +15,27 @@ class YeuCauHuyRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def create(self, **fields) -> YeuCauHuy:
+    def create(self, *, commit: bool = True, **fields) -> YeuCauHuy:
         yc = YeuCauHuy(**fields)
         self.db.add(yc)
-        self.db.commit()
-        self.db.refresh(yc)
+        if commit:
+            self.db.commit()
+            self.db.refresh(yc)
+        else:
+            self.db.flush()
         return yc
 
     def get(self, yc_id: int) -> YeuCauHuy | None:
         return self.db.get(YeuCauHuy, yc_id)
 
-    def update(self, yc: YeuCauHuy, **fields) -> YeuCauHuy:
+    def update(self, yc: YeuCauHuy, *, commit: bool = True, **fields) -> YeuCauHuy:
         for key, value in fields.items():
             setattr(yc, key, value)
-        self.db.commit()
-        self.db.refresh(yc)
+        if commit:
+            self.db.commit()
+            self.db.refresh(yc)
+        else:
+            self.db.flush()
         return yc
 
     def get_cho(self, loai: str, request_id: int) -> YeuCauHuy | None:

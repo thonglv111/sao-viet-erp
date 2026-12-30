@@ -158,7 +158,8 @@ describe("RebuildCatalogPage — phân trang 25 dòng/trang Ở MÁY CHỦ", () 
     await user.click(screen.getByRole("button", { name: "Trang sau" }));
     await waitFor(() => expect(maDangHien()[0]).toBe("CD-026"));
 
-    await user.selectOptions(screen.getByRole("combobox", { name: /Dòng\/trang/ }), "50");
+    await user.click(screen.getByRole("button", { name: "Dòng/trang" }));
+    await user.click(screen.getByRole("option", { name: "50" }));
     await waitFor(() => expect(maDangHien()).toHaveLength(50));
     expect(reqCuoi(goi).searchParams.get("size")).toBe("50");
     expect(reqCuoi(goi).searchParams.get("page")).toBe("1");

@@ -22,6 +22,7 @@ from app.services.xep_lich_service import XepLichConflict, _gio_xuong
 from app.services.xep_lich_van_de_service import XepLichVanDeService
 
 # Fixtures (db/admin/customer/orders/lsx_svc/bg_svc/xl_svc) + helpers dùng chung từ test xếp lịch.
+from tests.ho_tro_buoc_chung import gop_buoc
 from tests.test_xep_lich_service import (  # noqa: F401
     _giu_cho_du,
     _hai_lsx_san_sang,
@@ -135,7 +136,7 @@ def _gop_in_va_san_sang(db, bg_svc, bg, admin):
     from app.models.department import Department
 
     tvs = bg_svc._get(bg.id).thanh_viens
-    bg_svc.gop(bai_ghep_id=bg.id, actor=admin,
+    gop_buoc(bg_svc, bai_ghep_id=bg.id, actor=admin,
                step_keys=[_in_step(db, tv.lsx_id).step_key for tv in tvs])
     mau = _in_step(db, tvs[0].lsx_id)
     to_id = mau.department_id or db.query(Department.id).scalar()

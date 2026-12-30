@@ -1,6 +1,6 @@
-// Khối "Thuê gia công" CHỈ ĐỌC trên màn lệnh và bài ghép (spec 2026-11-13 §2, §5.3): mỗi việc một
-// dòng với chip trạng thái, nhà gia công, số đã giao / đã về, và đường sang đơn ở màn Thuê gia công.
-// Việc trọn gói CHƯA đặt huỷ được từ đây (lệnh về Nháp) — đã vào đơn thì huỷ dòng đơn trước.
+// Khối "Thuê gia công" CHỈ ĐỌC trên màn lệnh và bài ghép : mỗi việc một dòng với chip
+// trạng thái, nhà gia công, và đường sang đúng việc đó ở màn Thuê gia công. Việc trọn gói CHƯA đặt huỷ
+// được từ đây (lệnh về Nháp) — đã đặt nhà thì huỷ đặt ở màn Thuê gia công trước.
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { tgcApi, type TgcTrangThaiViec } from "../../api/thueGiaCong";
@@ -15,16 +15,13 @@ import "./thue-gia-cong.css";
 export function KhoiThueGiaCong({
   ds,
   canHuyTronGoi = false,
-  onMoDon,
-  onMoHangCho,
+  onMoViec,
   onChanged,
 }: {
   ds: TgcTrangThaiViec[];
   canHuyTronGoi?: boolean;
-  /** Sang màn Thuê gia công mở đúng đơn. Không truyền = người xem không vào được màn đó. */
-  onMoDon?: (donId: number) => void;
-  /** Sang màn Thuê gia công, tab Hàng chờ (việc chưa đặt). */
-  onMoHangCho?: () => void;
+  /** Sang màn Thuê gia công mở đúng việc. Không truyền = người xem không vào được màn đó. */
+  onMoViec?: (viecId: number) => void;
   onChanged?: () => void;
 }) {
   const { token } = useAuth();
@@ -55,7 +52,7 @@ export function KhoiThueGiaCong({
     <section className="tgc-khoi" aria-label="Thuê gia công">
       <div className="tgc-khoi__dau">
         <span className="tgc-khoi__tieu-de">Thuê gia công</span>
-        <span className="tgc-khoi__phu">Đặt, giao, nhận và trả tiền làm ở màn Thuê gia công</span>
+        <span className="tgc-khoi__phu">Đặt nhà, mang đi, nhận về và trả tiền làm ở màn Thuê gia công</span>
       </div>
       {ds.map((v) => {
         const dv = nhanChang(v.don_vi);
@@ -71,19 +68,11 @@ export function KhoiThueGiaCong({
               <span className="tgc-khoi__so">Cần {so(v.sl_can)} {dv}</span>
             ) : null}
             <span className="tgc-khoi__nut">
-              {v.don_id != null && v.ma_don ? (
-                onMoDon ? (
-                  <button type="button" className="tgc-lien-ket" onClick={() => onMoDon(v.don_id as number)}>
-                    Đơn {v.ma_don}
-                  </button>
-                ) : (
-                  <span className="tgc-khoi__so">Đơn {v.ma_don}</span>
-                )
-              ) : onMoHangCho ? (
-                <button type="button" className="tgc-lien-ket" onClick={onMoHangCho}>
-                  Xem ở Hàng chờ
+              {onMoViec && (
+                <button type="button" className="tgc-lien-ket" onClick={() => onMoViec(v.viec_id)}>
+                  Xem ở Thuê gia công
                 </button>
-              ) : null}
+              )}
               {canHuyTronGoi && v.kieu === "tron_goi" && v.trang_thai === "chua_dat" && (
                 <Button variant="ghost" onClick={() => { setErr(null); setLyDo(""); setHuy(v); }}>
                   Huỷ trọn gói
@@ -106,7 +95,7 @@ export function KhoiThueGiaCong({
       >
         <div className="tgc-f">
           <p className="tgc-f__dan">
-            Lệnh về Nháp, việc “Gia công trọn gói” rời Hàng chờ. Muốn làm lại thì phát hành lại
+            Lệnh về Nháp, việc “Gia công trọn gói” không còn ở màn Thuê gia công. Muốn làm lại thì phát hành lại
             hoặc đặt trọn gói lần nữa.
           </p>
           <label className="tgc-f__o">

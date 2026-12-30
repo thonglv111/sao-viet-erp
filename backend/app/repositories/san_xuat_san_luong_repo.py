@@ -24,6 +24,7 @@ from ..models.san_xuat_san_luong import (
     SanXuatBanGiaoBatch,
     SanXuatBatch,
     SanXuatBatchLotVao,
+    SanXuatBatchNguoi,
     SanXuatBatchPhatSinh,
     SanXuatKetQuaNhanh,
 )
@@ -66,11 +67,15 @@ class SanXuatSanLuongRepository:
         )
 
     def me_vua_ghi(self, *, cong_viec_id: int, created_by: int | None, bat_dau, ket_thuc,
-                   tong: float, tot: float, hong: float, tu_luc, ngay_lam=None) -> SanXuatBatch | None:
+                   tong: float, tot: float, hong: float, tu_luc, ngay_lam=None,
+                   so_nguoi: dict | None = None) -> SanXuatBatch | None:
         """Mẻ Y HỆT (cùng việc, cùng người, cùng cửa sổ giờ, cùng số) ghi từ `tu_luc` trở lại đây.
 
         `bat_dau`/`ket_thuc` = None ⇒ không so giờ: giờ do máy chủ lấy lúc bấm thì lượt gửi lại
-        mang giờ khác, chỉ còn số + người + việc để nhận ra."""
+        mang giờ khác, chỉ còn số + người + việc để nhận ra.
+
+        `so_nguoi` = `{employee_id: (tốt, hỏng)}` của lượt ghi theo từng người: chỉ coi là trùng khi bộ
+        số từng người giống hệt — cùng tổng mà khác người là hai lần làm."""
         dk = [
             SanXuatBatch.cong_viec_id == cong_viec_id,
             SanXuatBatch.created_by == created_by if created_by is not None
@@ -86,9 +91,21 @@ class SanXuatSanLuongRepository:
             dk.append(SanXuatBatch.bat_dau == bat_dau)
         if ket_thuc is not None:
             dk.append(SanXuatBatch.ket_thuc == ket_thuc)
-        return self.db.execute(
-            select(SanXuatBatch).where(*dk).order_by(SanXuatBatch.id.desc()).limit(1)
-        ).scalars().first()
+        cau = select(SanXuatBatch).where(*dk).order_by(SanXuatBatch.id.desc())
+        if so_nguoi is None:
+            return self.db.execute(cau.limit(1)).scalars().first()
+
+        def _khoa(tot, hong):
+            return (round(float(tot or 0), 3), None if hong is None else round(float(hong), 3))
+
+        can = {eid: _khoa(*v) for eid, v in so_nguoi.items()}
+        for me in self.db.execute(cau).scalars():
+            co = {r.employee_id: _khoa(r.so_luong, r.hong) for r in self.db.execute(
+                select(SanXuatBatchNguoi).where(SanXuatBatchNguoi.batch_id == me.id)
+            ).scalars()}
+            if co == can:
+                return me
+        return None
 
     def khoan_cua_cong_viec(self, cv: SanXuatCongViec) -> tuple[CongDoanKhoan | None, str | None]:
         """Cấu hình Khoán SỐNG của công đoạn nguồn và tên công đoạn để chụp vào mẻ.
@@ -700,6 +717,26 @@ class SanXuatSanLuongRepository:
                 )
             )
         )
+
+    def tong_tot_buoc_bai(self, goi_id: int, bai_ghep_cong_doan_id: int) -> float:
+        """Tổng TỐT mọi lần ghi của một bước làm chung, gộp các lần chạy tách của bước đó."""
+        return float(self.db.scalar(
+            select(func.coalesce(func.sum(SanXuatBatch.tot), 0))
+            .join(SanXuatCongViec, SanXuatCongViec.id == SanXuatBatch.cong_viec_id)
+            .where(SanXuatCongViec.goi_id == goi_id,
+                   SanXuatCongViec.bai_ghep_cong_doan_id == bai_ghep_cong_doan_id)
+        ))
+
+    def phan_chia_theo_lenh(self, goi_id: int, bai_ghep_cong_doan_id: int) -> dict[int, float]:
+        """{lsx_id: phần đã chia cho lệnh} từ mọi lần ghi của một bước làm chung."""
+        return {int(i): float(so) for i, so in self.db.execute(
+            select(SanXuatKetQuaNhanh.lsx_id, func.sum(SanXuatKetQuaNhanh.so_luong))
+            .join(SanXuatBatch, SanXuatBatch.id == SanXuatKetQuaNhanh.batch_id)
+            .join(SanXuatCongViec, SanXuatCongViec.id == SanXuatBatch.cong_viec_id)
+            .where(SanXuatCongViec.goi_id == goi_id,
+                   SanXuatCongViec.bai_ghep_cong_doan_id == bai_ghep_cong_doan_id)
+            .group_by(SanXuatKetQuaNhanh.lsx_id)
+        )}
 
     def co_ket_qua_nhanh(self, batch_id: int) -> bool:
         """Batch này có phải điểm toả (đã tách ra ≥1 nhánh LSX) hay không."""

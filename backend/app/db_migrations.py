@@ -21815,6 +21815,20 @@ def _migrate_ty_le_don_vi_chuyen_doi(db: Session) -> None:
 MIGRATIONS.append(("0528_ty_le_don_vi_chuyen_doi", _migrate_ty_le_don_vi_chuyen_doi))
 
 
+def _migrate_batch_nguoi_hong(db: Session) -> None:
+    """0529 (17/12/2026) — `san_xuat_batch_nguoi.hong`: số hỏng của từng người trong lần ghi (màn Sản
+    xuất tại xưởng, chỉ In Hà Phương). Trống = lần ghi không có số hỏng từng người. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "san_xuat_batch_nguoi" not in set(insp.get_table_names()):
+        return
+    if "hong" not in _existing_columns(insp, "san_xuat_batch_nguoi"):
+        db.execute(text("ALTER TABLE san_xuat_batch_nguoi ADD COLUMN hong NUMERIC(18,3)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0529_batch_nguoi_hong", _migrate_batch_nguoi_hong))
+
+
 def _migrate_cao_thanh_pham(db: Session) -> None:
     """0530 (18/12/2026) — `phieu_thanh_phan.cao_thanh_pham`: chiều cao hộp (mm). 0 = không phải hộp,
     phiếu cũ giữ nguyên số vì bình bài chỉ đổi khi cao > 0. Idempotent."""
@@ -21828,3 +21842,680 @@ def _migrate_cao_thanh_pham(db: Session) -> None:
 
 
 MIGRATIONS.append(("0530_cao_thanh_pham", _migrate_cao_thanh_pham))
+
+
+def _migrate_giao_lenh(db: Session) -> None:
+    """0531 (23/12/2026) — người phụ trách gắn vào LỆNH: `lsx.giao_luc`, `nguoi_giao_id`,
+    `phu_trach_mo_luc`. Từ bản này `nguoi_phu_trach_id` NULL = Chưa giao, nên lệnh cũ đang NULL lấy
+    người tạo (trước đó phạm vi vẫn tính như vậy). `giao_luc` lấy mốc giao đơn, thiếu thì lúc tạo lệnh;
+    `phu_trach_mo_luc` điền luôn để không bật chấm "chưa mở" hàng loạt.
+
+    Chỉ backfill khi LẦN NÀY mới thêm cột: chạy lại không được gán hộ những lệnh Chưa giao sinh sau."""
+    insp = inspect(db.get_bind())
+    if "lsx" not in set(insp.get_table_names()):
+        return
+    co = _existing_columns(insp, "lsx")
+    if "giao_luc" in co:
+        return
+    ts = "TIMESTAMPTZ" if db.get_bind().dialect.name == "postgresql" else "TIMESTAMP"
+    db.execute(text(f"ALTER TABLE lsx ADD COLUMN giao_luc {ts}"))
+    if "nguoi_giao_id" not in co:
+        db.execute(text("ALTER TABLE lsx ADD COLUMN nguoi_giao_id INTEGER"))
+    if "phu_trach_mo_luc" not in co:
+        db.execute(text(f"ALTER TABLE lsx ADD COLUMN phu_trach_mo_luc {ts}"))
+    db.execute(text(
+        "UPDATE lsx SET nguoi_phu_trach_id = created_by WHERE nguoi_phu_trach_id IS NULL"))
+    db.execute(text(
+        "UPDATE lsx SET "
+        "giao_luc = COALESCE((SELECT o.giao_lam_lenh_at FROM orders o WHERE o.id = lsx.order_id), created_at), "
+        "nguoi_giao_id = (SELECT o.nguoi_giao_lam_lenh_id FROM orders o WHERE o.id = lsx.order_id) "
+        "WHERE nguoi_phu_trach_id IS NOT NULL"))
+    db.execute(text("UPDATE lsx SET phu_trach_mo_luc = giao_luc WHERE giao_luc IS NOT NULL"))
+    db.commit()
+
+
+MIGRATIONS.append(("0531_giao_lenh", _migrate_giao_lenh))
+
+
+def _migrate_bai_ghep_tach_sau(db: Session) -> None:
+    """0532 (23/12/2026) — ghép bài trong Lệnh sản xuất: `bai_ghep.tach_sau_cong_doan_id`, công đoạn
+    cuối còn chạy chung của bài. NULL = tách ngay sau In, đúng cho mọi bài cũ."""
+    insp = inspect(db.get_bind())
+    if "bai_ghep" not in set(insp.get_table_names()):
+        return
+    if "tach_sau_cong_doan_id" in _existing_columns(insp, "bai_ghep"):
+        return
+    db.execute(text("ALTER TABLE bai_ghep ADD COLUMN tach_sau_cong_doan_id INTEGER"))
+    db.commit()
+
+
+MIGRATIONS.append(("0532_bai_ghep_tach_sau", _migrate_bai_ghep_tach_sau))
+
+
+def _migrate_bai_ghep_go_ket(db: Session) -> None:
+    """0533 (23/12/2026) — bài ghép cũ sang luật "bài và lệnh con luôn cùng trạng thái".
+
+    1. Bài kẹt "đã lập kế hoạch" mà không có gói đang phát hành và không còn dòng xếp lịch ⇒ về Sẵn
+       sàng cùng lệnh con (không màn nào ra được khỏi nấc đó).
+    2. Bài chưa phát hành, KHÔNG giữ chỗ ⇒ bài và lệnh con về Nháp, lệnh con theo người phụ trách bài
+       (bài có người). Bài đang giữ chỗ để nguyên; bài đã phát hành không đụng.
+    Chạy lại cho cùng kết quả. SQL đích danh cột."""
+    insp = inspect(db.get_bind())
+    bang = set(insp.get_table_names())
+    if not {"bai_ghep", "bai_ghep_thanh_vien", "lsx"} <= bang:
+        return
+    if not {"trang_thai", "giu_cho_bat", "nguoi_phu_trach_id"} <= _existing_columns(insp, "bai_ghep"):
+        return
+    if not {"trang_thai", "nguoi_phu_trach_id"} <= _existing_columns(insp, "lsx"):
+        return
+
+    dieu_kien = ["bg.trang_thai = 'da_lap_ke_hoach'"]
+    if {"san_xuat_cong_viec", "san_xuat_goi_phat_hanh"} <= bang:
+        dieu_kien.append(
+            "NOT EXISTS (SELECT 1 FROM san_xuat_cong_viec cv JOIN san_xuat_goi_phat_hanh g ON g.id = cv.goi_id"
+            " WHERE cv.bai_ghep_id = bg.id AND g.trang_thai = 'dang_phat_hanh')")
+    if "xep_lich_cong_doan" in bang:
+        dieu_kien.append(
+            "NOT EXISTS (SELECT 1 FROM xep_lich_cong_doan x WHERE x.bai_ghep_id = bg.id OR x.lsx_id IN"
+            " (SELECT t.lsx_id FROM bai_ghep_thanh_vien t WHERE t.bai_ghep_id = bg.id))")
+    con = "(SELECT lsx_id FROM bai_ghep_thanh_vien WHERE bai_ghep_id = :bg)"
+    ket = [r[0] for r in db.execute(text(
+        "SELECT bg.id FROM bai_ghep bg WHERE " + " AND ".join(dieu_kien))).all()]
+    nhap = [(r[0], r[1]) for r in db.execute(text(
+        "SELECT id, nguoi_phu_trach_id FROM bai_ghep WHERE NOT COALESCE(giu_cho_bat, FALSE)"
+        " AND trang_thai IN ('nhap', 'san_sang')")).all()]
+    # Bài kẹt không giữ chỗ: gỡ xong cũng về Nháp như mọi bài không giữ chỗ.
+    for bg_id in ket:
+        nguoi = db.execute(text(
+            "SELECT nguoi_phu_trach_id FROM bai_ghep WHERE id = :bg AND NOT COALESCE(giu_cho_bat, FALSE)"),
+            {"bg": bg_id}).first()
+        if nguoi is not None:
+            nhap.append((bg_id, nguoi[0]))
+        db.execute(text("UPDATE bai_ghep SET trang_thai = 'san_sang' WHERE id = :bg"), {"bg": bg_id})
+        db.execute(text(
+            "UPDATE lsx SET trang_thai = 'san_sang' WHERE trang_thai = 'da_lap_ke_hoach' AND id IN " + con),
+            {"bg": bg_id})
+    for bg_id, nguoi in nhap:
+        db.execute(text("UPDATE bai_ghep SET trang_thai = 'nhap' WHERE id = :bg"), {"bg": bg_id})
+        db.execute(text(
+            "UPDATE lsx SET trang_thai = 'nhap'"
+            " WHERE trang_thai IN ('nhap', 'cho_bo_sung', 'san_sang') AND id IN " + con), {"bg": bg_id})
+        if "xep_lich_lenh" in bang:
+            db.execute(text(
+                "DELETE FROM xep_lich_lenh WHERE lsx_id IN (SELECT id FROM lsx WHERE trang_thai = 'nhap'"
+                " AND id IN " + con + ")"), {"bg": bg_id})
+        if nguoi is not None:
+            db.execute(text(
+                "UPDATE lsx SET nguoi_phu_trach_id = :nguoi"
+                " WHERE trang_thai IN ('nhap', 'cho_bo_sung', 'san_sang') AND id IN " + con),
+                {"bg": bg_id, "nguoi": nguoi})
+    db.commit()
+
+
+MIGRATIONS.append(("0533_bai_ghep_go_ket", _migrate_bai_ghep_go_ket))
+
+
+def _migrate_phu_thuoc_he_so_chia(db: Session) -> None:
+    """0534 (23/12/2026) — `san_xuat_phu_thuoc.he_so_chia`: hệ số chia số ra của bước chung cho nhánh từng
+    lệnh, chụp lúc phát hành. NULL = gói cũ, giữ cách tính cũ. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "san_xuat_phu_thuoc" not in set(insp.get_table_names()):
+        return
+    if "he_so_chia" in _existing_columns(insp, "san_xuat_phu_thuoc"):
+        return
+    db.execute(text("ALTER TABLE san_xuat_phu_thuoc ADD COLUMN he_so_chia NUMERIC(18, 9)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0534_phu_thuoc_he_so_chia", _migrate_phu_thuoc_he_so_chia))
+
+
+def _migrate_go_quyen_bai_ghep(db: Session) -> None:
+    """0535 (23/12/2026) — gỡ khoá quyền `bai_ghep_2`: bài ghép làm trong Lệnh sản xuất, theo quyền `san_xuat`.
+    KHÔNG tự cấp `san_xuat` cho vai nào; vai xem được Bài ghép mà không xem được Lệnh sản xuất thì nêu tên
+    ra log để người quản trị quyết. Dữ liệu bài ghép cũ do 0533 lo. Idempotent."""
+    import logging
+
+    bang = set(inspect(db.get_bind()).get_table_names())
+    if not {"modules", "role_permissions"} <= bang:
+        return
+    mat = [r[0] for r in db.execute(text(
+        "SELECT r.name FROM roles r JOIN role_permissions b ON b.role_id = r.id"
+        " WHERE b.module_key = 'bai_ghep_2' AND b.can_read AND NOT EXISTS ("
+        "SELECT 1 FROM role_permissions s WHERE s.role_id = r.id AND s.module_key = 'san_xuat' AND s.can_read)"
+        " ORDER BY r.name")).all()] if "roles" in bang else []
+    if mat:
+        # Qua logging chứ không `print`: tên vai có dấu, console Windows in thẳng là nổ.
+        logging.getLogger(__name__).warning(
+            "[0535] Vai xem được Bài ghép nhưng chưa có quyền Lệnh sản xuất, không tự cấp: %s", ", ".join(mat))
+    db.execute(text("DELETE FROM role_permissions WHERE module_key = 'bai_ghep_2'"))
+    db.execute(text("DELETE FROM modules WHERE key = 'bai_ghep_2'"))
+    db.commit()
+
+
+MIGRATIONS.append(("0535_go_quyen_bai_ghep", _migrate_go_quyen_bai_ghep))
+
+
+def _migrate_go_ncc_lam_khuon(db: Session) -> None:
+    """0536 (24/12/2026) — gỡ `suppliers.lam_khuon` ("Nhà làm khuôn", mg 0517): khuôn không đi qua Mua hàng
+    nữa. Yêu cầu mua, đơn mua khuôn đã lập giữ nguyên. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "suppliers" not in set(insp.get_table_names()):
+        return
+    if "lam_khuon" not in _existing_columns(insp, "suppliers"):
+        return
+    db.execute(text("ALTER TABLE suppliers DROP COLUMN lam_khuon"))
+    db.commit()
+
+
+MIGRATIONS.append(("0536_go_ncc_lam_khuon", _migrate_go_ncc_lam_khuon))
+
+
+def _migrate_o_xuat_hang_don_ban(db: Session) -> None:
+    """0537 (24/12/2026) — Đơn hàng bán: Kinh doanh chỉ thao tác lúc đơn còn nháp, chốt rồi đi hai ô chi tiết.
+
+    `can_request` = Xuất hàng (Kỹ thuật bấm). Cột này trước nay không có nghĩa ở dòng `don_hang_ban` nên số cũ
+    là rác của vai mẫu ⇒ xoá sạch. `can_approve_exception` = Sửa, hủy đơn đã chốt: giữ nguyên ai đang có.
+    KHÔNG dò vai "Kỹ thuật" theo tên; chỉ bật sẵn hai ô cho vai vừa sửa được đơn vừa sửa được ma trận phân
+    quyền, để lúc quản trị chưa kịp tích cho Kỹ thuật vẫn có người xuất hàng. Chạy một lần."""
+    insp = inspect(db.get_bind())
+    if "role_permissions" not in set(insp.get_table_names()):
+        return
+    if not {"can_request", "can_approve_exception", "can_manage_permissions"} <= _existing_columns(
+            insp, "role_permissions"):
+        return
+    db.execute(text("UPDATE role_permissions SET can_request = FALSE WHERE module_key = 'don_hang_ban'"))
+    db.execute(text(
+        "UPDATE role_permissions SET can_request = TRUE, can_approve_exception = TRUE"
+        " WHERE module_key = 'don_hang_ban' AND can_update AND role_id IN ("
+        "SELECT role_id FROM role_permissions WHERE module_key = 'phong_ban' AND can_manage_permissions)"))
+    db.commit()
+
+
+MIGRATIONS.append(("0537_o_xuat_hang_don_ban", _migrate_o_xuat_hang_don_ban))
+
+
+def _migrate_quy_trinh_duyet(db: Session) -> None:
+    """0538 (24/12/2026) — bộ máy duyệt tự cấu hình: bảng `duyet_*` do `create_all` dựng, ở đây chỉ cấp quyền.
+
+    Khoá `quy_trinh_duyet` (Xem, Sửa) cấp sẵn cho vai đang sửa được ma trận phân quyền
+    (`phong_ban:manage_permissions`). Migration chạy TRƯỚC `seed_modules` nên tự thêm dòng `modules` cho đủ
+    FK. Vai đã có dòng quyền của khoá này thì để nguyên. Idempotent."""
+    bang = set(inspect(db.get_bind()).get_table_names())
+    if not {"modules", "role_permissions"} <= bang:
+        return
+    db.execute(text(
+        "INSERT INTO modules (key, label, created_at) SELECT 'quy_trinh_duyet', 'Quy trình duyệt', CURRENT_TIMESTAMP"
+        " WHERE NOT EXISTS (SELECT 1 FROM modules WHERE key = 'quy_trinh_duyet')"))
+    vai = [r[0] for r in db.execute(text(
+        "SELECT role_id FROM role_permissions WHERE module_key = 'phong_ban' AND can_manage_permissions"
+        " AND role_id NOT IN (SELECT role_id FROM role_permissions WHERE module_key = 'quy_trinh_duyet')")).all()]
+    for role_id in vai:
+        db.execute(text(
+            "INSERT INTO role_permissions (role_id, module_key, can_read, can_create, can_update, can_delete, scope)"
+            " VALUES (:r, 'quy_trinh_duyet', TRUE, FALSE, TRUE, FALSE, 'all')"), {"r": role_id})
+    db.commit()
+
+
+MIGRATIONS.append(("0538_quy_trinh_duyet", _migrate_quy_trinh_duyet))
+
+
+def _migrate_luong_duyet_ban_dau(db: Session) -> None:
+    """0539 (24/12/2026) — luồng duyệt ban đầu cho Báo giá và Đơn mua hàng, đúng bằng cách đang duyệt
+    (`services/duyet/luong_ban_dau.py`: đọc đích danh cột). Đã có luồng thì để nguyên. Idempotent."""
+    from .services.duyet.luong_ban_dau import dung_luong
+
+    dung_luong(db)
+    db.commit()
+
+
+MIGRATIONS.append(("0539_luong_duyet_ban_dau", _migrate_luong_duyet_ban_dau))
+
+
+def _migrate_phan_viec_so_da_lam(db: Session) -> None:
+    """0540 (25/12/2026) — `phan_viec_so.da` (đã làm) và `don_vi`. DB chưa có bảng thì `create_all` dựng đủ
+    cột. Idempotent."""
+    if "phan_viec_so" not in set(inspect(db.get_bind()).get_table_names()):
+        return
+    co = {c["name"] for c in inspect(db.get_bind()).get_columns("phan_viec_so")}
+    for cot, kieu in (("da", "NUMERIC(18, 4)"), ("don_vi", "VARCHAR(32)")):
+        if cot not in co:
+            db.execute(text(f"ALTER TABLE phan_viec_so ADD COLUMN {cot} {kieu}"))
+    db.commit()
+
+
+MIGRATIONS.append(("0540_phan_viec_so_da_lam", _migrate_phan_viec_so_da_lam))
+
+
+def _migrate_luong_duyet_don_nhan_su(db: Session) -> None:
+    """0541 (25/12/2026) — luồng duyệt ban đầu cho năm loại đơn nhân sự (`dung_luong_don_nhan_su`): chưa có
+    luồng thì đơn gửi là được duyệt ngay. Đã có luồng thì để nguyên. Đơn đang chờ từ trước được mở lượt lúc
+    khởi động (`may.mo_luot_ton_dong`). Idempotent."""
+    from .services.duyet.luong_ban_dau import dung_luong_don_nhan_su
+
+    dung_luong_don_nhan_su(db)
+    db.commit()
+
+
+MIGRATIONS.append(("0541_luong_duyet_don_nhan_su", _migrate_luong_duyet_don_nhan_su))
+
+
+def _migrate_hop_thu_xoa_tin(db: Session) -> None:
+    """0542 (25/12/2026) — cột `da_xoa` ở `thong_bao_da_doc` và `notifications`: xóa tin trong Hộp thư là ẩn
+    với riêng người bấm. DB chưa có bảng thì `create_all` dựng đủ cột. Idempotent."""
+    co_bang = set(inspect(db.get_bind()).get_table_names())
+    thieu = [b for b in ("thong_bao_da_doc", "notifications")
+             if b in co_bang and "da_xoa" not in {c["name"] for c in inspect(db.get_bind()).get_columns(b)}]
+    for bang in thieu:
+        db.execute(text(f"ALTER TABLE {bang} ADD COLUMN da_xoa BOOLEAN NOT NULL DEFAULT FALSE"))
+    db.commit()
+
+
+MIGRATIONS.append(("0542_hop_thu_xoa_tin", _migrate_hop_thu_xoa_tin))
+
+
+def _migrate_hop_thu_chua_doc(db: Session) -> None:
+    """0543 (25/12/2026) — cột `chua_doc` ở `thong_bao_da_doc`: người đọc đánh dấu lại là chưa đọc, kể cả
+    tin cũ hơn mốc đã xem của kênh. DB chưa có bảng thì `create_all` dựng đủ cột. Idempotent."""
+    bang = "thong_bao_da_doc"
+    if (inspect(db.get_bind()).has_table(bang)
+            and "chua_doc" not in {c["name"] for c in inspect(db.get_bind()).get_columns(bang)}):
+        db.execute(text(f"ALTER TABLE {bang} ADD COLUMN chua_doc BOOLEAN NOT NULL DEFAULT FALSE"))
+    db.commit()
+
+
+MIGRATIONS.append(("0543_hop_thu_chua_doc", _migrate_hop_thu_chua_doc))
+
+
+def _migrate_phieu_giao_hang(db: Session) -> None:
+    """0544 (24/12/2026) — Phiếu giao hàng (bản cài tắt Giao hàng). Bảng mới do `create_all` dựng.
+
+    1) Cột nối `phieu_giao_hang_id` ở năm bảng, `phieu_giao_hang_dong_id` ở dòng đề nghị kho; cước Hà Phương
+       được để trống đơn (SQLite không đổi được ràng buộc cột, DB SQLite dựng mới đã đúng sẵn).
+    2) Quyền: vai đang bật ô Xuất hàng của Đơn hàng bán được Xem, Lập phiếu, Sửa và hủy cùng phạm vi; Xem tiền
+       khi vai đó đang xem được đơn. Không vai nào khác được thêm gì. Ô Xuất hàng cũ giữ tới khi bỏ nút trên đơn.
+       Vai đã có dòng quyền của module thì để nguyên ⇒ chạy lại không cấp lại quyền đã gỡ.
+    3) Mỗi lần xuất đã có (yêu cầu giao có chuyến, lượt xuất thương mại) thành một phiếu. Chỉ thêm đầu phiếu
+       và cột nối, không đổi số lượng, trạng thái hay hóa đơn nào."""
+    bang = set(inspect(db.get_bind()).get_table_names())
+    noi = ("delivery_requests", "delivery_trips", "luot_xuat_thuong_mai", "stock_requests", "phuong_thuc_giao_hp")
+    them = [(b, "phieu_giao_hang_id") for b in noi] + [("stock_request_lines", "phieu_giao_hang_dong_id")]
+    thieu = [(b, c) for b, c in them if b in bang and c not in _existing_columns(inspect(db.get_bind()), b)]
+    cuoc_bat_buoc = "phuong_thuc_giao_hp" in bang and any(
+        c["name"] == "order_id" and not c["nullable"]
+        for c in inspect(db.get_bind()).get_columns("phuong_thuc_giao_hp"))
+    co_quyen = {"modules", "role_permissions"} <= bang and {
+        "can_request", "can_view_cost", "can_handover"} <= _existing_columns(inspect(db.get_bind()), "role_permissions")
+    # Đọc xong cột và bảng mới được ghi.
+    for b, c in thieu:
+        db.execute(text(f"ALTER TABLE {b} ADD COLUMN {c} INTEGER"))
+        db.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{b}_{c} ON {b} ({c})"))
+    if cuoc_bat_buoc and db.get_bind().dialect.name == "postgresql":
+        db.execute(text("ALTER TABLE phuong_thuc_giao_hp ALTER COLUMN order_id DROP NOT NULL"))
+    if co_quyen:
+        db.execute(text(
+            "INSERT INTO modules (key, label, created_at) SELECT 'phieu_giao_hang', 'Phiếu giao hàng', CURRENT_TIMESTAMP"
+            " WHERE NOT EXISTS (SELECT 1 FROM modules WHERE key = 'phieu_giao_hang')"))
+        db.execute(text(
+            "INSERT INTO role_permissions (role_id, module_key, can_read, can_create, can_update, can_delete,"
+            " can_handover, can_view_cost, can_request, scope)"
+            " SELECT role_id, 'phieu_giao_hang', TRUE, TRUE, TRUE, FALSE, FALSE, can_read, FALSE, scope"
+            " FROM role_permissions WHERE module_key = 'don_hang_ban' AND can_request AND role_id NOT IN ("
+            "SELECT role_id FROM role_permissions WHERE module_key = 'phieu_giao_hang')"))
+    if {"phieu_giao_hang", "phieu_giao_hang_dong", "orders", "order_lines", "delivery_requests",
+            "delivery_trips", "stock_requests", "stock_request_lines"} <= bang:
+        _goi_lan_xuat_cu_thanh_phieu(db, bang)
+    db.commit()
+
+
+def _ngay_viet_nam(luc):
+    """Ngày giờ Việt Nam của một mốc đọc thẳng bằng SQL (Postgres trả `datetime`, SQLite trả chuỗi)."""
+    from datetime import datetime
+
+    from .repositories.loc_danh_sach import ngay_vn
+
+    return ngay_vn(datetime.fromisoformat(luc) if isinstance(luc, str) else luc)
+
+
+def _goi_lan_xuat_cu_thanh_phieu(db: Session, bang: set[str]) -> None:
+    """Phần dữ liệu của 0544. Chỉ xét lần xuất CHƯA có phiếu nên chạy lại không sinh thêm."""
+    from types import SimpleNamespace
+
+    from .services.thanh_pham_khai_bao import cum_ban
+
+    def doc(cau: str, **kw):
+        return db.execute(text(cau), kw).mappings().all()
+
+    cum_cua_don: dict[int, dict[int, int]] = {}
+
+    def dau_cum(order_id: int) -> dict[int, int]:
+        """{dòng đơn: dòng đầu cụm của nó} — cùng luật gom cụm của màn đơn."""
+        if order_id not in cum_cua_don:
+            dong = [SimpleNamespace(**r) for r in doc(
+                "SELECT id, nhom, qty, dvt_nhom, don_vi_tinh, description, line_total"
+                " FROM order_lines WHERE order_id = :o", o=order_id)]
+            cum_cua_don[order_id] = {ln.id: c.dong_dau.id for c in cum_ban(SimpleNamespace(lines=dong))
+                                     for ln in c.dong}
+        return cum_cua_don[order_id]
+
+    def them_phieu(dau: dict, order_id: int, dong: list) -> tuple[int, dict[int, int]]:
+        """Tạo đầu phiếu + dòng. `dong` = [(dòng đơn, số)]. Trả (id phiếu, {dòng đầu cụm: id dòng phiếu})."""
+        so = db.execute(text("SELECT COALESCE(MAX(id), 0) + 1 FROM phieu_giao_hang")).scalar_one()
+        ma = f"PGH{so:04d}"
+        cot = ", ".join(dau)
+        db.execute(text(
+            f"INSERT INTO phieu_giao_hang (ma, {cot}, in_khong_tien, ban_sua, updated_at)"
+            f" VALUES (:ma, {', '.join(':' + k for k in dau)}, FALSE, 1, :created_at)"), {"ma": ma, **dau})
+        phieu_id = db.execute(text("SELECT id FROM phieu_giao_hang WHERE ma = :ma"), {"ma": ma}).scalar_one()
+        cum = dau_cum(order_id)
+        gom: dict[int, int] = {}
+        for lid, so_luong in dong:
+            dau_id = cum.get(lid, lid)
+            # Các phần của một cụm mang CÙNG số ⇒ lấy số của dòng đầu, không cộng.
+            if lid == dau_id or dau_id not in gom:
+                gom[dau_id] = int(so_luong)
+        ids: dict[int, int] = {}
+        for tt, (dau_id, so_luong) in enumerate((k, v) for k, v in gom.items() if v > 0):
+            db.execute(text(
+                "INSERT INTO phieu_giao_hang_dong (phieu_id, order_id, order_line_id, so_luong, thu_tu)"
+                " VALUES (:p, :o, :l, :s, :t)"),
+                {"p": phieu_id, "o": order_id, "l": dau_id, "s": so_luong, "t": tt})
+            ids[dau_id] = db.execute(text(
+                "SELECT id FROM phieu_giao_hang_dong WHERE phieu_id = :p AND order_line_id = :l"),
+                {"p": phieu_id, "l": dau_id}).scalar_one()
+        return phieu_id, ids
+
+    def noi(b: str, dieu_kien: str, phieu_id: int, **kw) -> None:
+        if b in bang:
+            db.execute(text(f"UPDATE {b} SET phieu_giao_hang_id = :p WHERE {dieu_kien}"), {"p": phieu_id, **kw})
+
+    def noi_dong(dong_de_nghi_id: int, dong_phieu_id: int | None) -> None:
+        if dong_phieu_id:
+            db.execute(text("UPDATE stock_request_lines SET phieu_giao_hang_dong_id = :d WHERE id = :i"),
+                       {"d": dong_phieu_id, "i": dong_de_nghi_id})
+
+    # ── Yêu cầu giao có chuyến ──
+    for r in doc("SELECT * FROM delivery_requests WHERE phieu_giao_hang_id IS NULL"
+                 " AND id IN (SELECT request_id FROM delivery_trips) ORDER BY id"):
+        dong_yc = doc("SELECT order_line_id, qty, hang_loai, hang_id FROM delivery_request_lines"
+                      " WHERE request_id = :r ORDER BY id", r=r["id"])
+        chuyen = "SELECT id FROM delivery_trips WHERE request_id = :r"
+        de_nghi = doc(f"SELECT id, loai, kho_id FROM stock_requests WHERE delivery_trip_id IN ({chuyen}) ORDER BY id",
+                      r=r["id"])
+        huy = r["trang_thai"] == "da_huy"
+        phieu_id, ids = them_phieu({
+            "customer_id": r["customer_id"],
+            "kho_id": next((y["kho_id"] for y in de_nghi if y["loai"] == "XUAT" and y["kho_id"]), None),
+            "ngay_giao": r["ngay_can_giao"], "dia_chi": r["dia_chi"] or "", "nguoi_nhan": r["nguoi_nhan"],
+            "sdt_nguoi_nhan": r["sdt_nguoi_nhan"], "ghi_chu": r["ghi_chu"],
+            "trang_thai": "da_huy" if huy else "da_gui_kho",
+            "ly_do_huy": (r["ly_do_huy"] or "Đã hủy trước khi có phiếu giao hàng") if huy else None,
+            "nguoi_lap_id": r["created_by"], "created_at": r["created_at"],
+        }, r["order_id"], [(d["order_line_id"], d["qty"]) for d in dong_yc])
+        noi("delivery_requests", "id = :r", phieu_id, r=r["id"])
+        noi("delivery_trips", "request_id = :r", phieu_id, r=r["id"])
+        noi("stock_requests", f"delivery_trip_id IN ({chuyen})", phieu_id, r=r["id"])
+        if de_nghi:
+            noi("phuong_thuc_giao_hp", f"stock_request_id IN (SELECT id FROM stock_requests"
+                f" WHERE delivery_trip_id IN ({chuyen}))", phieu_id, r=r["id"])
+        # Dòng đề nghị kho chỉ mang mặt hàng ⇒ khớp theo mặt hàng, hai dòng đơn trùng mã thì theo thứ tự.
+        cum = dau_cum(r["order_id"])
+        for y in de_nghi:
+            cho: dict[tuple, list[int]] = {}
+            for d in dong_yc:
+                if d["hang_id"] is not None:
+                    cho.setdefault((d["hang_loai"], d["hang_id"]), []).append(
+                        ids.get(cum.get(d["order_line_id"], d["order_line_id"])))
+            for ln in doc("SELECT id, hang_loai, hang_id FROM stock_request_lines WHERE request_id = :y ORDER BY id",
+                          y=y["id"]):
+                con = cho.get((ln["hang_loai"], ln["hang_id"]))
+                if con:
+                    noi_dong(ln["id"], con.pop(0) if len(con) > 1 else con[0])
+
+    # ── Lượt xuất đơn thương mại ──
+    if not {"luot_xuat_thuong_mai", "luot_xuat_thuong_mai_dong"} <= bang:
+        return
+    for l in doc("SELECT * FROM luot_xuat_thuong_mai WHERE phieu_giao_hang_id IS NULL ORDER BY id"):
+        dong_luot = doc("SELECT order_line_id, qty, stock_request_line_id FROM luot_xuat_thuong_mai_dong"
+                        " WHERE luot_id = :l ORDER BY id", l=l["id"])
+        don = doc("SELECT customer_id, delivery_address, delivery_contact_name, delivery_contact_phone"
+                  " FROM orders WHERE id = :o", o=l["order_id"])[0]
+        huy = l["trang_thai"] == "huy"
+        phieu_id, ids = them_phieu({
+            "customer_id": don["customer_id"], "kho_id": l["kho_id"], "ngay_giao": _ngay_viet_nam(l["created_at"]),
+            "dia_chi": don["delivery_address"] or "", "nguoi_nhan": don["delivery_contact_name"],
+            "sdt_nguoi_nhan": don["delivery_contact_phone"], "ghi_chu": l["ghi_chu"],
+            "trang_thai": "da_huy" if huy else "da_gui_kho",
+            "ly_do_huy": "Đã hủy trước khi có phiếu giao hàng" if huy else None,
+            "nguoi_lap_id": l["nguoi_lap_id"], "created_at": l["created_at"],
+        }, l["order_id"], [(d["order_line_id"], d["qty"]) for d in dong_luot])
+        noi("luot_xuat_thuong_mai", "id = :l", phieu_id, l=l["id"])
+        noi("stock_requests", "id = :y", phieu_id, y=l["stock_request_id"])
+        noi("phuong_thuc_giao_hp", "luot_xuat_tm_id = :l", phieu_id, l=l["id"])
+        cum = dau_cum(l["order_id"])
+        for d in dong_luot:
+            if d["stock_request_line_id"]:
+                noi_dong(d["stock_request_line_id"], ids.get(cum.get(d["order_line_id"], d["order_line_id"])))
+
+
+MIGRATIONS.append(("0544_phieu_giao_hang", _migrate_phieu_giao_hang))
+
+
+def _migrate_luong_duyet_cham_cong(db: Session) -> None:
+    """Luồng duyệt ban đầu cho Chỉnh công và Máy chấm công (25/12/2026), đúng những vai đang có ô duyệt. Yêu
+    cầu đang chờ được mở lượt ngay sau migration lúc khởi động. Bản tắt Chấm công không dựng gì."""
+    from .services.duyet.luong_ban_dau import dung_luong_cham_cong
+
+    dung_luong_cham_cong(db)
+    db.commit()
+
+
+MIGRATIONS.append(("0545_luong_duyet_cham_cong", _migrate_luong_duyet_cham_cong))
+
+
+def _migrate_luong_duyet_tam_ung_ho_so(db: Session) -> None:
+    """Luồng duyệt ban đầu cho Tạm ứng và Cập nhật hồ sơ (25/12/2026). Phiếu đang chờ được mở lượt ngay sau
+    migration lúc khởi động. Bản tắt Lương chỉ dựng Cập nhật hồ sơ."""
+    from .services.duyet.luong_ban_dau import dung_luong_tam_ung_ho_so
+
+    dung_luong_tam_ung_ho_so(db)
+    db.commit()
+
+
+MIGRATIONS.append(("0547_luong_duyet_tam_ung_ho_so", _migrate_luong_duyet_tam_ung_ho_so))
+
+
+def _migrate_o_huy_don_mua(db: Session) -> None:
+    """Gỡ dòng quyền "Đơn mua hàng" của Kế toán: vai nào đang huỷ được đơn mua đã gửi (`ke_toan.can_approve`)
+    được ô "Hủy đơn đã duyệt" (`thu_mua.can_cancel`). KHÔNG chép ô Xem; vai chưa có dòng thu_mua thì tạo
+    dòng trắng chỉ bật ô huỷ, cùng phạm vi. Cột cũ giữ nguyên cho `luong_ban_dau`.
+
+    `thu_mua.can_cancel` từng là ô "Hủy PMH" không ai đọc, giá trị cũ còn nằm trong DB (seed, lần lưu
+    ma trận trước 12/08). Dùng lại cột thì phải xoá giá trị cũ, không thì các vai đó tự có quyền mới."""
+    if "role_permissions" not in set(inspect(db.get_bind()).get_table_names()):
+        return
+    nguon = "SELECT role_id FROM role_permissions WHERE module_key = 'ke_toan' AND can_approve"
+    db.execute(text(
+        "UPDATE role_permissions SET can_cancel = FALSE WHERE module_key = 'thu_mua' AND can_cancel"
+        f" AND role_id NOT IN ({nguon})"))
+    db.execute(text(
+        "UPDATE role_permissions SET can_cancel = TRUE WHERE module_key = 'thu_mua' AND NOT can_cancel"
+        f" AND role_id IN ({nguon})"))
+    db.execute(text(
+        "INSERT INTO role_permissions (role_id, module_key, can_read, can_create, can_update, can_delete,"
+        " can_cancel, scope)"
+        " SELECT role_id, 'thu_mua', FALSE, FALSE, FALSE, FALSE, TRUE, scope FROM role_permissions"
+        " WHERE module_key = 'ke_toan' AND can_approve AND role_id NOT IN ("
+        "SELECT role_id FROM role_permissions WHERE module_key = 'thu_mua')"))
+    db.commit()
+
+
+MIGRATIONS.append(("0548_o_huy_don_mua", _migrate_o_huy_don_mua))
+
+
+def _migrate_o_don_thuong_mai_da_chot(db: Session) -> None:
+    """Đơn thương mại đã chốt chuyển từ ô Chỉnh sửa sang ô "Sửa, hủy đơn đã chốt" như đơn sản xuất (26/12/2026).
+    Vai đang có ô Chỉnh sửa ở `don_ban_thuong_mai` được chép sang để không ai mất quyền; quản trị tự bỏ tích ở
+    vai kinh doanh."""
+    if "role_permissions" not in set(inspect(db.get_bind()).get_table_names()):
+        return
+    db.execute(text(
+        "UPDATE role_permissions SET can_approve_exception = TRUE"
+        " WHERE module_key = 'don_ban_thuong_mai' AND can_update AND NOT can_approve_exception"))
+    db.commit()
+
+
+MIGRATIONS.append(("0549_o_don_thuong_mai_da_chot", _migrate_o_don_thuong_mai_da_chot))
+
+
+def _migrate_bao_gia_co_thieu_giay(db: Session) -> None:
+    """0550 (27/12/2026) — `quote_items.thieu_giay`: giá vốn của dòng chưa có tiền giấy, chụp cùng giá vốn.
+
+    Điền cho báo giá in ấn còn soi được: đang Nháp (luôn khớp phiếu) theo giấy đang chọn ở phiếu; đang Chờ
+    duyệt chỉ khi giá vốn dòng còn khớp `gia_von_tp` của phiếu. Báo giá đã qua hai trạng thái đó để trống,
+    không bị kéo lại. Idempotent."""
+    from .services.thanh_phan_engine import co_tien_giay
+
+    kiem = inspect(db.get_bind())
+    bang = set(kiem.get_table_names())
+    if "quote_items" not in bang:
+        return
+    co_cot = "thieu_giay" in {c["name"] for c in kiem.get_columns("quote_items")}
+    du_bang = {"quotes", "phieu_thanh_phan", "giay_nguyen"} <= bang
+    if not co_cot:
+        db.execute(text("ALTER TABLE quote_items ADD COLUMN thieu_giay BOOLEAN NOT NULL DEFAULT FALSE"))
+    if du_bang:
+        dong = db.execute(text(
+            "SELECT i.id, q.status, i.total_cost_snapshot, tp.gia_von_tp, g.don_gia, g.cong_thuc_gia"
+            " FROM quote_items i"
+            " JOIN quotes q ON q.current_version_id = i.quote_version_id"
+            " JOIN phieu_thanh_phan tp ON tp.id = i.phieu_thanh_phan_id"
+            " LEFT JOIN giay_nguyen g ON g.id = tp.giay_id"
+            " WHERE COALESCE(q.loai, 'in_an') <> 'thuong_mai' AND q.status IN ('draft', 'pending_approval')")).all()
+        thieu = [
+            {"id": i} for i, trang_thai, von, von_phieu, gia, cong_thuc in dong
+            if not co_tien_giay(gia, cong_thuc)
+            and (trang_thai == "draft" or abs(float(von or 0) - float(von_phieu or 0)) <= 0.5)
+        ]
+        if thieu:
+            db.execute(text("UPDATE quote_items SET thieu_giay = TRUE WHERE id = :id"), thieu)
+    db.commit()
+
+
+MIGRATIONS.append(("0550_bao_gia_co_thieu_giay", _migrate_bao_gia_co_thieu_giay))
+
+
+def _migrate_bao_gia_thieu_giay_theo_tien(db: Session) -> None:
+    """0551 (27/12/2026) — cờ `quote_items.thieu_giay` tính theo TIỀN: chọn giấy mà tiền giấy bằng 0 cũng thiếu.
+
+    Chỉ BẬT thêm cờ cho báo giá in ấn đang Nháp, và đang Chờ duyệt khi giá vốn dòng còn khớp phiếu (như
+    0550). Đọc dòng tiền giấy trong ảnh chụp kết quả của phiếu; phiếu không có ảnh chụp thì để nguyên.
+    Idempotent."""
+    import json
+
+    from .services.tinh_gia_service import co_tien_giay_tung_sp
+
+    kiem = inspect(db.get_bind())
+    if not {"quote_items", "quotes", "phieu_thanh_phan", "phieu_tinh_gia"} <= set(kiem.get_table_names()):
+        return
+    if "thieu_giay" not in {c["name"] for c in kiem.get_columns("quote_items")}:
+        return
+    dong = db.execute(text(
+        "SELECT i.id, q.status, i.total_cost_snapshot, tp.gia_von_tp, tp.id, tp.phieu_id"
+        " FROM quote_items i"
+        " JOIN quotes q ON q.current_version_id = i.quote_version_id"
+        " JOIN phieu_thanh_phan tp ON tp.id = i.phieu_thanh_phan_id"
+        " WHERE COALESCE(q.loai, 'in_an') <> 'thuong_mai' AND q.status IN ('draft', 'pending_approval')"
+        " AND NOT i.thieu_giay")).all()
+    theo_phieu: dict[int, dict[int, bool]] = {}
+    thieu = []
+    for item_id, trang_thai, von, von_phieu, tp_id, phieu_id in dong:
+        if trang_thai != "draft" and abs(float(von or 0) - float(von_phieu or 0)) > 0.5:
+            continue
+        if phieu_id not in theo_phieu:
+            tho = db.execute(text("SELECT result_json FROM phieu_tinh_gia WHERE id = :id"), {"id": phieu_id}).scalar()
+            kq = (json.loads(tho) if isinstance(tho, str) else tho) or {}
+            tps = db.execute(text(
+                "SELECT id FROM phieu_thanh_phan WHERE phieu_id = :id ORDER BY COALESCE(thu_tu, 0), id"),
+                {"id": phieu_id}).scalars().all()
+            theo_phieu[phieu_id] = {t: not co for t, co in zip(tps, co_tien_giay_tung_sp(kq))}
+        if theo_phieu[phieu_id].get(tp_id):
+            thieu.append({"id": item_id})
+    if thieu:
+        db.execute(text("UPDATE quote_items SET thieu_giay = TRUE WHERE id = :id"), thieu)
+    db.commit()
+
+
+MIGRATIONS.append(("0551_bao_gia_co_thieu_giay_theo_tien", _migrate_bao_gia_thieu_giay_theo_tien))
+
+
+def _migrate_bai_ghep_kho_giay(db: Session) -> None:
+    """0552 (28/12/2026) — `bai_ghep.giay_kho_rong/dai/tay`: khổ giấy bài đang lấy ở kho và cờ người chọn
+    tay. Bài cũ để rỗng: bài nháp máy chọn lại ở lần lưu sau, bài khác giữ nguyên. Idempotent."""
+    insp = inspect(db.get_bind())
+    if "bai_ghep" not in set(insp.get_table_names()):
+        return
+    co = {c["name"] for c in insp.get_columns("bai_ghep")}
+    for cot, kieu in (("giay_kho_rong", "INTEGER"), ("giay_kho_dai", "INTEGER"),
+                      ("giay_kho_tay", "BOOLEAN NOT NULL DEFAULT FALSE")):
+        if cot not in co:
+            db.execute(text(f"ALTER TABLE bai_ghep ADD COLUMN {cot} {kieu}"))
+    db.commit()
+
+
+MIGRATIONS.append(("0552_bai_ghep_kho_giay", _migrate_bai_ghep_kho_giay))
+
+
+def _migrate_chu_bat(db: Session) -> None:
+    """0553 (28/12/2026) — bản cài bật `chu_bat` (In Hà Phương): đơn vị mã `con` đổi tên "bát", công đoạn hệ
+    thống TGI đổi tên "Cắt giấy trước in", kể cả tên đã chép sang bước lệnh, bước bài ghép và việc của tổ.
+
+    Chỉ đổi dòng còn ĐÚNG tên cũ, tìm theo MÃ. Không đụng nhật ký. Cờ tắt (Sao Việt Nhật) thì không đổi gì.
+    Idempotent."""
+    from .models.cong_doan import CD_HE_THONG, CD_TE_GIAY_IN, TEN_KHI_CHU_BAT
+    from .phan_he import CHU_BAT, chu_he_thong, tat
+
+    if tat(CHU_BAT):
+        return
+    co_bang = set(inspect(db.get_bind()).get_table_names())
+    if "don_vi_do" in co_bang:
+        for d in db.execute(text("SELECT id, ghi_chu FROM don_vi_do WHERE ma = 'con' AND ten = 'con'")).all():
+            db.execute(text("UPDATE don_vi_do SET ten = :ten, ghi_chu = :gc WHERE id = :id"),
+                       {"ten": "bát", "gc": chu_he_thong(d.ghi_chu), "id": d.id})
+    if "cong_doan" in co_bang:
+        ts = {"ma": CD_TE_GIAY_IN, "cu": CD_HE_THONG[CD_TE_GIAY_IN]["ten"], "moi": TEN_KHI_CHU_BAT[CD_TE_GIAY_IN]}
+        cua_tgi = "(SELECT id FROM cong_doan WHERE ma = :ma)"
+        for bang in ("lsx_cong_doan", "bai_ghep_cong_doan"):
+            if bang in co_bang:
+                db.execute(text(f"UPDATE {bang} SET ten = :moi WHERE ten = :cu AND cong_doan_id IN {cua_tgi}"), ts)
+        if {"san_xuat_cong_viec", "lsx_cong_doan", "bai_ghep_cong_doan"} <= co_bang:
+            db.execute(text(
+                "UPDATE san_xuat_cong_viec SET ten_cong_doan = :moi WHERE ten_cong_doan = :cu AND ("
+                f"lsx_cong_doan_id IN (SELECT id FROM lsx_cong_doan WHERE cong_doan_id IN {cua_tgi}) OR "
+                f"bai_ghep_cong_doan_id IN (SELECT id FROM bai_ghep_cong_doan WHERE cong_doan_id IN {cua_tgi}))"), ts)
+        db.execute(text("UPDATE cong_doan SET ten = :moi WHERE ma = :ma AND ten = :cu"), ts)
+    db.commit()
+
+
+MIGRATIONS.append(("0553_chu_bat", _migrate_chu_bat))
+
+
+def _migrate_o_xem_tong_gia_von(db: Session) -> None:
+    """0554 (29/12/2026) — `role_permissions.can_view_cost_total`: ô "Xem tổng giá vốn" của Tính giá.
+
+    Trước đây ai có ô Xem đều thấy tổng giá vốn, nên mọi vai đang xem được Tính giá được bật sẵn: không ai mất
+    gì, quản trị tự tắt ở vai cần ẩn. Chỉ rót lúc vừa thêm cột, chạy lại không bật đè ô đã tắt."""
+    insp = inspect(db.get_bind())
+    if "role_permissions" not in set(insp.get_table_names()):
+        return
+    if "can_view_cost_total" in _existing_columns(insp, "role_permissions"):
+        return
+    db.execute(text(
+        "ALTER TABLE role_permissions ADD COLUMN can_view_cost_total BOOLEAN NOT NULL DEFAULT false"))
+    db.execute(text(
+        "UPDATE role_permissions SET can_view_cost_total = true "
+        "WHERE module_key = 'tinh_gia_thanh' AND can_read = true"))
+    db.commit()
+
+
+MIGRATIONS.append(("0554_o_xem_tong_gia_von", _migrate_o_xem_tong_gia_von))

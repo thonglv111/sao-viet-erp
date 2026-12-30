@@ -43,7 +43,7 @@ export function TronGoiDialog({
       open={open}
       icon={<PackageCheck size={20} />}
       title={`Thuê gia công trọn gói ${lsx.ma}?`}
-      message="Lệnh không xuống tổ, không vào Xếp lịch. Việc “Gia công trọn gói” vào Hàng chờ của màn Thuê gia công; chọn nhà gia công, số đặt và giấy ở đó."
+      message="Lệnh không xuống tổ, không vào Xếp lịch. Việc “Gia công trọn gói” sang màn Thuê gia công; chọn nhà gia công, đơn giá và ai lo giấy ở đó."
       confirmLabel="Thuê gia công trọn gói"
       busy={busy}
       error={err}

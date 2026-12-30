@@ -33,6 +33,7 @@ UA_ANDROID = ("Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHT
               "Chrome/120.0.0.0 Mobile Safari/537.36")
 UA_IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
              "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
+from tests.duyet.luong_nhan_su import dung_luong_nhan_su, gui_don
 
 
 def _goi(client, method: str, url: str, token: str, *, cookie: str | None = None, ua: str | None = None,
@@ -96,7 +97,9 @@ def _cho_duyet(client, admin, username="nv-cd", ten="NV Cho Duyet", dept="Hành 
     """NV có một yêu cầu `cho_duyet`: trả (emp_id, token đăng nhập, cookie của yêu cầu, id yêu cầu)."""
     emp_id, tok = _nv(client, admin, username, ten, dept)
     ma = f"cd-{username}"
-    return emp_id, tok, ma, _db_may(emp_id, ma, trang_thai="cho_duyet")
+    did = _db_may(emp_id, ma, trang_thai="cho_duyet")
+    gui_don("may_cham_cong", did)  # dựng tay vẫn phải qua cửa gửi duyệt như yêu cầu sinh từ lượt chấm
+    return emp_id, tok, ma, did
 
 
 def _dem_may(emp_id: int | None = None, trang_thai: str | None = None) -> int:
@@ -483,6 +486,7 @@ def _vai_duyet(ten_vai: str, pham_vi: str, dept_name: str, *, update=False, mana
                          password_hash=hash_password("x"))
         users.set_assignment(u, department_id=dept.id, role_id=role.id, is_active=True)
         db.commit()
+        dung_luong_nhan_su()  # vai tạo sau lúc khởi động: ghi lại luồng cho có vai này
         return create_access_token(str(u.id))
     finally:
         db.close()
@@ -520,8 +524,8 @@ def test_ho_chi_co_o_chinh_cong_khong_duyet_duoc_may_403(client):
 
 def test_ho_chi_co_o_duyet_may_duyet_duoc_may_nhung_khong_duyet_chinh_cong(client):
     admin = _setup_cham(client)
+    chi_may = _vai_duyet("Probe Chi Duyet May", "all", "Hành chính nhân sự")  # có vai trước khi gửi
     _, tok, _, did = _cho_duyet(client, admin, "nv-o2", "NV O Hai")
-    chi_may = _vai_duyet("Probe Chi Duyet May", "all", "Hành chính nhân sự")
     assert client.get("/api/attendance/devices", headers=_h(chi_may)).status_code == 200
     assert client.get("/api/attendance/notify-summary", headers=_h(chi_may)).json()["may_cham_cho_duyet"] == 1
     ok = client.post(f"/api/attendance/devices/{did}/approve", json=None, headers=_h(chi_may))

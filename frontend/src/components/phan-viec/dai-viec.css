@@ -1,0 +1,36 @@
+/* Dải việc đầu màn lập: chuỗi người nối nhau. Cỡ chữ và khoảng cách theo dải gửi duyệt (dai-gui.css). */
+.dv { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--rule-soft); border-radius: var(--r-6); background: var(--canvas); }
+.dv--het, .dv__het { color: var(--tt-cam-fg); }
+.dv__het { flex-basis: 100%; margin: 0; }
+.dv__chuoi { display: flex; min-width: 0; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.dv__moc { display: flex; min-width: 0; align-items: center; gap: var(--sp-2); }
+.dv__noi { width: 24px; height: 2px; flex: 0 0 auto; margin-right: var(--sp-1); background: var(--rule-soft); }
+.dv__chu { display: grid; min-width: 0; font-size: var(--fs-md); line-height: 1.3; overflow-wrap: anywhere; }
+.dv__duoi { color: var(--ash-2); font-size: var(--fs-sm); }
+.dv__moc.is-nay .dv__duoi { color: var(--tt-cam-fg); }
+.dv__xem { margin-left: auto; padding: 0 var(--sp-1); border: 0; background: none; color: var(--tt-xanh-fg); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.dv__xem:hover { text-decoration: underline; }
+.dv-tra { align-self: flex-start; }
+.dv-lydo { display: flex; flex-direction: column; gap: 4px; }
+.dv-lydo textarea { width: 100%; padding: 8px; border: 1px solid var(--rule); border-radius: var(--r-3); font: inherit; resize: vertical; }
+
+/* Ô chốt của phiếu kho hẹp: nút trả việc đứng riêng một hàng, khỏi đẩy nút ghi sổ tràn thẻ. */
+.kna-chot:has(.dv-tra) { flex-wrap: wrap; }
+.kna-chot .dv-tra { flex: 1 0 100%; justify-content: center; }
+.dv-chan { display: flex; flex: none; padding: var(--sp-3) var(--sp-6); border-top: 1px solid var(--rule); }
+/* Ngăn đơn cuộn cả khối: chân dính đáy để nút trả lại luôn thấy. */
+.dhb__ngan .dv-chan { position: sticky; bottom: 0; z-index: 2; background: var(--paper); }
+/* Trong ngăn đơn: cùng lề với nội dung, cách đầu ngăn và hàng tab bằng nhau. */
+.dhb__ngan .dv { margin: 0; }
+
+/* Điện thoại: chuỗi xếp dọc, mỗi mốc một dòng, không vạch nối. */
+@media (max-width: 767px) {
+  .dv__chuoi { flex-basis: 100%; flex-direction: column; align-items: flex-start; }
+  .dv__noi { display: none; }
+  /* Mốc bộ phận không có ảnh: thụt bằng ảnh để chữ thẳng cột. */
+  .dv__moc:not(:has(.dy-anh)) { padding-left: calc(24px + var(--sp-2)); }
+  .dv__xem { min-height: 44px; }
+  .dhb__ngan .dv { margin: 0; }
+  .dv-chan { padding: var(--sp-3); }
+  .dv-tra { min-height: 44px; width: 100%; justify-content: center; }
+}

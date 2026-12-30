@@ -1,6 +1,7 @@
 // Global top header bar (ERP shell). Light `--paper` surface that sits above the
 // scrolling content on every page. Hosts the user widget on the right — avatar +
 // name + a dropdown (Hồ sơ của tôi + Đăng xuất).
+import { chanRoiTrang } from "../lib/chanRoiTrang";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anhNho } from "../api/client";
 import { useAuth } from "../auth/useAuth";
@@ -129,7 +130,7 @@ function UserWidget({ onOpenProfile }: UserWidgetProps) {
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              void logout();
+              if (!chanRoiTrang(() => void logout())) void logout();
             }}
           >
             <Icon name="activity" size={15} />

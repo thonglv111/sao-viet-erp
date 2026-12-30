@@ -288,6 +288,8 @@ export function OChonLienHe({
   onChange,
   choTrong = false,
   giuNguyenLanDau = false,
+  tenSan = null,
+  onBoTrong,
   khoa,
 }: {
   customerId: number | null;
@@ -297,6 +299,11 @@ export function OChonLienHe({
   choTrong?: boolean;
   /** Chứng từ đã có (mở Sửa): lần nạp đầu giữ nguyên kể cả khi đang trống. */
   giuNguyenLanDau?: boolean;
+  /** Người nhận đang ghi trên chứng từ nhưng không nằm trong danh bạ (lấy từ hồ sơ khách): hiện khi
+   *  `value` trống, để ô hiện đúng cái sẽ lưu. */
+  tenSan?: { name: string; phone: string | null } | null;
+  /** Người dùng tự bấm "Không ghi người nhận" (khác với ô trống vì khách chưa có danh bạ). */
+  onBoTrong?: () => void;
   khoa?: boolean;
 }) {
   const { token } = useAuth();
@@ -343,6 +350,7 @@ export function OChonLienHe({
 
   const dangChon = ds?.find((c) => c.id === value) ?? null;
   const chon = (ds ?? []).filter((c) => c.active !== false || c.id === value);
+  const hien = dangChon ?? (value == null ? tenSan : null);
 
   return (
     <div className="dkh dkh--sua dkh--mot" ref={goc}>
@@ -358,10 +366,10 @@ export function OChonLienHe({
           Người nhận
           <ChevronDown size={13} className="dkh__chev" aria-hidden="true" />
         </div>
-        {dangChon ? (
+        {hien ? (
           <>
-            <div className="dkh__v">{dangChon.name}</div>
-            {dangChon.phone && <div className="dkh__s dkh__s--manh"><span>{dangChon.phone}</span></div>}
+            <div className="dkh__v">{hien.name}</div>
+            {hien.phone && <div className="dkh__s dkh__s--manh"><span>{hien.phone}</span></div>}
           </>
         ) : (
           <span className="dkh__empty">
@@ -372,8 +380,8 @@ export function OChonLienHe({
       {mo && (
         <div className="dkh__pop" role="listbox">
           {choTrong && (
-            <button type="button" className={`dkh__opt${value == null ? " is-sel" : ""}`}
-              onClick={() => { setMo(false); onChange(null); }}>
+            <button type="button" className={`dkh__opt${value == null && !tenSan ? " is-sel" : ""}`}
+              onClick={() => { setMo(false); onChange(null); onBoTrong?.(); }}>
               <span><span className="dkh__opt-t">Không ghi người nhận</span></span>
               <Check size={14} className="dkh__ck" aria-hidden="true" />
             </button>

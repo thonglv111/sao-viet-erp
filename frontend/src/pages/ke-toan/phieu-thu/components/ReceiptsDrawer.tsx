@@ -21,7 +21,7 @@ import {
 } from "../../../../api/client";
 import { useAuth } from "../../../../auth/useAuth";
 import { Cum, TheNho } from "../../shared/Cum";
-import { ngay, ngayGio, tien, vietSo } from "../../shared/dinhDang";
+import { rongCotTien, ngay, ngayGio, tien, vietSo } from "../../shared/dinhDang";
 import { LienHoaDon } from "../../shared/LienHoaDon";
 import { ngayChungTu, nhanHoaDon, soHoaDonHien } from "../../shared/phanHoaDon";
 import { RayThuocTinh, soPhieu } from "../../shared/LuoiGon";
@@ -63,8 +63,13 @@ const LECH_XAC_NHAN_MS = 60_000;
  *  được). Cùng khuôn bảng đợt của Phiếu chi: cột tiền 128px (Trừ cọc, Thu trước đó 112px — đủ số trăm
  *  triệu); tổng tối thiểu vừa cột trái ngăn rộng mặc định (~840px). Khung hẹp hơn (điện thoại) thì bảng
  *  cuộn ngang, không để cột Hoá đơn về 0px. */
-const COT_HD = [null, 104, 116, 106, 106, 116, 116]; // đo 07/10: ngày tới 82px, số tỷ 94px; +2px mỗi cột vì ô lds-g đệm 10px (kt-g 9px); tổng 804 < khung 820
-const RONG_HD = COT_HD.reduce<number>((t, w) => t + (w ?? 140), 0);
+// Mức tối thiểu (đo 07/10: ngày 82px, ô đệm 10px hai bên, tổng 804); số tiền lớn thì `rongTheoSo` nới cột
+// và bảng cuộn ngang trong khung.
+const COT_HD = [null, 104, 116, 106, 106, 116, 116];
+/** Nới cột tiền theo số rộng nhất của chính cột đó. `so[i]` khớp cột `cot[i]`, rỗng = không phải cột tiền. */
+const rongTheoSo = <T extends number | null>(cot: T[], so: (number | null | undefined)[][]) =>
+  cot.map((w, i) => (w == null ? w : rongCotTien((so[i] ?? []).map((n) => n ?? 0), w))) as T[];
+const tong = (cot: (number | null)[]) => cot.reduce<number>((t, w) => t + (w ?? 140), 0);
 const COT_GOP = [120, 120, 116, 116, 116];
 
 /** Xác nhận đã thu là việc RIÊNG (đáng nói) khi người khác xác nhận hoặc xác nhận sau lúc lập. */
@@ -209,6 +214,11 @@ export function ReceiptsDrawer({
   );
 
   const hoaDon = hd && hd !== "loi" ? hd : null;
+  const doiChieu = phieu.doi_chieu ?? [];
+  const cotHd = rongTheoSo(COT_HD, [[], [], [hoaDon?.amount_vnd], [hoaDon?.deposit_offset_amount], [phieu.truoc_do],
+    [phieu.amount_vnd], [phieu.con_no_sau]]);
+  const cotGop = rongTheoSo(COT_GOP, [[], [], doiChieu.map((d) => d.truoc_do), [phieu.amount_vnd],
+    doiChieu.map((d) => d.con_no_sau)]);
   // Phiếu thu hoá đơn mà thiếu mã đơn / mã hoá đơn: không có gì để tải — nói không đọc được ngay.
   const khongDocDuocHd = hd === "loi" || donId == null || hdId == null;
   const heQuaHuy =
@@ -374,9 +384,9 @@ export function ReceiptsDrawer({
               </div>
               <div className="lds-bang">
                 <table className="lds-g" aria-label="Các khoản trong phiếu"
-                  style={{ minWidth: COT_GOP.reduce((t, w) => t + w, 0) }}>
+                  style={{ minWidth: tong(cotGop) }}>
                   <colgroup>
-                    {COT_GOP.map((w, i) => <col key={i} style={{ width: w }} />)}
+                    {cotGop.map((w, i) => <col key={i} style={{ width: w! }} />)}
                   </colgroup>
                   <thead>
                     <tr>
@@ -438,9 +448,9 @@ export function ReceiptsDrawer({
               </div>
               {hoaDon ? (
                 <div className="lds-bang">
-                  <table className="lds-g" style={{ minWidth: RONG_HD }}>
+                  <table className="lds-g" style={{ minWidth: tong(cotHd) }}>
                     <colgroup>
-                      {COT_HD.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
+                      {cotHd.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
                     </colgroup>
                     <thead>
                       <tr>

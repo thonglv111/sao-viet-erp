@@ -1,5 +1,5 @@
 """Phiếu nhận gia công (plan đợt 5, Task 5.1): nhiều đợt, chặn vượt còn ngoài (một phần), cảnh báo
-vượt số đặt (trọn gói), tách vai giao / nhận, tổ sau nhận không cần quyền module, về kho không KCS,
+vượt số đặt (trọn gói), người mang đi nhận về được, tổ sau nhận không cần quyền module, về kho không KCS,
 giao thẳng khách, chụp đơn giá, huỷ gỡ đúng những gì phiếu đẻ ra."""
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from app.config import settings
 from app.models.delivery import DeliveryRequest, DeliveryTrip, LG_DA_HUY
 from app.models.department import Department
 from app.models.lsx import Lsx
@@ -16,13 +15,14 @@ from app.models.san_xuat import CV_HOAN_THANH
 from app.models.san_xuat_kcs import SanXuatKcsBatch
 from app.models.san_xuat_san_luong import BG_DE_XUAT, BG_XAC_NHAN, SanXuatBanGiao, SanXuatBatch
 from app.models.stock_request import REQ_CANCELLED, StockRequest
-from app.models.thue_gia_cong import NOI_VE_KHACH, NOI_VE_KHO, NOI_VE_XUONG, TgcViec
+from app.models.thue_gia_cong import NOI_VE_KHACH, NOI_VE_KHO, NOI_VE_XUONG, TgcPhieuNhanDong, TgcViec
 from app.models.user import User
 from app.repositories.loc_danh_sach import VN_TZ
 from app.services.san_xuat import ban_giao
 from app.services.thue_gia_cong import don as don_svc
 from app.services.thue_gia_cong import phieu_giao as pg_svc
 from app.services.thue_gia_cong import phieu_nhan as pn_svc
+from app.services.lenh_sx import ho_so
 from app.services.thue_gia_cong.giao_thang import _ngay_vn
 from app.services.thue_gia_cong.tron_goi import dat as dat_tron_goi
 from tests.gia_cong_fixtures import (
@@ -59,7 +59,7 @@ def _don_giao(sess, admin, lsx_id, *, dau: str, truoc: str = "In", sl=1660, don_
     """Đơn đã đặt + tổ bước trước bàn giao `sl` + phiếu giao (admin lập) nhận bàn giao đó."""
     v = _viec(sess, lsx_id)
     d = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "Cán màng Minh Phát").id,
-                    ngay_dat=date.today(), dong=[{"viec_id": v.id, "sl_dat": sl, "don_gia": don_gia}], dat=True)
+                    ngay_dat=date.today(), dong=[{"viec_id": v.id, "sl_dat": sl, "don_gia": don_gia}])
     giao_sang(sess, admin, cv_ten(sess, lsx_id, truoc), cv_ten(sess, lsx_id, dau), sl)
     sess.refresh(d)
     pg_svc.lap(sess, user=admin, don_id=d.id, expected_version=d.version,
@@ -72,6 +72,12 @@ def _dongs(sess, d):
     from app.repositories.thue_gia_cong_repo import ThueGiaCongRepository
 
     return ThueGiaCongRepository(sess).dong_cua_don(d.id)
+
+
+def _so(sess, d):
+    from app.services.thue_gia_cong import so_lieu
+
+    return list(so_lieu.cua_dong(sess, _dongs(sess, d)).values())
 
 
 def _nhan(sess, user, d, *, dat, hong=0, noi=NOI_VE_XUONG, module=True, **them):
@@ -107,17 +113,15 @@ def test_nhan_hai_dot_ve_buoc_sau(sess, admin, nhan, mot_phan):
     can = cv_ten(sess, a, "Cán màng")
     assert can.trang_thai != CV_HOAN_THANH       # chỉ Hoàn tất dòng đơn mới đánh xong
     assert [float(b.tot) for b in sess.query(SanXuatBatch).filter_by(cong_viec_id=can.id)] == [800, 850]
-    don = don_svc.don_dict(sess, d)
-    assert don["trang_thai"] == "ve_mot_phan"
-    (dong,) = don["dong"]
+    (dong,) = _so(sess, d)
     assert dong["dat"] == 1650 and dong["con_ngoai"] == 10
 
 
 def test_nhan_vuot_con_ngoai_bi_chan(sess, orders, lsx_svc, admin, customer, nhan):
-    """Giao tờ, nhận con: còn ngoài quy qua tỷ lệ ra ÷ vào của dải (1.000 tờ ⇒ 4.000 con)."""
+    """Giao tờ, nhận con: còn ngoài quy theo hệ số của bước (1.000 tờ × 4 ⇒ 4.000 con)."""
     a = dung_lenh_gia_cong(sess, orders, lsx_svc, admin, customer, buoc=_BUOC)
     can = cv_ten(sess, a, "Cán màng")
-    can.so_luong_vao, can.so_luong_ra, can.don_vi_ra = 1000, 4000, "cai"
+    can.so_luong_vao, can.so_luong_ra, can.don_vi_ra, can.he_so_quy_doi = 1100, 4000, "cai", 4
     sess.commit()
     d = _don_giao(sess, admin, a, dau="Cán màng", sl=1000)
     with pytest.raises(ValueError, match="vượt số còn ngoài"):
@@ -132,7 +136,7 @@ def test_tron_goi_nhan_vuot_sl_dat_canh_bao(sess, orders, lsx_svc, admin, custom
     lenh = lenh_chua_phat(sess, orders, lsx_svc, admin, customer)
     v = dat_tron_goi(sess, user=admin, lsx_id=lenh.id, sl_can=5000, xuong_cap_giay=False)
     d = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "In Tân Phát").id, ngay_dat=date.today(),
-                    dong=[{"viec_id": v.id, "sl_dat": 5000, "don_gia": 1200}], dat=True)
+                    dong=[{"viec_id": v.id, "sl_dat": 5000, "don_gia": 1200}])
     moi = pn_svc.du_lieu_moi(sess, d.id, user=nhan, co_quyen_module=True)
     (dong,) = moi["dong"]
     assert dong["con_ngoai"] is None and dong["ly_do_khong_nhan"] is None and NOI_VE_KHO in dong["noi_ve_hop_le"]
@@ -144,26 +148,24 @@ def test_tron_goi_nhan_vuot_sl_dat_canh_bao(sess, orders, lsx_svc, admin, custom
     assert "vượt số đặt" in (dong["canh_bao"] or "")
 
 
-def test_nguoi_giao_khong_tu_nhan(client, sess, admin, mot_phan):
-    _a, d = mot_phan
-    with pytest.raises(PermissionError, match="tách vai"):
-        _nhan(sess, admin, d, dat=100)
-    sess.rollback()
-    assert pn_svc.du_lieu_moi(sess, d.id, user=admin, co_quyen_module=True)["chan_tu_nhan"]
-    h = {"Authorization": "Bearer " + client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin123"}).json()["access_token"]}
-    (dd,) = _dongs(sess, d)
-    r = client.post(f"/api/thue-gia-cong/don/{d.id}/phieu-nhan", headers=h, json={
-        "version": d.version, "dong": [{"don_dong_id": dd.id, "sl_dat": 100, "noi_ve": "xuong"}]})
-    assert r.status_code == 403 and "tách vai" in r.json()["detail"]
+def test_ngan_lenh_tron_goi_ghi_so_da_nhan_ve(sess, orders, lsx_svc, admin, customer, nhan):
+    """Lệnh trọn gói không có mẻ nào ở xưởng: "Làm ra" là số ĐẠT đã nhận về từ nhà gia công."""
+    lenh = lenh_chua_phat(sess, orders, lsx_svc, admin, customer)
+    v = dat_tron_goi(sess, user=admin, lsx_id=lenh.id, sl_can=5000, xuong_cap_giay=False)
+    d = don_svc.tao(sess, user=admin, nha_cung_cap_id=ncc(sess, "In Tân Phát").id, ngay_dat=date.today(),
+                    dong=[{"viec_id": v.id, "sl_dat": 5000, "don_gia": 1200}])
+    assert ho_so.ngan(sess, lenh.id, sale_ids=None)["tron_goi"]["da_nhan"] == 0
+    _nhan(sess, nhan, d, dat=3000, noi=NOI_VE_KHO)
+    _nhan(sess, nhan, d, dat=2000, hong=20, noi=NOI_VE_KHO)
+    tg = ho_so.ngan(sess, lenh.id, sale_ids=None)["tron_goi"]
+    assert tg["da_nhan"] == 5000 and tg["don_vi_ten"]
 
 
-def test_tat_chan_bang_cau_hinh(sess, admin, mot_phan, monkeypatch):
+def test_nguoi_mang_di_nhan_ve_duoc(sess, admin, mot_phan):
+    """Bỏ luật tách vai (24/12/2026): xưởng nhỏ một người vừa chở đi vừa chở về."""
     _a, d = mot_phan
-    monkeypatch.setattr(settings, "tgc_chan_nguoi_giao_tu_nhan", False)
     pn, _kq, _cb = _nhan(sess, admin, d, dat=100)
     assert pn.nguoi_nhan_id == admin.id
-    assert pn_svc.du_lieu_moi(sess, d.id, user=admin, co_quyen_module=True)["chan_tu_nhan"] is None
 
 
 def test_to_sau_nhan_duoc_khong_can_quyen_module(sess, admin, mot_phan):
@@ -196,8 +198,7 @@ def test_ve_kho_tao_de_nghi_nhap_khong_kcs(sess, orders, lsx_svc, admin, custome
     req = sess.query(StockRequest).filter_by(tgc_phieu_nhan_id=pn.id).one()
     assert req.san_xuat_cong_viec_id == cuoi.id
     assert sess.query(SanXuatKcsBatch).filter_by(cong_viec_id=cuoi.id).count() == 0
-    out = pn_svc.nhieu_dict(sess, [pn])[0]
-    assert [x["ma"] for x in out["de_nghi"]] == [req.ma] and out["ly_do_khong_huy"] is None
+    assert pn_svc.ly_do_khong_huy(sess, pn) is None
 
 
 def test_giao_thang_khach_chi_khi_dong_rieng(sess, orders, lsx_svc, admin, customer, nhan, monkeypatch):
@@ -225,9 +226,10 @@ def test_tam_tinh_chup_don_gia(sess, admin, nhan, mot_phan):
     dd.don_gia = 650          # đơn giá đổi sau đợt 1
     sess.commit()
     p2, _kq, _cb = _nhan(sess, nhan, d, dat=100)
-    o1, o2 = pn_svc.nhieu_dict(sess, [p1, p2])
-    assert (o1["tam_tinh"], o1["dong"][0]["don_gia"]) == (480000, 600)   # hỏng không tính tiền
-    assert (o2["tam_tinh"], o2["dong"][0]["don_gia"]) == (65000, 650)
+    x1, x2 = sess.query(TgcPhieuNhanDong).filter(TgcPhieuNhanDong.phieu_id.in_([p1.id, p2.id])).order_by(
+        TgcPhieuNhanDong.id)
+    assert (float(x1.don_gia), float(x2.don_gia)) == (600, 650)
+    assert _so(sess, d)[0]["tam_tinh"] == 480000 + 65000                  # hỏng không tính tiền
 
 
 def test_huy_phieu_nhan_go_ban_giao(sess, admin, mot_phan):
@@ -244,7 +246,7 @@ def test_huy_phieu_nhan_go_ban_giao(sess, admin, mot_phan):
     assert sess.query(SanXuatBatch).filter_by(cong_viec_id=cv_ten(sess, a, "Cán màng").id).count() == 0
     sess.refresh(pn)
     assert pn.huy_luc is not None
-    (dong,) = don_svc.don_dict(sess, d)["dong"]
+    (dong,) = _so(sess, d)
     assert dong["dat"] == 0 and dong["con_ngoai"] == 1660
 
 
@@ -255,7 +257,7 @@ def test_huy_phieu_nhan_to_da_xac_nhan_bi_chan(sess, admin, mot_phan):
     pn, _kq, _cb = _nhan(sess, kho, d, dat=800)
     (bg,) = sess.query(SanXuatBanGiao).filter_by(dich_cong_viec_id=be.id).all()
     ban_giao.xac_nhan(sess, user=admin, ban_giao_id=bg.id, expected_version=bg.version)
-    ly_do = pn_svc.nhieu_dict(sess, [pn])[0]["ly_do_khong_huy"]
+    ly_do = pn_svc.ly_do_khong_huy(sess, pn)
     assert ly_do and "đã xác nhận" in ly_do
     with pytest.raises(ValueError, match="đã xác nhận"):
         pn_svc.huy(sess, user=admin, phieu_id=pn.id, expected_version=pn.version, ly_do="Gõ nhầm số")
@@ -264,7 +266,7 @@ def test_huy_phieu_nhan_to_da_xac_nhan_bi_chan(sess, admin, mot_phan):
 def test_huy_bi_chan_khi_to_sau_da_ghi_san_luong(sess, admin, nhan, mot_phan):
     a, d = mot_phan
     pn, _kq, _cb = _nhan(sess, nhan, d, dat=800)     # tự xác nhận (người nhận có quyền tổ Bế)
-    assert pn_svc.nhieu_dict(sess, [pn])[0]["ly_do_khong_huy"] is None
+    assert pn_svc.ly_do_khong_huy(sess, pn) is None
     ghi_me(sess, cv_ten(sess, a, "Bế"), 300)
     sess.commit()
     with pytest.raises(ValueError, match="đã ghi sản lượng"):
@@ -281,19 +283,6 @@ def test_huy_ve_kho_huy_de_nghi_va_chuyen_giao_thang(sess, orders, lsx_svc, admi
         pn_svc.huy(sess, user=admin, phieu_id=p.id, expected_version=p.version, ly_do="Nhận nhầm đơn")
     assert sess.query(StockRequest).filter_by(tgc_phieu_nhan_id=p1.id).one().trang_thai == REQ_CANCELLED
     assert sess.query(DeliveryTrip).filter_by(tgc_phieu_nhan_id=p2.id).one().trang_thai == LG_DA_HUY
-
-
-def test_danh_sach_va_api(client, sess, admin, nhan, mot_phan):
-    _a, d = mot_phan
-    pn, _kq, _cb = _nhan(sess, nhan, d, dat=800)
-    h = {"Authorization": "Bearer " + client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin123"}).json()["access_token"]}
-    ds = client.get("/api/thue-gia-cong/phieu-nhan", headers=h, params={"q": d.ma}).json()
-    assert [x["ma"] for x in ds["items"]] == [pn.ma] and ds["facets"] == {"con_hieu_luc": 1, "da_huy": 0}
-    x = client.get(f"/api/thue-gia-cong/phieu-nhan/{pn.id}", headers=h).json()
-    assert x["tam_tinh"] == 480000 and x["dong"][0]["noi_ve"] == "xuong" and x["dong"][0]["dich_ten"] == "Bế"
-    don = client.get(f"/api/thue-gia-cong/don/{d.id}", headers=h).json()
-    assert [p["ma"] for p in don["phieu_nhan"]] == [pn.ma]
 
 
 # --- Giao thẳng (chuyển từ test_giao_hang_ngan_luot, viết lại theo phiếu nhận) ------------------
@@ -333,7 +322,7 @@ def test_giao_thang_ghi_ngay_khach_nhan_va_hen_theo_han_don(sess, nhan, dai_cuoi
     trip = sess.query(DeliveryTrip).filter_by(tgc_phieu_nhan_id=pn.id).one()
     assert _ngay_vn(trip.thoi_gian_ket_thuc) == ngay
     assert sess.get(DeliveryRequest, trip.request_id).ngay_can_giao == o.delivery_committed_date
-    assert pn_svc.nhieu_dict(sess, [pn])[0]["dong"][0]["ngay_khach_nhan"] == ngay
+    assert sess.query(TgcPhieuNhanDong).filter_by(phieu_id=pn.id).one().ngay_khach_nhan == ngay
 
 
 def test_giao_thang_chan_ngay_khach_nhan_sau_hom_nay_hoac_truoc_ngay_dat(sess, nhan, dai_cuoi):

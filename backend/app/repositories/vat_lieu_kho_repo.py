@@ -193,6 +193,17 @@ class VatLieuKhoRepository:
             return []
         return list(self.db.execute(select(model).where(model.id.in_(ids))).scalars())
 
+    def thanh_pham_cua_khach(self, customer_ids) -> list:
+        """Thành phẩm của NHIỀU khách trong một câu, id tăng dần."""
+        ids = [int(i) for i in set(customer_ids or []) if i]
+        if not ids:
+            return []
+        model = self._r("vat_tu").model
+        return list(self.db.execute(
+            select(model).where(model.la_thanh_pham.is_(True), model.customer_id.in_(ids))
+            .order_by(model.id)
+        ).scalars())
+
     def find_by_ma(self, kind: str, ma: str):
         return self._r(kind).find_by_ma(ma)
 

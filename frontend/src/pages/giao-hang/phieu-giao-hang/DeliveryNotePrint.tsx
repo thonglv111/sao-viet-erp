@@ -73,10 +73,16 @@ export function DeliveryNotePrint({
             <span className="ps-lbl">Hạn giao: </span>
             <b>{fmtDate(d.delivery_committed_date)}</b>
           </div>
-          {nguoiNhan || sdt ? (
+          {nguoiNhan ? (
             <div>
               <span className="ps-lbl">Người nhận: </span>
-              {[nguoiNhan, sdt].filter(Boolean).join(" · ")}
+              {nguoiNhan}
+            </div>
+          ) : null}
+          {sdt ? (
+            <div>
+              <span className="ps-lbl">Điện thoại: </span>
+              {sdt}
             </div>
           ) : null}
           {diaChi ? (

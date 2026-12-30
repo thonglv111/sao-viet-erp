@@ -225,8 +225,8 @@ export function RequestAdjustModal({
           <button type="button" className="btn btn--ghost" onClick={dong} disabled={dangGui}>
             Đóng
           </button>
-          <button type="button" className="btn btn--primary" onClick={() => void gui()} disabled={dangGui || hetLuot}>
-            {dangGui ? "Đang gửi…" : "Gửi nhân sự duyệt"}
+          <button type="button" className="btn btn--accent" onClick={() => void gui()} disabled={dangGui || hetLuot}>
+            {dangGui ? "Đang gửi…" : "Gửi duyệt"}
           </button>
         </footer>
       </div>

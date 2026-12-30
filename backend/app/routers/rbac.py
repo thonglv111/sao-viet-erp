@@ -9,6 +9,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
+from sqlalchemy.orm import Session
+
+from ..db import get_db
 from ..deps import (
     get_activity_service,
     get_audit_repository,
@@ -66,6 +69,7 @@ from ..services.department_service import (
 )
 from ..services.department_service import DepartmentNotFound as DeptNotFound
 from ..services.department_service import DepartmentService
+from ..services.duyet.vai_duyet import vai_dang_duyet
 from ..services.employee_service import (
     EmployeeNotFound,
     EmployeeService,
@@ -92,6 +96,7 @@ from ..services.user_admin_service import (
     TransferForbidden,
     UserAdminService,
     UserNotFound,
+    UserOutOfScope,
 )
 from ..services.user_admin_service import DepartmentNotFound as UADeptNotFound
 from .. import audit_registry
@@ -99,6 +104,7 @@ from ..db import SessionLocal
 from ..repositories.audit_repo import AuditLogRepository
 from ..repositories.rbac_repo import RoleRepository
 from ..repositories.user_repo import UserRepository
+from ..models.user import User
 from ..repositories.loc_danh_sach import VN_TZ
 from ..services.activity_service import ActivityService, doc_moc_ky
 from ..services.rbac_service import AuthorizationService
@@ -553,24 +559,37 @@ def delete_unit_level(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _pham_vi_nhan_su(authz: AuthorizationService, user: User) -> str:
+    """Phạm vi của ô Hồ sơ nhân sự (own/department/all), cùng cách đọc với `routers/employees.py`.
+    Chỉ thu hẹp phần XEM tài khoản; đặt lại mật khẩu, gán vai, khoá, thu hồi phiên là ô riêng."""
+    return authz.scope_for(user, "nhan_su") or "own"
+
+
+def _loi_xem_tai_khoan(e: Exception) -> HTTPException:
+    ma = status.HTTP_404_NOT_FOUND if isinstance(e, UserNotFound) else status.HTTP_403_FORBIDDEN
+    return HTTPException(status_code=ma, detail=str(e))
+
+
 @router.get("/users", response_model=list[UserRow])
 def list_users(
     admin: Users,
-    _: Annotated[object, Depends(require_permission("nhan_su", "read"))],
+    user: Annotated[User, Depends(require_permission("nhan_su", "read"))],
+    authz: Authz,
 ) -> list[UserRow]:
-    return admin.list_users()
+    return admin.list_users(scope=_pham_vi_nhan_su(authz, user), actor=user)
 
 
 @router.get("/users/{user_id}", response_model=UserRow)
 def get_user(
     user_id: int,
     admin: Users,
-    _: Annotated[object, Depends(require_permission("nhan_su", "read"))],
+    user: Annotated[User, Depends(require_permission("nhan_su", "read"))],
+    authz: Authz,
 ) -> dict:
     try:
-        return admin.get_user_row(user_id)
-    except UserNotFound as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from None
+        return admin.get_user_row(user_id, scope=_pham_vi_nhan_su(authz, user), actor=user)
+    except (UserNotFound, UserOutOfScope) as e:
+        raise _loi_xem_tai_khoan(e) from None
 
 
 # GỠ `POST /users`: mọi tài khoản đăng nhập PHẢI thuộc một hồ sơ nhân viên, nên đường tạo
@@ -700,18 +719,27 @@ def revoke_user_sessions(
 def list_user_sessions(
     user_id: int,
     admin: Users,
-    _: Annotated[object, Depends(require_permission("nhan_su", "read"))],
+    user: Annotated[User, Depends(require_permission("nhan_su", "read"))],
+    authz: Authz,
 ) -> list[SessionOut]:
-    return admin.list_sessions(user_id)
+    try:
+        return admin.list_sessions(user_id, scope=_pham_vi_nhan_su(authz, user), actor=user)
+    except (UserNotFound, UserOutOfScope) as e:
+        raise _loi_xem_tai_khoan(e) from None
 
 
 @router.get("/users/{user_id}/activity", response_model=list[AuditRow])
 def list_user_activity(
     user_id: int,
     admin: Users,
-    _: Annotated[object, Depends(require_permission("nhan_su", "read"))],
+    user: Annotated[User, Depends(require_permission("nhan_su", "read"))],
+    authz: Authz,
     limit: int = Query(default=50, ge=1, le=200),
 ) -> list[AuditRow]:
+    try:
+        dong = admin.list_activity(user_id, limit=limit, scope=_pham_vi_nhan_su(authz, user), actor=user)
+    except (UserNotFound, UserOutOfScope) as e:
+        raise _loi_xem_tai_khoan(e) from None
     return [
         AuditRow(
             id=a.id,
@@ -729,7 +757,7 @@ def list_user_activity(
             detail=a.detail,
             created_at=a.created_at,
         )
-        for a in admin.list_activity(user_id, limit=limit)
+        for a in dong
     ]
 
 
@@ -835,6 +863,16 @@ def get_role_permissions(
         return svc.get_matrix(role_id)
     except RoleNotFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from None
+
+
+@router.get("/roles/{role_id}/duyet")
+def get_role_duyet(
+    role_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    _: Annotated[object, Depends(require_permission("phong_ban", "read"))],
+) -> dict:
+    """Khối "Vai này đang duyệt" ở trang vai: chỉ đọc, sửa ai duyệt thì ở Quy trình duyệt."""
+    return vai_dang_duyet(db, role_id)
 
 
 @router.put("/roles/{role_id}/permissions", response_model=list[PermissionRow])

@@ -13,6 +13,7 @@ from datetime import date
 from app.models.thue_gia_cong import KIEU_MOT_PHAN, TgcDon, TgcDonDong, TgcNhaGiaCong, TgcViec
 from app.models.lsx import LB_THUE_NGOAI, LsxCongDoan
 from app.services.bai_ghep_service import BaiGhepValidationError
+from tests.ho_tro_buoc_chung import gop_buoc
 from tests.test_bai_ghep_service import (  # noqa: F401
     _hai_lsx_san_sang, admin, bg_svc, customer, db, lsx_svc, orders,
 )
@@ -38,7 +39,7 @@ def bai(db, orders, lsx_svc, bg_svc, admin, customer):
 
 
 def _gop(db, bg_svc, admin, bg, a, b):
-    bg_svc.gop(bai_ghep_id=bg.id, actor=admin,
+    gop_buoc(bg_svc, bai_ghep_id=bg.id, actor=admin,
                step_keys=[_buoc_in(db, a.id).step_key, _buoc_in(db, b.id).step_key])
     (c,) = bg_svc._buoc_chungs(bg_svc._get(bg.id))
     return c

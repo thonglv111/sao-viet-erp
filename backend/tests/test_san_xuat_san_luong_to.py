@@ -284,6 +284,18 @@ def test_lenh_mang_giay_va_ba_kho_tach_dai_rong(db, admin, xuong):
     assert qc["con"] == {"dai": 200, "rong": 150}
 
 
+def test_con_co_chieu_cao_thi_kho_con_du_ba_so():
+    """Hộp có chiều cao: thẻ quy cách ghi "dài × rộng × cao", bảng phải tách đủ ba số."""
+    from app.schemas.payroll import KttQuyCachOut
+    from app.schemas.san_xuat import SlToQuyCachOut
+    from app.services.san_xuat.san_luong_to import _quy_cach_bang
+
+    for Out in (SlToQuyCachOut, KttQuyCachOut):   # tab Sản lượng của tổ, sổ Khoán theo tổ
+        qc = Out(**_quy_cach_bang({"kho_in": "790 × 540", "kho_tp": "120 × 90 × 35"})).model_dump()
+        assert qc["con"] == {"dai": 120, "rong": 90, "cao": 35}
+        assert qc["to_in"] == {"dai": 790, "rong": 540, "cao": None}
+
+
 def test_nut_loc_cong_doan_nguoi_phat_sinh_loai_gap(db, admin, xuong):
     """Nút "Lọc" (10/10/2026): điều kiện tầng mẻ lọc cả trang lệnh lẫn dòng mẻ; tầng lệnh chỉ chọn lệnh."""
     from app.models.san_xuat_san_luong import SanXuatBatchPhatSinh

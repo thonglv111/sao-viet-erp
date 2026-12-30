@@ -712,3 +712,14 @@ describe("CatalogDrawer — ô chọn khách hàng của Khuôn", () => {
     expect(bodyGhi(goi).body?.khach_hang_id).toBe(41);
   });
 });
+
+describe("chỉ có ô Xem", () => {
+  it("ngăn sửa không bày nút Lưu, chỉ có Đóng", async () => {
+    // Không bọc PermissionsProvider ⇒ `can` trả false: đúng người chỉ xem.
+    moMan({ ...CO_BAN, moduleQuyen: "dm_cong_doan" });
+    await userEvent.click(await screen.findByText("Công đoạn 1"));
+
+    expect(drawer().getByText("Đóng")).toBeTruthy();
+    expect(drawer().queryByRole("button", { name: "Lưu thay đổi" })).toBeNull();
+  });
+});

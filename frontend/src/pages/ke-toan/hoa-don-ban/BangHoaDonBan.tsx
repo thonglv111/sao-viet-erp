@@ -23,14 +23,15 @@ export const COT_HDB: CotHDB[] = [
   { key: "ma", label: "Mã", coDinh: true, w: 100 },
   { key: "ngay", label: "Ngày chứng từ", coDinh: true, w: 112 },
   { key: "khach", label: "Khách", w: 200 },
+  // Tổng thanh toán và Còn nợ đứng ngay sau Khách để thấy trọn ở màn 1440 (27/12/2026).
+  { key: "tong", label: NHAN_TIEN.tong, n: true, w: 140 },
+  { key: "con_no", label: "Còn nợ", n: true, w: 128 },
   { key: "ky_hieu", label: "Ký hiệu", w: 104 },
   { key: "so", label: "Số hóa đơn", w: 124 },
   { key: "ngay_hd", label: "Ngày hóa đơn", w: 112 },
   { key: "don", label: "Các đơn", w: 170 },
   { key: "truoc", label: NHAN_TIEN.truocThue, n: true, w: 132 },
   { key: "thue", label: NHAN_TIEN.thue, n: true, w: 132 },
-  { key: "tong", label: NHAN_TIEN.tong, n: true, w: 140 },
-  { key: "con_no", label: "Còn nợ", n: true, w: 128 },
   { key: "loai", label: "Loại", w: 104 },
   { key: "trang_thai", label: "Trạng thái", w: 124 },
   { key: "ngay_tao", label: "Ngày tạo" },
@@ -167,7 +168,7 @@ export function BangHoaDonBan({
             {/* Dòng Cộng: Σ tổng thanh toán của MỌI chứng từ còn hiệu lực khớp bộ lọc (máy chủ cộng). */}
             {rows.length > 0 && tongTien != null && soHieuLuc != null && soHieuLuc > 0 && (
               <tr className="lds-cong lds-nhom">
-                <td className="lead" colSpan={viTriTien > 0 ? viTriTien : cot.length}>
+                <td className="lead kt-xuong" colSpan={viTriTien > 0 ? viTriTien : cot.length}>
                   <span className="lds-dinh-trai">
                     {`Cộng ${soVN(soHieuLuc)} chứng từ còn hiệu lực`}
                     {viTriTien < 0 ? <span>{soVN(tongTien)}</span> : null}

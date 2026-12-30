@@ -22,10 +22,10 @@ from pathlib import Path
 
 from tests._fe_source import (
     MAN_CHAM_CONG,
-    MAN_KE_TOAN_DON_MUA_HANG,
     MAN_KE_TOAN_PHIEU_CHI,
     MAN_LUONG,
     MAN_MUA_HANG_PHIEU,
+    doc_file_fe,
     doc_module_fe,
 )
 
@@ -209,7 +209,7 @@ def test_moi_khoa_module_may_chu_gac_deu_co_cho_dung_o_giao_dien():
 NUT_NGUY_HIEM: list[tuple[str, str, str, tuple[str, ...]]] = [
     # (mô tả, module, action, thư mục màn giao diện)
     ("Chốt kỳ công / Mở lại kỳ", "cham_cong", "lock", MAN_CHAM_CONG),
-    ("Duyệt đơn mua hàng", "ke_toan", "approve", MAN_KE_TOAN_DON_MUA_HANG),
+    # Duyệt, Trả lại đi theo luồng duyệt (ca ngay dưới); Hủy đơn mua đi theo cờ `duoc_huy` máy chủ trả.
     # Gộp về ô "Thao tác" 12/08/2026 — ô riêng `manage_status` đã bỏ khỏi ma trận.
     ("Sửa số nhận · Mở lại đơn · Đóng đơn", "thu_mua", "update", MAN_MUA_HANG_PHIEU),
     # GỘP VỀ MÀN CHẤM CÔNG 15/08/2026 (mg 0194) — hai tab này vốn nằm trong màn đó, không phải
@@ -244,6 +244,21 @@ def test_nut_nguy_hiem_hoi_dung_o_quyen_cua_no():
         "màn. Hậu quả: cấp quyền rồi mà nút không hiện, hoặc thấy nút mà bấm ăn 403.\n"
         + "\n".join(thieu)
     )
+
+
+def test_duyet_don_mua_di_theo_luong_duyet():
+    """Nút Duyệt, Trả lại đơn mua không hỏi ô quyền mà hỏi luồng duyệt của máy chủ (ai đang giữ việc).
+    Ngăn đơn phải gắn đúng loại máy chủ đăng ký, và hai chỗ mở đơn để quyết phải bật `coDuyet`."""
+    from app.services.duyet import loai as _loai  # noqa: F401  (nạp để đăng ký)
+    from app.services.duyet.dang_ky import tim
+
+    assert tim("don_mua_hang") is not None
+    ngan = doc_file_fe("pages", "mua-hang", "don-mua-chung", "NganDonMua.tsx")
+    assert re.search(r'useDuyetChungTu\([^)]*"don_mua_hang"', ngan), "ngăn đơn mua không gắn luồng duyệt"
+    for tep in (("pages", "mua-hang", "phieu-mua-hang", "components", "PurchaseDetailDrawer.tsx"),
+                ("pages", "duyet-chi-xem", "XemMotChungTu.tsx")):
+        ma = re.sub(r"\{/\*.*?\*/\}|//[^\n]*", "", doc_file_fe(*tep), flags=re.S)  # chú thích có nhắc `coDuyet`
+        assert "<NganDonMua" in ma and re.search(r"\bcoDuyet\b", ma), tep[-1]
 
 
 def test_danh_sach_cho_phep_khong_con_thua():

@@ -10,7 +10,10 @@ Hết phép mà vẫn tick ⇒ chặn ngay, báo rõ còn bao nhiêu ngày.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from app.db import SessionLocal
+from app.models.attendance import AttendanceLog
 from app.repositories.employee_repo import EmployeeRepository
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
@@ -392,6 +395,27 @@ def test_tru_phep_lam_tron_nua_ngay(client):
     # Không tick → không đụng quỹ phép.
     none = _mk(client, token, eid, work_date="2026-07-08", frm=480, to=600)
     assert none["leave_type_id"] is None and none["leave_cong"] == 0
+
+
+def test_bang_cong_chiu_duoc_nghi_nua_buoi_tru_phep(client):
+    token = _admin_token(client)
+    eid = _make_emp(client, token, name="NV nua buoi")
+    _assign_hc_shift(client, token, eid, name="HC nua buoi")
+    tid = _mk_leave_type(client, token, "Phép nửa buổi", quota=12)
+    _mk(client, token, eid, work_date="2026-07-06", frm=480, to=600, leave_type_id=tid)
+    # Có đi làm phần còn lại của ngày thì 0,5 công phép mới vào bảng công.
+    db = SessionLocal()
+    for loai, gio in (("in", 3), ("out", 10)):
+        db.add(AttendanceLog(employee_id=eid, check_type=loai,
+                             checked_at=datetime(2026, 7, 6, gio, 0, tzinfo=timezone.utc)))
+    db.commit()
+    db.close()
+
+    r = client.get("/api/attendance/timesheet?year=2026&month=7", headers=_h(token))
+
+    assert r.status_code == 200, r.text
+    dong = next(d for d in r.json()["rows"] if d["employee_id"] == eid)
+    assert dong["paid_leave_days"] == 0.22   # 2 giờ vắng trên ca 9 giờ, số lẻ
 
 
 def test_het_phep_ma_van_tick_thi_chan(client):

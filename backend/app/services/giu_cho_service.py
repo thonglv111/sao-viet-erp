@@ -946,8 +946,8 @@ class GiuChoService:
         return (
             f"Chỉ còn {tu_do:g} chưa ai giữ"
             + (f" (cộng {cua_minh:g} của chính lệnh này)" if cua_minh else "")
-            + f", không đủ để xuất {so_luong:g}. Phần còn lại đang được lệnh khác giữ chỗ — "
-            "vào Kế hoạch vật tư nhả bớt nếu muốn ưu tiên phiếu này."
+            + f", không đủ để xuất {so_luong:g}. Phần còn lại đang giữ cho lệnh khác. "
+            "Muốn ưu tiên phiếu này thì mở Kế hoạch vật tư, bấm Nhả hàng ở dòng lệnh đang giữ."
         )
 
     def lan_giu_cho(self, *, hang: Hang, so_luong: float,

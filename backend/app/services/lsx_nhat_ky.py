@@ -34,7 +34,7 @@ _TONE = {"g": "moss", "r": "signal", "b": "steel"}
 _KV = re.compile(r"(\w+)=([^\s]+)")
 
 
-def _utc(dt: datetime | None) -> datetime | None:
+def co_mui_gio(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
@@ -42,7 +42,7 @@ def _utc(dt: datetime | None) -> datetime | None:
 
 def _dong(at, *, action: str, tieu_de: str, uid: int | None = None, ten: str = "",
           the: list[str] | None = None, tone: str | None = None, buoc: str | None = None) -> dict:
-    return {"at": _utc(at), "action": action, "tieu_de": tieu_de, "_uid": uid, "_ten": ten,
+    return {"at": co_mui_gio(at), "action": action, "tieu_de": tieu_de, "_uid": uid, "_ten": ten,
             "the": [t for t in (the or []) if t], "tone": tone, "buoc": buoc}
 
 

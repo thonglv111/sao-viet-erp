@@ -40,6 +40,7 @@ vi.mock("../../../../api/client", async (goc) => ({
   },
 }));
 
+import { ganNhanThe } from "../../../../components/luoiThe";
 import { VouchersDrawer } from "./VouchersDrawer";
 
 const QUYEN = { lap: true, huy: true, in: true, xemDonMua: false };
@@ -57,6 +58,16 @@ const GOP = phieu({
 });
 
 describe("VouchersDrawer — kiểu 3", () => {
+  it("trên điện thoại, ô Giá trị đợt giữ nhãn chứ không lên làm tiêu đề thẻ", async () => {
+    render(<VouchersDrawer dau={DOT} eventTick={0} quyen={QUYEN} onDong={() => {}} onDoi={() => {}}
+      onMoPhieuThu={() => {}} />);
+    const bang = await screen.findByRole("table", { name: "Tiền của đợt" });
+    ganNhanThe(bang as HTMLTableElement);
+    const o = bang.querySelector("tbody td") as HTMLElement;
+    expect(o.dataset.nhan).toBe("Giá trị đợt");
+    expect(o.dataset.vai).toBeUndefined();
+  });
+
   it("phiếu gộp: khối Các khoản trong phiếu từng dòng, Còn nợ của đợt từ đối chiếu; cột thuộc tính liệt kê từng đơn", async () => {
     voucher.mockImplementation(async () => GOP);
     const moDon = vi.fn();

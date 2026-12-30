@@ -1,5 +1,5 @@
-// Hộp "Cách giao" của Xuất hàng — chỉ bản cài bật `giao_hang_hp` (docs/design-giao-hang-ha-phuong.md).
-// Dùng chung cho Xuất hàng đơn sản xuất (TienDoDon) và đơn thương mại (DonThuongMai). Bắt buộc chọn
+// Hộp "Cách giao" — chỉ bản cài bật `giao_hang_hp` (docs/design-giao-hang-ha-phuong.md).
+// Dùng ở form lập Phiếu giao hàng và ở đơn thương mại xuất ngay khi chốt. Gửi kho thì bắt buộc chọn
 // một trong ba cách; máy chủ kiểm lại y hệt (`services/giao_hang_hp/phuong_thuc.kiem`).
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth/useAuth";
@@ -7,7 +7,7 @@ import { OGoDinhDang } from "../../components/OGoDinhDang";
 import { OChonGon } from "../../components/OChonGon";
 import {
   giaoHangHpApi, NHAN_CACH_GIAO, type CachGiaoInput, type LoaiCachGiao, type NguoiGiao,
-  type XeGiaoHang,
+  type XeGiaoHang, type CachGiaoDoDang, type CachGiaoRow,
 } from "../../api/giaoHangHp";
 import { ChonDonViVc } from "./ChonDonViVc";
 import "./chon-cach-giao.css";
@@ -42,6 +42,21 @@ export function boCachGiao(v: CachGiao): CachGiaoInput {
       ma_van_don: v.maVanDon.trim() || null };
   }
   return { loai: "khong_giao" };
+}
+
+/** Cách giao đã ghi trên phiếu đổ lại vào form. */
+export function cachTuDaGhi(r: CachGiaoRow | null | undefined): CachGiao {
+  if (!r) return CACH_GIAO_TRONG;
+  const chu = (n: number | null) => (n == null ? "" : String(n));
+  return { loai: r.loai, nguoiGiaoId: chu(r.nguoi_giao_id), xeId: chu(r.xe_id), donViVcId: chu(r.don_vi_vc_id),
+    tienCuoc: chu(r.tien_cuoc), maVanDon: r.ma_van_don ?? "" };
+}
+
+/** Thân gửi khi LƯU phiếu nháp: được dở dang, ô chưa điền gửi trống chứ không thành 0. */
+export function cachDeLuu(v: CachGiao): CachGiaoDoDang {
+  if (!v.loai) return { loai: null };
+  const than = boCachGiao(v);
+  return v.loai === "dich_vu" && v.tienCuoc === "" ? { ...than, tien_cuoc: null } : than;
 }
 
 const MO_TA: Record<LoaiCachGiao, string> = {

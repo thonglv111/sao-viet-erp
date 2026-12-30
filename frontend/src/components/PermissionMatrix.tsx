@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModuleDef, PermissionRow, Scope } from "../api/client";
 import { useTat, useTenNhomNhanSu, type PhanHe } from "../auth/permissions";
-import { BAI_GHEP_ENABLED } from "../constants/features";
 import { Icon } from "./Icons";
 import { HoverTip } from "./HoverTip";
 import "./permission-matrix.css";
@@ -79,7 +78,9 @@ export type ActionKey =
   | "can_confirm_output"
   | "can_warehouse"
   // Chỉ dòng tổ có cờ KCS (mg 0382, 08/10/2026).
-  | "can_close_short";
+  | "can_close_short"
+  // Chỉ dòng Tính giá (mg 0554, 29/12/2026).
+  | "can_view_cost_total";
 
 //: Dòng có ô Xem cố định bật, không tắt được (kể cả "Tắt hết" của dòng / nhóm). Máy chủ ép bật lúc
 //: lưu — `rbac_repo.O_LUON_BAT`, mg 0410 / 0412 (Nội quy riêng một luật cũ).
@@ -128,6 +129,13 @@ const xemGiaKho = (hint: string): FineAction => ({ key: "can_view_cost", label: 
 const NHAN_BAN_HINT =
   "Cho phép tạo mục mới bằng cách chép toàn bộ thông tin của một mục có sẵn. Lưu ý: bản chép mang tên “… (bản sao)” và mã mới; soát lại trước khi dùng.";
 
+/** Ô của đơn đã chốt, dùng chung cho đơn sản xuất và đơn thương mại. */
+const O_DON_DA_CHOT = {
+  key: "can_approve_exception" as const,
+  label: "Sửa, hủy đơn đã chốt",
+  hint: "Cho phép sửa lưu ý sản xuất, đánh dấu hàng gấp và hủy đơn sau khi đã chốt. Không bật thì chỉ thao tác được lúc đơn còn nháp.",
+};
+
 const FINE_ACTIONS: Record<string, FineAction[]> = {
   // Nhật ký (25/09/2026): XEM và TẢI VỀ là hai việc khác nhau. Trước đó ai mở được màn là bấm
   // "Xuất CSV" mang toàn bộ nhật ký ra ngoài được, và bản thân việc mang đi KHÔNG để lại vết.
@@ -153,15 +161,18 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       hint: "Cho phép sửa: hạn mức công nợ; số ngày nợ tối đa; mức chiết khấu / biên lợi nhuận (trên giá vốn) của khách. Lưu ý: không bật thì chỉ xem.",
     },
   ],
-  // Tính giá: ô DUY NHẤT gác "ruột giá" — bảng Chi tiết dòng giá vốn + thẻ sản phẩm (chỗ khai
-  // giấy/khổ/số con/công đoạn). Thiếu ô này vẫn mở được phiếu, vẫn thấy giá vốn tổng + đơn giá
-  // bình quân (đủ đi chào khách), chỉ không thấy VÌ SAO ra con số đó. Dùng lại cột `can_view_cost`
-  // của Kho — cùng nghĩa "xem giá vốn", không đẻ cột mới.
+  // Tính giá (29/12/2026): tiền tách hẳn khỏi quyền khai phiếu. Thao tác = mở thẻ sản phẩm, khai, lưu;
+  // hai ô dưới quyết định thấy tiền tới đâu. Bật ô chi tiết là bật ô tổng (`applyPermissionDependency`).
   tinh_gia_thanh: [
+    {
+      key: "can_view_cost_total",
+      label: "Xem tổng giá vốn",
+      hint: "Thấy giá vốn và đơn giá của từng sản phẩm, tổng giá vốn của phiếu, và có nút Báo giá. Không bật thì vẫn khai và lưu phiếu được nếu có Thao tác, chỉ không thấy số tiền.",
+    },
     {
       key: "can_view_cost",
       label: "Xem chi tiết giá vốn",
-      hint: "Cho phép xem chi tiết từng dòng giá vốn và mở thẻ sản phẩm. Không bật thì chỉ thấy giá vốn tổng. Có quyền Thao tác thì ô này tự bật.",
+      hint: "Thấy từng dòng giá vốn: giấy, vật tư, công đoạn hết bao nhiêu tiền, và khối số tờ máy tự tính. Bật ô này thì ô Xem tổng giá vốn bật theo.",
     },
   ],
   // Báo giá: thao tác vòng đời THƯỜNG (gửi khách · ghi nhận Khách đồng ý/từ chối · hủy · tạo bản mới
@@ -170,17 +181,6 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
   // nên ngoài admin không ai tải được. Quyền chi tiết DUY NHẤT
   // còn lại = DUYỆT BÁO GIÁ ĐẶC THÙ (biên thấp / giá trị cao): chỉ vai bật cờ này mới duyệt được đơn trình lên.
   bao_gia: [
-    {
-      key: "can_approve_exception",
-      label: "Duyệt báo giá đặc thù",
-      hint: "Cho phép duyệt, từ chối báo giá đặc thù: từ 1 tỷ trở lên (trước VAT); bán dưới giá vốn; chiết khấu / biên lợi nhuận (trên giá vốn) ngoài mức của khách. Lưu ý: không bật thì không duyệt được các báo giá này.",
-      // Sao Việt Nhật (phân hệ thương mại tắt): MỌI báo giá phải duyệt mới in và gửi khách được.
-      khiTat: {
-        phanHe: "thuong_mai",
-        label: "Duyệt báo giá",
-        hint: "Cho phép duyệt hoặc từ chối báo giá Sale trình lên. Báo giá nào cũng phải được duyệt thì mới in và gửi khách được. Chỉ duyệt được báo giá của Sale nằm trong phạm vi xem của vai.",
-      },
-    },
     // Ô SOI (13/10/2026): nút "Tạo đơn hàng" trên báo giá khách đã đồng ý hỏi Đơn hàng bán → Thêm —
     // bày ngay ở đây để người cấp quyền báo giá thấy, không phải đoán sang dòng khác.
     {
@@ -209,13 +209,20 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       hint: "Cho phép tạo đơn thương mại từ báo giá khách đã đồng ý. Lưu ý: bật ô này là bật luôn Thêm ở Đơn hàng thương mại, tắt cũng vậy.",
     },
   ],
+  // Đơn thương mại đã chốt theo đúng luật đơn sản xuất (26/12/2026).
+  don_ban_thuong_mai: [O_DON_DA_CHOT],
   // Đơn hàng bán: mọi việc dính TIỀN trên ngăn đơn đi theo quyền của màn kế toán (13/10/2026) — ở đây
   // chỉ SOI các ô đó lên (`mod`), không có cột riêng. "Ghi phiếu thu cọc" (`can_record_deposit`) đã gỡ
   // (mg 0407): thu cọc được mà không lập được phiếu thu là lệch.
   don_hang_ban: [
-    // "Duyệt đơn đặc thù · hủy đơn đã chốt" (can_approve_exception) đã gỡ khỏi ma trận 24/08/2026:
-    // luồng duyệt đơn đặc thù vốn đã bỏ, nay chốt hủy-đơn-đã-chốt MẶC ĐỊNH BẬT cho vai có Sửa đơn.
-    // Cột DB + ActionKey giữ nguyên (đảo được: thêm lại entry ở đây là bật lại toggle).
+    // 24/12/2026: Kinh doanh chỉ thao tác lúc đơn còn nháp. Đơn đã chốt có hai việc, mỗi việc một ô riêng,
+    // không đi theo Chỉnh sửa. `can_request` ở dòng này = Xuất hàng (gửi đề nghị xuất sang kho).
+    {
+      key: "can_request",
+      label: "Xuất hàng",
+      hint: "Cho phép bấm Xuất hàng ở đơn đã chốt để gửi đề nghị xuất sang kho. Thường cấp cho Trợ lý kinh doanh. Lưu ý: phạm vi Xem quyết định thấy đơn nào; Cả phòng là đơn của các sale trong phòng, làm cho nhiều phòng thì chọn Tất cả.",
+    },
+    O_DON_DA_CHOT,
     // Hai ô "chung ô Phiếu thu" (Thu cọc và ghi hoá đơn, Huỷ hoá đơn) ĐÃ GỠ 04/12/2026: hoá đơn không
     // còn ghi trên ngăn đơn, ghi và huỷ ở module Hoá đơn bán (ô riêng `hoa_don_ban`).
     {
@@ -224,7 +231,7 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       mod: "phieu_chi",
       chung: "chung ô Phiếu chi",
       label: "Trả lại cọc",
-      hint: "Cho phép trả lại cọc cho khách khi đơn đã huỷ. Lưu ý: bật ô này là bật luôn Chỉnh sửa ở Phiếu chi, tắt cũng vậy.",
+      hint: "Cho phép trả lại cọc cho khách khi đơn đã hủy. Lưu ý: bật ô này là bật luôn Chỉnh sửa ở Phiếu chi, tắt cũng vậy.",
     },
     // Bán hàng thương mại (09/11/2026, chỉ In Hà Phương): trang Tạo đơn thương mại hỏi thêm hai ô của
     // màn khác — soi lên đây để người cấp quyền cho nhân viên bán quầy thấy đủ ở một chỗ.
@@ -268,19 +275,19 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     {
       key: "can_handover",
       label: "Nhận hàng",
-      hint: "Cho phép lập phiếu nhận hàng gia công về xưởng, kho hoặc giao thẳng khách. Lưu ý: tổ bước sau nhận được hàng về tổ mình bằng quyền Xác nhận sản lượng của tổ, không cần ô này; người đã lập phiếu giao của đơn không tự nhận được.",
+      hint: "Cho phép ghi nhận hàng gia công về xưởng, về kho hoặc giao thẳng khách. Lưu ý: tổ bước sau nhận được hàng về tổ mình bằng quyền Xác nhận sản lượng của tổ, không cần ô này.",
     },
     {
       key: "can_cancel",
-      label: "Huỷ",
-      hint: "Cho phép huỷ đơn gia công, phiếu giao, phiếu nhận còn huỷ được.",
+      label: "Hủy",
+      hint: "Cho phép hủy lần ghi cuối của việc thuê gia công: đặt nhà, mang đi, nhận về.",
     },
   ],
   san_xuat: [
     {
       key: "can_reassign",
-      label: "Chọn người làm lệnh",
-      hint: "Đơn kinh doanh chuyển xuống nằm ở tab Hàng chờ tiếp nhận. Có ô này thì chọn được ai trong phòng làm lệnh cho từng đơn. Không bật thì chỉ thấy đơn người khác đã chọn mình làm.",
+      label: "Giao lệnh",
+      hint: "Đơn chuyển xuống sản xuất thì lệnh nằm ở tab Hàng chờ tiếp nhận. Có ô này thì chọn được ai trong phòng phụ trách từng lệnh hay bài ghép. Không bật thì chỉ thấy lệnh đã giao cho mình.",
     },
   ],
   ke_hoach_vat_tu: [
@@ -290,7 +297,7 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       mod: "yeu_cau_mua_hang",
       chung: "chung ô Yêu cầu mua hàng",
       label: "Đề nghị mua",
-      hint: "Cho phép tick dòng thiếu để lập yêu cầu mua, và huỷ phiếu mua trùng ngay trên bảng. Lưu ý: bật ô này là bật luôn Thao tác ở Yêu cầu mua hàng, tắt cũng vậy.",
+      hint: "Cho phép tick dòng thiếu để lập yêu cầu mua, và hủy phiếu mua trùng ngay trên bảng. Lưu ý: bật ô này là bật luôn Thao tác ở Yêu cầu mua hàng, tắt cũng vậy.",
     },
   ],
   // Sản xuất tại xưởng (In Hà Phương, cờ `san_xuat_tai_xuong`): bốn ô của MỘT màn, đọc ở máy chủ bằng
@@ -301,12 +308,17 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     {
       key: "can_record_output",
       label: "Ghi sản lượng",
-      hint: "Cho phép nhập số làm được, số hỏng của từng công đoạn từ tờ giấy xưởng gửi lên, chọn ngày làm, và thêm lô đầu vào. Lưu ý: số ghi vẫn bị chặn theo số đã nhận từ công đoạn trước.",
+      hint: "Cho phép nhập số làm được, số lỗi của từng công đoạn từ tờ giấy xưởng gửi lên, chọn ngày làm, và sửa lần đã ghi. Lưu ý: số ghi vẫn bị chặn theo số đã nhận từ công đoạn trước.",
+      khiTat: {
+        phanHe: "kcs",
+        label: "Ghi sản lượng",
+        hint: "Cho phép nhập số làm được, số lỗi của từng công đoạn từ tờ giấy xưởng gửi lên, chọn ngày làm, sửa lần đã ghi, và gửi thành phẩm của công đoạn cuối sang kho. Lưu ý: số ghi vẫn bị chặn theo số đã nhận từ công đoạn trước.",
+      },
     },
     {
       key: "can_request",
       label: "Xin vật tư",
-      hint: "Cho phép gửi yêu cầu xin vật tư cho công đoạn và trả lại vật tư thừa về kho.",
+      hint: "Cho phép gửi yêu cầu xin vật tư cho công đoạn và trả lại vật tư thừa về kho; xin kho xuất khuôn và trả khuôn đã lấy từ kho.",
     },
     {
       key: "can_manage_status",
@@ -334,7 +346,7 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     {
       key: "can_approve",
       label: "Phát hành lịch",
-      hint: "Cho phép phát hành lệnh xuống xưởng, thu hồi lệnh đã phát hành, và phát hành cập nhật khi lịch đổi. Lưu ý: đặt hoặc dời giờ trên lịch là ô Thao tác, phải bật kèm.",
+      hint: "Cho phép xếp, dời giờ trên lịch, phát hành lệnh xuống xưởng, thu hồi lệnh đã phát hành và phát hành cập nhật khi lịch đổi.",
     },
     // "Duyệt ngoại lệ khi phát hành" (can_approve_exception) ĐÃ GỠ 05/10/2026: di sản bàn xếp lịch
     // theo công đoạn (xoá 18/09/2026), không endpoint nào của `xep_lich` còn hỏi tới.
@@ -365,10 +377,10 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       key: "can_create",
       keys: ["can_create", "can_update", "can_delete"],
       label: "Tiếp nhận yêu cầu, lập phiếu",
-      hint: "Cho phép: tiếp nhận yêu cầu; lập, ghi sổ, huỷ phiếu nhập / xuất; từ chối yêu cầu có lý do; điều chỉnh phiếu xuất; chuyển kho: bấm là kho đi bị trừ, kho nhận được cộng ngay, không có bước kho nhận xác nhận, chuyển nhầm thì chuyển ngược; sửa vị trí lô. Lưu ý: đây là việc của thủ kho; người kho nên để phạm vi “Tất cả” để thấy mọi yêu cầu gửi tới. Người có ô này chuyển được hàng giữa mọi kho mình thấy.",
+      hint: "Cho phép: tiếp nhận yêu cầu; lập, ghi sổ, hủy phiếu nhập / xuất; từ chối yêu cầu có lý do; điều chỉnh phiếu xuất; chuyển kho: bấm là kho đi bị trừ, kho nhận được cộng ngay, không có bước kho nhận xác nhận, chuyển nhầm thì chuyển ngược; sửa vị trí lô. Lưu ý: đây là việc của thủ kho; người kho nên để phạm vi “Tất cả” để thấy mọi yêu cầu gửi tới. Người có ô này chuyển được hàng giữa mọi kho mình thấy.",
       hintKhiBat: {
         phanHe: "thuong_mai",
-        hint: "Cho phép: tiếp nhận yêu cầu; lập, ghi sổ, huỷ phiếu nhập / xuất; từ chối yêu cầu có lý do; điều chỉnh phiếu xuất; chuyển kho: bấm là kho đi bị trừ, kho nhận được cộng ngay, không có bước kho nhận xác nhận, chuyển nhầm thì chuyển ngược; sửa vị trí lô. Lưu ý: đây là việc của thủ kho; người kho nên để phạm vi “Tất cả” để thấy mọi yêu cầu gửi tới. Người có ô này chuyển được hàng giữa mọi kho mình thấy. Bật, tắt cùng ô Xuất kho ngay khi bán ở Đơn hàng bán.",
+        hint: "Cho phép: tiếp nhận yêu cầu; lập, ghi sổ, hủy phiếu nhập / xuất; từ chối yêu cầu có lý do; điều chỉnh phiếu xuất; chuyển kho: bấm là kho đi bị trừ, kho nhận được cộng ngay, không có bước kho nhận xác nhận, chuyển nhầm thì chuyển ngược; sửa vị trí lô. Lưu ý: đây là việc của thủ kho; người kho nên để phạm vi “Tất cả” để thấy mọi yêu cầu gửi tới. Người có ô này chuyển được hàng giữa mọi kho mình thấy. Bật, tắt cùng ô Xuất kho ngay khi bán ở Đơn hàng bán.",
       },
     },
     xemGiaKho(
@@ -445,11 +457,6 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       label: "Điều chuyển & đổi chức danh",
       hint: "Cho phép chuyển nhân viên sang phòng / tổ khác và đổi chức danh.",
     },
-    {
-      key: "can_approve",
-      label: "Duyệt yêu cầu cập nhật",
-      hint: "Cho phép duyệt, từ chối đề nghị sửa thông tin mà nhân viên gửi từ “Hồ sơ của tôi”.",
-    },
     { key: "can_export", label: "Xuất Excel danh sách", hint: "Cho phép tải toàn bộ hồ sơ nhân viên trong phạm vi ra file Excel. Lưu ý: cột lương chỉ có khi được xem lương." },
     // BỐN Ô DƯỚI ĐÂY dời từ khoá `nguoi_dung` (gỡ 24/09/2026, mg `0331`) — chủ chốt: *"gộp luôn
     // người dùng vào hồ sơ nhân sự đi"*. Chúng gác tab "Tài khoản & Quyền" CỦA CHÍNH màn này, tên
@@ -489,8 +496,8 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     },
     {
       key: "can_approve_late_early",
-      label: "Duyệt phiếu đi muộn / về sớm / nghỉ nửa buổi",
-      hint: "Cho phép duyệt, từ chối phiếu đi muộn / về sớm của người khác và khai hộ. Tự xin cho mình thì không cần.",
+      label: "Quản lý phiếu đi muộn, về sớm",
+      hint: "Cho phép xem phiếu đi muộn, về sớm, nghỉ nửa buổi trong phạm vi và khai hộ. Ai được duyệt thì khai ở Quy trình duyệt. Tự xin cho mình thì không cần.",
     },
     {
       key: "can_manage_locations",
@@ -511,13 +518,13 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       // (`attendance.py` /adjust-requests) và màn hiện tab theo nó, nhưng ma trận không bày ô ⇒
       // nhân viên gửi yêu cầu xong không ai ngoài admin duyệt được.
       key: "can_approve",
-      label: "Duyệt yêu cầu chỉnh công",
-      hint: "Cho phép: mở tab Yêu cầu chỉnh công; duyệt, từ chối yêu cầu sửa giờ chấm của người khác trong phạm vi. Lưu ý: tự gửi yêu cầu cho mình chỉ cần Thao tác.",
+      label: "Xem yêu cầu chỉnh công",
+      hint: "Cho phép mở tab Yêu cầu chỉnh công và xem yêu cầu sửa giờ chấm trong phạm vi. Ai được duyệt thì khai ở Quy trình duyệt. Tự gửi yêu cầu cho mình chỉ cần Thao tác.",
     },
     {
       key: "can_approve_devices",
-      label: "Duyệt máy chấm công",
-      hint: "Mở tab Máy chấm công: duyệt, từ chối, thu hồi máy chấm công của nhân viên.",
+      label: "Quản lý máy chấm công",
+      hint: "Cho phép mở tab Máy chấm công, xem và thu hồi máy của nhân viên. Ai được duyệt máy mới thì khai ở Quy trình duyệt.",
     },
     {
       key: "can_view_face",
@@ -528,7 +535,7 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     {
       key: "can_adjust",
       label: "Chấm bù / sửa công",
-      hint: "Cho phép: chấm bù; xoá lượt chấm tay; xác nhận tăng ca theo phiếu. Lưu ý: duyệt yêu cầu chỉnh công là ô riêng.",
+      hint: "Cho phép: chấm bù; xoá lượt chấm tay; xác nhận tăng ca theo phiếu. Lưu ý: xem yêu cầu chỉnh công là ô riêng.",
     },
     {
       key: "can_lock",
@@ -544,16 +551,16 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
   nghi_phep: [
     {
       key: "can_approve",
-      label: "Duyệt đơn nghỉ phép",
-      hint: "Cho phép duyệt, từ chối đơn nghỉ của người khác. Phạm vi “Cả phòng” là trong tổ mình, “Tất cả” là cả công ty. Lưu ý: có ô này thì cũng huỷ hộ được đơn của người khác.",
+      label: "Quản lý đơn nghỉ",
+      hint: "Cho phép mở tab Tất cả đơn và Lịch nghỉ, hủy đơn đã duyệt của người khác. Ai được duyệt thì khai ở Quy trình duyệt. Phạm vi “Cả phòng” là trong tổ mình, “Tất cả” là cả công ty.",
     },
     {
       // THÊM 05/10/2026: máy chủ đòi `nghi_phep:cancel` (hoặc ô Duyệt) cho huỷ / xin huỷ / rút lại
       // (`leaves.py` `SelfOrApprover`), nhưng ma trận không bày ô ⇒ nhân viên thường bấm "Hủy đơn"
       // là ăn 403. Màn nay ẩn ba nút đó theo ô này.
       key: "can_cancel",
-      label: "Huỷ đơn nghỉ của mình",
-      hint: "Cho phép: huỷ đơn nghỉ của mình khi chưa duyệt; xin huỷ đơn đã duyệt (người duyệt quyết); rút lại lời xin huỷ. Lưu ý: nên bật cho mọi nhân viên.",
+      label: "Hủy đơn nghỉ của mình",
+      hint: "Cho phép: hủy đơn nghỉ của mình khi chưa duyệt; xin hủy đơn đã duyệt (người duyệt quyết); rút lại lời xin hủy. Lưu ý: nên bật cho mọi nhân viên.",
     },
     {
       // CỘT RIÊNG từ 15/08/2026 (mg 0197). Trước đó ô này mượn `can_update` — mà `can_update` là
@@ -562,6 +569,11 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       label: "Quản danh mục loại nghỉ",
       hint: "Cho phép thêm, sửa, xoá các loại nghỉ (phép năm, ốm, không lương…).",
     },
+  ],
+  // Phiếu giao hàng (24/12/2026) — chỉ bản cài tắt Giao hàng. Lập phiếu, sửa và hủy nằm ở công tắc Chỉnh sửa.
+  phieu_giao_hang: [
+    { key: "can_handover", label: "Khách trả hàng", hint: "Cho phép ghi số khách trả và gửi đề nghị nhập lại kho." },
+    { key: "can_view_cost", label: "Xem tiền", hint: "Xem đơn giá bán, thành tiền, tạm tính và in mẫu có giá. Không bật thì chỉ in được mẫu không giá." },
   ],
   // Giao hàng (19/08/2026) — MỘT Ô = MỘT TAB, cùng luật với Chấm công và Lương.
   giao_hang: [
@@ -572,8 +584,8 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     },
     {
       key: "can_cancel",
-      label: "Huỷ yêu cầu / huỷ chuyến",
-      hint: "Cho phép huỷ yêu cầu giao hoặc huỷ chuyến đã xếp (phải ghi lý do).",
+      label: "Hủy yêu cầu / hủy chuyến",
+      hint: "Cho phép hủy yêu cầu giao hoặc hủy chuyến đã xếp (phải ghi lý do).",
     },
     {
       key: "can_view_drivers",
@@ -585,8 +597,8 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
   tang_ca: [
     {
       key: "can_approve",
-      label: "Duyệt phiếu tăng ca",
-      hint: "Cho phép duyệt, từ chối phiếu tăng ca của người khác và tạo hộ. Phạm vi “Cả phòng” là trong tổ mình, “Tất cả” là cả công ty.",
+      label: "Quản lý tăng ca",
+      hint: "Cho phép xem phiếu của người khác, lập hộ, xem danh sách thợ, hủy phiếu đã duyệt. Ai được duyệt thì khai ở Quy trình duyệt. Phạm vi “Cả phòng” là trong tổ mình, “Tất cả” là cả công ty.",
     },
   ],
   // "Lương khoán" (`can_manage_piece_rates`) ĐÃ GỠ 05/10/2026: ô chết — không route nào, không màn
@@ -616,8 +628,8 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
     },
     {
       key: "can_approve",
-      label: "Duyệt tạm ứng",
-      hint: "Cho phép: mở tab Tạm ứng; duyệt, từ chối, huỷ đề nghị tạm ứng và lương đợt 1 của người khác.",
+      label: "Quản lý tạm ứng",
+      hint: "Cho phép: mở tab Tạm ứng; lập thay, hủy đề nghị tạm ứng và lương đợt 1 của người khác. Ai được duyệt thì khai ở Quy trình duyệt. Người có ô Tạo ở Phiếu chi cũng thấy tab này, nhưng chỉ để lập phiếu chi.",
     },
     {
       key: "can_export",
@@ -645,29 +657,23 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
       mod: "kho",
       chung: "chung ô Yêu cầu nhập xuất",
       label: "Ghi đợt giao",
-      hint: "Cho phép ghi, sửa, xoá đợt giao. Lưu đợt là tự tạo yêu cầu nhập kho cho đợt đó; kho chưa lập phiếu thì sửa hoặc xoá đợt sẽ sửa hoặc huỷ yêu cầu theo. Lưu ý: thiếu ô này thì không ghi được đợt giao; bật ô này là bật luôn Thao tác ở Yêu cầu nhập xuất, tắt cũng vậy.",
+      hint: "Cho phép ghi, sửa, xoá đợt giao. Lưu đợt là tự tạo yêu cầu nhập kho cho đợt đó; kho chưa lập phiếu thì sửa hoặc xoá đợt sẽ sửa hoặc hủy yêu cầu theo. Lưu ý: thiếu ô này thì không ghi được đợt giao; bật ô này là bật luôn Thao tác ở Yêu cầu nhập xuất, tắt cũng vậy.",
     },
-    // ĐÃ BỎ 12/08/2026 (chủ chốt test rồi quyết) — hai ô này không đáng tồn tại:
+    // ĐÃ BỎ 12/08/2026 (chủ chốt test rồi quyết) — ô này không đáng tồn tại:
     //   • "Sửa / đảo trạng thái đơn sau khi nhận hàng" (`can_manage_status`): ba việc nó gác
     //     (sửa số nhận · mở lại đơn · đóng đơn) là việc thường ngày của chính người lập phiếu,
     //     nay gộp vào ô "Thao tác". Migration `0191` đổ quyền cũ về `can_update`.
-    //   • "Hủy PMH" (`can_cancel`): CHƯA BAO GIỜ được đọc. `purchase_service.cancel` gác bằng
-    //     `ke_toan:approve` (hoặc chính người lập, khi phiếu còn nháp) — ô này bật hay tắt đều
-    //     không đổi gì. Đã khai vào `deps.O_CHET_DA_XAC_MINH`.
-  ],
-  // Ô của màn Đơn mua hàng (Kế toán) — dời từ phân hệ Mua hàng xuống 11/08/2026: nút Duyệt /
-  // Từ chối chỉ có ở màn này, để ô trên kia thì nhìn ma trận không đoán ra nó tác dụng ở đâu.
-  ke_toan: [
+    // Cột `can_cancel` dùng lại từ 26/12/2026: thay ô "Duyệt đơn mua hàng" của dòng Kế toán đã gỡ.
     {
-      key: "can_approve",
-      label: "Duyệt đơn mua hàng",
-      hint: "Cho phép: duyệt hoặc từ chối đơn mua hàng đang chờ duyệt; huỷ đơn đã gửi duyệt. Lưu ý: duyệt được cả đơn do chính mình lập.",
+      key: "can_cancel",
+      label: "Hủy đơn đã duyệt",
+      hint: "Cho phép hủy đơn mua đã duyệt hoặc đã đặt hàng, và đơn nháp, bị trả lại của người khác trong phạm vi. Người lập tự hủy đơn chưa duyệt của mình thì không cần ô này.",
     },
   ],
   // Phân hệ Kế toán tách mỗi màn một khoá (10/08/2026). Ô "Lập phiếu" nay là cột **Thêm** của
   // chính màn đó, không còn núp dưới tên `can_approve` — nên ở đây chỉ còn các quyền phụ.
   phieu_chi: [
-    { key: "can_cancel", label: "Hủy phiếu chi", hint: "Cho phép huỷ phiếu chi đã lập." },
+    { key: "can_cancel", label: "Hủy phiếu chi", hint: "Cho phép hủy phiếu chi đã lập." },
     // L-VAI-18: ô này chỉ bày nút In; bản in dựng từ chính dữ liệu ô Xem đã cho thấy.
     { key: "can_export", label: "Nút In phiếu chi", hint: "Chỉ hiện nút In phiếu chi / UNC và bảng kê tạm ứng. Ai có ô Xem đã thấy đủ nội dung phiếu." },
   ],
@@ -676,7 +682,7 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
   // (`mark-received`) cho phiếu CŨ lỡ nằm lại ở trạng thái chờ, nhưng không bày thành ô bật/tắt
   // nữa — bày một ô cho cái nút không bao giờ hiện chỉ tổ làm người cấp quyền đoán mò.
   phieu_thu: [
-    { key: "can_cancel", label: "Hủy phiếu thu", hint: "Cho phép huỷ phiếu thu đã lập." },
+    { key: "can_cancel", label: "Hủy phiếu thu", hint: "Cho phép hủy phiếu thu đã lập." },
     { key: "can_export", label: "Nút In phiếu thu", hint: "Chỉ hiện nút In phiếu thu. Ai có ô Xem đã thấy đủ nội dung phiếu." },
   ],
   hoa_don_ban: [
@@ -685,6 +691,12 @@ const FINE_ACTIONS: Record<string, FineAction[]> = {
   hoa_don_mua: [
     { key: "can_cancel", label: "Hủy hóa đơn mua", hint: "Cho phép hủy hóa đơn mua ghi nhầm trong phần mềm." },
   ],
+};
+
+/** Lời thay cho `MODULE_HINTS` khi bản cài không dùng KCS. */
+const MODULE_HINTS_BO_KCS: Record<string, string> = {
+  san_xuat_xuong:
+    "Xem: danh sách lệnh đang làm ở xưởng và chuỗi công đoạn của từng lệnh. Điều hành: bắt đầu, kết thúc công đoạn, nhận và trả khuôn. Ghi sản lượng và Xin vật tư là hai ô riêng bên cạnh.",
 };
 
 // Giải thích NGẮN cho từng module: bật "Xem" / "Chỉnh sửa" thì người dùng làm được gì. Hiện qua
@@ -698,63 +710,59 @@ const MODULE_HINTS: Record<string, string> = {
   nhan_su:
     "Xem: hồ sơ nhân viên. Thao tác: thêm, sửa hồ sơ; gán ca; đính kèm giấy tờ; tạo tài khoản đăng nhập; nhập Excel. Lưu ý: không có xoá hồ sơ.",
   cham_cong:
-    "Xem: mở màn, xem công của mình. Thao tác: tự bấm giờ; xin đi muộn / về sớm; gửi yêu cầu chỉnh công. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; xem công người khác cần ô Bảng công tháng; duyệt yêu cầu chỉnh công cần ô Duyệt yêu cầu chỉnh công.",
+    "Xem: mở màn, xem công của mình. Thao tác: tự bấm giờ; xin đi muộn / về sớm; gửi yêu cầu chỉnh công. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; xem công người khác cần ô Bảng công tháng; xem yêu cầu chỉnh công của người khác cần ô Xem yêu cầu chỉnh công.",
   noi_quy:
     "Xem: đọc nội quy. Thao tác: thêm, xoá tài liệu.",
   nghi_phep:
-    "Xem: mở màn, xem đơn nghỉ của mình. Thao tác: gửi đơn nghỉ. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; huỷ đơn của mình cần ô Huỷ đơn nghỉ của mình; duyệt đơn người khác cần ô Duyệt đơn nghỉ phép.",
+    "Xem: mở màn, xem đơn nghỉ của mình. Thao tác: gửi đơn nghỉ. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; hủy đơn của mình cần ô Hủy đơn nghỉ của mình; quản đơn của người khác cần ô Quản lý đơn nghỉ.",
   tang_ca:
-    "Xem: mở màn, xem phiếu tăng ca của mình. Thao tác: gửi phiếu tăng ca. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; duyệt phiếu người khác cần ô Duyệt phiếu tăng ca.",
+    "Xem: mở màn, xem phiếu tăng ca của mình. Thao tác: gửi phiếu tăng ca. Lưu ý: Xem và Thao tác luôn bật cho mọi nhân viên; quản phiếu của người khác cần ô Quản lý tăng ca.",
   luong:
-    "Xem: mở màn Lương, thấy phiếu lương và tạm ứng của mình. Thao tác: gửi đề nghị tạm ứng; lập tạm ứng hộ; sửa mức lương; tính lại, sửa dòng bảng lương; thêm, xoá khoản thu nhập; sửa cấu hình lương. Lưu ý: Xem luôn bật cho mọi nhân viên; Thao tác gồm cả sửa lương của mọi người trong phạm vi đang chọn.",
+    "Xem: mở màn Lương, thấy phiếu lương và tạm ứng của mình. Thao tác: gửi đề nghị tạm ứng; sửa mức lương; tính lại, sửa dòng bảng lương; thêm, xoá khoản thu nhập; sửa cấu hình lương. Lưu ý: Xem luôn bật cho mọi nhân viên; Thao tác gồm cả sửa lương của mọi người trong phạm vi đang chọn. Lập tạm ứng hộ cần thêm ô Quản lý tạm ứng.",
   thu_mua:
     "Xem: phiếu mua hàng. Thao tác: lập, sửa, gửi duyệt, đánh dấu đã mua / đã nhận. Lưu ý: ai có màn này đều thấy mọi phiếu mua của công ty.",
   // Hai chú giải dưới bổ sung 21/08/2026: trước đó hai màn này KHÔNG có dòng nào, người cấp quyền
   // phải tự đoán "Xem cái này thì thấy gì" (xem docs/RBAC_QUYEN_THEO_MODULE.md §5).
   yeu_cau_mua_hang:
-    "Xem: yêu cầu mua hàng. Thao tác: lập, sửa yêu cầu; huỷ yêu cầu, bỏ món — của mình và của người khác trong phạm vi. Lưu ý: phạm vi Của tôi là yêu cầu mình lập (chỉ huỷ được của mình); Cả phòng chỉ đúng phòng mình, không gồm phòng con. Bật Thao tác là bật luôn Đề nghị mua ở Kế hoạch vật tư, tắt cũng vậy.",
+    "Xem: yêu cầu mua hàng. Thao tác: lập, sửa yêu cầu; hủy yêu cầu, bỏ món — của mình và của người khác trong phạm vi. Lưu ý: phạm vi Của tôi là yêu cầu mình lập (chỉ hủy được của mình); Cả phòng chỉ đúng phòng mình, không gồm phòng con. Bật Thao tác là bật luôn Đề nghị mua ở Kế hoạch vật tư, tắt cũng vậy.",
   nha_cung_cap:
     "Xem: nhà cung cấp và mặt hàng họ bán. Thao tác: thêm, sửa, ngừng dùng, nhập từ Excel.",
   khach_hang:
     "Xem: danh sách khách và lịch sử giao dịch. Thao tác: thêm, sửa khách; nhập Excel; người liên hệ, địa chỉ, ghi chú, nhãn, tệp, lịch hẹn. Lưu ý: không có xoá khách.",
   bao_gia:
-    "Xem: báo giá. Thao tác: tạo, sửa, gửi khách, ghi kết quả, huỷ báo giá; tải PDF gửi khách.",
+    "Xem: báo giá. Thao tác: tạo, sửa, gửi khách, ghi kết quả, hủy báo giá; tải PDF gửi khách.",
   bao_gia_thuong_mai:
-    "Xem: báo giá hàng thương mại. Thao tác: tạo, sửa nháp, gửi khách, ghi kết quả, huỷ báo giá.",
+    "Xem: báo giá hàng thương mại. Thao tác: tạo, sửa nháp, gửi khách, ghi kết quả, hủy báo giá.",
+  phieu_giao_hang:
+    "Xem: phiếu giao hàng. Chỉnh sửa: lập phiếu, xác nhận gửi kho, sửa và hủy phiếu. Khách trả hàng và Xem tiền là hai ô chi tiết riêng.",
   don_ban_thuong_mai:
-    "Xem: đơn hàng thương mại. Chỉnh sửa: tạo, sửa, chốt, huỷ đơn; xuất hàng.",
+    "Xem: đơn hàng thương mại. Chỉnh sửa: tạo đơn; sửa, chốt, hủy đơn còn nháp; xuất hàng. Đơn đã chốt thì không hủy được, trừ khi được cấp ô chi tiết bên dưới.",
   don_hang_ban:
-    "Xem: đơn hàng bán. Chỉnh sửa: tạo, sửa, chốt, huỷ đơn; chuyển đơn xuống sản xuất. Lưu ý: bật Chỉnh sửa là bật luôn Tạo đơn hàng ở Báo giá, tắt cũng vậy.",
+    "Xem: đơn hàng bán. Chỉnh sửa: tạo đơn; sửa, chốt, hủy đơn còn nháp. Đơn đã chốt thì chỉ xem, trừ khi được cấp ô chi tiết bên dưới. Lưu ý: bật Chỉnh sửa là bật luôn Tạo đơn hàng ở Báo giá, tắt cũng vậy.",
   // 6 dòng dưới đây gác 6 MÀN RIÊNG (tách 17/08/2026). Trước đó `san_xuat` mở 4 màn và
   // `ky_thuat_may` mở 2 — nhãn cũ chỉ kể một màn nên người cấp quyền không đoán ra mình vừa mở gì.
   san_xuat:
-    "Xem: hàng chờ và lệnh sản xuất. Thao tác: tạo, sửa, xoá lệnh; sửa công đoạn, đánh dấu sẵn sàng; thuê gia công trọn gói. Lưu ý: phạm vi tính theo sale phụ trách đơn; không có ô Chọn người làm lệnh thì chỉ thấy đơn người khác đã chọn mình làm.",
+    "Xem: hàng chờ và lệnh sản xuất. Thao tác: sửa, xoá lệnh; ghép bài; sửa công đoạn, đánh dấu sẵn sàng; thuê gia công trọn gói. Lưu ý: không có ô Giao lệnh thì không thấy Hàng chờ tiếp nhận, chỉ thấy lệnh và bài ghép đã giao cho người trong phạm vi.",
   thue_gia_cong:
-    "Xem: hàng chờ gia công, đơn, phiếu giao, phiếu nhận, hàng đang ở ngoài, chờ trả tiền (có tiền công). Thao tác: lập, sửa, đặt đơn; lập phiếu giao; hoàn tất dòng đơn; tách việc theo bước.",
+    "Xem: danh sách việc thuê gia công (có tiền công). Thao tác: đặt nhà, mang đi, sửa giá và hẹn về, tách việc theo bước.",
   san_xuat_xuong:
-    "Xem: danh sách lệnh đang làm ở xưởng và chuỗi công đoạn của từng lệnh. Điều hành: bắt đầu, tạm dừng, kết thúc công đoạn. Ghi sản lượng, Xin vật tư, Đã xem lỗi KCS là ba ô riêng bên cạnh.",
+    "Xem: danh sách lệnh đang làm ở xưởng và chuỗi công đoạn của từng lệnh. Điều hành: bắt đầu, kết thúc công đoạn, nhận và trả khuôn. Ghi sản lượng, Xin vật tư, Đã xem lỗi KCS là ba ô riêng bên cạnh.",
   ke_hoach_vat_tu:
-    "Xem: bảng cân đối vật tư (không có giá). Thao tác: giữ chỗ, nhả giữ chỗ vật tư cho lệnh. Lưu ý: lập yêu cầu mua từ dòng thiếu là ô chi tiết Đề nghị mua.",
-  // Khoá vẫn mang hậu tố `_2` (đổi khoá trong DB không đáng), nhưng đây là màn Bài ghép DUY NHẤT
-  // từ 18/08/2026 — bản cũ đã gỡ, mg 0216 chép quyền sang.
-  bai_ghep_2:
-    "Xem: bài ghép. Thao tác: tạo, sửa bài ghép.",
+    "Xem: bảng cân đối vật tư (không có giá). Thao tác: giữ hàng, nhả hàng cho lệnh. Lưu ý: lập yêu cầu mua từ dòng thiếu là ô chi tiết Đề nghị mua.",
   xep_lich:
-    "Xem: lịch xưởng. Thao tác: xếp, dời, bỏ lịch.",
+    "Xem: lịch xưởng. Xếp, dời giờ, phát hành và thu hồi là ô chi tiết Phát hành lịch. Thao tác: khóa, mở khóa vùng giờ của máy, hiện chưa màn nào có nút này.",
   ky_thuat_may:
     "Xem: phiếu sửa chữa và máy được báo hỏng. Thao tác: nhận phiếu, ghi đã sửa, tải ảnh, xác nhận xong.",
   phieu_bao_tri:
-    "Xem: phiếu bảo trì và lịch đến hạn. Thao tác: tạo phiếu, đánh dấu hạng mục, dời lịch, xác nhận xong, huỷ phiếu.",
+    "Xem: phiếu bảo trì và lịch đến hạn. Thao tác: tạo phiếu, đánh dấu hạng mục, dời lịch, xác nhận xong, hủy phiếu.",
   phong_ban:
     "Xem: cây phòng ban, nhân sự và vai trò. Thao tác: thêm, sửa, xoá phòng ban và vai trò.",
-  ke_toan:
-    "Xem: mở màn, thấy mọi đơn mua hàng đã gửi duyệt (chờ duyệt, đã duyệt, đang chi…). Lưu ý: duyệt, từ chối đơn cần ô Duyệt đơn mua hàng.",
   phieu_chi:
     "Xem: phiếu chi. Chỉnh sửa: lập phiếu chi. Lưu ý: bật Chỉnh sửa là bật luôn Trả lại cọc ở Đơn hàng bán, tắt cũng vậy.",
   hoa_don_ban:
-    "Xem: chứng từ bán và hóa đơn bán, thấy cả tiền. Thao tác: ghi chứng từ từ các lượt đã giao, điền số hóa đơn sau, huỷ chứng từ ghi nhầm.",
+    "Xem: chứng từ bán và hóa đơn bán, thấy cả tiền. Thao tác: ghi chứng từ từ các lượt đã giao, điền số hóa đơn sau, hủy chứng từ ghi nhầm.",
   hoa_don_mua:
-    "Xem: hóa đơn mua và các khoản dịch vụ trên hóa đơn, thấy cả tiền. Thao tác: ghi, sửa, huỷ hóa đơn mua.",
+    "Xem: hóa đơn mua và các khoản dịch vụ trên hóa đơn, thấy cả tiền. Thao tác: ghi, sửa, hủy hóa đơn mua.",
   phieu_thu:
     "Xem: phiếu thu. Chỉnh sửa: lập, sửa phiếu thu.",
   cong_no_phai_tra:
@@ -778,7 +786,7 @@ const MODULE_HINTS: Record<string, string> = {
   tai_san:
     "Xem: tài sản và công cụ dụng cụ, khấu hao từng tháng. Thao tác: thêm (cả nhập Excel tài sản đang dùng), sửa, chuyển bộ phận, sửa chữa lớn, thôi dùng, xoá cái nhập nhầm; xuất Excel khấu hao tháng.",
   kho:
-    "Xem: yêu cầu và phiếu nhập / xuất kho. Thao tác: tạo, sửa, gửi, huỷ yêu cầu nhập / xuất của mình. Lưu ý: việc của thủ kho (tiếp nhận yêu cầu, lập phiếu) là ô chi tiết riêng; phiếu đã lập không sửa được, sai thì huỷ. Bật Thao tác là bật luôn Ghi đợt giao ở Mua hàng, tắt cũng vậy.",
+    "Xem: yêu cầu và phiếu nhập / xuất kho. Thao tác: tạo, sửa, gửi, hủy yêu cầu nhập / xuất của mình. Lưu ý: việc của thủ kho (tiếp nhận yêu cầu, lập phiếu) là ô chi tiết riêng; phiếu đã lập không sửa được, sai thì hủy. Bật Thao tác là bật luôn Ghi đợt giao ở Mua hàng, tắt cũng vậy.",
   bao_cao_kho:
     "Xem: sổ kho, Nhập-Xuất-Tồn và xuất Excel.",
   dm_thiet_bi:
@@ -809,6 +817,8 @@ const MODULE_HINTS: Record<string, string> = {
     "Xem: danh mục mục thu chi. Thao tác: thêm, sửa, xoá, ngừng / dùng lại. Lưu ý: người lập phiếu thu, phiếu chi vẫn chọn được mục dù không có ô này.",
   bao_cao_thu_chi:
     "Xem: báo cáo thu chi theo mục và tháng, xuất Excel. Thao tác: chuyển phiếu sang mục khác.",
+  quy_trinh_duyet:
+    "Xem: luồng duyệt, ủy quyền và lượt chạy. Sửa: đổi người duyệt của mọi chứng từ, thay người, đặt ủy quyền hộ. Lưu ý: chỉ cấp cho người quản trị.",
   activity_log:
     "Xem: nhật ký thao tác. Lưu ý: chỉ thấy dòng của những màn mình được vào.",
 };
@@ -853,12 +863,10 @@ const MODULE_DA_NGUNG = new Set([
   // hai mục thì nhóm "Tổng quan" ở đây cũng phải có hai dòng. Ô này được `rbac_repo.O_MAC_DINH`
   // cấp sẵn cho vai MỚI, nhưng cấp sẵn ≠ không được xem: quản trị vẫn cần thấy vai nào đang có.
   "di_muon", "yeu_cau_chinh_cong",
+  // "Đơn mua hàng" của Kế toán (26/12/2026): màn đã gỡ, không route nào còn hỏi ô này để mở việc.
+  "ke_toan",
   // `dashboard` (Trang chủ) — 05/10/2026 chủ bỏ hẳn mục menu; mở app vào thẳng "Hồ sơ của tôi".
   "dashboard",
-  // `bai_ghep_2` KHÔNG chết — chỉ ĐANG ẨN theo cờ `BAI_GHEP_ENABLED` (10/09/2026). Ẩn nốt ở đây
-  // vì màn đã rút khỏi menu: để ô lại thì quản trị tick xong vẫn không ai thấy màn nào mở ra.
-  // Dòng `role_permissions` đã cấp GIỮ NGUYÊN trong DB, bật cờ lại là ô hiện y như cũ.
-  ...(BAI_GHEP_ENABLED ? [] : ["bai_ghep_2"]),
 ]);
 
 const MODULE_GROUPS: {
@@ -883,7 +891,7 @@ const MODULE_GROUPS: {
   //
   // Thiếu một khoá ở đây thì nó rơi vào nhóm "Khác" ở CUỐI ma trận — nhóm đó mặc định THU GỌN
   // khi chưa cấp gì (`open = granted > 0`), nên module mới coi như tàng hình: không ai cấp ⇒
-  // menu không hiện ⇒ tưởng module chưa dựng. `bai_ghep_2` dính bẫy đó 18/08/2026; bốn khoá
+  // menu không hiện ⇒ tưởng module chưa dựng. Bốn khoá
   // `lenh_san_xuat` · `theo_doi_san_xuat` · `tai_san` · `dm_xe` nằm lại trong đó tới 24/09/2026.
   // Guard `test_ma_tran_quyen_khop_thanh_ben.py` nay canh cả hai chiều — thêm màn mà quên khai
   // vào đây là test đỏ ngay, không đợi ai mở dialog ra mới thấy.
@@ -914,6 +922,8 @@ const MODULE_GROUPS: {
       "bao_gia_thuong_mai",
       "don_hang_ban",
       "don_ban_thuong_mai",
+      // Chỉ bản cài tắt Giao hàng; bản bật thì máy chủ không trả dòng này.
+      "phieu_giao_hang",
       "giao_hang",
       "khach_hang",
     ],
@@ -936,7 +946,6 @@ const MODULE_GROUPS: {
       "lenh_san_xuat",
       "theo_doi_san_xuat",
       "ke_hoach_vat_tu",
-      "bai_ghep_2",
       "xep_lich",
       "kcs",
     ],
@@ -1048,8 +1057,8 @@ const MODULE_GROUPS: {
   {
     key: "quan_ly_he_thong",
     label: "Quản lý hệ thống",
-    // Khối này của thanh bên chỉ có MỘT mục ("Nhật ký") ⇒ ma trận cũng đúng MỘT dòng.
-    modules: ["activity_log"],
+    // Đúng thứ tự hai mục của thanh bên: Quy trình duyệt rồi Nhật ký.
+    modules: ["quy_trinh_duyet", "activity_log"],
   },
 ];
 
@@ -1088,16 +1097,26 @@ const hintDongTo = (ten: string, soLa: number | undefined) =>
     ? `${ten} là nhóm: không nhận việc, không cấp quyền riêng. Bấm tên để gập, mở các tổ bên trong. Ô tích bên trái bật hoặc tắt hết quyền của cả ${soLa} tổ bên trong. Lưu ý: tổ mới thêm vào nhóm sau này chưa có quyền, phải bật ở dòng của tổ đó.`
     : `Xem: mục ${ten} dưới Tổ sản xuất trên thanh bên; mở màn Việc của tổ của tổ này. Phạm vi “Của tôi”: chỉ thấy việc mình được giao. “Cả phòng”: người ngồi ở tổ này hoặc ở nhóm trên nó. Ba quyền chi tiết là việc làm được trên màn này.`;
 
-const FINE_TO: { key: ActionKey; label: string; hint: string }[] = [
+const FINE_TO: FineAction[] = [
   {
     key: "can_run_order",
     label: "Thực hiện lệnh",
     hint: "Cho phép: giao hoặc rút người khỏi việc; bắt đầu, tạm dừng, đổi máy, kết thúc việc; báo sự cố; nhận và trả khuôn; ghi sản lượng; chốt giấy.",
+    khiTat: {
+      phanHe: "kcs",
+      label: "Thực hiện lệnh",
+      hint: "Cho phép: giao hoặc rút người khỏi việc; bắt đầu, tạm dừng, đổi máy, kết thúc việc; báo sự cố; nhận và trả khuôn; ghi sản lượng; chốt giấy; gửi nhập kho ở bước cuối.",
+    },
   },
   {
     key: "can_confirm_output",
     label: "Xác nhận sản lượng",
     hint: "Cho phép: sửa số sản lượng đã ghi; đề xuất bàn giao sang tổ sau; xác nhận nhận bàn giao; đánh dấu đã xem lỗi KCS báo về.",
+    khiTat: {
+      phanHe: "kcs",
+      label: "Xác nhận sản lượng",
+      hint: "Cho phép: sửa số sản lượng đã ghi; đề xuất bàn giao sang tổ sau; xác nhận nhận bàn giao.",
+    },
   },
   {
     key: "can_warehouse",
@@ -1148,11 +1167,31 @@ const cotThaoTac = (moduleKey: string): ActionKey[] =>
           ? ["can_set_threshold"]
           : WRITE_ACTIONS;
 
+/** Trong các cột của công tắc Thao tác, cột nào được TÍNH vào trạng thái: cột máy chủ gác ở module đó
+ *  (`viec_ghi`). Vai tạo, sửa được mà thiếu một cột không ai gác thì vẫn là bật đủ. Công tắc một cột
+ *  riêng (Kho, KCS…) giữ nguyên; máy chủ không gác cột nào thì xét cả. */
+export function cotTinh(cot: ActionKey[], viecGhi?: string[]): ActionKey[] {
+  const gac = cot.filter((k) => viecGhi?.includes(k.slice("can_".length)));
+  return gac.length ? gac : cot;
+}
+
+export function trangThaiGhi(
+  row: PermissionRow,
+  cot: ActionKey[],
+  viecGhi?: string[],
+): "bat" | "mot_phan" | "tat" {
+  const tinh = cotTinh(cot, viecGhi);
+  const bat = tinh.filter((k) => row[k]).length;
+  return bat === tinh.length ? "bat" : bat > 0 ? "mot_phan" : "tat";
+}
+
+const TEN_COT: Partial<Record<ActionKey, string>> = { can_create: "Thêm", can_update: "Sửa", can_delete: "Xóa" };
+
 const NHAN_THAO_TAC: Record<string, string> = {
   noi_quy: "Thao tác (thêm, xóa)",
   kho: "Thao tác (tạo yêu cầu)",
   kcs: "Thao tác (kiểm, gửi nhập kho, đóng lệnh)",
-  san_xuat_xuong: "Điều hành (bắt đầu, tạm dừng, kết thúc)",
+  san_xuat_xuong: "Điều hành (bắt đầu, kết thúc)",
 };
 const nhanThaoTac = (moduleKey: string) =>
   NHAN_THAO_TAC[moduleKey] ??
@@ -1240,15 +1279,16 @@ export function defaultMatrix(modules: ModuleDef[]): PermissionRow[] {
     can_confirm_output: false,
     can_warehouse: false,
     can_close_short: false,
+    can_view_cost_total: false,
   }));
 }
 
 /** Một module có "quyền" nào không (để đếm N/M ở đầu nhóm + quyết định nhóm nào mở sẵn). */
-function rowHasAny(row: PermissionRow): boolean {
+function rowHasAny(row: PermissionRow, viecGhi?: string[]): boolean {
   // Dòng có ô LUÔN BẬT là có quyền — kể cả ở form "Thêm vai trò", nơi giá trị chưa nạp từ máy chủ
   // (máy chủ tự bật lúc tạo vai) mà công tắc đã hiện bật. Không tính thì đầu nhóm ghi "0/7".
   if (XEM_CO_DINH.has(row.module_key)) return true;
-  if (row.can_read || cotThaoTac(row.module_key).some((k) => row[k])) return true;
+  if (row.can_read || trangThaiGhi(row, cotThaoTac(row.module_key), viecGhi) !== "tat") return true;
   // Ô soi (`mod`) là quyền của dòng khác — không tính dòng này "có quyền".
   const fine = fineCua(row.module_key);
   return fine ? fine.some((a) => !a.mod && row[a.key]) : false;
@@ -1295,11 +1335,10 @@ const PHAM_VI_CHO_PHEP: Record<string, Scope[]> = {
   // xuất — nhóm này có cột Phạm vi thật (`san_xuat` dùng), nên không bỏ ô đi được như nhóm Danh
   // mục. Khoá về một lựa chọn để ô hiện mờ thay vì bày ba lựa chọn mà chọn gì cũng ra `all`.
   ky_thuat_may: ["all"],
-  // Bốn màn tách khỏi khối Sản xuất 17/08/2026 cũng nằm trong `SCOPELESS_MODULES` của máy chủ
+  // Các màn tách khỏi khối Sản xuất 17/08/2026 cũng nằm trong `SCOPELESS_MODULES` của máy chủ
   // (ép `all` lúc lưu) nhưng ở nhóm Sản xuất — nhóm này có cột Phạm vi thật vì `san_xuat` dùng
   // (`lsx.py` lọc lệnh theo scope), nên không bỏ cột đi được. Khoá về một lựa chọn để ô hiện mờ.
   ke_hoach_vat_tu: ["all"],
-  bai_ghep_2: ["all"],
   xep_lich: ["all"],
   // KCS (09/10/2026): kiểm cả chuỗi mọi tổ — máy chủ ép `all` (`SCOPELESS_MODULES`).
   kcs: ["all"],
@@ -1313,6 +1352,8 @@ const PHAM_VI_CHO_PHEP: Record<string, Scope[]> = {
   // mà endpoint không đọc scope lần nào — chọn gì cũng thấy toàn bộ. Cái thật sự giới hạn tầm
   // nhìn là quyền trên TỪNG MÀN: dòng của màn người xem không mở được thì máy chủ che đi.
   activity_log: ["all"],
+  // Luồng duyệt là của cả công ty — không có "luồng của phòng tôi".
+  quy_trinh_duyet: ["all"],
   // Sổ kho là sổ của CẢ KHO — không có "báo cáo của tôi".
   bao_cao_kho: ["all"],
   // Nội quy lao động là tài liệu CHUNG toàn công ty — không có "nội quy của tôi" hay "nội quy
@@ -1332,9 +1373,9 @@ const PHAM_VI_CHO_PHEP: Record<string, Scope[]> = {
 //: Khai theo CẶP `khoá:cột` từ 24/09/2026 — trước đó chỉ khai tên cột, mà tên cột dùng chung giữa
 //: các màn: `can_lock` của Chấm công là "Chốt kỳ công" (đúng là phải toàn công ty) còn `can_lock`
 //: của Hồ sơ nhân sự là "Khoá / Mở tài khoản". Khai trần tên cột thì ô thứ hai bị làm mờ oan.
-//: ⚠️ (rà soát 05/10/2026) Bốn ô tài khoản của Hồ sơ nhân sự hiện KHÔNG bị máy chủ giới hạn theo
-//: phạm vi (`routers/rbac.py`, `user_admin_service.py`) — "Cả phòng" vẫn đụng được mọi tài khoản.
-//: Lỗ hổng chờ vá ở máy chủ, đừng dựa vào phạm vi ở đây.
+//: Bốn ô tài khoản của Hồ sơ nhân sự (đặt lại mật khẩu, gán vai, khoá, thu hồi phiên) KHÔNG giới
+//: hạn theo phạm vi: chủ chốt người giữ các ô đó là được tin cậy. Phần XEM tài khoản, phiên và
+//: lịch sử thì máy chủ lọc theo phạm vi từ 24/12/2026 (`user_admin_service._trong_pham_vi`).
 const O_DOI_PHAM_VI_TOAN_CTY: ReadonlySet<string> = new Set([
   "cham_cong:can_manage_locations",
   "cham_cong:can_manage_shifts",
@@ -1352,18 +1393,6 @@ const doiPhamViToanCty = (khoa: string, cot: string) =>
 const CANH_BAO_PHAM_VI =
   "Ô này áp cho cả công ty nên cần phạm vi “Tất cả”.";
 
-//: Ô chi tiết BẮT BUỘC bật khi module có quyền CHỈNH SỬA — bật kèm, khoá không cho tắt.
-//: `tinh_gia_thanh:can_view_cost`: lập hay sửa phiếu tính giá CHÍNH LÀ mở thẻ sản phẩm ra khai
-//: giấy/khổ/công đoạn, nên "được sửa mà không được xem chi tiết" là trạng thái không tồn tại. Máy
-//: chủ cũng đòi cả hai (`routers/phieu_tinh_gia.py` → `RuotGia`), nên để tắt được ô này chỉ tạo ra
-//: vai bấm Lưu phiếu là ăn 403.
-const FINE_THEO_WRITE: Record<string, ActionKey> = {
-  tinh_gia_thanh: "can_view_cost",
-};
-
-const CANH_BAO_FINE_THEO_WRITE =
-  "Có quyền Thao tác ở Tính giá thì ô này luôn bật. Tắt Thao tác thì mới tắt được ô này.";
-
 const CANH_BAO_O_CHET =
   "Ô này chưa dùng vào việc gì.";
 
@@ -1373,13 +1402,14 @@ function TickTatCa({
   nhan,
   onClick,
 }: {
-  o: { on: boolean }[];
+  o: { on: boolean; ngoai?: boolean }[];
   nhan: string;
   onClick: () => void;
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
-  const soBat = o.filter((x) => x.on).length;
-  const du = soBat === o.length;
+  const tinh = o.filter((x) => !x.ngoai);
+  const soBat = tinh.filter((x) => x.on).length;
+  const du = soBat === tinh.length;
   const motPhan = soBat > 0 && !du;
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = motPhan;
@@ -1406,6 +1436,9 @@ export function PermissionMatrix({
 }: PermissionMatrixProps) {
   const moduleLabel = new Map(modules.map((m) => [m.key, m.label]));
   const moduleDef = new Map(modules.map((m) => [m.key, m]));
+  /** Ô soi gộp Thêm, Sửa, Xóa của màn khác cũng chỉ xét cột máy chủ gác ở màn đó. */
+  const cotCuaO = (khoa: string, keys: ActionKey[]) =>
+    keys.every((k) => WRITE_ACTIONS.includes(k)) ? cotTinh(keys, moduleDef.get(khoa)?.viec_ghi) : keys;
   // Máy chủ khai những ô ĐÃ XÁC MINH là chết (`/api/rbac/modules` → `viec_chet`). Chỉ tắt + khoá
   // đúng mấy ô đó.
   //
@@ -1424,6 +1457,7 @@ export function PermissionMatrix({
   const moduleTat = new Set([
     ...(tat("luong") ? ["luong"] : []),
     ...(tat("giao_hang") ? ["giao_hang", "dm_xe"] : []),
+    ...(tat("giao_hang") ? [] : ["phieu_giao_hang"]),
     ...(tat("tai_san") ? ["tai_san"] : []),
     ...(tat("cham_cong") ? ["cham_cong", "yeu_cau_chinh_cong", "nghi_phep", "tang_ca", "di_muon"] : []),
     ...(tat("sua_chua") ? ["ky_thuat_may", "phieu_bao_tri"] : []),
@@ -1431,13 +1465,17 @@ export function PermissionMatrix({
     ...(tat("giao_hang_hp") ? ["xe_giao_hang"] : []),
     ...(tat("thue_gia_cong") ? ["thue_gia_cong"] : []),
     ...(tat("san_xuat_tai_xuong") ? ["san_xuat_xuong"] : []),
+    ...(tat("kcs") ? ["kcs", "dm_kcs_tieu_chi"] : []),
   ]);
   const tenNhomNhanSu = useTenNhomNhanSu();
   /** Ô chi tiết chỉ có nghĩa khi phân hệ của nó bật: lương & BHXH của hồ sơ, "Xem giá" của Công
-   *  đoạn (chỉ gác tiền khoán — `routers/cong_doan.py::_thay_gia`). */
+   *  đoạn (chỉ gác tiền khoán — `routers/cong_doan.py::_thay_gia`), "Đã xem lỗi KCS" của Sản xuất tại xưởng. */
   const oChiTietTat = (moduleKey: string, key: string) =>
     (tat("luong") && moduleKey === "nhan_su" && (key === "can_view_salary" || key === "can_edit_salary"))
-    || (tat("khoan") && moduleKey === "dm_cong_doan" && key === "can_view_cost");
+    || (tat("khoan") && moduleKey === "dm_cong_doan" && key === "can_view_cost")
+    || (tat("kcs") && moduleKey === "san_xuat_xuong" && key === "can_manage_status")
+    // Đơn hàng bán không còn nút Xuất hàng: bản cài nào cũng đi bằng màn Giao hàng hay Phiếu giao hàng.
+    || (moduleKey === "don_hang_ban" && key === "can_request");
   const matrixHienThi = matrix.filter((r) => !MODULE_DA_NGUNG.has(r.module_key) && !moduleTat.has(r.module_key));
   const byKey = new Map(matrixHienThi.map((r) => [r.module_key, r]));
   // Nhóm mở/đóng: mặc định mở khi nhóm CÓ quyền; override khi người dùng bấm.
@@ -1519,7 +1557,8 @@ export function PermissionMatrix({
   //: Tắt hết" của dòng và của cả nhóm. Bỏ qua đúng những ô mà người dùng cũng không bấm được bằng tay:
   //: ô chết, Xem cố định của Nội quy, và ô đòi phạm vi "Tất cả" khi dòng chưa ở "Tất cả".
   const oCuaDong = (row: PermissionRow, noWrite: boolean) => {
-    const out: { khoa: string; key: ActionKey; on: boolean }[] = [];
+    //: `ngoai` = cột không máy chủ nào gác: vẫn bật, tắt theo dòng nhưng không tính vào trạng thái.
+    const out: { khoa: string; key: ActionKey; on: boolean; ngoai?: boolean }[] = [];
     const khoa = row.module_key;
     if (!XEM_CO_DINH.has(khoa) && oSong(khoa, "read")) {
       out.push({ khoa, key: "can_read", on: row.can_read });
@@ -1527,13 +1566,15 @@ export function PermissionMatrix({
     if (!noWrite && !THAO_TAC_CO_DINH.has(khoa)) {
       const ks = cotThaoTac(khoa);
       if (ks.some((k) => oSong(khoa, k.replace("can_", "")))) {
-        ks.forEach((k) => out.push({ khoa, key: k, on: !!row[k] }));
+        const tinh = cotTinh(ks, moduleDef.get(khoa)?.viec_ghi);
+        ks.forEach((k) => out.push({ khoa, key: k, on: !!row[k], ngoai: !tinh.includes(k) }));
       }
     }
     for (const a of fineCua(khoa) ?? []) {
       // Ô soi KHÔNG vào "Bật hết" của dòng / nhóm: tích hết Đơn hàng bán mà mở luôn quyền thu chi ở
       // màn kế toán là quá tay. Muốn cấp thì bấm đúng ô đó.
       if (a.mod) continue;
+      if (khoa === "san_xuat_xuong" && oChiTietTat(khoa, a.key)) continue;
       if (!oSong(khoa, a.key.replace("can_", ""))) continue;
       if (doiPhamViToanCty(khoa, a.key) && row.scope !== "all") continue;
       (a.keys ?? [a.key]).forEach((k) => out.push({ khoa, key: k, on: !!row[k] }));
@@ -1542,9 +1583,9 @@ export function PermissionMatrix({
   };
   //: Đang bật hết thì tắt hết, còn thiếu ô nào thì bật hết. Bật Xem/Thao tác TRƯỚC rồi mới tới ô chi
   //: tiết; khi tắt thì ngược lại — `applyPermissionDependency` của màn cha tự kéo theo phần còn lại.
-  const batTat = (o: { khoa: string; key: ActionKey; on: boolean }[]) => {
+  const batTat = (o: { khoa: string; key: ActionKey; on: boolean; ngoai?: boolean }[]) => {
     if (o.length === 0) return;
-    const bat = !o.every((x) => x.on);
+    const bat = !o.filter((x) => !x.ngoai).every((x) => x.on);
     (bat ? o : [...o].reverse()).forEach((x) => {
       if (x.on !== bat) onToggle(x.khoa, x.key, bat);
     });
@@ -1557,7 +1598,7 @@ export function PermissionMatrix({
         const rowsCoQuyen = g.key === "to_san_xuat"
           ? g.rows.filter((r) => !cayTo.laCuaNhom.has(r.module_key))
           : g.rows;
-        const granted = rowsCoQuyen.filter(rowHasAny).length;
+        const granted = rowsCoQuyen.filter((r) => rowHasAny(r, moduleDef.get(r.module_key)?.viec_ghi)).length;
         const open = groupOverride.has(g.key) ? groupOverride.get(g.key)! : granted > 0;
         const oNhom = rowsCoQuyen.flatMap((r) => oCuaDong(r, g.noWrite));
         return (
@@ -1668,11 +1709,15 @@ export function PermissionMatrix({
                   // ép bật lúc lưu — `role_service.KHOA_LUON_XEM`, mg 0410).
                   const xemCoDinh = XEM_CO_DINH.has(row.module_key);
                   const actionKeys = cotThaoTac(row.module_key);
-                  const canWrite = actionKeys.every((k) => row[k]);
-                  // Khoá ô chi tiết bắt buộc bám "CÓ ĐƯỜNG GHI NÀO KHÔNG", KHÔNG bám `canWrite`.
-                  // `canWrite` đòi đủ cả thêm+sửa+xóa nên vai thêm+sửa (không xóa) vẫn lọt: quản
-                  // trị tắt được ô, rồi người đó bấm Lưu phiếu là ăn 403 từ máy chủ.
-                  const coDuongGhi = row.can_create || row.can_update;
+                  const viecGhi = moduleDef.get(row.module_key)?.viec_ghi;
+                  const ttGhi = trangThaiGhi(row, actionKeys, viecGhi);
+                  const canWrite = ttGhi === "bat";
+                  const tinhGhi = cotTinh(actionKeys, viecGhi);
+                  const tenCot = (bat: boolean) =>
+                    tinhGhi.filter((k) => !!row[k] === bat).map((k) => TEN_COT[k]).join(", ");
+                  const goiYMotPhan = ttGhi === "mot_phan"
+                    ? `Đang có: ${tenCot(true)}. Thiếu: ${tenCot(false)}. Bấm để bật đủ, bấm lần nữa để tắt hết.`
+                    : undefined;
                   const xemSong = oSong(row.module_key, "read");
                   // Cột "Thao tác" bật nhiều cột một lúc — coi là còn sống nếu CÓ ÍT NHẤT MỘT
                   // trong số đó được máy chủ gác. Đòi tất cả thì gần như màn nào cũng bị khoá oan.
@@ -1697,7 +1742,7 @@ export function PermissionMatrix({
                   // Công tắc gộp (`keys`): bật = TẤT CẢ cột bật.
                   const fineOn = (a: FineAction) => {
                     const r = dongCua(a);
-                    const cot = a.keys ? a.keys.every((k) => r[k]) : !!r[a.key];
+                    const cot = a.keys ? cotCuaO(khoaCua(a), a.keys).every((k) => r[k]) : !!r[a.key];
                     return cot && (!a.phamVi || r.scope === a.phamVi);
                   };
                   const fineGranted = fineActs ? fineActs.filter(fineOn).length : 0;
@@ -1723,7 +1768,7 @@ export function PermissionMatrix({
                           {(MODULE_HINTS[row.module_key] || laDongKho(row.module_key) || laDongTo(row.module_key) || laKeHoach) && (
                             <HoverTip
                               tieuDe={nhanGoc}
-                              text={MODULE_HINTS[row.module_key]
+                              text={(tat("kcs") ? MODULE_HINTS_BO_KCS[row.module_key] : undefined) ?? MODULE_HINTS[row.module_key]
                                 ?? (laKeHoach
                                   ? hintDongKeHoach(tenBoPhanCuaDong(nhanGoc))
                                   : laDongTo(row.module_key)
@@ -1782,19 +1827,16 @@ export function PermissionMatrix({
                         ) : (
                         <input
                           type="checkbox"
-                          className="switch"
+                          className={`switch${goiYMotPhan && ghiSong ? " switch--mot-phan" : ""}`}
                           checked={canWrite && ghiSong}
                           disabled={readOnly || !ghiSong}
-                          title={ghiSong ? undefined : CANH_BAO_O_CHET}
+                          title={ghiSong ? goiYMotPhan : CANH_BAO_O_CHET}
+                          aria-checked={goiYMotPhan && ghiSong ? "mixed" : undefined}
                           aria-label={`${nhanThaoTac(row.module_key)} — ${label}`}
                           onChange={(e) => {
                             actionKeys.forEach((k) =>
                               onToggle(row.module_key, k, e.target.checked),
                             );
-                            // Bật Chỉnh sửa ⇒ bật kèm ô chi tiết bắt buộc (xem FINE_THEO_WRITE).
-                            // Tắt thì KHÔNG tắt theo: vai chỉ-đọc vẫn được phép giữ ô đó.
-                            const kem = FINE_THEO_WRITE[row.module_key];
-                            if (kem && e.target.checked) onToggle(row.module_key, kem, true);
                           }}
                         />
                         )}
@@ -1854,8 +1896,6 @@ export function PermissionMatrix({
                             const dongO = dongCua(a);
                             const song = oSong(khoaO, a.key.replace("can_", ""));
                             const canhPhamVi = doiPhamViToanCty(khoaO, a.key) && dongO.scope !== "all";
-                            // Ô bắt buộc theo Chỉnh sửa chỉ xét cho ô của CHÍNH dòng này.
-                            const theoGhi = !a.mod && FINE_THEO_WRITE[row.module_key] === a.key && coDuongGhi;
                             const theoNhapTay =
                               laDongKho(row.module_key) && a.key === "can_view_cost" && !!row.can_adjust;
                             return (
@@ -1864,12 +1904,10 @@ export function PermissionMatrix({
                                 type="checkbox"
                                 className="switch"
                                 checked={fineOn(a) && song}
-                                disabled={readOnly || !song || canhPhamVi || theoGhi || theoNhapTay}
+                                disabled={readOnly || !song || canhPhamVi || theoNhapTay}
                                 title={
-                                  theoGhi
-                                    ? CANH_BAO_FINE_THEO_WRITE
-                                    : theoNhapTay
-                                      ? CANH_BAO_GIA_THEO_NHAP_TAY
+                                  theoNhapTay
+                                    ? CANH_BAO_GIA_THEO_NHAP_TAY
                                     : canhPhamVi
                                       ? CANH_BAO_PHAM_VI
                                       : song

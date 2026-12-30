@@ -2,7 +2,7 @@
 // Khuôn trang Tạo đơn hàng của Sapo: trái là Mặt hàng + Xuất hàng, phải là Khách hàng + Thanh toán kiểu
 // quầy + Ghi chú. Một lần bấm: tạo, chốt, xuất hết hàng, lập phiếu thu theo đơn (`POST /api/thuong-mai/ban-nhanh`).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type OrderDetail } from "../../api/client";
+import { api, ApiError, type OrderDetail } from "../../api/client";
 import { duKienCua, thuongMaiApi, type DongThuongMaiInput, type KhoXuat } from "../../api/thuongMai";
 import { useAuth } from "../../auth/useAuth";
 import { useCan, useTat } from "../../auth/permissions";
@@ -29,6 +29,12 @@ export function mucGoiY(tong: number): number[] {
   if (tong <= 0) return [];
   const len = (b: number) => Math.ceil(tong / b) * b;
   return [tong, len(10_000), len(100_000), len(500_000)].filter((v, i, a) => a.indexOf(v) === i);
+}
+
+/** Máy chủ đã tạo (hoặc lưu) đơn rồi mới hỏng ở bước chốt, xuất hay thu: gửi lại nữa là thêm một đơn. */
+export function donDaLuu(e: unknown): { orderId: number; ma: string } | null {
+  const d = e instanceof ApiError ? e.detail as { loai?: string; order_id?: number; ma_don?: string } | null : null;
+  return d?.loai === "don_da_luu" ? { orderId: d.order_id!, ma: d.ma_don! } : null;
 }
 
 /** Chữ nút chính theo hai lựa chọn Thanh toán và Xuất hàng. */
@@ -84,6 +90,12 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
   // Người liên hệ của khách (chỉ khi bật `loc_theo_lien_he`), được để trống.
   const coLienHe = !tat("loc_theo_lien_he");
   const [lienHe, setLienHe] = useState<number | null>(order?.contact_id ?? null);
+  // Người nhận không nằm trong danh bạ (khách chỉ có liên hệ ở hồ sơ): theo đơn đang sửa hoặc báo giá.
+  const [tenSan, setTenSan] = useState<{ khach: number; name: string; phone: string | null } | null>(
+    order?.customer_id && order.contact_id == null && order.delivery_contact_name
+      ? { khach: order.customer_id, name: order.delivery_contact_name, phone: order.delivery_contact_phone ?? null }
+      : null);
+  const [boNguoiNhan, setBoNguoiNhan] = useState(false);
   const [dong, setDong] = useState<Dong[]>([dongMoi()]);
   const [ghiChu, setGhiChu] = useState(order?.delivery_note ?? "");
   // Thanh toán
@@ -108,12 +120,40 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
     tienCuoc: ptDk.tien_cuoc != null ? String(ptDk.tien_cuoc) : "", maVanDon: ptDk.ma_van_don ?? "",
   } : { ...CACH_GIAO_TRONG, loai: "khong_giao" });
   const kho = khos.find((k) => k.id === khoId) ?? null;
+  // Địa chỉ giao: hiện khi cách giao đưa hàng tới nơi; điền theo địa chỉ mặc định của khách cho tới khi
+  // người bán tự gõ. Đơn nháp đã lưu địa chỉ thì giữ cho đúng khách đó.
+  const canDiaChi = xuatNgay && coCachGiao && cach.loai !== "" && cach.loai !== "khong_giao";
+  const [diaChi, setDiaChi] = useState(order?.delivery_address ?? "");
+  const diaChiDaGo = useRef(false);
+  const diaChiCua = useRef(order?.delivery_address ? order.customer_id : null);
+  const khachId = khach?.id ?? null;
+  useEffect(() => {
+    if (!token || khachId == null || !canDiaChi || diaChiDaGo.current || diaChiCua.current === khachId) return;
+    let bo = false;
+    setDiaChi("");
+    thuongMaiApi.noiGiao(token, khachId)
+      .then((r) => {
+        if (bo || diaChiDaGo.current) return;
+        diaChiCua.current = khachId;
+        setDiaChi(r.dia_chi ?? "");
+      })
+      .catch((e) => {
+        // Khách ngoài phạm vi xem (đơn từ báo giá của người khác): để trống cho người bán tự gõ.
+        if (!bo && !(e instanceof ApiError && (e.status === 403 || e.status === 404))) {
+          setErr(loi(e, "Không tải được địa chỉ của khách."));
+        }
+      });
+    return () => { bo = true; };
+  }, [token, khachId, canDiaChi]);
+  const diaChiGui = canDiaChi ? { dia_chi_giao: diaChi.trim() } : {};
   // Tồn từng dòng theo ĐVT của dòng: khoá `${hang_id}|${dvt}`. Nhớ kèm kho đã hỏi để
   // lúc vừa đổi kho không hiện tên kho mới với số của kho cũ.
   const [tonHoi, setTonHoi] = useState<{ kho: number | null; so: Record<string, number> }>({ kho: null, so: {} });
 
   const [luu, setLuu] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Đơn đã tạo mà bước sau hỏng ⇒ bỏ nút gửi, làm tiếp ở ngăn đơn.
+  const [daTao, setDaTao] = useState<{ orderId: number; ma: string } | null>(null);
   // Báo giá nguồn (mã hiện ở đầu trang); null = đơn lập thẳng.
   const [baoGia, setBaoGia] = useState<{ id: number; ma: string } | null>(null);
 
@@ -170,6 +210,8 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
       setBaoGia({ id: k.quotation_id, ma: k.quote_number });
       if (k.customer_id) setKhach({ id: k.customer_id, name: k.customer_name ?? "" });
       setLienHe(k.contact_id ?? null);
+      if (k.customer_id && k.contact_id == null && k.contact_name)
+        setTenSan({ khach: k.customer_id, name: k.contact_name, phone: k.contact_phone ?? null });
       setDong(k.lines.map((l) => ({ ...dongMoi(), hang: theoId.get(l.hang_id) ?? null, dvt: l.dvt, qty: String(l.qty),
         gia: l.don_gia != null ? String(Math.round(l.don_gia)) : "", vat: String(l.vat_pct ?? 0), ...ckTuDong(l) })));
     }).catch((e) => setErr(loi(e, "Không tải được báo giá.")));
@@ -193,21 +235,53 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
   // Sửa đơn nháp: đơn đã có nên nút nói "Lưu" thay cho "Tạo".
   const nutChinh = order ? nhanNutChinh(traNgay, xuatNgay).replace(/^Tạo/, "Lưu") : nhanNutChinh(traNgay, xuatNgay);
 
-  function dongGui(): DongThuongMaiInput[] | null {
-    if (!khach) { setErr("Chọn khách hàng cho đơn."); return null; }
+  /** Dòng gửi đi, hoặc câu nói ô mặt hàng còn thiếu / sai đầu tiên (`sai` = đã gõ nhưng sai). */
+  function kiemDong(): { lines: DongThuongMaiInput[] } | { loi: string; sai?: boolean } {
     const lines: DongThuongMaiInput[] = [];
     for (const d of dong) {
       if (!d.hang) continue; // dòng trống cuối bảng để gõ món tiếp
       const sl = Number(d.qty);
-      if (!Number.isInteger(sl) || sl <= 0) { setErr(`Số lượng của «${d.hang.ten}» phải là số nguyên lớn hơn 0.`); return null; }
-      if (giaDong(d) == null) { setErr(`«${d.hang.ten}» chưa có giá bán theo đơn vị này, gõ đơn giá.`); return null; }
-      if (ckQuaTien(d, giaDong(d)!, sl)) { setErr(`Tiền CK của «${d.hang.ten}» lớn hơn thành tiền của dòng.`); return null; }
+      if (!Number.isInteger(sl) || sl <= 0) return { loi: `Số lượng của «${d.hang.ten}» phải là số nguyên lớn hơn 0.`, sai: d.qty !== "" };
+      if (giaDong(d) == null) return { loi: `«${d.hang.ten}» chưa có giá bán theo đơn vị này, gõ đơn giá.` };
+      if (ckQuaTien(d, giaDong(d)!, sl)) return { loi: `Tiền CK của «${d.hang.ten}» lớn hơn thành tiền của dòng.`, sai: true };
       lines.push({ hang_id: d.hang.id, dvt: d.dvt, qty: sl, don_gia: d.gia !== "" ? Number(d.gia) : null, vat_pct: Number(d.vat) || 0,
         ...ckGui(d) });
     }
-    if (lines.length === 0) { setErr("Chọn ít nhất một mặt hàng."); return null; }
-    return lines;
+    if (lines.length === 0) return { loi: "Chọn ít nhất một mặt hàng." };
+    return { lines };
   }
+
+  function dongGui(): DongThuongMaiInput[] | null {
+    if (!khach) { setErr("Chọn khách hàng cho đơn."); return null; }
+    const r = kiemDong();
+    if ("loi" in r) { setErr(r.loi); return null; }
+    return r.lines;
+  }
+
+  /** Ô bắt buộc còn thiếu đầu tiên của nút chính, theo thứ tự trên trang: mặt hàng, xuất hàng, khách,
+   *  thanh toán. Lưu nháp không đòi phần này. */
+  function thieuO(): { cau: string; sai?: boolean } | null {
+    const r = kiemDong();
+    if ("loi" in r) return { cau: r.loi.replace(/\.$/, ""), sai: r.sai };
+    const cau = thieuSauDong();
+    return cau ? { cau } : null;
+  }
+  function thieuSauDong(): string | null {
+    if (xuatNgay) {
+      if (!khoId) return "Chọn kho xuất";
+      const thieuCach = coCachGiao ? loiCachGiao(cach) : null;
+      if (thieuCach) return thieuCach;
+      if (canDiaChi && !diaChi.trim()) return "Gõ địa chỉ giao";
+    }
+    if (!khach) return "Chọn khách hàng cho đơn";
+    if (traNgay) {
+      if (phieuGhi <= 0) return cachNhan === "cash" ? "Gõ số tiền khách đưa" : "Gõ số tiền nhận";
+      if (cachNhan === "bank_transfer" && !tkId) return "Chọn tài khoản nhận tiền";
+      if (cachNhan === "bank_transfer" && !maGd.trim()) return "Nhập mã giao dịch chuyển khoản";
+    }
+    return null;
+  }
+  const thieu = thieuO();
 
   /** Lưu nháp; trả đơn vừa lưu (null khi lỗi, lỗi đã hiện ở chân trang). */
   async function ghiNhap(): Promise<OrderDetail | null> {
@@ -218,7 +292,7 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
     setErr(null);
     try {
       const body = { customer_id: khach.id, lines, quotation_id: order ? null : baoGia?.id ?? null,
-        ...(coLienHe ? { contact_id: lienHe } : {}),
+        ...(coLienHe ? { contact_id: lienHe, bo_nguoi_nhan: boNguoiNhan } : {}), ...diaChiGui,
         deposit_amount: !traNgay && coc ? Number(coc) : null, ghi_chu: ghiChu.trim() || null,
         // Giữ Xuất hàng + Thanh toán đang chọn để mở Sửa thấy đúng, ngăn đơn hiện ra (14/11/2026).
         du_kien: {
@@ -298,23 +372,13 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
   async function taoVaChot() {
     if (!token || luu) return;
     const lines = dongGui();
-    if (!lines || !khach) return;
-    if (traNgay) {
-      if (phieuGhi <= 0) { setErr(cachNhan === "cash" ? "Gõ số tiền khách đưa." : "Gõ số tiền nhận."); return; }
-      if (cachNhan === "bank_transfer" && !tkId) { setErr("Chọn tài khoản nhận tiền."); return; }
-      if (cachNhan === "bank_transfer" && !maGd.trim()) { setErr("Nhập mã giao dịch chuyển khoản."); return; }
-    }
-    if (xuatNgay) {
-      if (!khoId) { setErr("Chọn kho xuất."); return; }
-      const thieuCach = coCachGiao ? loiCachGiao(cach) : null;
-      if (thieuCach) { setErr(thieuCach); return; }
-    }
+    if (!lines || !khach || thieu) return;
     setLuu(true);
     setErr(null);
     try {
       onSaved(await thuongMaiApi.banNhanh(token, {
         customer_id: khach.id, lines, ghi_chu: ghiChu.trim() || null, quotation_id: order ? null : baoGia?.id ?? null,
-        ...(coLienHe ? { contact_id: lienHe } : {}),
+        ...(coLienHe ? { contact_id: lienHe, bo_nguoi_nhan: boNguoiNhan } : {}), ...diaChiGui,
         deposit_amount: !traNgay && coc ? Number(coc) : null,
         thu: traNgay ? { receipt_method: cachNhan, amount: phieuGhi,
           company_bank_account_id: cachNhan === "bank_transfer" ? tkId : null,
@@ -325,16 +389,30 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
     } catch (e) {
       setErr(loi(e, order ? "Không lưu được đơn." : "Không tạo được đơn."));
       if (e instanceof ApiError && e.status === 409) onDoDang();
+      setDaTao(donDaLuu(e));
     } finally {
       setLuu(false);
     }
   }
 
-  const nut = (
+  const moDon = async (id: number) => {
+    try {
+      onSaved(await api.orders.get(token!, id));
+    } catch (e) {
+      setErr(loi(e, "Không mở được đơn."));
+    }
+  };
+
+  const nut = daTao ? (
+    <>
+      <button type="button" className="btn btn--secondary" onClick={onClose}>Đóng</button>
+      <button type="button" className="btn btn--primary" onClick={() => void moDon(daTao.orderId)}>Mở đơn {daTao.ma}</button>
+    </>
+  ) : (
     <>
       <button type="button" className="btn btn--secondary" onClick={onClose} disabled={luu}>Hủy</button>
       <button type="button" className="btn btn--secondary" onClick={luuNhap} disabled={luu}>Lưu nháp</button>
-      <button type="button" className="btn btn--primary" onClick={taoVaChot} disabled={luu}>{luu ? "Đang lưu…" : nutChinh}</button>
+      <button type="button" className="btn btn--primary" onClick={taoVaChot} disabled={luu || !!thieu}>{luu ? "Đang lưu…" : nutChinh}</button>
     </>
   );
 
@@ -484,6 +562,13 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
                   )}
                 </div>
                 {coCachGiao && <ChonCachGiao value={cach} onChange={setCach} oInput="dhb__input" />}
+                {canDiaChi && (
+                  <label className="dtm__o">
+                    <span>Địa chỉ giao <b>*</b></span>
+                    <textarea className="dhb__input tdtm__ghi-chu" rows={2} maxLength={500} value={diaChi}
+                      onChange={(e) => { diaChiDaGo.current = true; setDiaChi(e.target.value); }} />
+                  </label>
+                )}
                 <p className="dtm__lead">Xuất ngay là xuất hết số lượng của đơn. Muốn xuất một phần thì chọn Xuất sau.</p>
               </>
             )}
@@ -492,9 +577,15 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
 
         <div className="tdtm__cot">
           {/* Ô tự làm thẻ, nhãn Khách hàng nằm trong ô nên không thêm tiêu đề thẻ. */}
-          <OChonKhach value={khach} onChange={(k) => { setKhach(k); setErr(null); }} />
+          <OChonKhach value={khach} onChange={(k) => {
+            // Địa chỉ đang gõ là của khách cũ: đổi khách thì bỏ, điền lại theo khách mới.
+            if (k.id !== khachId) { diaChiDaGo.current = false; diaChiCua.current = null; setDiaChi(""); }
+            setKhach(k); setErr(null);
+          }} />
           {coLienHe && (
             <OChonLienHe customerId={khach?.id ?? null} value={lienHe} onChange={setLienHe} choTrong
+              tenSan={tenSan && tenSan.khach === khach?.id ? tenSan : null}
+              onBoTrong={() => { setTenSan(null); setBoNguoiNhan(true); }}
               giuNguyenLanDau={!!order} />
           )}
 
@@ -576,6 +667,7 @@ export function TaoDonThuongMai({ order, tuBaoGia, onClose, onSaved, onDoDang, n
       {/* Một bộ nút duy nhất, dính đáy màn hình; lỗi hiện ngay cạnh nút vừa bấm. */}
       <footer className="tdtm__chan">
         {err && <span className="tdtm__loi" role="alert">{err}</span>}
+        {!daTao && !err && thieu && <span className={thieu.sai ? "tdtm__loi" : "tdtm__nhac"}>{thieu.cau}</span>}
         {nut}
       </footer>
     </main>

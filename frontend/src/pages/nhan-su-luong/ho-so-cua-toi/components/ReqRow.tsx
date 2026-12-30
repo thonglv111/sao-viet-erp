@@ -1,7 +1,8 @@
 // Một dòng bảng "Đề nghị cập nhật hồ sơ" (tách từ pages/HoSoCuaToiPage.tsx).
 import type { UpdateRequest } from "../../../../api/client";
 import { Icon } from "../../../../components/Icons";
-import { cfgReq, fmtDate, fmtDateTime, tomTatChanges } from "../shared/helpers";
+import { fmtDateTimePhut } from "../../../../utils/format";
+import { cfgReq, fmtDate, tomTatChanges } from "../shared/helpers";
 
 /** MỘT DÒNG bảng. Cả hàng bấm được bằng chuột, nhưng đường bàn phím là `<button>` THẬT trong ô
  *  "Nội dung" — dán `role="button"` lên `<tr>` là xoá vai "row", trình đọc màn hình mất cấu trúc
@@ -14,7 +15,7 @@ export function ReqRow({ req, onXem, onHuy }: { req: UpdateRequest; onXem: () =>
       className={`mine__reqrow${req.status === "cancelled" ? " mine__reqrow--mo" : ""}`}
       onClick={onXem}
     >
-      <td className="mine__reqcol-date" title={fmtDateTime(req.created_at)}>{fmtDate(req.created_at)}</td>
+      <td className="mine__reqcol-date" title={fmtDateTimePhut(req.created_at)}>{fmtDate(req.created_at)}</td>
       <td className="mine__reqcol-st">
         <span className={`badge-sem ${cfg.cls}`}>
           <Icon name={cfg.icon} size={11} />
@@ -34,11 +35,11 @@ export function ReqRow({ req, onXem, onHuy }: { req: UpdateRequest; onXem: () =>
       </td>
       <td className="mine__reqcol-who">
         {req.status === "pending" ? (
-          <span className="mine__reqwho--wait">Đang chờ HCNS</span>
+          <span className="mine__reqwho--wait">Đang chờ duyệt</span>
         ) : (
           <>
             {/* `decided_at` của đơn tự rút là giờ NGƯỜI GỬI rút — đừng in "Duyệt bởi" ở ca đó. */}
-            <span>{req.status === "cancelled" ? "Bạn rút lại" : (req.decided_by_name ?? "HCNS")}</span>
+            <span>{req.status === "cancelled" ? "Bạn rút lại" : (req.decided_by_name ?? "Người duyệt")}</span>
             {req.decided_at && <span className="mine__reqsub mine__reqsub--luon">{fmtDate(req.decided_at)}</span>}
           </>
         )}

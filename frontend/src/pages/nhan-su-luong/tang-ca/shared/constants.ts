@@ -3,7 +3,7 @@
  *  khuôn chân bảng Nhật ký, mặc định 25). */
 export const PAGE_SIZE = 25;
 
-/** Cỡ mẻ nạp danh sách thợ cho dropdown "Tạo hộ thợ".
+/** Cỡ mẻ nạp danh sách thợ cho dropdown "Khai hộ".
  *
  *  200 = TRẦN `size` của `GET /api/employees` (`routers/employees.py`). Trước 09/08/2026 chỗ này
  *  gọi `api.employees.list(token, {})` không truyền gì, mà endpoint đó mặc định `size=20` ⇒ ô

@@ -133,7 +133,7 @@ describe("AccountingPayablesPage — nối dây", () => {
     // Bề rộng tối thiểu = 220 (tên) + 56 + 120 + 112 + 118 × 5 + 184 + 84 + 76; khung hẹp hơn thì cuộn
     // ngang (cột tên cố định do CuonLuoi ghim).
     expect(dong.closest("table")).toHaveClass("lds-g");
-    expect(dong.closest("table")).toHaveStyle({ minWidth: "1442px" });
+    expect(dong.closest("table")).toHaveStyle({ minWidth: "1468px" });
     const cong = screen.getByText("Cộng 2 nhà cung cấp", { selector: ".lds-dinh-trai" }).closest("tr")!;
     expect(cong).toHaveClass("lds-cong");
     expect(dong).toHaveClass("lds-dong");

@@ -256,6 +256,13 @@ def test_tra_khuon_nguoi_chi_co_quyen_kho_tra_duoc_nguoi_khong_co_gi_bi_chan(
     _nguoi_dang_nhap(db, "khong-co-gi")
     _ghi_so(client, _phieu(client, kho, _xin_xuat(client, cv.id)["yeu_cau"][0]["id"], lot_id=_lot_id(k))["id"])
 
+    from app.services.san_xuat import board
+    from app.services.san_xuat.khuon_xuat_tra import lam_giau
+
+    db.expire_all()
+    # Khuôn kho đã xuất: trả đòi quyền Kho, màn phải biết để bày nút cho đúng người.
+    assert lam_giau(db, db.get(type(cv), cv.id), board._item_dict(cv, {}, {}, {}, {}))["khuon_tra_can_kho"] is True
+
     url = f"/api/san-xuat/work-items/{cv.id}/tra-khuon"
     assert client.post(url, headers=_login(client, "khong-co-gi")).status_code == 403
     r = client.post(url, headers=_login(client, "chi-kho"))

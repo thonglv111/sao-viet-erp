@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { useTat, useTenNhomNhanSu } from "../auth/permissions";
 import logoUrl from "../assets/sao-viet-nhat-logo-mark.png";
-import { BAI_GHEP_ENABLED, VOUCHER_PAGE_LABEL } from "../constants/features";
+import { VOUCHER_PAGE_LABEL } from "../constants/features";
 import { Icon, type IconName } from "./Icons";
 import { useLaDienThoai } from "../utils/dienThoai";
 import { boDau, khopGanDung } from "../utils/timGanDung";
@@ -49,7 +49,10 @@ export const SELF_SERVICE_MODULE = "self_service";
 //                          cũng vẫn đọc được, khác ở chỗ giờ quản trị GỠ ĐƯỢC.
 // Thêm id mới vào đây = tạo lại đúng cái luật ngầm vừa dọn. Muốn "ai cũng vào được" thì cấp ô đó
 // cho mọi vai (xem `RoleRepository.O_MAC_DINH`), đừng bỏ qua cổng quyền.
-export const AUTHENTICATED_NAV_IDS: ReadonlySet<string> = new Set([]);
+// Ngoại lệ có chủ ý: "Hộp thư" và "Công việc" ai cũng có (thiết kế quy trình duyệt 24/12), vì người duyệt là
+// bất kỳ ai được luồng chỉ tên và mỗi người chỉ thấy việc, tin của chính mình. Từ 28/12 AppShell ẩn "Công việc"
+// với người không có đơn duyệt nào để xem.
+export const AUTHENTICATED_NAV_IDS: ReadonlySet<string> = new Set(["hop-thu", "cong-viec"]);
 
 interface NavSection {
   id: string;
@@ -64,6 +67,8 @@ export const NAV: NavSection[] = [
     id: "tong-quan",
     label: "Tổng quan",
     items: [
+      { id: "hop-thu", label: "Hộp thư", icon: "inbox", module: "" },
+      { id: "cong-viec", label: "Công việc", icon: "listChecks", module: "" },
       // Hồ sơ CỦA CHÍNH MÌNH ⇒ khoá `self_service` — ô mà `rbac_repo.O_MAC_DINH` cấp sẵn cho
       // MỌI vai mới, và cũng chính là ô máy chủ gác dữ liệu tự phục vụ (`employees.py` ·
       // `attendance.py`). Trước 24/09/2026 mục này ăn ké `dashboard`: tắt Trang chủ của một vai
@@ -96,6 +101,7 @@ export const NAV: NavSection[] = [
       { id: "bao-gia-thuong-mai", label: "Báo giá thương mại", icon: "fileText", module: "bao_gia_thuong_mai" },
       { id: "don-hang-ban", label: "Đơn hàng bán", icon: "receipt", module: "don_hang_ban" },
       { id: "don-hang-thuong-mai", label: "Đơn hàng thương mại", icon: "store", module: "don_ban_thuong_mai" },
+      { id: "phieu-giao-hang", label: "Phiếu giao hàng", icon: "clipboardCheck", module: "phieu_giao_hang" },
       // Giao hàng là khúc SAU của đơn hàng bán nên nằm ngay dưới nó, không dựng nhóm mới.
       // Gác bằng MỘT ô `giao_hang` — không có cửa phụ nào khác (bài học ô ma `self_service`).
       { id: "giao-hang", label: "Giao hàng", icon: "route", module: "giao_hang" },
@@ -130,15 +136,6 @@ export const NAV: NavSection[] = [
       // Đứng ngay sau Kế hoạch SX vì nó là bước kế tiếp của cùng một người: lệnh chốt xong thì hỏi
       // "còn thiếu vật tư gì, hôm nào phải đặt".
       { id: "ke-hoach-vat-tu", label: "Kế hoạch vật tư", icon: "scale", module: "ke_hoach_vat_tu" },
-      // Màn bài ghép cũ gỡ 18/08/2026. Id đường dẫn giữ `bai-ghep-2` (đổi id là hỏng dấu trang
-      // người dùng đã lưu + bản đồ badge), NHÃN là "Bài ghép" — người dùng chỉ còn một màn.
-      // TẠM ẨN 10/09/2026 theo cờ `BAI_GHEP_ENABLED` — spread rỗng chứ KHÔNG xoá dòng, để bật lại
-      // là đổi đúng một chữ ở `constants/features.ts`. Ẩn mục menu cũng khoá luôn route: bảng
-      // `MODULES_BY_NAV_ID` dựng từ chính `NAV` này, mất mục thì AppShell coi `bai-ghep-2` là màn
-      // không có quyền.
-      ...(BAI_GHEP_ENABLED
-        ? [{ id: "bai-ghep-2", label: "Bài ghép", icon: "layers", module: "bai_ghep_2" } as NavItem]
-        : []),
       // Xếp lịch — bàn cấp LỆNH SẢN XUẤT, màn xếp lịch DUY NHẤT của hệ. Bàn theo công đoạn
       // (`xep-lich-cong-doan-2` / `xep_lich_2`, ẩn từ 10/09/2026) xoá hẳn 18/09/2026; khoá quyền
       // bỏ đánh số về `xep_lich`, mg `0314` chép quyền của `xep_lich_3` sang nên không ai mất
@@ -205,18 +202,6 @@ export const NAV: NavSection[] = [
       //
       // Icon đi theo CẶP: hai phiếu cùng hình tờ tiền (mũi tên ra = chi, vào = thu).
       //
-      // "Đơn mua hàng" TRƯỚC ĐÂY mang nhãn "Yêu cầu mua hàng" — nhãn SAI: màn này hiển thị PHIẾU
-      // MUA HÀNG (`/api/accounting/inbox` trả `PurchaseRequestListOut`), không phải YCMH. Nhìn
-      // menu cũ tưởng có hai chỗ xem YCMH, thật ra một chỗ là PMH.
-      //
-      // Đây cũng là nơi DUYỆT đơn mua hàng (chủ 04/08/2026: "phải duyệt ở phần kế toán chứ") —
-      // màn Mua hàng bên Thu mua không còn nút duyệt nữa.
-      {
-        id: "ke-toan-don-mua-hang",
-        label: "Đơn mua hàng",
-        icon: "stamp",
-        module: "ke_toan",
-      },
       {
         id: "ke-toan-phieu-chi",
         label: VOUCHER_PAGE_LABEL,
@@ -395,6 +380,7 @@ export const NAV: NavSection[] = [
       // ngay trong Hồ sơ nhân sự (tab "Tài khoản & Quyền"). Khoá `nguoi_dung` cũng GỠ HẲN
       // 24/09/2026 (mg `0331`) — bốn thao tác tài khoản thành ô chi tiết của `nhan_su`.
       // "Phòng ban" dời sang Nhân sự & Lương.
+      { id: "quy-trinh-duyet", label: "Quy trình duyệt", icon: "workflow", module: "quy_trinh_duyet" },
       { id: "nhat-ky", label: "Nhật ký", icon: "history", module: "activity_log" },
     ],
   },
@@ -438,6 +424,8 @@ interface SidebarProps {
   dynamicItems?: Record<string, NavItem[]>;
   /** Badge số (đỏ) theo item id — vd "nghi-phep": số đơn chờ duyệt. Ẩn khi ≤0/absent. */
   badges?: Record<string, number>;
+  /** Mục in SỐ thay cho chấm đỏ (Hộp thư: số chưa đọc). */
+  counts?: Record<string, number>;
   /** Item ẩn hẳn dù có quyền Read module — cho mục cần quyền CHI TIẾT (vd "Hộp yêu cầu kho"
    *  cần `can_create`/`can_view_stock`). Sidebar không biết ma trận quyền nên AppShell tính sẵn. */
   hiddenIds?: ReadonlySet<string>;
@@ -472,9 +460,21 @@ function docGap(): Set<string> {
   }
 }
 
-export function Sidebar({ activeId, onSelect, readable, itemChildren, dynamicItems, badges, hiddenIds, onClose }: SidebarProps) {
+/** Tên mục theo bản cài, dùng chung cho thanh bên và điện thoại. Bật phân hệ thương mại thì đơn còn
+ *  lại gọi là "Đơn hàng sản xuất" cho khỏi lẫn với đơn thương mại. */
+export function mucTheoBanCai<T extends { id: string; label: string }>(muc: T, tachThuongMai: boolean): T {
+  return tachThuongMai && muc.id === "don-hang-ban" ? { ...muc, label: "Đơn hàng sản xuất" } : muc;
+}
+
+/** Tên màn của một đơn theo loại, đúng chữ đang hiện trên thanh bên — ngăn đơn ghi ở dòng trên cùng. */
+export function tenManDon(sourceType: string | null | undefined, tachThuongMai: boolean): string {
+  const id = sourceType === "thuong_mai" ? "don-hang-thuong-mai" : "don-hang-ban";
+  const muc = NAV.flatMap((s) => s.items).find((i) => i.id === id)!;
+  return mucTheoBanCai(muc, tachThuongMai).label;
+}
+
+export function Sidebar({ activeId, onSelect, readable, itemChildren, dynamicItems, badges, counts, hiddenIds, onClose }: SidebarProps) {
   const tenNhomNhanSu = useTenNhomNhanSu();
-  // Bật phân hệ thương mại thì đơn còn lại gọi là "Đơn hàng sản xuất" cho khỏi lẫn với đơn thương mại.
   const tachThuongMai = !useTat()("thuong_mai");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -505,7 +505,7 @@ export function Sidebar({ activeId, onSelect, readable, itemChildren, dynamicIte
           AUTHENTICATED_NAV_IDS.has(i.id) ||
           (i.modules ?? [i.module]).some((module) => readable.has(module)),
         )
-        .map((i) => (tachThuongMai && i.id === "don-hang-ban" ? { ...i, label: "Đơn hàng sản xuất" } : i))
+        .map((i) => mucTheoBanCai(i, tachThuongMai))
         .map((i) => {
           const dyn = itemChildren?.[i.id];
           if (dyn && dyn.length) return { ...i, children: dyn };
@@ -626,6 +626,7 @@ export function Sidebar({ activeId, onSelect, readable, itemChildren, dynamicIte
                       activeId={activeId}
                       isOpen={expanded.has(item.id) || (!!timChuan && !!item.children?.length)}
                       badge={badges?.[item.id] ?? 0}
+                      so={counts?.[item.id] ?? 0}
                       coCon={section.coCon.has(item.id)}
                       dangGap={gap.has(item.id)}
                       onSelect={onSelect}
@@ -648,6 +649,7 @@ interface NavRowProps {
   activeId: string;
   isOpen: boolean;
   badge?: number;
+  so?: number;
   /** Có item khác nhận mình làm `parentId` → mọc nút ▾ gập nhánh. */
   coCon?: boolean;
   dangGap?: boolean;
@@ -656,7 +658,7 @@ interface NavRowProps {
   onGap?: () => void;
 }
 
-function NavRow({ item, activeId, isOpen, badge, coCon, dangGap, onSelect, onToggle, onGap }: NavRowProps) {
+function NavRow({ item, activeId, isOpen, badge, so, coCon, dangGap, onSelect, onToggle, onGap }: NavRowProps) {
   const hasChildren = !!item.children?.length;
   const childActive = item.children?.some((c) => c.id === activeId) ?? false;
   const active = activeId === item.id || (childActive && !isOpen);
@@ -679,6 +681,7 @@ function NavRow({ item, activeId, isOpen, badge, coCon, dangGap, onSelect, onTog
         {/* Tổ cha là nhóm, không có bàn ⇒ không mang icon tổ; icon chỉ ở tổ lá (nơi nhận việc). */}
         {!coCon && <Icon name={item.icon} className="sidebar__icon" />}
         <span className="sidebar__label">{item.label}</span>
+        {!!so && <span className="sidebar__so" aria-label={`${so} mục chờ`}>{so > 99 ? "99+" : so}</span>}
         {/* Chỉ CHẤM ĐỎ, không in số (chủ chốt 29/09/2026). */}
         {badge != null && badge > 0 && (
           <span

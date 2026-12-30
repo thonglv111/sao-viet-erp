@@ -123,7 +123,7 @@ def test_scan_hoa_don_mua_hien_ngay_ben_ke_toan_va_thu_mua_khong_nhan_kind_hoa_d
     assert "Hóa đơn mua" in tu_choi.json()["detail"]
 
     hd = client.post("/api/hoa-don-mua", json={
-        "supplier_id": ncc["id"], "invoice_number": "HD-F1",
+        "supplier_id": ncc["id"], "invoice_number": "HD-F1", "tien_truoc_thue_go": 0, "tien_thue_go": 0, "tong_go": 0,
         "invoice_date": dot["deliveries"][0]["delivery_date"],
         "lines": [{"kind": "hang", "purchase_delivery_line_id": dot["deliveries"][0]["lines"][0]["id"],
                    "qty": 400}],

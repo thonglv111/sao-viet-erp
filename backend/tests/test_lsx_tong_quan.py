@@ -49,10 +49,10 @@ def test_den_vat_tu_soi_dung_thu_tu_cua_cua_chan():
     # được khai thành dòng vật tư của bước). Nói thẳng việc phải làm.
     chua = _den_vat_tu({"du": False, "bat": True, "chua_co_nhu_cau": True}, 1)
     assert chua["muc"] == MUC_DO and "chưa khai vật tư nào" in chua["chu"].lower()
-    # Nhưng CHƯA bật giữ chỗ thì vẫn nói "chưa giữ chỗ" — lệnh ngoài phạm vi MRP (còn nháp) cũng
+    # Nhưng CHƯA bật giữ hàng thì vẫn nói "chưa giữ hàng" — lệnh ngoài phạm vi MRP (còn nháp) cũng
     # cho `chua_co_nhu_cau`, đừng vu cho nó tội khai thiếu.
     assert _den_vat_tu({"du": False, "bat": False, "chua_co_nhu_cau": True}, 1)["chu"] == (
-        "Chưa giữ chỗ vật tư")
+        "Chưa giữ hàng")
 
 
 def test_den_vat_tu_do_thi_bam_duoc_sang_man_ke_hoach_vat_tu():

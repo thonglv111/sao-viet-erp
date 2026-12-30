@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
+
 from tests.test_payables_api import (
     _cong_no_ncc,
     _da_mua,
@@ -58,6 +60,11 @@ def _tao(client, headers, ncc_id: int, dong: list[dict], *, so="HD-1", ky="aa/26
     return r.json()
 
 
+def _so_go(tong: int = 0) -> dict:
+    """Ba số gõ theo tờ hóa đơn (bắt buộc khi ghi mới)."""
+    return {"tien_truoc_thue_go": tong, "tien_thue_go": 0, "tong_go": tong}
+
+
 def _hang(dl_id: int, qty: float) -> dict:
     return {"kind": "hang", "purchase_delivery_line_id": dl_id, "qty": qty}
 
@@ -72,6 +79,55 @@ def test_ghi_hoa_don_hang_tien_do_may_chia_va_khop_so_go(client):
     assert hd["lech"] is False
     assert hd["invoice_symbol"] == "AA/26E"
     assert hd["created_by_name"]  # server gán từ tài khoản
+
+
+@pytest.mark.parametrize("thieu, ten", [
+    (("tien_truoc_thue_go",), "Tiền trước thuế"),
+    (("tien_thue_go",), "Tiền thuế GTGT"),
+    (("tong_go",), "Tổng thanh toán"),
+    (("tien_truoc_thue_go", "tien_thue_go", "tong_go"), "Tiền trước thuế, Tiền thuế GTGT, Tổng thanh toán"),
+])
+@pytest.mark.parametrize("kieu", ["khong_gui", "null"])
+def test_ghi_thieu_so_tren_hoa_don_thi_tu_choi_va_noi_ro_o_nao(client, thieu, ten, kieu):
+    headers = _headers(client)
+    ncc, dl, _, _ = _dot_1000(client, headers, "NCC HD Thieu")
+    than = {
+        "supplier_id": ncc["id"], "invoice_number": "T1", "invoice_date": _hom_nay().isoformat(),
+        "lines": [_hang(dl, 1000)], **_so_go(2_200_000),
+    }
+    for cot in thieu:
+        if kieu == "null":
+            than[cot] = None
+        else:
+            del than[cot]
+    r = client.post(URL, json=than, headers=headers)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == f"Thiếu số trên hóa đơn: {ten}. Không có thì ghi 0."
+    assert client.get(URL, headers=headers).json()["total"] == 0
+
+
+def test_so_0_go_that_van_hop_le_va_sua_khong_gui_thi_giu_so_cu(client):
+    headers = _headers(client)
+    ncc, dl, _, _ = _dot_1000(client, headers, "NCC HD Khong")
+    hd = _tao(client, headers, ncc["id"], [_hang(dl, 1000)], truoc=2_200_000, thue=0, tong=2_200_000)
+    assert hd["tien_thue_go"] == 0
+    r = client.patch(f"{URL}/{hd['id']}", json={"note": "Giữ số"}, headers=headers)
+    assert r.status_code == 200, r.text
+    assert (r.json()["tien_truoc_thue_go"], r.json()["tong_go"]) == (2_200_000, 2_200_000)
+    r = client.patch(f"{URL}/{hd['id']}", json={"tong_go": None}, headers=headers)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == "Thiếu số trên hóa đơn: Tổng thanh toán. Không có thì ghi 0."
+
+
+def test_hoa_don_cu_luu_tong_0_van_mo_va_sua_duoc(client):
+    """Hóa đơn ghi trước ngày chặn có thể mang ba số 0: không đổi, vẫn mở và sửa được."""
+    headers = _headers(client)
+    ncc, dl, _, _ = _dot_1000(client, headers, "NCC HD Cu")
+    hd = _tao(client, headers, ncc["id"], [_hang(dl, 1000)], truoc=0, thue=0, tong=0)
+    r = client.get(f"{URL}/{hd['id']}", headers=headers)
+    assert r.status_code == 200 and r.json()["tong_go"] == 0 and r.json()["lech"] is True
+    r = client.patch(f"{URL}/{hd['id']}", json={"note": "Đã xem"}, headers=headers)
+    assert r.status_code == 200 and r.json()["tong_go"] == 0, r.text
 
 
 def test_lech_so_go_chi_canh_bao_khong_chan(client):
@@ -89,13 +145,13 @@ def test_chan_trung_so_khi_con_hieu_luc_huy_roi_ghi_lai_duoc(client):
     hd = _tao(client, headers, ncc["id"], [_hang(dl, 500)])
     r = client.post(URL, json={
         "supplier_id": ncc["id"], "invoice_symbol": "AA/26E", "invoice_number": "HD-1",
-        "invoice_date": _hom_nay().isoformat(), "lines": [_hang(dl, 100)],
+        "invoice_date": _hom_nay().isoformat(), "lines": [_hang(dl, 100)], **_so_go(),
     }, headers=headers)
     assert r.status_code == 409, r.text
     # Số chỉ khác chữ hoa thường vẫn là cùng một tờ hóa đơn.
     r = client.post(URL, json={
         "supplier_id": ncc["id"], "invoice_symbol": "AA/26E", "invoice_number": "hd-1",
-        "invoice_date": _hom_nay().isoformat(), "lines": [_hang(dl, 100)],
+        "invoice_date": _hom_nay().isoformat(), "lines": [_hang(dl, 100)], **_so_go(),
     }, headers=headers)
     assert r.status_code == 409, r.text
 
@@ -112,7 +168,7 @@ def test_tran_so_luong_theo_dong_dot_va_huy_nha_cho(client):
     ncc, dl, _, _ = _dot_1000(client, headers, "NCC HD Tran")
     a = _tao(client, headers, ncc["id"], [_hang(dl, 600)], so="A")
     r = client.post(URL, json={
-        "supplier_id": ncc["id"], "invoice_number": "B", "invoice_date": _hom_nay().isoformat(),
+        "supplier_id": ncc["id"], "invoice_number": "B", "invoice_date": _hom_nay().isoformat(), **_so_go(),
         "lines": [_hang(dl, 600)],
     }, headers=headers)
     assert r.status_code == 422, r.text
@@ -167,7 +223,7 @@ def test_dong_dich_vu_tinh_tien_va_bat_dien_giai(client):
     headers = _headers(client)
     ncc = _supplier(client, headers, name="NCC HD Dich Vu")
     xau = client.post(URL, json={
-        "supplier_id": ncc["id"], "invoice_number": "DV1", "invoice_date": _hom_nay().isoformat(),
+        "supplier_id": ncc["id"], "invoice_number": "DV1", "invoice_date": _hom_nay().isoformat(), **_so_go(),
         "lines": [{"kind": "dich_vu", "qty": 1, "don_gia": 1000}],
     }, headers=headers)
     assert xau.status_code == 422

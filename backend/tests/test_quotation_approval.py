@@ -10,12 +10,13 @@ KHÔNG phải biên trên giá bán (chủ đầu tư chốt 29/08/2026).
 """
 from __future__ import annotations
 
-from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh
+from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh, giay_mau
 from app.db import SessionLocal
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuTinhGia
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, decode_access_token, hash_password
+from tests.che_do_cu import che_do_ha_phuong  # noqa: F401
 
 ADMIN = {"username": "admin", "password": "admin123"}   # GĐ: có approve_exception trên bao_gia + don_hang_ban
 
@@ -55,7 +56,7 @@ def _seed_ptg(*, gia_von_tp: int, so_luong=1_000, cua: str | None = None) -> int
                          tong_gia_von=gia_von_tp, gia_von_don=0, ktv="KTV", created_by=created_by)
         db.add(p)
         db.flush()
-        db.add(PhieuThanhPhan(phieu_id=p.id, thu_tu=0, ten="SP", so_luong=so_luong,
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), phieu_id=p.id, thu_tu=0, ten="SP", so_luong=so_luong,
                               gia_von_tp=gia_von_tp, loai_thanh_phan="to_roi"))
         db.commit()
         return p.id
@@ -80,7 +81,8 @@ def test_high_value_quote_requires_gd_and_blocks_send(client):
     # Gửi khách bị chặn (chưa GĐ duyệt).
     r = client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "sent"}, headers=_h(token))
     assert r.status_code == 422
-    assert "TRÌNH DUYỆT" in r.json()["detail"]
+    # Ai duyệt do Quy trình duyệt quyết nên câu báo không nêu vai.
+    assert r.json()["detail"] == "Báo giá phải gửi duyệt và được duyệt trước khi gửi khách."
     # Đường tắt draft→accepted cũng bị chặn (không lách được).
     r2 = client.post(f"/api/quotations/{q['id']}/transition", json={"to_status": "accepted"}, headers=_h(token))
     assert r2.status_code == 422
@@ -143,6 +145,16 @@ def test_approve_rejects_non_exceptional(client):
     assert "chờ duyệt" in r.json()["detail"].lower()
 
 
+def test_khong_phai_gui_duyet_thi_bao_gui_khach_thang(client, che_do_ha_phuong):
+    token = _token(client)
+    pid = _seed_ptg(gia_von_tp=1_000_000)
+    q = client.post("/api/quotations", json={"phieu_tinh_gia_id": pid}, headers=_h(token)).json()
+    r = client.post(f"/api/quotations/{q['id']}/transition",
+                    json={"to_status": "pending_approval"}, headers=_h(token))
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Báo giá này không phải gửi duyệt, gửi khách thẳng."
+
+
 # --- RBAC + không rò số ------------------------------------------------------
 
 def test_sales_cannot_approve_quote(client):
@@ -151,7 +163,7 @@ def test_sales_cannot_approve_quote(client):
     admin = _token(client)
     q = _make_high_value_quote(client, admin)
     r = client.post(f"/api/quotations/{q['id']}/approval", json={"decision": "approved"}, headers=_h(sales))
-    assert r.status_code == 403
+    assert r.status_code == 404  # không phải báo giá của mình: ngoài phạm vi
 
 
 def test_giam_doc_kinh_doanh_can_approve(client):
@@ -196,10 +208,10 @@ def test_sales_can_submit_own_quote_for_approval(client):
                     json={"to_status": "pending_approval"}, headers=_h(sales))
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "pending_approval"
-    # Nhưng KHÔNG tự duyệt được (thiếu approve_exception).
+    # Nhưng KHÔNG tự duyệt được: không giữ việc duyệt.
     r2 = client.post(f"/api/quotations/{q['id']}/approval",
-                     json={"decision": "approved"}, headers=_h(sales))
-    assert r2.status_code == 403
+                     json={"decision": "approved", "note": "thử"}, headers=_h(sales))
+    assert r2.status_code == 422 and "không giữ việc" in r2.text, r2.text
 
 
 def test_sales_can_accept_own_normal_quote(client):

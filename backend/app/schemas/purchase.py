@@ -104,8 +104,6 @@ class SupplierIn(BaseModel):
     debt_cutoff_day: int | None = Field(default=None, ge=1, le=31)
     status: str = Field(default="active", max_length=16)
     note: str | None = Field(default=None, max_length=2000)
-    #: Nhà làm khuôn: mua khuôn chỉ chọn được nhà có cờ này.
-    lam_khuon: bool = False
     items: list[SupplierItemIn] = Field(default_factory=list)
 
 
@@ -121,7 +119,9 @@ class SupplierItemRow(BaseModel):
     kho_rong: int = 0
     kho_dai: int = 0
     unit: str
-    unit_price: int
+    #: None = người xem không được xem giá (`routers/purchases._che_gia_ncc`). Cùng luật: `gia_quy_doi`,
+    #: `SupplierRow.credit_limit`.
+    unit_price: int | None = None
     vat_percent: float
     # Phải phơi ra: ô chọn NCC ở form phiếu mua lọc theo cờ này. Không có nó thì giao diện mời một
     # NCC đã ngưng bán mặt hàng đó, người dùng chọn xong mới bị backend từ chối — bẫy.
@@ -154,11 +154,10 @@ class SupplierRow(BaseModel):
     contact_name: str | None = None
     supplier_group: str | None = None
     payment_terms: str | None = None
-    credit_limit: int = 0
+    credit_limit: int | None = 0
     credit_days: int | None = None
     debt_cutoff_day: int | None = None
     status: str
-    lam_khuon: bool = False
     note: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -195,17 +194,6 @@ class SupplierTongQuanOut(BaseModel):
     dang_hop_tac: int
     tam_ngung: int
     nhom: list[SupplierNhomDem]
-
-
-class SupplierItemCatalogRow(BaseModel):
-    item_name: str
-    unit: str
-    supplier_count: int
-    min_unit_price: int
-
-
-class SupplierItemCatalogOut(BaseModel):
-    items: list[SupplierItemCatalogRow]
 
 
 # --- So giá NCC theo MẶT HÀNG GỐC (mg 0172) ----------------------------------
@@ -421,6 +409,7 @@ class PurchaseRequestLineOut(BaseModel):
     id: int
     item_name: str
     unit: str
+    unit_label: str | None = None
     quantity: float
     # None = chưa khai lúc nhận hàng ⇒ hiểu là nhận đủ `quantity`.
     received_quantity: float | None = None
@@ -469,6 +458,7 @@ class LineFulfilmentOut(BaseModel):
     purchase_request_id: int
     purchase_code: str
     purchase_status: str
+    bi_tu_choi: bool = False
     supplier_name: str | None = None
     ordered_quantity: float
     ordered_unit: str
@@ -514,6 +504,7 @@ class DepartmentRequestPurchaseOut(BaseModel):
     id: int
     code: str
     status: str
+    bi_tu_choi: bool = False
     supplier_name: str | None = None
 
 
@@ -768,6 +759,10 @@ class PurchaseRequestOut(BaseModel):
     id: int
     code: str
     status: str
+    #: Chờ duyệt mà không có lượt duyệt nào chạy: không ai quyết được, người lập rút về nháp.
+    ket_duyet: bool = False
+    #: Người đang xem huỷ được đơn này (cùng luật `PurchaseService.cancel`): nút "Hủy phiếu" hiện theo cờ này.
+    duoc_huy: bool = False
     supplier_id: int | None = None
     supplier_name: str | None = None
     purpose: str | None = None
@@ -789,6 +784,8 @@ class PurchaseRequestOut(BaseModel):
     content: str | None = None
     reject_reason: str | None = None
     status_history: list[StatusHistoryOut] = Field(default_factory=list)
+    # Trạng thái "rejected" vì người duyệt TỪ CHỐI (không phải trả lại để sửa).
+    bi_tu_choi: bool = False
     # Timeline này gồm đổi trạng thái VÀ các lần ghi/sửa/xóa đợt giao.
     activity_history: list[PurchaseActivityOut] = Field(default_factory=list)
     contract_number: str | None = None
@@ -861,8 +858,8 @@ class PurchaseNotifySummaryOut(BaseModel):
     ycmh_cho_lap_phieu: int = 0
     # PMH bị từ chối đang chờ Thu mua sửa và gửi lại chính phiếu đó. Dễ bị bỏ quên nhất.
     pmh_bi_tu_choi: int = 0
-    # Đợt giao quá hạn trả mà còn nợ. 0 với người KHÔNG có `ke_toan:read` — không rò công nợ.
-    dot_giao_qua_han: int = 0
+    # Đơn mua người gọi đang giữ việc duyệt.
+    pmh_cho_toi_duyet: int = 0
 
 
 class ReasonIn(BaseModel):

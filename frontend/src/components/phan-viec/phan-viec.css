@@ -1,0 +1,73 @@
+/* Khối phân việc (tab Phân việc và ngăn vai trò). Không chữ đậm. */
+.pv { display: flex; flex-direction: column; gap: var(--sp-3); font-size: var(--fs-sm); }
+.pv__bao {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  background: var(--tt-vang-bg); color: var(--tt-vang-fg); border-radius: var(--r-5); padding: var(--sp-2) var(--sp-3);
+}
+.pv__bao--loi { background: var(--tt-do-bg); color: var(--tt-do-fg); }
+/* Độ rộng đặt theo lớp: cột ẩn hiện được, đếm thứ tự thì lệch. */
+.pv .pv__bang th.pv__c-viec { width: 24%; }
+.pv .pv__bang th.pv__c-bat { width: 7%; }
+.pv .pv__bang th.pv__c-han { width: 9%; }
+.pv .pv__bang th.pv__c-vai, .pv .pv__bang th.pv__c-cach, .pv .pv__bang th.pv__c-nguoi { width: 17%; }
+.pv .pv__bang th, .pv .pv__bang td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.pv .pv__bang .pv__gio { padding-left: var(--sp-2); padding-right: 4px; }
+.pv .pv__bang th { white-space: normal; }
+.pv .pv__bang td > .sel { width: 100%; }
+.pv .pv__bang .qtd__gat { white-space: nowrap; }
+.pv__viec { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pv__khi, .pv__chua-giao { color: var(--ash-2); }
+.pv__khi { font-size: var(--fs-xs); white-space: normal; }
+.pv .pv__bang .pv__gio--mo { background: transparent; border-color: var(--rule-hair); }
+/* Cột đã tên "Đang bật": bảng rộng chỉ để công tắc, chữ vẫn còn cho trình đọc màn hình. */
+@media (min-width: 1440px) {
+  .pv .pv__bang .qtd__gat > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pv .pv__bang .qtd__gat { position: relative; }
+}
+.pv .pv__bang { min-width: 1060px; }
+.pv .pv__bang td { padding-top: 5px; padding-bottom: 5px; }
+.pv .pv__bang tbody:last-child tr:not(:last-child) td { border-bottom: 1px solid var(--rule-hair); }
+.pv .pv__bang tr.pv__co-canh-bao td { border-bottom: 0; }
+.pv__gio { width: 100%; max-width: 110px; padding-inline: var(--sp-2); font-variant-numeric: tabular-nums; }
+.pv__gio[aria-invalid="true"] { border-color: var(--tt-do-fg); }
+.pv__canh-bao { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; color: var(--tt-cam-fg); }
+.pv__canh-bao li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-3); }
+.pv__mo { background: none; border: 0; padding: 0; font: inherit; color: var(--rust); cursor: pointer; }
+.pv__mo:hover { text-decoration: underline; }
+.pv__vai { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pv__vai li { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule-hair); }
+.pv__vai li:last-child { border-bottom: 0; }
+.pv__hai-o { display: flex; flex-wrap: wrap; gap: var(--sp-2); width: 100%; }
+.pv__hai-o > * { width: 220px; max-width: 100%; }
+.pv__goi-y { margin: 0; color: var(--ash-2); }
+.pv__chan { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); }
+
+/* Bảng nhiều cột không đủ chỗ dưới 1440px (chữ trong ô chọn bị cắt): mỗi việc thành một thẻ. */
+@media (max-width: 1439px) {
+  .pv .qtd__khung { border: 0; background: none; border-radius: 0; overflow: visible; }
+  .pv .pv__bang { display: block; min-width: 0; }
+  .pv .pv__bang colgroup, .pv .pv__bang thead { display: none; }
+  .pv .pv__bang tbody { display: block; background: var(--canvas); border: 1px solid var(--rule-soft); border-radius: var(--r-5); padding: var(--sp-3); margin-bottom: var(--sp-2); }
+  .pv .pv__bang tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); background: none; border: 0; border-radius: 0; padding: 0; }
+  .pv .pv__bang tbody tr.pv__dong-canh-bao { display: block; margin-top: var(--sp-2); }
+  .pv .pv__bang td { display: flex; align-items: center; gap: var(--sp-3); border: 0 !important; padding: 0; height: auto; min-width: 0; overflow: visible; }
+  .pv .pv__bang td::before { content: attr(data-nhan); flex: 0 0 96px; color: var(--ash-2); font-size: var(--fs-xs); }
+  .pv .pv__bang td:empty { display: none; }
+  .pv .pv__bang td > :not(.pv__canh-bao) { flex: 1 1 auto; min-width: 0; }
+  .pv .pv__bang .pv__dong-canh-bao td::before { display: none; }
+  .pv .pv__bang td.pv__chua-giao { grid-column: 1 / -1; }
+  .pv .pv__bang td.pv__chua-giao::before { display: none; }
+  .pv .pv__bang td.pv__chua-giao:not(:has(span)) { display: none; }
+}
+
+@media (max-width: 639px) {
+  .pv .pv__bang tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .pv__gio { max-width: none; min-height: 44px; }
+  .pv__hai-o > * { width: 100%; }
+  .pv__mo, .pv__vai .qtd__gat { min-height: 44px; }
+  .pv__chan .btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+}
+
+/* Mũi tên ô chọn: chữ "▾" nhỏ gần như không thấy, vẽ lại thành mũi tên nét như các mục xổ khác. */
+.pv .sel__caret { width: 7px; height: 7px; margin: 0 3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; font-size: 0 !important; transform: translateY(-2px) rotate(45deg); }
+.pv .sel__trigger.is-open .sel__caret { transform: translateY(2px) rotate(225deg); }

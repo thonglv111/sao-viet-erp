@@ -65,7 +65,7 @@ const COT: (CotLuoi & { w?: number; n?: boolean; sx?: string; goiY?: string })[]
 // Trạng thái phiếu — khớp đúng điều kiện lọc ở máy chủ (`_DK_TRANG_THAI`, routers/phieu_tinh_gia.py).
 function trangThai(it: PhieuTinhGiaListItem): { key: string; nhan: string; mau: MauTT } {
   if (it.so_thanh_phan === 0) return { key: "draft", nhan: "Nháp", mau: "slate" };
-  if (it.tong_gia_von > 0) return { key: "calculated", nhan: "Đã tính giá", mau: "la" };
+  if (it.da_tinh ?? (it.tong_gia_von ?? 0) > 0) return { key: "calculated", nhan: "Đã tính giá", mau: "la" };
   return { key: "dang_tinh", nhan: "Đang tính", mau: "xanh" };
 }
 
@@ -83,7 +83,11 @@ export function PhieuTinhGiaListView({
   const { token } = useAuth();
   // Vai không có ô "Thêm mới" ở phân hệ Tính giá thì KHÔNG bày nút lập phiếu: bấm vào chỉ mở được
   // form rỗng rồi ăn 403 lúc lưu — người dùng nhập xong cả phiếu mới biết mình không có quyền.
-  const taoDuoc = useCan()("tinh_gia_thanh", "create");
+  const can = useCan();
+  const taoDuoc = can("tinh_gia_thanh", "create");
+  // Không có ô "Xem tổng giá vốn" thì không có cột tiền, không lọc và không sắp theo tiền.
+  const xemTong = can("tinh_gia_thanh", "view_cost_total") || can("tinh_gia_thanh", "view_cost");
+  const cotDung = xemTong ? COT : COT.filter((c) => c.key !== "tong");
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [items, setItems] = useState<PhieuTinhGiaListItem[]>([]);
@@ -102,7 +106,7 @@ export function PhieuTinhGiaListView({
   const [nguoi, setNguoi] = useState<number | null>(null);
   // Dải kỳ + bộ lọc nâng cao — ghi lên URL, nhớ theo màn khi mở phiếu rồi quay lại.
   const [locMan, setLocMan] = useLocMan("tinh-gia", LOC_MAN_TRONG, docLocMan, ghiLocMan);
-  const dkRieng = useDieuKienTinhGia();
+  const dkRieng = useDieuKienTinhGia(xemTong);
   const thamSo = { ...thamSoKy(locMan.ky), ...thamSoLocTG(locMan.loc) };
   const khoaLoc = JSON.stringify(thamSo);
 
@@ -165,7 +169,7 @@ export function PhieuTinhGiaListView({
     ...dkRieng,
   ];
   const hien = (k: string) => !luoi.an.has(k);
-  const cotHien = luoi.rongHien(luoi.xep(COT).filter((c) => hien(c.key)));
+  const cotHien = luoi.rongHien(luoi.xep(cotDung).filter((c) => hien(c.key)));
   const viTriTong = cotHien.findIndex((c) => c.key === "tong");
 
   return (
@@ -210,7 +214,7 @@ export function PhieuTinhGiaListView({
             tatCa="Tất cả người lập"
             donVi="phiếu"
           />
-          <ChonCot cot={COT} {...luoi.chonCot} />
+          <ChonCot cot={cotDung} {...luoi.chonCot} />
         </div>
       </section>
 

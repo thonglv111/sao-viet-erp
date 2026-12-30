@@ -22,6 +22,7 @@ from app.services.bai_ghep_service import BaiGhepConflict, BaiGhepValidationErro
 from app.services.sequence_service import SequenceService
 
 # Tái dùng fixture dựng đơn -> LSX thật của bộ Bài ghép hiện hữu; test mới chỉ tập trung vào luật BG2.
+from tests.ho_tro_buoc_chung import gop_buoc
 from tests.test_bai_ghep_service import (  # noqa: F401
     _hai_lsx_san_sang,
     admin,
@@ -43,7 +44,7 @@ def _bg2_svc(db):
     )
 
 
-def test_hang_cho_bg2_nhan_ba_trang_thai_khong_can_giay_kho_mau_hay_buoc_in(
+def test_bg2_nhan_lenh_ba_trang_thai_khong_can_giay_hay_buoc_in_va_chan_phan_con_lai(
     db, orders, lsx_svc, admin, customer,
 ):
     lsxs = _hai_lsx_san_sang(
@@ -57,7 +58,7 @@ def test_hang_cho_bg2_nhan_ba_trang_thai_khong_can_giay_kho_mau_hay_buoc_in(
     for lsx, tt in zip(lsxs, trang_thai):
         lsx.trang_thai = tt
 
-    # BG2 không lấy giấy/khổ/màu/bước in làm điều kiện vào hàng chờ.
+    # Giấy, khổ, màu, bước in không phải điều kiện vào bài.
     lsxs[0].quy_cach_json = {}
     lsxs[0].cong_doans.clear()
     # Hai cửa loại độc lập còn lại: đang giữ chỗ và ruột sách nhiều tay.
@@ -66,16 +67,14 @@ def test_hang_cho_bg2_nhan_ba_trang_thai_khong_can_giay_kho_mau_hay_buoc_in(
     lsxs[7].quy_cach_json = {**(lsxs[7].quy_cach_json or {}), "so_trang": 16, "trang_moi_tay": 16}
     db.commit()
 
-    # Kể cả client cũ còn gửi giay_id, BG2 cũng không được biến nó thành điều kiện lọc.
-    kq = _bg2_svc(db).hang_cho_ghep(giay_id=999999)
-
-    assert {row["lsx_id"] for row in kq["items"]} == {
-        lsxs[0].id, lsxs[1].id, lsxs[2].id, lsxs[7].id,
-    }
-    assert kq["so_giu_cho"] == 1
     svc = _bg2_svc(db)
-    assert svc.tao(lsx_ids=[lsxs[7].id, lsxs[0].id], actor=admin).id
-    with pytest.raises(BaiGhepValidationError, match="tay/cuốn"):
+    for khong_duoc in (lsxs[3], lsxs[4], lsxs[5]):   # đã xếp lịch, đã phát hành, đang giữ chỗ
+        with pytest.raises((BaiGhepValidationError, BaiGhepConflict)):
+            svc.tao(lsx_ids=[khong_duoc.id, lsxs[1].id], actor=admin)
+        db.rollback()
+    bg = svc.tao(lsx_ids=[lsxs[i].id for i in (7, 0, 2)], actor=admin)
+    assert {tv.lsx_id for tv in bg.thanh_viens} == {lsxs[i].id for i in (7, 0, 2)}
+    with pytest.raises(BaiGhepValidationError, match="là sách gấp tay, mỗi cuốn 2 tay"):
         svc.tao(lsx_ids=[lsxs[6].id, lsxs[1].id], actor=admin)
 
 
@@ -101,11 +100,9 @@ def test_tao_bg2_can_hai_lsx_khoi_tao_metadata_mot_lan_va_cho_sua(
     # 08/11/2026 hạn SX nội bộ đã gỡ: bài không tự đặt hạn, chỉ ĐỌC ra hạn giao sớm nhất của lệnh con.
     assert bg.han_hoan_thanh_sx is None
     assert _bg2_svc(db).detail_dict(bg)["han_giao_khach"] == lsxs[1].han_giao_khach
-    assert _bg2_svc(db).list_rows()[0]["han_giao_khach"] == lsxs[1].han_giao_khach
     assert bg.is_rush is True
     assert bg.nguoi_phu_trach_id == admin.id
     assert _bg2_svc(db).detail_dict(bg)["nguoi_phu_trach_ten"] == admin.name
-    assert _bg2_svc(db).list_rows()[0]["nguoi_phu_trach_ten"] == admin.name
 
     custom_han = date.today() + timedelta(days=20)
     svc.sua(
@@ -147,7 +144,7 @@ def test_gop_bg2_chi_ke_thua_nhan_dien_danh_muc_don_vi_va_thu_tu(
         sorted(lsx_svc.get(l.id).cong_doans, key=lambda x: x.thu_tu)[0].step_key
         for l in lsxs
     ]
-    svc.gop(bai_ghep_id=bg.id, step_keys=keys, actor=admin)
+    gop_buoc(svc, bai_ghep_id=bg.id, step_keys=keys, actor=admin)
     chung = svc._buoc_chungs(svc._get(bg.id))[0]
 
     assert (chung.cong_doan_id, chung.ten, chung.nhom, chung.loai_buoc) == (
@@ -156,48 +153,16 @@ def test_gop_bg2_chi_ke_thua_nhan_dien_danh_muc_don_vi_va_thu_tu(
     assert (chung.don_vi_vao, chung.don_vi_ra, chung.thu_tu) == (
         mau.don_vi_vao, mau.don_vi_ra, mau.thu_tu,
     )
-    # Tổ/máy KHÔNG bê của lệnh mẫu (123/456): lượt chung nhận máy mặc định của công đoạn, tổ đi
-    # theo máy (máy thuộc tổ, mg `0435`).
+    # Máy không bê của lệnh mẫu (456): lượt chung nhận máy mặc định của công đoạn. Bộ phận chỉ điền
+    # khi mọi lệnh cùng một bộ phận; ở đây hai lệnh khác nhau nên để trống cho người chọn.
     from app.models.cong_doan import CongDoan
-    from app.services.may_to import to_cho_may
 
-    cd = db.get(CongDoan, mau.cong_doan_id)
-    assert chung.may_id == cd.may_lam_duoc[0].may_id
-    assert chung.department_id == to_cho_may(db, cd, chung.may_id, uu_tien=None)
-    assert (chung.department_id, chung.may_id) != (123, 456)
+    assert chung.may_id == db.get(CongDoan, mau.cong_doan_id).may_lam_duoc[0].may_id != 456
+    assert chung.department_id is None
     # Số giờ kế hoạch là số của TỪNG lệnh — lượt chung khai lại từ 0, không bê của lệnh mẫu.
     assert float(chung.so_gio_ke_hoach) == 0
     assert chung.ghi_chu is None
     assert list(chung.vat_tus) == []
-
-
-def test_gop_chan_khac_don_vi_vao_ra(db, orders, lsx_svc, admin, customer):
-    a, b = _hai_lsx_san_sang(db, orders, lsx_svc, admin, customer)
-    bg_svc = _bg2_svc(db)
-    bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
-    created = bg_svc._get(bg.id)
-    lsx_map = bg_svc._lsx_map(created)
-    cd_a = next(cd for cd in lsx_map[a.id].cong_doans if cd.loai_buoc == "may")
-    cd_b = next(cd for cd in lsx_map[b.id].cong_doans if cd.cong_doan_id == cd_a.cong_doan_id)
-    cd_b.don_vi_ra = (cd_a.don_vi_ra or "to") + "_khac"
-    db.commit()
-    with pytest.raises(BaiGhepValidationError, match="CÙNG đơn vị vào/ra"):
-        bg_svc.gop(bai_ghep_id=bg.id, step_keys=[cd_a.step_key, cd_b.step_key], actor=admin)
-
-
-def test_gop_chan_khac_kieu_in(db, orders, lsx_svc, admin, customer):
-    a, b = _hai_lsx_san_sang(db, orders, lsx_svc, admin, customer)
-    bg_svc = _bg2_svc(db)
-    bg = bg_svc.tao(lsx_ids=[a.id, b.id], actor=admin)
-    created = bg_svc._get(bg.id)
-    lsx_map = bg_svc._lsx_map(created)
-    cd_a = next(cd for cd in lsx_map[a.id].cong_doans if cd.loai_buoc == "may")
-    cd_b = next(cd for cd in lsx_map[b.id].cong_doans if cd.cong_doan_id == cd_a.cong_doan_id)
-    lsx_map[a.id].quy_cach_json = {**(lsx_map[a.id].quy_cach_json or {}), "quy_cach_in": "mot_mat"}
-    lsx_map[b.id].quy_cach_json = {**(lsx_map[b.id].quy_cach_json or {}), "quy_cach_in": "tu_tro"}
-    db.commit()
-    with pytest.raises(BaiGhepValidationError, match="CÙNG kiểu in"):
-        bg_svc.gop(bai_ghep_id=bg.id, step_keys=[cd_a.step_key, cd_b.step_key], actor=admin)
 
 
 def test_muc_gop_rong_khi_lech_kieu_in(db, orders, lsx_svc, admin, customer):
@@ -227,9 +192,7 @@ def test_bai_dang_giu_cho_chan_doi_cau_truc_vat_tu_nhung_khong_chan_metadata(
     bg.giu_cho_bat = True
     db.commit()
 
-    with pytest.raises(BaiGhepConflict, match="đang giữ chỗ"):
-        svc.gop(bai_ghep_id=bg.id, step_keys=keys, actor=admin)
-    with pytest.raises(BaiGhepConflict, match="đang giữ chỗ"):
+    with pytest.raises(BaiGhepConflict, match="đang giữ hàng"):
         svc.sua(bai_ghep_id=bg.id, patch={"giay_id": 999}, actor=admin)
 
     # Tên/hạn/gấp/phụ trách/ghi chú không đổi lượng vật tư nên vẫn sửa được khi đang giữ.
@@ -242,15 +205,13 @@ def test_bai_dang_giu_cho_chan_doi_cau_truc_vat_tu_nhung_khong_chan_metadata(
     bg = svc._get(bg.id)
     bg.giu_cho_bat = False
     db.commit()
-    svc.gop(bai_ghep_id=bg.id, step_keys=keys, actor=admin)
+    gop_buoc(svc, bai_ghep_id=bg.id, step_keys=keys, actor=admin)
     chung = svc._buoc_chungs(svc._get(bg.id))[0]
     bg = svc._get(bg.id)
     bg.giu_cho_bat = True
     db.commit()
 
-    with pytest.raises(BaiGhepConflict, match="đang giữ chỗ"):
-        svc.tach(bai_ghep_id=bg.id, gang_step_key=chung.step_key, actor=admin)
-    with pytest.raises(BaiGhepConflict, match="đang giữ chỗ"):
+    with pytest.raises(BaiGhepConflict, match="đang giữ hàng"):
         svc.lap_ke_hoach_buoc_chung(
             bai_ghep_id=bg.id,
             gang_step_key=chung.step_key,
@@ -414,13 +375,66 @@ def test_gop_dien_may_cho_luot_chung(db, orders, lsx_svc, admin, customer):
     sa.may_id, sb.may_id = m1.id, None
     db.commit()
 
-    svc.gop(bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
+    gop_buoc(svc, bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
     chung = svc._buoc_chungs(svc._get(bg.id))[0]
     assert chung.may_id == m2.id, "khác máy ⇒ máy đầu danh sách của công đoạn"
 
-    svc.tach(bai_ghep_id=bg.id, gang_step_key=chung.step_key, actor=admin)
+    db.delete(chung)
     sb.may_id = m1.id
     db.commit()
-    svc.gop(bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
+    gop_buoc(svc, bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
     chung = svc._buoc_chungs(svc._get(bg.id))[0]
     assert chung.may_id == m1.id, "các bước cùng một máy ⇒ lượt chung giữ máy đó"
+
+
+@pytest.mark.parametrize("tt", [TT_DA_LAP_KE_HOACH, TT_DA_PHAT_HANH])
+def test_bai_da_chot_may_chu_chan_bo_lenh_va_xoa(db, orders, lsx_svc, admin, customer, tt):
+    """Bài đã lập kế hoạch / đã phát hành: máy chủ chặn Bỏ lệnh và Xóa (UI khoá theo `baiDaChot`)."""
+    lsxs = _hai_lsx_san_sang(db, orders, lsx_svc, admin, customer)
+    svc = _bg2_svc(db)
+    bg = svc.tao(lsx_ids=[l.id for l in lsxs], actor=admin)
+    tv_id = svc._get(bg.id).thanh_viens[0].id
+    bg.trang_thai = tt
+    db.commit()
+
+    with pytest.raises(BaiGhepConflict, match="trước khi sửa"):
+        svc.bo_thanh_vien(bai_ghep_id=bg.id, thanh_vien_id=tv_id, actor=admin)
+    with pytest.raises(BaiGhepConflict, match="trước khi sửa"):
+        svc.xoa(bai_ghep_id=bg.id, actor=admin)
+    assert len(svc._get(bg.id).thanh_viens) == 2
+
+
+def test_lenh_trong_bai_noi_so_to_va_may_cua_bai_go_ra_ve_so_rieng(
+    db, orders, lsx_svc, admin, customer,
+):
+    """Màn lệnh nói số tờ + máy của BÀI (máy nằm ở bước in chung, không ở cột cũ `bai_ghep.may_id`);
+    số kế hoạch riêng của lệnh trong DB không đổi, gỡ khỏi bài thì khối `bai_ghep` biến mất."""
+    from app.models.may_thiet_bi import MayThietBi
+
+    a, b = _hai_lsx_san_sang(db, orders, lsx_svc, admin, customer)
+    so_to_rieng = (a.so_to_ke_hoach, b.so_to_ke_hoach)
+    svc = _bg2_svc(db)
+    bg = svc.tao(lsx_ids=[a.id, b.id], actor=admin)
+    lsx_map = svc._lsx_map(svc._get(bg.id))
+    sa = next(cd for cd in lsx_map[a.id].cong_doans if cd.nhom == "print" and cd.loai_buoc == "may")
+    sb = next(cd for cd in lsx_map[b.id].cong_doans if cd.cong_doan_id == sa.cong_doan_id)
+    gop_buoc(svc, bai_ghep_id=bg.id, step_keys=[sa.step_key, sb.step_key], actor=admin)
+    chung = next(c for c in svc._buoc_chungs(svc._get(bg.id)) if c.nhom == "print")
+    may = MayThietBi(ma="T-BG", ten="Máy của bài", loai_may="Máy thử", toc_do=1,
+                     don_vi_toc_do="to_gio", active=True)
+    db.add(may)
+    db.flush()
+    chung.may_id = may.id
+    db.commit()
+
+    kh = lsx_svc._bai_ghep_dict(db.get(type(a), a.id))
+    assert kh["may_ten"] == "Máy của bài" and kh["may_id"] == may.id
+    so_to = svc.tinh_so_to(svc._get(bg.id), svc._lsx_map(svc._get(bg.id)))
+    assert kh["so_to_tot"] == so_to["so_to_tot"] > 0
+    assert kh["to_nguyen_can"] == so_to["to_nguyen_can"] > 0
+    assert kh["so_con_tren_to"] == svc._get(bg.id).thanh_viens[0].so_con_tren_to
+    assert (a.so_to_ke_hoach, b.so_to_ke_hoach) == so_to_rieng, "số kế hoạch riêng của lệnh giữ nguyên"
+
+    tv_a = next(t for t in svc._get(bg.id).thanh_viens if t.lsx_id == a.id)
+    svc.bo_thanh_vien(bai_ghep_id=bg.id, thanh_vien_id=tv_a.id, actor=admin)
+    assert lsx_svc._bai_ghep_dict(db.get(type(a), a.id)) is None

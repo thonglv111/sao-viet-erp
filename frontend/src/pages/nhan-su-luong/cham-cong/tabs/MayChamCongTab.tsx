@@ -9,6 +9,8 @@ import { RowActionButton } from "../../../../components/RowActionButton";
 import { PhanTrangDayDu } from "../../../../components/PhanTrangDayDu";
 import { StatusTabs } from "../../../../components/StatusTabs";
 import { useKhiTickDoi } from "../../../../hooks/useKhiTickDoi";
+import { useViecDangGiu } from "../../don/useViecDangGiu";
+import { DongLoiViecGiu } from "../../don/DongLoiViecGiu";
 import { useHep } from "../../../../lib/useHep";
 import { phatToast } from "../../../../lib/toastNoi";
 import { fmtDateTimePhut } from "../../../../utils/format";
@@ -47,12 +49,15 @@ export function MayChamCongTab({
   token,
   eventTick = 0,
   onDoi,
+  onMoDon,
 }: {
   token: string;
   /** Tăng theo sự kiện SSE nhóm nhân sự (`device_pending_changed`…) → tải lại, khỏi F5. */
   eventTick?: number;
   /** Báo trang cha tải lại số chờ duyệt trên nút tab. */
   onDoi?: () => void;
+  /** Mở ngăn một máy: thông tin, quy trình và nút quyết. */
+  onMoDon: (r: DeviceRow) => void;
 }) {
   const [tt, setTt] = useState("cho_duyet");
   const hep = useHep();
@@ -70,6 +75,7 @@ export function MayChamCongTab({
   const [err, setErr] = useState<string | null>(null);
   const [moCaiDat, setMoCaiDat] = useState(false);
   const tat = useTat();
+  const { ds: dangGiu, loi: loiGiu, thuLai } = useViecDangGiu(token, "may_cham_cong", (items ?? []).map((r) => r.id), eventTick);
 
   const [tuChoi, setTuChoi] = useState<DeviceRow | null>(null);
   const [thuHoi, setThuHoi] = useState<DeviceRow | null>(null);
@@ -225,7 +231,7 @@ export function MayChamCongTab({
     count: dem ? dem[t.demKey] ?? 0 : undefined,
     tone: t.key === "cho_duyet" ? ("alert" as const) : ("default" as const),
   }));
-  const choDuyetTrang = (items ?? []).filter((r) => r.trang_thai === "cho_duyet");
+  const choDuyetTrang = (items ?? []).filter((r) => r.trang_thai === "cho_duyet" && dangGiu.has(r.id));
   const duocChonHet = choDuyetTrang.length > 0 && choDuyetTrang.every((r) => chon.has(r.id));
   const coChon = tt === "cho_duyet";
   useEffect(() => {
@@ -257,9 +263,10 @@ export function MayChamCongTab({
     if (!hep) {
       // Bảng desktop/tablet: chỉ biểu tượng nhỏ + tooltip.
       if (r.trang_thai === "cho_duyet") {
+        if (!dangGiu.has(r.id)) return null;
         return (
           <div className="cc-may-xuly cc-may-xuly--icon">
-            <RowActionButton dense ok label="Duyệt" icon="check" disabled={busy} onClick={() => duyet(r)} />
+            <button type="button" className="btn btn--accent" disabled={busy} onClick={() => duyet(r)}>Duyệt</button>
             <RowActionButton dense danger label="Từ chối" icon="x" disabled={busy} onClick={moHop(setTuChoi)} />
           </div>
         );
@@ -277,9 +284,9 @@ export function MayChamCongTab({
     return nutChu(r);
   };
   const nutChu = (r: DeviceRow) =>
-    r.trang_thai === "cho_duyet" ? (
+    r.trang_thai === "cho_duyet" ? (!dangGiu.has(r.id) ? null :
       <div className="cc-adjust-actions-group cc-may-xuly">
-        <button className="btn btn--primary cc-btn-approve" onClick={() => duyet(r)} disabled={busy}>
+        <button className="btn btn--accent" onClick={() => duyet(r)} disabled={busy}>
           Duyệt
         </button>
         <button
@@ -327,7 +334,7 @@ export function MayChamCongTab({
           </button>
         )}
         {chon.size > 0 && (
-          <button type="button" className="btn btn--primary cc-may-duyet-nhieu" onClick={duyetNhieu} disabled={busy}>
+          <button type="button" className="btn btn--accent cc-may-duyet-nhieu" onClick={duyetNhieu} disabled={busy}>
             Duyệt {chon.size} máy
           </button>
         )}
@@ -338,6 +345,8 @@ export function MayChamCongTab({
           {err}
         </div>
       )}
+
+      {loiGiu && <DongLoiViecGiu onThuLai={thuLai} />}
 
       <div className="cc-timesheet-scroll-container cc-may-khung">
         <div ref={cuonRef} className={`cc-may-cuon${tran ? " cc-may-cuon--tran" : ""}${coChon ? " cc-may-cuon--chon" : ""}`}>
@@ -378,10 +387,12 @@ export function MayChamCongTab({
                   const [cls, nhan] = NHAN_MAY[r.trang_thai] ?? ["cc-badge-status--cancelled", r.trang_thai];
                   const ten = r.ten_nhan_vien ?? `NV#${r.employee_id}`;
                   return (
-                    <tr key={r.id}>
+                    <tr key={r.id} className="cc-dong-mo" tabIndex={0} aria-label={`Mở máy của ${ten}`}
+                      onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input")) onMoDon(r); }}
+                      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onMoDon(r); }}>
                       {coChon && (
                         <td className="cc-may-cot-chon">
-                          {r.trang_thai === "cho_duyet" && (
+                          {r.trang_thai === "cho_duyet" && dangGiu.has(r.id) && (
                             <input
                               type="checkbox"
                               className="cc-may-chon"

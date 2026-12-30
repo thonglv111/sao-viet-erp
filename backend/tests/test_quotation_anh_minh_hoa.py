@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh
+from tests.khach_phieu_fixtures import gan_khach_phieu, khach_mac_dinh, giay_mau
 from app.db import SessionLocal
 from app.models.phieu_tinh_gia import PhieuThanhPhan, PhieuTinhGia
 
@@ -43,15 +43,15 @@ def _mk_ptg_hai_cum() -> int:
         )
         db.add(ptg)
         db.flush()
-        db.add(PhieuThanhPhan(
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
             phieu_id=ptg.id, thu_tu=0, ten="Ruột sách", so_luong=1000,
             gia_von_tp=1_000_000, loai_thanh_phan="to_roi", nhom_bao_gia="Sách ABC",
         ))
-        db.add(PhieuThanhPhan(
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
             phieu_id=ptg.id, thu_tu=1, ten="Bìa sách", so_luong=1000,
             gia_von_tp=1_000_000, loai_thanh_phan="to_roi", nhom_bao_gia="Sách ABC",
         ))
-        db.add(PhieuThanhPhan(
+        db.add(PhieuThanhPhan(giay_id=giay_mau(db), 
             phieu_id=ptg.id, thu_tu=2, ten="Tờ rơi A5", so_luong=5000,
             gia_von_tp=1_000_000, loai_thanh_phan="to_roi",
         ))

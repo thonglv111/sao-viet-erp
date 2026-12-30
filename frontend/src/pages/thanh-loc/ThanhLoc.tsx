@@ -150,8 +150,8 @@ function khoangNgan(tu: string, den: string): string {
   return `${ngan(tu)} – ${ngan(den)}`;
 }
 
-function NutKy({ ky, moc, onKy, boLoai }: {
-  ky: KyDS; moc: [string, string][]; onKy: (k: KyDS) => void; boLoai?: LoaiKyDS[];
+function NutKy({ ky, moc, onKy, boLoai, luonGhiMoc }: {
+  ky: KyDS; moc: [string, string][]; onKy: (k: KyDS) => void; boLoai?: LoaiKyDS[]; luonGhiMoc?: boolean;
 }) {
   const [mo, setMo] = useState(false);
   const vung = useRef<HTMLDivElement>(null);
@@ -161,6 +161,8 @@ function NutKy({ ky, moc, onKy, boLoai }: {
   const nhanMoc = moc.find(([m]) => m === ky.moc)?.[1] ?? moc[0]?.[1] ?? "Ngày tạo";
   const chu =
     ky.loai === "tuy" && khoang ? `${ngayDeDoc(khoang.tu)} – ${ngayDeDoc(khoang.den)}` : NHAN_KY[ky.loai];
+
+  const theo = khoang || luonGhiMoc ? `theo ${nhanMoc.toLowerCase()}` : "";
 
   const [tu, setTu] = useState(ky.tu ?? "");
   const [den, setDen] = useState(ky.den ?? "");
@@ -177,10 +179,10 @@ function NutKy({ ky, moc, onKy, boLoai }: {
   return (
     <div className="tl-neo" ref={vung}>
       <button type="button" className={`tl-nut tl-nut--ky${mo ? " is-mo" : ""}`} aria-haspopup="dialog" aria-expanded={mo}
-        aria-label={`Kỳ: ${chu}${khoang ? ` theo ${nhanMoc.toLowerCase()}` : ""}`} onClick={() => setMo(!mo)}>
+        aria-label={`Kỳ: ${chu}${theo ? ` ${theo}` : ""}`} onClick={() => setMo(!mo)}>
         <CalendarDays size={15} aria-hidden="true" />
         <span>{chu}</span>
-        {khoang && <span className="tl-nut__phu">theo {nhanMoc.toLowerCase()}</span>}
+        {theo && <span className="tl-nut__phu">{theo}</span>}
         <ChevronDown size={15} aria-hidden="true" className="tl-nut__mui" />
       </button>
       {mo && (
@@ -201,7 +203,7 @@ function NutKy({ ky, moc, onKy, boLoai }: {
                 </div>
               </>
             )}
-            <div className="tl-nhom">Kỳ</div>
+            <div className="tl-nhom">{luonGhiMoc && moc.length === 1 ? `Kỳ ${theo}` : "Kỳ"}</div>
             <div role="radiogroup" aria-label="Kỳ">
               {LOAI_KY_DS.filter(([l]) => !boLoai?.includes(l)).map(([l]) => {
                 const k = l === "tat_ca" || l === "tuy" ? null : khoangKy({ loai: l, moc: ky.moc });
@@ -521,6 +523,7 @@ export function ThanhLoc<L>({
   moc,
   onKy,
   boLoaiKy,
+  luonGhiMoc,
   dieuKien,
   loc,
   onLoc,
@@ -533,6 +536,8 @@ export function ThanhLoc<L>({
   onKy?: (k: KyDS) => void;
   /** Loại kỳ không cho chọn — vd màn mà máy chủ chặn khoảng ngày (không có "Mọi thời gian"). */
   boLoaiKy?: LoaiKyDS[];
+  /** Ghi "theo <mốc ngày>" trên nút và trong hộp chọn cả khi đang "Mọi thời gian". Mặc định chỉ ghi khi có khoảng. */
+  luonGhiMoc?: boolean;
   dieuKien: DieuKien<L>[];
   loc: L;
   onLoc: (l: L) => void;
@@ -543,7 +548,7 @@ export function ThanhLoc<L>({
   const daDat = dieuKien.filter((d) => daAp(d, loc) && !d.anKhoi);
   return (
     <>
-      {ky && onKy && <NutKy ky={ky} moc={moc ?? [["tao", "Ngày tạo"]]} onKy={onKy} boLoai={boLoaiKy} />}
+      {ky && onKy && <NutKy ky={ky} moc={moc ?? [["tao", "Ngày tạo"]]} onKy={onKy} boLoai={boLoaiKy} luonGhiMoc={luonGhiMoc} />}
       {/* Màn chỉ có kỳ (vd Phiếu tăng ca của tôi) thì không bày nút Lọc với menu rỗng. */}
       {dieuKien.length > 0 && <NutLoc dieuKien={dieuKien} loc={loc} onLoc={onLoc} />}
       {/* Trong `.tl-thanh` hàng này rớt xuống dòng riêng dưới thanh công cụ; ngoài đó nó tan vào thanh. */}

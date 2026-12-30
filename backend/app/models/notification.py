@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -40,6 +40,8 @@ class Notification(Base):
     link_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Thời điểm người nhận ĐỌC (bấm vào). NULL = chưa đọc ⇒ tính vào badge chuông.
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Người nhận đã xóa khỏi Hộp thư và chuông.
+    da_xoa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, index=True, nullable=False
     )

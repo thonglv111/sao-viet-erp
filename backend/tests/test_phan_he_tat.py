@@ -26,7 +26,7 @@ def test_rong_la_bat_het(client, monkeypatch):
     h = _admin(client)
     r = client.get("/api/auth/permissions", headers=h).json()
     # Phân hệ chỉ In Hà Phương có thì mặc định tắt (08/11 và 18/11/2026) — Sao Việt Nhật không khai gì.
-    assert r["phan_he_tat"] == ["app_dien_thoai", "chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc", "giao_hang_hp",
+    assert r["phan_he_tat"] == ["app_dien_thoai", "chep_hang_khach_khac", "chia_viec", "chu_bat", "chuyen_kho_tp", "dieu_chuyen_hai_buoc", "giao_hang_hp",
                                 "khuon_mat", "loc_theo_lien_he", "nhan_mat_gia", "san_luong_tung_nguoi", "san_xuat_tai_xuong",
                                 "sap_xep_giay", "thuong_mai", "xuat_kho_am"]
     assert {"luong", "giao_hang", "dm_xe", "tai_san"} <= set(r["modules"])
@@ -38,7 +38,7 @@ def test_rong_la_bat_het(client, monkeypatch):
 def test_tat_thi_admin_cung_mat_quyen(client, tat_het):
     h = _admin(client)
     r = client.get("/api/auth/permissions", headers=h).json()
-    assert r["phan_he_tat"] == ["app_dien_thoai", "cham_cong", "chep_hang_khach_khac", "chuyen_kho_tp", "dieu_chuyen_hai_buoc",
+    assert r["phan_he_tat"] == ["app_dien_thoai", "cham_cong", "chep_hang_khach_khac", "chia_viec", "chu_bat", "chuyen_kho_tp", "dieu_chuyen_hai_buoc",
                                 "giao_hang", "giao_hang_hp", "hoa_hong", "khoan", "khuon_mat", "loc_theo_lien_he", "luong",
                                 "nhan_mat_gia", "san_luong_tung_nguoi", "san_xuat_tai_xuong", "sap_xep_giay", "sua_chua", "tai_san", "thuong_mai",
                                 "xuat_kho_am"]
@@ -120,3 +120,10 @@ def test_tat_misa_thi_chan_moi_duong_misa(client, monkeypatch):
     tep = {"file": ("a.xlsx", b"x", "application/octet-stream")}
     for duong in ("khach-hang", "nha-cung-cap", "vat-tu", "so-du/phai_thu"):
         assert client.post(f"/api/misa/{duong}?mode=preview", headers=h, files=tep).status_code == 404
+
+
+def test_tat_cham_cong_thi_quy_trinh_nhan_su_chi_con_cap_nhat_ho_so(client, monkeypatch):
+    from app.services.duyet.chung import loai_dang_bat
+
+    monkeypatch.setattr(settings, "phan_he_tat", "cham_cong,luong")
+    assert [k for k, v in loai_dang_bat().items() if v.phan_he == "nhan_su"] == ["cap_nhat_ho_so"]

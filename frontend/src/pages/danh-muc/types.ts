@@ -46,8 +46,8 @@ export interface FieldDef {
    *  Nhận cả HÀM theo form đang gõ (như `hint`): có chip chỉ đúng với MỘT SỐ dòng trong cùng màn —
    *  (hiện chưa ô nào dùng dạng hàm — chip khuôn ép kim đã gỡ 01/10/2026). */
   an?: string[] | ((form: Record<string, unknown>) => string[]);
-  /** Ô `to-multi`: nhãn gắn sau chip tổ ĐẦU danh sách đang chọn (vd "mặc định") — công đoạn nhiều
-   *  tổ lấy tổ chọn đầu làm tổ mặc định của bước lệnh, không đánh dấu thì không ai biết. */
+  /** Ô `to-multi`: nhãn gắn sau chip tổ ĐẦU danh sách đang chọn (vd "chọn đầu") — công đoạn nhiều
+   *  tổ dùng tổ chọn đầu để phân định khi hai bộ phận có số tổ tick bằng nhau. */
   nhanDau?: string;
   /** Ô `don-vi-them`: key của ô ĐVT chính cùng form (mặc định `don_vi_gia`) — nhóm quy đổi của nó
    *  bị ẩn khỏi danh sách thêm. */

@@ -40,6 +40,12 @@ def module_cua_don_id(db: Session, order_id: int) -> str:
     return DON_THUONG_MAI if nguon == SOURCE_THUONG_MAI else DON_SAN_XUAT
 
 
+def o_huy_don_da_chot(db: Session, order_id: int) -> tuple[str, str]:
+    """Ô (dòng, cột) cho thao tác trên đơn ĐÃ CHỐT. Đơn chốt rồi thì Kinh doanh thôi thao tác, cả đơn sản xuất
+    lẫn đơn thương mại, cần ô riêng "Sửa, hủy đơn đã chốt" (chủ chốt 26/12/2026, mg `0549`)."""
+    return module_cua_don_id(db, order_id), "approve_exception"
+
+
 def module_cua_loai_bao_gia(loai: str | None) -> str:
     return BAO_GIA_THUONG_MAI if loai == "thuong_mai" and tach_loai() else BAO_GIA_SAN_XUAT
 

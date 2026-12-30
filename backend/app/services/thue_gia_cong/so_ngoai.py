@@ -11,10 +11,9 @@ from sqlalchemy.orm import Session
 
 from ...models.stock_request import REQ_CANCELLED, REQ_REJECTED
 from ...models.thue_gia_cong import KIEU_TRON_GOI, LOAI_VAT_TU
-from ...repositories.don_vi_do_repo import DonViDoRepository, nhan_don_vi
 from ...repositories.thue_gia_cong_repo import ThueGiaCongRepository
 from ..kho_giay import nhan_kho
-from . import nhan_dv_chang, so_lieu, thong_tin_lenh
+from . import so_lieu
 
 _EPS = 1e-9
 
@@ -113,47 +112,3 @@ def cua_dong(db: Session, don_dong_ids) -> dict[int, dict]:
             ds_vt.append(m)
         out[d.id] = {"ban_thanh_pham": btp, "vat_tu": ds_vt, "hoan_tat": xong}
     return out
-
-
-def danh_sach(db: Session, *, nha_cung_cap_id: int | None = None, q: str | None = None,
-              page: int = 1, size: int = 25) -> dict:
-    """Theo nhà gia công × hàng, chỉ dòng còn ở ngoài > 0 (dòng đơn chưa hoàn tất)."""
-    repo = ThueGiaCongRepository(db)
-    cap = [(d, don) for d, don in repo.dong_don_dang_mo(nha_cung_cap_id=nha_cung_cap_id)
-           if d.hoan_tat_luc is None]
-    so = cua_dong(db, [d.id for d, _ in cap])
-    viecs = repo.nhieu_viec({d.viec_id for d, _ in cap})
-    lenh = thong_tin_lenh.cua_viec(db, viecs.values())
-    ten_dv = DonViDoRepository(db).ten_theo_ma()
-    rows: list[dict] = []
-    for d, don in cap:
-        v = viecs.get(d.viec_id)
-        x = so.get(d.id) or {}
-        ma_lenh = [l["lsx_ma"] for l in lenh.get(d.viec_id, [])]
-        chung = {"nha_cung_cap_id": don.nha_cung_cap_id, "nha_cung_cap_ten": don.nha_cung_cap_ten,
-                 "don_id": don.id, "ma_don": don.ma, "don_dong_id": d.id,
-                 "ten_viec": v.ten_viec if v else "", "lenh": lenh.get(d.viec_id, []),
-                 "ngay_hen_ve": don.ngay_hen_ve}
-        btp = x.get("ban_thanh_pham")
-        if btp and btp["con_ngoai"] > _EPS:
-            rows.append({**chung, "loai": "ban_thanh_pham",
-                         "ten_hang": v.ten_viec if v else "",
-                         "kho": None, "giao": btp["giao_quy_doi"], "da_ve": btp["dat"] + btp["hong"],
-                         "con_ngoai": btp["con_ngoai"], "don_vi": btp["don_vi"],
-                         "don_vi_ten": nhan_dv_chang(ten_dv, btp["don_vi"] or ""), "_tim": ma_lenh})
-        for m in x.get("vat_tu", []):
-            if m["con_ngoai"] > _EPS:
-                rows.append({**chung, "loai": "vat_tu", "ten_hang": m["ten"], "kho": m["kho"],
-                             "giao": m["xuat"], "da_ve": m["tra"], "con_ngoai": m["con_ngoai"],
-                             "don_vi": m["don_vi"], "don_vi_ten": nhan_don_vi(ten_dv, m["don_vi"] or ""),
-                             "_tim": ma_lenh})
-    q = (q or "").strip().lower()
-    if q:
-        rows = [r for r in rows if q in " ".join([r["nha_cung_cap_ten"] or "", r["ma_don"], r["ten_hang"] or "",
-                                                  r["ten_viec"], *r["_tim"]]).lower()]
-    for r in rows:
-        r.pop("_tim", None)
-    size = max(1, min(int(size or 25), 200))
-    page = max(1, int(page or 1))
-    return {"items": rows[(page - 1) * size: page * size], "total": len(rows), "page": page, "size": size,
-            "facets": {"nha": len({r["nha_cung_cap_id"] for r in rows})}}

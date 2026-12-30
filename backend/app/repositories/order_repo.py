@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models.customer import Customer
 from ..models.giao_hang_hp import PhuongThucGiaoHp
+from ..models.phieu_giao_hang import PGH_DA_GUI_KHO, PhieuGiaoHang, PhieuGiaoHangDong
 from ..models.order import (
-    SOURCE_BAO_GIA, SOURCE_THUONG_MAI, STATUS_CANCELLED, STATUS_DRAFT, STATUS_ORDERED, Order, OrderLine,
+    SOURCE_BAO_GIA, SOURCE_THUONG_MAI, STATUS_CANCELLED, STATUS_DRAFT, STATUS_ORDERED, Order, OrderAttachment, OrderLine,
 )
 from ..models.quotation import Quote
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
@@ -63,8 +64,8 @@ def _tong_vat_x100():
 
 def _san_sang_chot(hom_nay: date):
     """Đơn NHÁP đã qua cổng chốt — bản SQL của `OrderService._confirm_gate` (sửa một nơi thì sửa
-    cả nơi kia): báo giá nguồn khách đã đồng ý và còn hạn, có số PO, có ngày giao cam kết, không
-    còn dòng chưa định giá. Cọc KHÔNG phải cổng chốt."""
+    cả nơi kia): báo giá nguồn khách đã đồng ý và còn hạn, có ngày giao cam kết, không còn dòng
+    chưa định giá. Cọc và số PO khách KHÔNG phải cổng chốt."""
     bao_gia_hop_le = Order.quotation_id.in_(
         select(Quote.id).where(
             Quote.status.in_(("accepted", "converted_to_order")),
@@ -79,8 +80,6 @@ def _san_sang_chot(hom_nay: date):
     return and_(
         Order.status == STATUS_DRAFT,
         or_(Order.source_type != SOURCE_BAO_GIA, bao_gia_hop_le),
-        Order.customer_po_no.is_not(None),
-        Order.customer_po_no != "",
         Order.delivery_committed_date.is_not(None),
         ~con_dong_chua_gia,
     )
@@ -282,6 +281,9 @@ class OrderRepository:
             return chu.in_(dept_sales)
         raise ValueError(f"Unknown scope: {scope!r}")
 
+    def don_co_tep(self, url: str) -> set[int]:
+        return set(self.db.scalars(select(OrderAttachment.order_id).where(OrderAttachment.file_url == url)))
+
     def can_access(self, *, order: Order, scope: str, actor) -> bool:
         """Whether `actor` may see this one order under `scope` (detail/edit guard)."""
         if scope == SCOPE_ALL:
@@ -299,6 +301,40 @@ class OrderRepository:
                 return False
             return owner.department_id in dept_subtree_ids(self.db, actor.department_id)
         raise ValueError(f"Unknown scope: {scope!r}")
+
+    def loai_don(self, ids) -> dict[int, str]:
+        return dict(self.db.execute(select(Order.id, Order.source_type).where(Order.id.in_(ids))).all())
+
+    def id_trong_pham_vi(self, ids, *, scope: str, actor) -> set[int]:
+        """Bản theo lô của `can_access`."""
+        q = select(Order.id).where(Order.id.in_(ids))
+        dk = self._scope_condition(scope=scope, actor=actor)
+        return set(self.db.scalars(q if dk is None else q.where(dk)))
+
+    def dieu_kien_pham_vi(self, *, scope: str, actor):
+        """Điều kiện WHERE trên `Order` của một phạm vi (None = thấy hết), cho truy vấn ở bảng khác."""
+        return self._scope_condition(scope=scope, actor=actor)
+
+    def da_chot_trong_pham_vi(self, *, scope: str, actor, khach_id: int | None = None,
+                              q: str | None = None) -> list[Order]:
+        """Đơn đã chốt trong phạm vi, mới trước — nguồn của hộp "Lấy từ đơn bán" ở phiếu giao hàng."""
+        stmt = (select(Order).options(selectinload(Order.lines))
+                .where(Order.status == STATUS_ORDERED, Order.customer_id.is_not(None))
+                .order_by(Order.id.desc()))
+        cond = self._scope_condition(scope=scope, actor=actor)
+        if cond is not None:
+            stmt = stmt.where(cond)
+        if khach_id:
+            stmt = stmt.where(Order.customer_id == khach_id)
+        if (q or "").strip():
+            mau = f"%{q.strip()}%"
+            ten_khop = select(Customer.id).where(Customer.name.ilike(mau))
+            stmt = stmt.where(or_(Order.order_no.ilike(mau), Order.customer_po_no.ilike(mau),
+                                  Order.customer_id.in_(ten_khop)))
+        return list(self.db.execute(stmt).scalars().all())
+
+    def get_line(self, line_id: int) -> OrderLine | None:
+        return self.db.get(OrderLine, line_id)
 
     def drafts_in_scope(self, *, scope: str, actor) -> list[Order]:
         """Đơn còn NHÁP trong phạm vi — nuôi badge 'việc chờ TÔI' (tập nháp nhỏ, bounded)."""
@@ -324,16 +360,6 @@ class OrderRepository:
             .where(OrderLine.order_id == order_id, OrderLine.line_total.is_(None))
         ).scalar()
         return int(val or 0)
-
-    def order_cost_sum(self, order_id: int) -> int | None:
-        """Tổng giá vốn snapshot của đơn = Σ OrderLine.cost_snapshot (A2, soi biên). None nếu
-        MỌI dòng đều thiếu giá vốn (đơn cũ trước A2 / báo giá không có cost) → không soi được biên.
-        Dòng có cost + dòng None lẫn lộn: func.sum bỏ qua None → trả tổng phần có (chấp nhận được;
-        đơn A2 thật thì mọi dòng đều có cost)."""
-        val = self.db.execute(
-            select(func.sum(OrderLine.cost_snapshot)).where(OrderLine.order_id == order_id)
-        ).scalar()
-        return int(val) if val is not None else None
 
     def total_with_vat(self, order_id: int) -> int:
         """Tổng đơn GỒM VAT ước = Σ line_total·(1 + vat_pct_estimate/100) — base tính cọc (cọc là
@@ -466,13 +492,13 @@ class OrderRepository:
         return ra
 
     def money_sums(self, order_ids: list[int]) -> dict[int, dict]:
-        """Batch của `line_total_sum` + `total_with_vat` + `order_cost_sum` — MỘT câu cho cả trang.
+        """Batch của `line_total_sum` + `total_with_vat` — MỘT câu cho cả trang.
 
-        Màn danh sách trước đây gọi ba hàm lẻ đó cho TỪNG đơn (N+1: 3 câu × số dòng hiển thị).
+        Màn danh sách trước đây gọi hai hàm lẻ đó cho TỪNG đơn (N+1: 2 câu × số dòng hiển thị).
         Ở đây gom một câu `GROUP BY order_id`.
 
         Đơn KHÔNG có dòng nào sẽ vắng mặt trong map — caller phải mặc định đúng như bản lẻ:
-        `total=None`, `order_cost=None`, `total_with_vat=0`.
+        `total=None`, `total_with_vat=0`.
         """
         if not order_ids:
             return {}
@@ -481,18 +507,16 @@ class OrderRepository:
                 OrderLine.order_id,
                 func.sum(OrderLine.line_total),
                 func.sum(_line_total_with_vat()),
-                func.sum(OrderLine.cost_snapshot),
             )
             .where(OrderLine.order_id.in_(order_ids))
             .group_by(OrderLine.order_id)
         )
         out: dict[int, dict] = {}
-        for oid, total, with_vat, cost in self.db.execute(stmt):
+        for oid, total, with_vat in self.db.execute(stmt):
             out[int(oid)] = {
                 "total": int(total) if total is not None else None,
                 # //100 vì biểu thức nhân với (100 + vat_pct) — khớp total_with_vat() bản lẻ.
                 "total_with_vat": int(with_vat) // 100 if with_vat is not None else 0,
-                "order_cost": int(cost) if cost is not None else None,
             }
         return out
 
@@ -616,7 +640,12 @@ class OrderRepository:
         elif loc.ban == "san_xuat":
             conditions.append(_LA_DON_SX)
         if loc.cach_giao or loc.nguoi_giao is not None or loc.don_vi_vc is not None:
-            dk_giao = [PhuongThucGiaoHp.order_id == Order.id]
+            qua_phieu = (select(PhieuGiaoHang.id)
+                         .join(PhieuGiaoHangDong, PhieuGiaoHangDong.phieu_id == PhieuGiaoHang.id)
+                         .where(PhieuGiaoHang.trang_thai == PGH_DA_GUI_KHO, PhieuGiaoHangDong.order_id == Order.id)
+                         .correlate(Order))
+            dk_giao = [or_(PhuongThucGiaoHp.order_id == Order.id,
+                           PhuongThucGiaoHp.phieu_giao_hang_id.in_(qua_phieu))]
             if loc.cach_giao:
                 dk_giao.append(PhuongThucGiaoHp.loai == loc.cach_giao)
             if loc.nguoi_giao is not None:
@@ -970,6 +999,17 @@ class OrderRepository:
         return out
 
     # V5: Σ cọc đã thu chuyển sang AccountingRepository.received_deposit_sum (cọc = PaymentReceipt).
+
+    @staticmethod
+    def cau_khoa_bao_gia(quotation_id: int):
+        from ..models.quotation import Quote
+
+        return select(Quote.id).where(Quote.id == quotation_id).with_for_update()
+
+    def khoa_bao_gia(self, quotation_id: int) -> None:
+        """Giữ dòng báo giá tới lúc ghi xong đơn: hai người (hai thẻ) cùng lập thì người sau đợi rồi thấy đơn
+        của người trước. SQLite không khóa dòng (nó ghi tuần tự)."""
+        self.db.execute(self.cau_khoa_bao_gia(quotation_id))
 
     def active_order_for_quotation(self, quotation_id: int) -> Order | None:
         """Đơn CHƯA hủy đang tham chiếu báo giá này (guard 1 báo giá → 1 đơn)."""

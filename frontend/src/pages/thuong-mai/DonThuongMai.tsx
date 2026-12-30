@@ -8,7 +8,7 @@ import {
   thuongMaiApi, type DongThuongMaiInput, type HangThuongMai, type XuatHangState,
 } from "../../api/thuongMai";
 import { useAuth } from "../../auth/useAuth";
-import { useTat } from "../../auth/permissions";
+import { useCan, useTat } from "../../auth/permissions";
 import {
   boCachGiao, CACH_GIAO_TRONG, ChonCachGiao, loiCachGiao, type CachGiao,
 } from "../giao-hang-hp/ChonCachGiao";
@@ -498,7 +498,7 @@ export function FormDonThuongMai({ order, onClose, onSaved }: {
 }
 
 const NHAN_LUOT: Record<string, [string, MauTT]> = {
-  cho_xuat: ["Chờ kho xuất", "cam"], da_xuat: ["Đã xuất", "la"], huy: ["Đã huỷ", "slate"],
+  cho_xuat: ["Chờ kho xuất", "cam"], da_xuat: ["Đã xuất", "la"], huy: ["Đã hủy", "slate"],
 };
 
 /** Lượt xuất + phần còn xuất được của đơn thương mại; nạp lại khi `tick` đổi (SSE đơn bán / kho). */
@@ -520,13 +520,17 @@ export function useXuatHangTM(order: OrderDetail, tick?: number) {
 }
 
 /** Thẻ Xuất hàng của đơn thương mại: các lượt đã gửi kho + nút Xuất hàng. */
-export function TheXuatHang({ order, canUpdate, xh, tick }: {
+export function TheXuatHang({ order, canUpdate, xh, tick, navigate }: {
   order: OrderDetail;
   canUpdate: boolean;
   xh: ReturnType<typeof useXuatHangTM>;
   tick?: number;
+  navigate?: (id: string, params?: Record<string, unknown>) => void;
 }) {
   const [mo, setMo] = useState(false);
+  // Bản cài tắt Giao hàng: đơn thương mại cũng xuất bằng Phiếu giao hàng.
+  const coPhieu = useTat()("giao_hang");
+  const can = useCan();
   const daChot = order.status === "ordered";
   const { st, err } = xh;
   // In Hà Phương (`giao_hang_hp`): cách giao của từng lần xuất là một cột của chính bảng này.
@@ -543,7 +547,7 @@ export function TheXuatHang({ order, canUpdate, xh, tick }: {
         <p className="dhb__td-note">Chưa xuất lần nào.</p>
       ) : (
         <div className="dhb__the-bang">
-          <table className="dhb__g">
+          <table className="dhb__g dtm__luot">
             <thead>
               <tr>
                 <th>Lần xuất</th>
@@ -560,6 +564,16 @@ export function TheXuatHang({ order, canUpdate, xh, tick }: {
                   {i === 0 && (
                     <td rowSpan={l.dong.length}>
                       {l.ma}
+                      {l.phieu_giao_hang_ma && (
+                        <small className="dtm__phu">
+                          {navigate && can("phieu_giao_hang", "read")
+                            ? <button type="button" className="dhb__td-link dhb__mono"
+                                onClick={() => navigate("phieu-giao-hang", { openPhieuGiaoId: l.phieu_giao_hang_id })}>
+                                {l.phieu_giao_hang_ma}
+                              </button>
+                            : <span className="dhb__mono">{l.phieu_giao_hang_ma}</span>}
+                        </small>
+                      )}
                       <small className="dtm__phu dtm__phu--gio">{fmtDateTimePhut(l.xuat_luc ?? l.created_at)}</small>
                     </td>
                   )}
@@ -586,11 +600,16 @@ export function TheXuatHang({ order, canUpdate, xh, tick }: {
         </div>
       )}
       {cg.loi && <div className="banner banner--error" role="alert">{cg.loi}</div>}
-      <ChanKhung chu={!daChot ? "Đơn đã huỷ." : conTong > 0 ? `Còn ${soVN(conTong)} chưa xuất.`
+      <ChanKhung chu={!daChot ? "Đơn đã hủy." : conTong > 0 ? `Còn ${soVN(conTong)} chưa xuất.`
         : xh.xong ? "Đã xuất hết hàng của đơn." : "Đã gửi kho hết, chờ kho xuất."}>
-        {daChot && canUpdate && conTong > 0 && (
+        {daChot && conTong > 0 && (coPhieu ? (
+          navigate && can("phieu_giao_hang", "create") && (
+            <button type="button" className="btn btn--primary"
+              onClick={() => navigate("phieu-giao-hang", { lapTuDon: order.id })}>Lập phiếu giao hàng</button>
+          )
+        ) : canUpdate && (
           <button type="button" className="btn btn--primary" onClick={() => setMo(true)}>Xuất hàng</button>
-        )}
+        ))}
       </ChanKhung>
       {mo && (
         <FormXuatHang order={order} st={st} onClose={() => setMo(false)}

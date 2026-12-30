@@ -89,14 +89,14 @@ sửa được TK của họ **mà không cần** ô *Tài khoản ngân hàng*.
 - *"Huỷ PMH"* → **chưa bao giờ được đọc**. `purchase_service.cancel` gác bằng `ke_toan:approve`
   (hoặc chính người lập, khi phiếu còn nháp).
 
-⚠️ **Duyệt đơn mua hàng KHÔNG nằm ở đây** — nó là ô chi tiết của **Kế toán** (§3.2), vì nút Duyệt
-chỉ có ở màn Đơn mua hàng bên kế toán.
+⚠️ **Duyệt đơn mua hàng KHÔNG nằm ở đây** — nó là ô chi tiết của **Kế toán** (§3.2). Ai duyệt một
+đơn do luồng **Đơn mua hàng** ở *Quy trình duyệt* quyết; ô này chỉ dùng để dựng luồng ban đầu.
 
 ### 3.2 Kế toán
 
 | Module | Xem thấy gì | Thêm / Sửa |
 |---|---|---|
-| **Đơn mua hàng** (`ke_toan`) | **CHỈ** màn Đơn mua hàng của kế toán (mọi PMH đã gửi duyệt: chờ duyệt, đã duyệt, đang chi…) | — |
+| **Đơn mua hàng** (`ke_toan`) | không còn màn riêng; đơn mua đã gửi duyệt mở chỉ xem từ Phiếu chi và Công nợ phải trả | — |
 | **Phiếu chi** (`phieu_chi`) | màn Phiếu chi / UNC | **Thêm** = LẬP phiếu cọc, phiếu thanh toán, gán chứng từ |
 | **Phiếu thu** (`phieu_thu`) | màn Phiếu thu | **Thêm** = LẬP / sửa phiếu thu, ghi hoá đơn bán (nút ở màn Đơn hàng bán), gán chứng từ |
 | **Công nợ phải trả** (`cong_no_phai_tra`) | số còn nợ từng NCC — tính ra từ PMH + phiếu chi, **không có gì để sửa** | — |
@@ -108,7 +108,7 @@ chỉ có ở màn Đơn mua hàng bên kế toán.
 
 | Module | Ô | Việc |
 |---|---|---|
-| `ke_toan` | **Duyệt đơn mua hàng** ⚠️ | quyết phiếu có đi tiếp thành khoản chi hay không · huỷ phiếu đã gửi duyệt |
+| `ke_toan` | **Duyệt đơn mua hàng** ⚠️ | đưa vai vào luồng duyệt đơn mua ban đầu (đổi người duyệt sau đó thì sửa ở *Quy trình duyệt*) · huỷ phiếu đã gửi duyệt |
 | `phieu_chi` | Huỷ phiếu chi · In phiếu chi | huỷ ở mọi trạng thái trừ đã huỷ; chặn khi đã có phiếu thu hoàn tiền hoặc tạm ứng đã trừ vào kỳ lương đã chốt; huỷ phiếu chi tạm ứng thì cả lô về chờ chi |
 | `phieu_thu` | Huỷ phiếu thu / hoá đơn bán · In phiếu thu | Hoá đơn còn phiếu thu thì phải huỷ phiếu thu trước. Ô *Xác nhận đã thu tiền* đã gỡ 27/08/2026 — phiếu thu lập ra là ĐÃ THU, sai thì huỷ rồi lập lại |
 

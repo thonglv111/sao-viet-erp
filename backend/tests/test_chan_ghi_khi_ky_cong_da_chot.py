@@ -28,6 +28,7 @@ from __future__ import annotations
 from app.db import SessionLocal
 from app.repositories.rbac_repo import DepartmentRepository
 from app.repositories.user_repo import UserRepository
+from tests.duyet.luong_nhan_su import gui_don
 
 ADMIN = {"username": "admin", "password": "admin123"}
 
@@ -104,11 +105,13 @@ def _don_treo(eid: int, tid: int, start: str, end: str) -> int:
     from app.repositories.leave_repo import LeaveRepository
     db = SessionLocal()
     try:
-        return LeaveRepository(db).create_request(
+        rid = LeaveRepository(db).create_request(
             employee_id=eid, leave_type_id=tid, start_date=_d.fromisoformat(start),
             end_date=_d.fromisoformat(end), days=1, reason="test", status="pending", created_by=None).id
     finally:
         db.close()
+    gui_don("nghi_phep", rid)
+    return rid
 
 
 def _loai_nghi(client, h, ten="Nghỉ ốm chốt công") -> int:
@@ -185,9 +188,11 @@ def _phieu_tang_ca_treo(employee_id: int, ngay: str) -> int:
             from_minute=1020, to_minute=1140, reason="chạy đơn gấp",
             status=STATUS_PENDING,
         )
-        return r.id
+        rid = r.id
     finally:
         db.close()
+    gui_don("tang_ca", rid)
+    return rid
 
 
 def test_L10_con_phieu_tang_ca_treo_thi_khong_chot_duoc_cong(client):

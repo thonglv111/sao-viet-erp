@@ -269,7 +269,7 @@ export function RequestDetailDrawer({
                           <span className="purchase__status purchase__status--cancelled">Đã bỏ</span>
                         ) : f ? (
                           <>
-                            <StatusBadgePhieu status={f.purchase_status} />
+                            <StatusBadgePhieu status={f.purchase_status} bi_tu_choi={f.bi_tu_choi} />
                             {f.purchase_status === "partially_received" && nhan < f.ordered_quantity && (
                               <div className="ycd-phu">Còn {so(f.ordered_quantity - nhan)} {dv(f.ordered_unit)} chưa về</div>
                             )}
@@ -345,7 +345,7 @@ export function RequestDetailDrawer({
                           ) : <span className="lds-mu">Chưa rõ</span>}
                         </td>
                         <td>
-                          <StatusBadgePhieu status={p.status} />
+                          <StatusBadgePhieu status={p.status} bi_tu_choi={p.bi_tu_choi} />
                         </td>
                       </tr>
                     );

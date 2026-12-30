@@ -6,19 +6,20 @@
 //   phần; mã đơn mở Đơn mua; "N đợt" mờ; "cọc còn X" mờ khi cọc của đơn còn dư) + 4 ô tổng của đơn, rồi
 //   các dòng đợt.
 // - Hạn trả: bỏ dòng nhóm, xếp đợt theo hạn trả tăng dần, đợt chưa có hạn ở cuối; ô Đợt mang cả mã đơn.
-// Cột: ☐ | Đợt | Ngày nhận hàng | Số hoá đơn | Ký hiệu | Ngày hoá đơn | Hạn trả | Giá trị | Trừ cọc |
-// Đã trả | Còn nợ — số, ký hiệu, ngày hoá đơn tách cột riêng như bên phải thu, ngày hoá đơn KHÔNG lẫn
-// với ngày nhận hàng (13/10/2026; hạn trả tính từ ngày hoá đơn). Trừ cọc là cột RIÊNG (chủ chốt
-// 27/08/2026): cầm sao kê nhà cung cấp dò không ra giao dịch nào cho phần cọc chiếu xuống. Bấm dòng đợt
-// mở khối "Hàng của đợt" gấp ngay dưới (dòng con trải hết bảng). Dòng Cộng cuối bảng.
+// Cột: ☐ | Đợt | Hạn trả | Giá trị | Trừ cọc | Đã trả | Còn nợ | Ngày nhận hàng | Số hoá đơn | Ký hiệu |
+// Ngày hoá đơn. Cột tiền đứng ngay sau Đợt (27/12/2026) để mở ngăn là thấy Còn nợ, cột chứng từ cuộn ra sau.
+// Số, ký hiệu, ngày hoá đơn tách cột riêng như bên phải thu, ngày hoá đơn KHÔNG lẫn với ngày nhận hàng
+// (13/10/2026; hạn trả tính từ ngày hoá đơn). Trừ cọc là cột RIÊNG (chủ chốt 27/08/2026): cầm sao kê nhà cung
+// cấp dò không ra giao dịch nào cho phần cọc chiếu xuống. Bấm dòng đợt mở khối "Hàng của đợt" gấp ngay dưới
+// (dòng con trải hết bảng). Dòng Cộng cuối bảng.
 //
-// Bề rộng: cột tiền 114px, Còn nợ 122px (tổng tỷ ở dòng Cộng không bị "…" cắt); cột co giãn có chỗ tối
-// thiểu; bảng có bề rộng tối thiểu = tổng, khung `.lds-bang` cuộn ngang khi hẹp hơn — không cột nào về 0px.
+// Bề rộng: Đợt co giãn (khoản dịch vụ xuống dòng, không cắt diễn giải); cột tiền nới theo số; bảng có bề rộng
+// tối thiểu = tổng, khung `.lds-bang` cuộn ngang khi hẹp hơn.
 import { FileText } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { assetUrl, type PayableItemRow, type PayablesDetail } from "../../../../api/client";
-import { ngay, vietSo } from "../../shared/dinhDang";
+import { ngay, rongCotTien, vietSo } from "../../shared/dinhDang";
 import { LienHoaDon } from "../../shared/LienHoaDon";
 import { ChuHan, chuHanDu, HangXep, OTien } from "../../shared/NganCongNo";
 import { gomTheoDon, khoaChon, khoaDong, laDichVu, tenKhoan } from "../shared/helpers";
@@ -26,26 +27,20 @@ import { HangCuaDot } from "./HangCuaDot";
 
 type Xep = "don" | "han";
 
-/** Bề rộng cột; null = cột co giãn (Số hoá đơn), số kèm là chỗ tối thiểu tính vào bề rộng bảng.
- *  Từ 13/10/2026 thêm Ngày nhận hàng, Ký hiệu, Ngày hoá đơn ⇒ bảng rộng hơn cột trái mặc định và
- *  cuộn ngang (kéo rộng ngăn để thấy hết), giống bên phải thu. Ghi chú cũ: tổng tối
- *  thiểu ≤818px: vừa cột trái của ngăn ở độ rộng mặc định (~840px, trừ thanh cuộn dọc) — không cuộn ngang;
- *  hẹp hơn (dưới 760px) thì khung cuộn. Cột tiền 114px (đủ 9,99 tỷ), Còn nợ 122px (tổng ở dòng Cộng),
- *  Hạn trả 154px (vừa "22/10/2026 còn 14", chữ đủ ở title). Số đã tính đệm ô 10px của lds-g. */
-function cacCot(coChon: boolean, xep: Xep, coHoan = false): { rong: (number | null)[]; toiThieu: number } {
-  // Xếp theo hạn: ô Đợt mang cả mã đơn ("PMH-0012 đợt 2") nên rộng hơn, Hoá đơn nhường lại.
-  // Đo 08/10 (Be Vietnam Pro 13px): "22/10/2026 còn 14" (ChuHan gọn) ⇒ Hạn trả 152; Trừ cọc 104 (đủ
-  // trăm triệu). Tổng ≤ 818 để vừa khung cột trái đo được 820px (824 cũ luôn hiện thanh cuộn).
-  // Xếp theo hạn: "DMH-261007-VBF4 đợt 1" đo 189px, số HĐ tới 98px — không vừa 820 nên bảng cuộn ngang
-  // (rê/kéo rộng ngăn), thà cuộn còn hơn "…" mất mã đơn.
-  // Lưới lds-g đệm ô 10px (kt-g 9px) ⇒ mọi cột cố định +2px so với số đo trên; chỗ tối thiểu của cột co
-  // giãn bớt 6px để tổng "Đơn mua" vẫn 816 ≤ 820.
-  const dot = xep === "don" ? 58 : 194;
-  // Tiêu đề "Ngày nhận hàng" / "Ngày hoá đơn" đo ~100px + đệm ⇒ 120 / 114; số hoá đơn co giãn, tối thiểu 112.
-  const coGian = 112;
-  // Cột "NCC hoàn" chỉ khi có khoản hoàn (#73) — không có thì bảng giữ bề rộng cũ.
-  const rong = [...(coChon ? [38] : []), dot, 120, null, 88, 114, 154, 114, 106, 114, ...(coHoan ? [106] : []), 122];
-  return { rong, toiThieu: rong.reduce<number>((t, w) => t + (w ?? coGian), 0) };
+/** Bề rộng cột; null = cột co giãn (Đợt), số kèm là chỗ tối thiểu tính vào bề rộng bảng. Hạn trả 154px vừa
+ *  "22/10/2026 còn 14". Ngăn này rộng tới sát thanh bên, cột thuộc tính hẹp: phần tới Còn nợ nằm trọn trong
+ *  cột trái ở màn 1440. */
+function cacCot(coChon: boolean, xep: Xep, coHoan: boolean, tien: number[][]): { rong: (number | null)[]; toiThieu: number } {
+  // Xếp theo hạn: ô Đợt mang cả mã đơn ("DMH-261007-VBF4 đợt 1" đo 189px).
+  // Đơn mua: 170 để diễn giải khoản dịch vụ không bị bẻ vụn.
+  const dot = xep === "don" ? 170 : 194;
+  // Cột "NCC hoàn" chỉ khi có khoản hoàn (#73). Cột tiền nới theo số rộng nhất trong mọi dòng đợt, dòng đơn
+  // và dòng Cộng.
+  const [gt, coc, tra, hoan, no] = tien;
+  const o = rongCotTien;
+  const rong = [...(coChon ? [38] : []), null, 154, o(gt, 114), o(coc, 106), o(tra, 114),
+    ...(coHoan ? [o(hoan, 106)] : []), o(no, 122), 120, 112, 88, 114];
+  return { rong, toiThieu: rong.reduce<number>((t, w) => t + (w ?? dot), 0) };
 }
 
 /** Ô chọn cả đơn: `indeterminate` không đặt được bằng thuộc tính JSX nên gán qua ref. */
@@ -142,7 +137,12 @@ export function DotConNoBlock({
   // NCC hoàn tiền không gắn đơn cộng nợ lại vào đợt hạn muộn nhất (#36). Có khoản đó thì phải có
   // cột riêng, không thì "Giá trị − Trừ cọc − Đã trả" không ra Còn nợ (#73).
   const coHoan = khoanNo.some((r) => (r.hoan_ncc ?? 0) > 0);
-  const { rong, toiThieu } = cacCot(coChon, xep, coHoan);
+  const { rong, toiThieu } = cacCot(coChon, xep, coHoan,
+    (["amount", "coc_bu", "paid", "hoan_ncc", "con_no"] as const).map((k) => [
+      ...khoanNo.map((d) => d[k] ?? 0), cong(khoanNo, k),
+      ...[...new Set(khoanNo.map((d) => d.purchase_request_id))]
+        .map((id) => cong(khoanNo.filter((d) => d.purchase_request_id === id), k)),
+    ]));
   const soCot = rong.length;
 
   function dao(ids: number[], bat: boolean) {
@@ -201,28 +201,21 @@ export function DotConNoBlock({
             </td>
           )}
           {coMaDon ? (
-            <td title={`${row.code} ${tenKhoan(row).toLowerCase()}${row.dien_giai ? ` ${row.dien_giai}` : ""}`}>
+            <td className={dichVu ? "kt-xuong" : undefined}
+              title={`${row.code} ${tenKhoan(row).toLowerCase()}${row.dien_giai ? ` ${row.dien_giai}` : ""}`}>
               {dichVu ? <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{row.code}</LienHoaDon> : row.code}
               <span className="lds-mu kt-ncn-ben">{tenKhoan(row).toLowerCase()}</span>
               {dichVu && row.dien_giai && <span className="lds-mu kt-ncn-ben">{row.dien_giai}</span>}
             </td>
           ) : dichVu ? (
-            // Khoản dịch vụ không có ngày nhận hàng nên ô Đợt (58px) tràn sang cột Ngày nhận hàng: diễn
-            // giải có chỗ hiện, không bị cắt còn "Dịc…". Dòng hàng vẫn một ô Đợt hẹp như cũ.
-            <td colSpan={2} title={[tenKhoan(row), row.hoa_don_ma, row.dien_giai].filter(Boolean).join(" ")}>
+            // Khoản dịch vụ: mã và diễn giải xuống dòng trong ô Đợt, không cắt còn "Dịc…".
+            <td className="kt-xuong" title={[tenKhoan(row), row.hoa_don_ma, row.dien_giai].filter(Boolean).join(" ")}>
               <LienHoaDon ma={row.hoa_don_ma} onMo={onMoHoaDon}>{row.hoa_don_ma ?? tenKhoan(row)}</LienHoaDon>
               {row.dien_giai && <span className="lds-mu kt-ncn-ben">{row.dien_giai}</span>}
             </td>
           ) : (
             <td>{tenKhoan(row)}</td>
           )}
-          {/* Khoản dịch vụ không có ngày nhận hàng: ngày của hóa đơn đứng ở cột Ngày hoá đơn. */}
-          {(coMaDon || !dichVu) && <td>{row.delivery_date && !dichVu ? ngay(row.delivery_date) : ""}</td>}
-          <td title={row.invoice_number ?? undefined}>
-            <OHoaDon row={row} onMo={onMoHoaDon} />
-          </td>
-          <td className="lds-mu">{row.invoice_symbol ?? ""}</td>
-          <td>{row.invoice_date ? ngay(row.invoice_date) : ""}</td>
           <td title={!row.da_tat_toan && !row.chua_dat_han && row.due_date ? chuHanDu(row.due_date, detail.as_of) : undefined}>
             <OHanTra row={row} homNay={detail.as_of} />
           </td>
@@ -231,6 +224,13 @@ export function DotConNoBlock({
           <td className="n"><OTien so={row.paid} /></td>
           {coHoan && <td className="n"><OTien so={row.hoan_ncc ?? 0} /></td>}
           <td className="n"><OTien so={row.con_no} /></td>
+          {/* Khoản dịch vụ không có ngày nhận hàng: ngày của hóa đơn đứng ở cột Ngày hoá đơn. */}
+          <td>{row.delivery_date && !dichVu ? ngay(row.delivery_date) : ""}</td>
+          <td title={row.invoice_number ?? undefined}>
+            <OHoaDon row={row} onMo={onMoHoaDon} />
+          </td>
+          <td className="lds-mu">{row.invoice_symbol ?? ""}</td>
+          <td>{row.invoice_date ? ngay(row.invoice_date) : ""}</td>
         </tr>
         {mo && <HangCuaDot item={row} soCot={soCot} />}
       </Fragment>
@@ -263,7 +263,7 @@ export function DotConNoBlock({
                   onDoi={(bat) => dao(idChon, bat)} />
               </td>
             )}
-            <td colSpan={6} title={tenNhom}>
+            <td colSpan={2} title={tenNhom}>
               <span className="lds-dinh-trai">
                 {onMoDon && !laNhomDv ? (
                   <button type="button" className="kt-lk" onClick={() => onMoDon(don.code)}>{don.code}</button>
@@ -282,6 +282,7 @@ export function DotConNoBlock({
             <td className="n"><OTien so={cong(don.items, "paid")} /></td>
             {coHoan && <td className="n"><OTien so={cong(don.items, "hoan_ncc")} /></td>}
             <td className="n"><OTien so={don.con_no} /></td>
+            <td colSpan={4} />
           </tr>
           {don.items.map((row) => dongDot(row, false))}
         </Fragment>
@@ -306,28 +307,29 @@ export function DotConNoBlock({
             <tr>
               {coChon && <th aria-label="Chọn" />}
               <th>{xep === "don" ? "Đợt" : "Đơn mua và đợt"}</th>
-              <th>Ngày nhận hàng</th>
-              <th>Số hoá đơn</th>
-              <th>Ký hiệu</th>
-              <th>Ngày hoá đơn</th>
               <th>Hạn trả</th>
               <th className="n">Giá trị</th>
               <th className="n">Trừ cọc</th>
               <th className="n">Đã trả</th>
               {coHoan && <th className="n" title="Nhà cung cấp hoàn tiền không gắn đơn, cộng nợ lại vào đợt hạn muộn nhất">NCC hoàn</th>}
               <th className="n">Còn nợ</th>
+              <th>Ngày nhận hàng</th>
+              <th>Số hoá đơn</th>
+              <th>Ký hiệu</th>
+              <th>Ngày hoá đơn</th>
             </tr>
           </thead>
           <tbody>
             {than}
             <tr className="lds-cong">
               {coChon && <td />}
-              <td colSpan={6}>{`Cộng ${vietSo(khoanNo.length)} ${khoanNo.some(laDichVu) ? "khoản" : "đợt"}`}</td>
+              <td colSpan={2}>{`Cộng ${vietSo(khoanNo.length)} ${khoanNo.some(laDichVu) ? "khoản" : "đợt"}`}</td>
               <td className="n">{vietSo(cong(khoanNo, "amount"))}</td>
               <td className="n"><OTien so={cong(khoanNo, "coc_bu")} /></td>
               <td className="n"><OTien so={cong(khoanNo, "paid")} /></td>
               {coHoan && <td className="n"><OTien so={cong(khoanNo, "hoan_ncc")} /></td>}
               <td className="n"><OTien so={cong(khoanNo, "con_no")} /></td>
+              <td colSpan={4} />
             </tr>
           </tbody>
         </table>

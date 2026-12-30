@@ -1,23 +1,13 @@
 // Hàm dùng chung của màn "Hồ sơ của tôi" (tách từ pages/HoSoCuaToiPage.tsx).
 //
-// ⚠ `fmtDate` / `fmtDateTime` / `fmtSo` ở đây là BẢN CỤC BỘ của màn này, TRÙNG TÊN nhưng KHÁC
-// cách hiện so với `utils/format`. Đừng "dọn" bằng cách trỏ sang utils — đổi là lệch cách
-// hiển thị của cả màn.
 import { ApiError, type EmployeeDetail, type UpdateRequest } from "../../../../api/client";
 import type { IconName } from "../../../../components/Icons";
+import { fmtDate as fmtNgay, fmtDateTimePhut } from "../../../../utils/format";
 import { REQ_FIELD_LABEL, REQ_LOC, REQ_STATUS_CONFIG } from "./constants";
 
+/** Ngày của một giá trị ngày hay mốc giờ. Mốc giờ quy về giờ VN trước, gửi lúc rạng sáng không lùi một ngày. */
 export function fmtDate(s: string | null | undefined): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
-export function fmtDateTime(s: string | null | undefined): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return Number.isNaN(d.getTime())
-    ? s
-    : d.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return s?.includes("T") ? fmtDateTimePhut(s).slice(-10) : fmtNgay(s);
 }
 export const fmtSo = (n: number): string => n.toLocaleString("vi-VN");
 

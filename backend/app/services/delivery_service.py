@@ -39,8 +39,10 @@ from .stock_request_service import StockRequestService
 from .hoa_don_ban.gia_tri_luot import KIND_TRIP
 from .hoa_don_ban.sua_xuat import so_khach_nhan_moi
 from .thanh_pham_khai_bao import cum_ban, khai_mot_dong
+from . import tin_dich_danh
 from ..realtime import hub
 from ..repositories.loc_danh_sach import ngay_vn
+from ..repositories.phieu_giao_hang_repo import PhieuGiaoHangRepository
 from ..models.delivery import (
     HUONG_XU_LY,
     KM_CANH_BAO,
@@ -62,7 +64,7 @@ from ..models.delivery import (
 )
 from ..models.delivery import LAN_GIAO_DANG_CHAY
 from ..phan_he import GIAO_HANG, tat
-from ..models.order import STATUS_ORDERED
+from ..models.order import SOURCE_THUONG_MAI, STATUS_ORDERED
 from ..models.stock_request import REQ_DONE
 from ..models.role import SCOPE_ALL, SCOPE_DEPARTMENT, SCOPE_OWN
 
@@ -254,7 +256,25 @@ class DeliveryService:
                 chua_giao = int(ln.qty) - int(da_cua_req.get(ln.order_line_id, 0))
                 if chua_giao > 0:
                     dang_giu[ln.order_line_id] = dang_giu.get(ln.order_line_id, 0) + chua_giao
+        for o, cum, so in self._phieu_cho_duyet():
+            if o.id == order.id:
+                for od in cum.dong:
+                    dang_giu[od.id] = dang_giu.get(od.id, 0) + so
         return dat, da_giao, dang_giu
+
+    def _phieu_cho_duyet(self) -> list[tuple]:
+        """`[(đơn, cụm, số)]` của các phiếu giao hàng đang chờ duyệt: chưa có yêu cầu giao nhưng đã
+        giữ hàng, để lúc duyệt xong không bị hết. Nháp thì không. Bản còn module Giao hàng không có
+        phiếu nên không hỏi DB."""
+        if not tat(GIAO_HANG):
+            return []
+        rows = PhieuGiaoHangRepository(self.deliveries.db).dong_cho_duyet()
+        if not rows:
+            return []
+        orders = self.orders.theo_ids_kem_dong([r[0] for r in rows])
+        cums = {oid: {od.id: c for c in cum_ban(o) for od in c.dong} for oid, o in orders.items()}
+        return [(orders[oid], cums[oid][lid], int(so))
+                for oid, lid, so, _kho in rows if lid in cums.get(oid, {})]
 
     def con_phai_giao(self, order_id: int) -> dict[int, int]:
         """{order_line_id: còn phải giao} = đặt − đã giao − đang GIỮ (xem `dang_giu_hang`).
@@ -304,6 +324,13 @@ class DeliveryService:
             if con > 0:
                 g = ra[int(ln.hang_id)]["giu"]
                 g[req.order_id] = g.get(req.order_id, 0.0) + con
+        from .thanh_pham_khai_bao import thanh_pham_cua_cum
+
+        for o, cum, so in self._phieu_cho_duyet():
+            tp = None if o.source_type == SOURCE_THUONG_MAI else thanh_pham_cua_cum(self.deliveries.db, o, cum)
+            if tp is not None and tp.id in ra:
+                g = ra[tp.id]["giu"]
+                g[o.id] = g.get(o.id, 0.0) + so
         return ra
 
     def nguon_giao_theo_cum(self, order) -> list[dict]:
@@ -345,20 +372,7 @@ class DeliveryService:
         dong = {o.id: (dong_nap[o.id] if o.id in dong_nap else list(o.lines)) for o in orders}
         cums = {o.id: cum_ban(SimpleNamespace(lines=dong[o.id])) for o in orders}
 
-        # --- `_so_giao` gộp: đặt · đã giao · đang giữ theo order_line_id (id dòng là duy nhất) ---
-        da_giao = self.deliveries.da_giao_theo_dong_nhieu_don(ids)
-        reqs = self.deliveries.requests_mo_cua_nhieu_don(ids)
-        giu = self.yeu_cau_dang_giu([r for ds in reqs.values() for r in ds])
-        da_giao_req = self.deliveries.da_giao_cua_nhieu_yeu_cau(sorted(giu))
-        dang_giu: dict[int, int] = {}
-        for ds in reqs.values():
-            for req in ds:
-                if req.id not in giu:
-                    continue
-                for ln in req.lines:
-                    chua_giao = int(ln.qty) - int(da_giao_req[req.id].get(ln.order_line_id, 0))
-                    if chua_giao > 0:
-                        dang_giu[ln.order_line_id] = dang_giu.get(ln.order_line_id, 0) + chua_giao
+        da_giao, dang_giu = self._da_giao_dang_giu(ids, cums)
         # Phần nhà gia công GIAO THẲNG cho khách: đã tới tay khách nhưng không qua KCS trên phần mềm,
         # không qua kho ⇒ là hàng ĐÃ CÓ của cụm.
         giao_thang = self.deliveries.giao_thang_theo_dong_nhieu_don(ids)
@@ -429,6 +443,43 @@ class DeliveryService:
             ket_qua[order.id] = ra
         del _tp_nap
         return ket_qua
+
+    def _da_giao_dang_giu(self, ids, cums) -> tuple[dict[int, int], dict[int, int]]:
+        """`_so_giao` gộp nhiều đơn: (đã giao, đang giữ) theo `order_line_id` (id dòng là duy nhất)."""
+        da_giao = self.deliveries.da_giao_theo_dong_nhieu_don(ids)
+        reqs = self.deliveries.requests_mo_cua_nhieu_don(ids)
+        giu = self.yeu_cau_dang_giu([r for ds in reqs.values() for r in ds])
+        da_giao_req = self.deliveries.da_giao_cua_nhieu_yeu_cau(sorted(giu))
+        dang_giu: dict[int, int] = {}
+        for ds in reqs.values():
+            for req in ds:
+                if req.id not in giu:
+                    continue
+                for ln in req.lines:
+                    chua_giao = int(ln.qty) - int(da_giao_req[req.id].get(ln.order_line_id, 0))
+                    if chua_giao > 0:
+                        dang_giu[ln.order_line_id] = dang_giu.get(ln.order_line_id, 0) + chua_giao
+        for o, cum, so in self._phieu_cho_duyet():
+            if o.id in cums:
+                for od in cum.dong:
+                    dang_giu[od.id] = dang_giu.get(od.id, 0) + so
+        return da_giao, dang_giu
+
+    def so_giao_nhieu(self, orders) -> dict[int, list[tuple]]:
+        """`{order_id: [(cụm, đã giao, còn phải giao)]}` — bản NHẸ của `nguon_giao_theo_cum_nhieu` cho
+        danh sách: cùng luật đã giao / đang giữ, không đọc tồn kho. `orders` đã nạp sẵn dòng."""
+        orders = list(orders)
+        if not orders:
+            return {}
+        cums = {o.id: cum_ban(o) for o in orders}
+        da_giao, dang_giu = self._da_giao_dang_giu([o.id for o in orders], cums)
+        return {
+            o.id: [(c, int(da_giao.get(c.dong_dau.id, 0)),
+                    max(0, min(int(od.qty or 0) - da_giao.get(od.id, 0) - dang_giu.get(od.id, 0)
+                               for od in c.dong)))
+                   for c in cums[o.id]]
+            for o in orders
+        }
 
     def da_giao_du(self, order_id: int) -> bool:
         """Cờ cho kế toán: đơn đã giao đủ ⇒ đủ điều kiện xuất hoá đơn (PRD §16)."""
@@ -511,7 +562,9 @@ class DeliveryService:
         return dia_chi, nguoi, sdt
 
     def tao_yeu_cau(self, *, order_id, ngay_can_giao, lines, actor, scope: str,
-                    dia_chi_id=None, lien_he_id=None) -> dict:
+                    dia_chi_id=None, lien_he_id=None, noi_nhan: tuple | None = None) -> dict:
+        """`noi_nhan` = (địa chỉ, người nhận, SĐT) đã ghi và đã kiểm trên chứng từ sinh ra yêu cầu
+        (phiếu giao hàng): dùng nguyên, không đọc nơi giao của đơn hay sổ địa chỉ khách."""
         order = self.orders.get_by_id(order_id)
         # Đơn phải trong phạm vi người lập — cùng cổng xem đơn bán (chủ khách + nhóm dùng chung +
         # cây phòng); ngoài phạm vi = 404 như màn đơn, không để tài xế "Của tôi" lập cho đơn người khác.
@@ -557,7 +610,7 @@ class DeliveryService:
         # khỏi kho thì không có gì để nhập bù. Ngày quá khứ ở đây chỉ có thể là gõ nhầm, mà gõ
         # nhầm thì kéo lệch cả hàng chờ giao lẫn thống kê trễ hạn.
         self._chan_ngay_qua_khu(ngay_can_giao)
-        dia_chi, nguoi_nhan, sdt_nguoi_nhan = self._noi_nhan(order, dia_chi_id, lien_he_id)
+        dia_chi, nguoi_nhan, sdt_nguoi_nhan = noi_nhan or self._noi_nhan(order, dia_chi_id, lien_he_id)
         canh_bao: list[str] = []
 
         code = self._sinh_ma("YCGH", self.deliveries.get_request_by_code)
@@ -1300,27 +1353,6 @@ class DeliveryService:
             self.bao_tai_xe(trip, "Bạn được phân một chuyến giao mới.", viec="phan_chuyen")
         return {"trip": trip, "canh_bao": canh_bao, "phieu": phieu}
 
-    def xuat_hang(self, *, order_id, ngay_can_giao, lines, actor, scope: str,
-                  ghi_chu=None, dia_chi_id=None, lien_he_id=None) -> dict:
-        """XUẤT HÀNG ở đơn bán — bản cài tắt giao hàng (`app.phan_he`, In Hà Phương).
-
-        Không có màn Giao hàng, nhưng mọi chỗ đọc "đã giao" (đơn, tiến độ, lệnh SX, hoá đơn theo lần,
-        sợi nối kho ↔ đơn) đều đọc chuyến ⇒ vẫn lập yêu cầu + MỘT chuyến ẨN: người bấm đứng tên chuyến,
-        không xe, không lượt. Lên đơn = gửi kho luôn như đường thường; kho lập phiếu, ghi sổ đủ ⇒
-        `sau_ghi_so_xuat` tự chốt chuyến thành công. Không commit."""
-        emp = self.employees.get_by_user_id(getattr(actor, "id", 0) or 0)
-        if emp is None:
-            raise DeliveryError("Tài khoản của bạn chưa gắn hồ sơ nhân viên nên chưa xuất hàng được. "
-                                "Nhờ Nhân sự gắn hồ sơ rồi bấm lại.")
-        kq = self.tao_yeu_cau(order_id=order_id, ngay_can_giao=ngay_can_giao, lines=lines,
-                              actor=actor, scope=scope, dia_chi_id=dia_chi_id,
-                              lien_he_id=lien_he_id)
-        ke = self.len_ke_hoach(request_id=kq["request"].id, employee_id=emp.id, actor=actor,
-                               ghi_chu_phan_cong="Xuất hàng tại đơn bán", scope=scope, bao=False)
-        if ke["phieu"] is not None and (ghi_chu or "").strip():
-            ke["phieu"].ghi_chu = ghi_chu.strip()[:1000]
-        return {"request": kq["request"], "trip": ke["trip"], "phieu": ke["phieu"]}
-
     def _tu_gui_kho(self, trip, *, actor, scope):
         """Đề nghị xuất kho của chuyến vừa lên đơn. Không ghi chú tự sinh nữa (12/10/2026): khách,
         đơn, lượt, xe, tài xế kho đọc ở khối "Giao hàng" của đề nghị; ô ghi chú để người lên đơn dặn
@@ -1366,6 +1398,7 @@ class DeliveryService:
             "khach": getattr(req, "customer_name", None),
             "message": message,
         })
+        tin_dich_danh.giao_hang(self.employees.db, int(uid), message, link_loai="giao_hang", link_id=trip.id)
 
     def thong_ke_thang(self, employee_id: int, *, ngay: date | None = None) -> dict:
         """Số chuyến hoàn thành + tổng km trong THÁNG chứa `ngay` (tab Nhân viên giao hàng).
@@ -1432,7 +1465,7 @@ class DeliveryService:
                     "danh mục Giấy / Vật tư khác trước khi gửi kho."
                 )
             ra.append({"hang_loai": ln.hang_loai, "hang_id": ln.hang_id,
-                       "dvt": ln.dvt, "sl_de_nghi": con})
+                       "dvt": ln.dvt, "sl_de_nghi": con, "order_line_id": ln.order_line_id})
         if not ra:
             raise DeliveryError("Không còn hàng nào phải xuất cho chuyến này")
         return ra
@@ -1759,7 +1792,7 @@ class DeliveryService:
         self.deliveries.db.flush()
         return [y for _t, y in cap]
 
-    def huy_ke_hoach(self, trip_id, *, ly_do, actor, scope=None) -> None:
+    def huy_ke_hoach(self, trip_id, *, ly_do, actor, scope=None, cua_phieu: bool = False) -> None:
         trip = self.deliveries.get_trip(trip_id)
         if trip is None:
             raise DeliveryNotFound("Không tìm thấy chuyến giao")
@@ -1768,9 +1801,12 @@ class DeliveryService:
             raise DeliveryError("Tài xế đã nhận hàng — không huỷ kế hoạch được nữa")
         if not (ly_do or "").strip():
             raise DeliveryError("Phải nhập lý do huỷ kế hoạch")
+        if trip.phieu_giao_hang_id and not cua_phieu:
+            self._chan_chuyen_cua_phieu(trip, "hủy")
         # Đề nghị xuất kho đã gửi thì huỷ theo — để sống là kho vẫn soạn và xuất hàng cho một
         # chuyến không còn. Kho đã lập phiếu (hàng đã soạn) thì kho phải tự huỷ phiếu trước.
-        yc_kho = self.yeu_cau_kho_cua_trip(trip.id)
+        # Chuyến của phiếu: đề nghị chung do phiếu tự hủy.
+        yc_kho = None if cua_phieu else self.yeu_cau_kho_cua_trip(trip.id)
         if yc_kho is not None:
             if self.kho_da_lap_phieu(trip.id):
                 raise DeliveryError(
@@ -1786,6 +1822,10 @@ class DeliveryService:
                 self.deliveries.db.refresh(luot)
                 if not luot.diem:
                     self.deliveries.xoa_luot(luot)
+
+    def _chan_chuyen_cua_phieu(self, trip, viec: str) -> None:
+        ma = self.deliveries.ma_phieu_giao_hang(trip.phieu_giao_hang_id)
+        raise DeliveryError(f"Lần giao này thuộc phiếu giao hàng {ma}, {viec} ở phiếu giao hàng.")
 
     def bat_dau_giao(self, trip_id, *, actor, scope=None, so_dong_ho_xuat_phat=None,
                      xac_nhan_km_lon=False):
@@ -2226,6 +2266,8 @@ class DeliveryService:
         #   · `giao_thieu`    — khách nhận một phần, phần thừa về kho. Trạng thái GIỮ NGUYÊN
         #     `giao_thieu` (nó là kết cục, và là căn cứ cộng "đã giao"), nên ngả này không có
         #     cổng trạng thái nào chặn bấm lần hai — phải chặn bằng phiếu đã lập.
+        if trip.phieu_giao_hang_id:
+            self._chan_chuyen_cua_phieu(trip, "trả hàng")
         if trip.trang_thai not in (LG_DANG_TRA_HANG, LG_GIAO_THIEU):
             raise DeliveryError("Chuyến này không có hàng nào phải trả về kho")
 

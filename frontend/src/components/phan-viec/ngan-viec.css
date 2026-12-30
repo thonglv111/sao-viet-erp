@@ -1,0 +1,84 @@
+/* Phần riêng của ngăn một việc; vỏ ngăn dùng chung `.ht-ngan` của Hộp thư. */
+.nv-mu { color: var(--ash-2); font-size: var(--fs-sm); }
+
+.nv-dau { display: flex; align-items: flex-start; gap: 12px; padding: 14px 12px 14px 20px; border-bottom: 1px solid var(--rule-soft); background: var(--canvas); }
+.nv-dau--trong { justify-content: flex-end; padding-block: 8px; }
+.nv-dau__hinh { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: var(--r-3); background: var(--rule-hair); }
+.nv-dau__ten { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.nv-dau__ten h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: var(--fs-lg, 18px); font-weight: var(--fw-medium); line-height: 1.35; }
+.nv-dau__ten h2 .nv-mu { font-weight: var(--fw-regular, 400); }
+.nv-dau__ten p { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; }
+
+/* Đường đi: mỗi chặng một hàng, vạch dọc nối hình chặng này với hình chặng sau. */
+.nv-duong { margin: 0; padding: 0; list-style: none; }
+.nv-buoc { position: relative; display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding-bottom: 20px; }
+.nv-buoc:last-child { padding-bottom: 0; }
+.nv-buoc:not(:last-child)::before { position: absolute; top: 34px; bottom: 2px; left: 15px; width: 2px; background: var(--rule-soft); content: ""; }
+.nv-buoc__hinh { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--rule-hair); }
+.nv-buoc__than { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.nv-buoc__dau { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.nv-buoc__chu { color: var(--ash-2); font-size: var(--fs-sm); }
+.nv-buoc__duoi { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--ash-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.nv-buoc.is-current .nv-buoc__hinh { border: 2px solid var(--rust); background: var(--paper); }
+.nv-buoc.is-current .nv-buoc__chu { color: var(--ink); }
+.nv-buoc.is-rejected .nv-buoc__chu, .nv-buoc.is-rejected .nv-lydo { color: var(--tt-do-fg); }
+.nv-buoc.is-rejected .nv-lydo { white-space: pre-wrap; }
+.nv-buoc.is-later { opacity: 0.6; }
+.nv-buoc.is-later .nv-buoc__hinh { border: 2px dashed var(--rule); background: transparent; }
+.nv-so { padding: 0; border: 0; background: none; color: var(--tt-xanh-fg); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+.nv-chon { display: flex; min-height: 40px; max-width: 360px; align-items: center; gap: 8px; margin-top: 6px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-3); background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nv-chon.is-trong { border-color: var(--rust); }
+.nv-chon__ten { min-width: 0; flex: 1; }
+.nv-ds { max-height: 320px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.nv-ds button { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: var(--r-3); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nv-ds button:hover, .nv-ds button.on { background: var(--rule-hair); }
+.nv-ds__ai { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.nv-ds__tra { color: var(--tt-do-fg); font-size: var(--fs-sm); }
+.nv-ds__het { padding: 8px; }
+.nv-ds__toi { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--rule-soft); }
+
+.nv-khoi h3 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.nv-mon { margin: 0; padding: 0; list-style: none; }
+.nv-mon li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--rule-soft); }
+.nv-mon label { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.nv-sl { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nv-o { display: flex; flex-direction: column; gap: 4px; }
+.nv-o textarea { width: 100%; padding: 8px; border: 1px solid var(--rule); border-radius: var(--r-3); font: inherit; resize: vertical; }
+.nv-day { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.nv-nut { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+@media (max-width: 767px) {
+  .nv-dau { padding-left: 16px; }
+  .nv-day .btn, .nv-chon, .nv-dau .ht-nut { min-height: 44px; }
+  .nv-so { min-height: 44px; }
+  .nv-chon { max-width: none; }
+  /* Điện thoại: nút nguồn một hàng, các nút thao tác chia đều hàng dưới. */
+  .nv-day { flex-direction: column; align-items: stretch; }
+  .nv-day .nv-nut { width: 100%; flex-direction: row; margin: 0; }
+  .nv-nut .btn { width: auto; flex: 1 1 120px; margin: 0; justify-content: center; }
+}
+
+/* Ô "Người làm" trong bảng Việc phòng. */
+.nv-chon-bao { display: block; min-width: 0; }
+.nv-chon--o { width: 100%; max-width: 100%; min-height: 34px; margin-top: 0; border-color: transparent; background: transparent; }
+.nv-chon--o:hover:not(:disabled), .nv-chon--o[aria-expanded="true"] { border-color: var(--rule); background: var(--canvas); }
+.nv-chon--o.is-trong { border-color: var(--tt-cam-fg); color: var(--tt-cam-fg); }
+.nv-chon--o .nv-chon__ten { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-ds__toi button { justify-content: flex-start; }
+/* Điện thoại: danh sách người là tấm trượt ở đáy màn. */
+@media (max-width: 639px) {
+  :is(.popo[aria-label="Chọn người làm"], .popo[aria-label^="Giao "]) { top: auto !important; right: 0; bottom: 0; left: 0 !important; width: auto !important; max-height: 85svh; overflow-y: auto; border-radius: var(--r-4, 10px) var(--r-4, 10px) 0 0; }
+}
+
+/* Sắc của biểu tượng khâu, dùng ở bảng việc và đầu ngăn. */
+[data-sac="vang"][data-sac] { background: var(--tt-vang-bg); color: var(--tt-vang-fg); }
+[data-sac="cam"][data-sac] { background: var(--tt-cam-bg); color: var(--tt-cam-fg); }
+[data-sac="xanh"][data-sac] { background: var(--tt-xanh-bg); color: var(--tt-xanh-fg); }
+[data-sac="cyan"][data-sac] { background: var(--tt-cyan-bg); color: var(--tt-cyan-fg); }
+[data-sac="cham"][data-sac] { background: var(--tt-cham-bg); color: var(--tt-cham-fg); }
+[data-sac="tim"][data-sac] { background: var(--tt-tim-bg); color: var(--tt-tim-fg); }
+[data-sac="ngoc"][data-sac] { background: var(--tt-ngoc-bg); color: var(--tt-ngoc-fg); }
+[data-sac="la"][data-sac] { background: var(--tt-la-bg); color: var(--tt-la-fg); }
+[data-sac="do"][data-sac] { background: var(--tt-do-bg); color: var(--tt-do-fg); }
+[data-sac="xam"][data-sac] { background: var(--tt-xam-bg); color: var(--tt-xam-fg); }
+[data-sac="slate"][data-sac] { background: var(--tt-slate-bg); color: var(--tt-slate-fg); }

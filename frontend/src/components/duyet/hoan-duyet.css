@@ -1,0 +1,51 @@
+.dy-hoan {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 600;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  flex-direction: column;
+  gap: var(--sp-2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.dy-hoan__muc {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-5);
+  background: var(--charcoal);
+  box-shadow: var(--shadow-lg);
+  color: var(--on-charcoal);
+  font-size: var(--fs-sm);
+  pointer-events: auto;
+}
+.dy-hoan__nut {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--on-charcoal-muted);
+  border-radius: var(--r-3);
+  background: transparent;
+  color: var(--on-charcoal);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dy-hoan__nut:hover { background: var(--charcoal-2); }
+
+.dy-hoan__muc--hong { justify-content: space-between; align-items: flex-start; padding-block: 10px; }
+.dy-hoan__chu { display: flex; min-width: 0; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.dy-hoan__vi { color: var(--on-charcoal-muted); }
+.dy-hoan__hang { display: flex; flex: none; gap: var(--sp-2); }
+.dy-hoan { max-height: 60vh; overflow-y: auto; }
+
+@media (max-width: 767px) {
+  .dy-hoan__muc--hong { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+  .dy-hoan__hang { justify-content: flex-end; }
+  /* Nằm trên thanh dưới của điện thoại. */
+  .dy-hoan { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .dy-hoan__nut { min-height: 44px; }
+}

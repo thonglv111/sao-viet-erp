@@ -23,11 +23,14 @@ from ..deps import (
     require_any_permission,
     require_permission,
     require_quyen_don,
+    require_quyen_don_da_chot,
+    require_quyen_huy_don,
 )
 from ..db import get_db
 from ..models.order import SOURCE_THUONG_MAI
 from ..models.user import User
 from ..services import ban_hang_cho_thu_chi
+from ..services.can_doi_cache import xoa_cache_can_doi
 from ..services.thong_bao_man import bao
 from ..schemas.customer import SaleOption
 from ..schemas.loc_danh_sach import LuaChonLoc
@@ -54,11 +57,11 @@ from ..services.order_service import (
     _MAX_ATTACH_BYTES,
 )
 from ..services.quyen_loai_chung_tu import (
-    DON_SAN_XUAT, DON_THUONG_MAI, module_cua_don_id, module_cua_loai_don, tach_loai,
+    DON_SAN_XUAT, DON_THUONG_MAI, module_cua_don_id, module_cua_loai_don, o_huy_don_da_chot, tach_loai,
 )
 from ..services.rbac_service import AuthorizationService
 from ..tai_len import doc_gioi_han
-from ..doi_tuong_nhan import MAN_BAN_HANG, NGHE_LENH
+from ..doi_tuong_nhan import MAN_BAN_HANG, MAN_KHVT, MAN_THEO_LENH, NGHE_LENH, hop
 from ..realtime import hub
 from ..repositories.org_scope import chu_cua
 
@@ -380,12 +383,13 @@ def update_order(
         raise _map(exc)
 
 
-# --- Sale đổi hint sản xuất (gấp / lưu ý SX) SAU khi đã chốt → realtime bàn Kế hoạch ---
+# --- Đổi hint sản xuất (gấp / lưu ý SX) SAU khi đã chốt → realtime bàn Kế hoạch ---
 @router.post("/{order_id}/production-hint", response_model=OrderDetailOut)
 def update_production_hint(
     order_id: int,
     payload: OrderProductionHintIn,
-    user: Annotated[User, Depends(require_quyen_don("update"))],
+    # Đơn đã chốt: Kinh doanh thôi thao tác, đi ô "Sửa, hủy đơn đã chốt" (24/12/2026).
+    user: Annotated[User, Depends(require_permission(MODULE, "approve_exception"))],
     svc: Service,
     authz: Authz,
 ) -> OrderDetailOut:
@@ -408,7 +412,8 @@ def update_production_hint(
 @router.post("/{order_id}/release-production", response_model=OrderDetailOut)
 def release_production(
     order_id: int,
-    user: Annotated[User, Depends(require_quyen_don("update"))],
+    # Đơn đủ cọc tự xuống; bấm tay trên đơn đã chốt đi ô "Sửa, hủy đơn đã chốt" (26/12/2026).
+    user: Annotated[User, Depends(require_quyen_don_da_chot())],
     svc: Service,
     authz: Authz,
     db: Annotated[Session, Depends(get_db)],
@@ -426,6 +431,9 @@ def _bao_xuong_sx(db: Session, d: OrderDetailOut, user: User) -> None:
     lúc chốt / lúc đủ cọc. Hàng chờ Kế hoạch SX (badge + toast người có `san_xuat`) + nhóm
     `ban_hang`/`san_xuat`. Đơn mới vào hàng chờ, chưa có công việc nào ở bàn tổ."""
     hub.gui({"type": "order_ordered", "code": d.order_no, "order_id": d.id}, quyen=NGHE_LENH)
+    # Lệnh tự sinh ngay lúc đơn xuống (23/12/2026) — màn Lệnh sản xuất nạp lại, không cần tải lại trang.
+    xoa_cache_can_doi()
+    hub.gui({"type": "lsx_changed", "order_id": d.id}, quyen=NGHE_LENH)
     # Chấm đỏ Kế hoạch SX — chuyển lại (idempotent) không đẻ thêm dòng. Chỉ NGƯỜI GIAO (ô Giao đơn
     # `san_xuat:reassign`) nhận: đơn mới vào hàng chờ ở trạng thái Chưa giao, người phụ trách chỉ
     # được báo khi có đơn giao cho mình (08/11/2026, docs/design-giao-don-lam-lenh.md).
@@ -433,25 +441,29 @@ def _bao_xuong_sx(db: Session, d: OrderDetailOut, user: User) -> None:
         quyen="reassign")
 
 
-# --- Hủy đơn (P5) — nháp hay đã chốt đều cần `update` (hủy đã chốt mặc định bật) ----
+# --- Hủy đơn (P5) — nháp đi ô `update`; đã chốt đi ô riêng `approve_exception` (24/12/2026) ----
 @router.post("/{order_id}/cancel", response_model=OrderDetailOut)
 def cancel_order(
     order_id: int,
     payload: OrderCancelIn,
-    user: Annotated[User, Depends(require_quyen_don("update"))],
+    user: Annotated[User, Depends(require_quyen_huy_don())],
     svc: Service,
     authz: Authz,
+    db: Annotated[Session, Depends(get_db)],
 ) -> OrderDetailOut:
-    # Hủy đơn đã chốt MẶC ĐỊNH BẬT cho vai có `update` đơn (gỡ quyền `approve_exception` 24/08/2026).
-    elevated = True
     try:
         d = svc.cancel(
             order_id=order_id, actor=user, scope=_scope_don(authz, user, svc, order_id),
-            reason=payload.reason, fault=payload.fault, can_cancel_ordered=elevated,
+            reason=payload.reason, fault=payload.fault,
+            can_cancel_ordered=authz.can(user, *o_huy_don_da_chot(db, order_id)),
         )
     except Exception as exc:
         raise _map(exc)
     _order_changed(d.order_no)   # hủy nháp → rời tập chờ, badge 'chờ xử lý' các vai tụt
+    # Huỷ đơn gỡ luôn lệnh còn ở kế hoạch (và rút khỏi bài ghép) — đẩy cho màn Lệnh sản xuất.
+    xoa_cache_can_doi()
+    hub.gui({"type": "lsx_changed", "order_id": d.id}, quyen=NGHE_LENH)
+    hub.gui({"type": "bai_ghep_changed"}, quyen=hop(MAN_THEO_LENH, MAN_KHVT))
     # Đơn huỷ còn giữ tiền khách ⇒ chấm Phiếu chi "Chờ trả lại khách" (17/10/2026).
     ban_hang_cho_thu_chi.bao_hang_cho(svc.db, svc.accounting_repo, actor_id=user.id,
                                       order_id=d.id, order_code=d.order_no)

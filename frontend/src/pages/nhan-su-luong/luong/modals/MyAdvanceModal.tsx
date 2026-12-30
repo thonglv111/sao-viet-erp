@@ -74,6 +74,10 @@ export function MyAdvanceModal({
       setErr("Nhập số tiền > 0.");
       return;
     }
+    if (!dateStr) {
+      setErr("Chọn ngày ứng.");
+      return;
+    }
     if (kyNgoaiKhoang) {
       setErr(
         `Kỳ lương chỉ chọn được từ ${ymLabel(kyRange.min)} đến ${ymLabel(kyRange.max)}.`,
@@ -111,13 +115,12 @@ export function MyAdvanceModal({
           {err && <div className="banner banner--error">{err}</div>}
           {isDot1 && (
             <p className="cc-note">
-              Số tiền điền sẵn theo <b>“Lương trả 1 lần”</b> trong hồ sơ của bạn
-              — sửa được. Kế toán duyệt xong mới trừ, hiện thành dòng{" "}
-              <b>“Thanh toán lương đợt 1”</b> trên phiếu lương.
+              Số tiền điền sẵn theo “Lương trả 1 lần” trong hồ sơ của bạn, sửa được.
+              Duyệt và lập phiếu chi xong mới trừ, hiện thành dòng “Thanh toán lương đợt 1” trên phiếu lương.
               {dot1Prefill <= 0 && (
                 <>
                   {" "}
-                  Hồ sơ chưa khai mức này — nhập số bạn muốn ứng hoặc hỏi HCNS.
+                  Hồ sơ chưa khai mức này. Nhập số bạn muốn ứng hoặc hỏi HCNS.
                 </>
               )}
             </p>
@@ -133,7 +136,7 @@ export function MyAdvanceModal({
                 max={kyRange.max}
               />
               <span className="ns-field__hint">
-                Tháng sẽ trừ lại khoản ứng này trên bảng lương — không nhất
+                Tháng sẽ trừ lại khoản ứng này trên bảng lương. Không nhất
                 thiết là tháng của ngày ứng.
               </span>
               {kyNgoaiKhoang && (
@@ -167,10 +170,10 @@ export function MyAdvanceModal({
           {dk && dk.nguong > 0 && (
             <p className={`lg-ky-status lg-ky-status--${dk.du_dieu_kien ? "ok" : "bad"}`} role="status">
               Công tính lương của bạn từ 01/{mDk} tới {String(dk.den_ngay).padStart(2, "0")}/{mDk}/{yDk}:{" "}
-              <b>{dk.cong.toLocaleString("vi-VN")} công</b>
+              {dk.cong.toLocaleString("vi-VN")} công.
               {dk.du_dieu_kien
-                ? ` — đủ điều kiện (từ ${dk.nguong.toLocaleString("vi-VN")} công).`
-                : ` — cần từ ${dk.nguong.toLocaleString("vi-VN")} công mới được ${isDot1 ? "xin lương đợt 1" : "đề nghị tạm ứng"}.`}
+                ? ` Đủ điều kiện (từ ${dk.nguong.toLocaleString("vi-VN")} công).`
+                : ` Cần từ ${dk.nguong.toLocaleString("vi-VN")} công mới được ${isDot1 ? "xin lương đợt 1" : "đề nghị tạm ứng"}.`}
             </p>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, type SxMayDoiOut } from "../api/client";
 import { ThsxDoiMay } from "./ThsxDoiMay";
 
@@ -21,7 +21,10 @@ describe("ThsxDoiMay", () => {
       id: 2, ma: "IN-02", ten: "Máy 4 màu", loai_may: "Máy in", trang_thai: "ranh", nhan: "Rảnh",
       chi_tiet: null, to_khac: ["Nhóm thợ in máy 5 màu"],
     }] });
-    fireEvent.click(await screen.findByRole("button", { name: "Đổi sang máy" }));
+    // Ô chọn khoá trong lúc nạp danh sách: bấm khi còn khoá thì không mở gì.
+    const o = await screen.findByRole("button", { name: "Đổi sang máy" }) as HTMLButtonElement;
+    await waitFor(() => expect(o.disabled).toBe(false));
+    fireEvent.click(o);
     const dong = await screen.findByText("Cũng thuộc Nhóm thợ in máy 5 màu");
     fireEvent.mouseDown(dong);
     expect(document.querySelector(".lds-tag")?.textContent).toBe("Nhóm thợ in máy 5 màu");

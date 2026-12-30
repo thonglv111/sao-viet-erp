@@ -161,9 +161,13 @@ def test_nhan_ban_phieu_ngoai_pham_vi_la_404(client):
     assert client.post(f"/api/phieu-tinh-gia/{pid}/nhan-ban", headers=_h(t)).status_code == 404
 
 
-def test_nhan_ban_can_quyen_xem_chi_tiet_gia_von(client):
+def test_nhan_ban_chi_can_quyen_tao_va_khong_lo_tien(client):
+    """29/12/2026: nhân bản là khai phiếu, không đòi ô giá vốn nào; bản trả về không kèm số tiền."""
     t, uid = _nguoi("sale-nb3", {
         "tinh_gia_thanh": {"scope": SCOPE_OWN, "can_read": True, "can_create": True},
     })
     pid = _phieu_day_du(created_by=uid)
-    assert client.post(f"/api/phieu-tinh-gia/{pid}/nhan-ban", headers=_h(t)).status_code == 403
+    r = client.post(f"/api/phieu-tinh-gia/{pid}/nhan-ban", headers=_h(t))
+    assert r.status_code == 201, r.text
+    assert r.json()["tong_gia_von"] is None and r.json()["thanh_phans"]
+    assert "don_gia_giay" not in r.json()["thanh_phans"][0]

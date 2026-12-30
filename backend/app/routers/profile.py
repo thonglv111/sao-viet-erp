@@ -12,6 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 
+from ..services.nhat_ky_thao_tac import ghi_thao_tac
 from ..deps import CurrentUser, get_profile_service
 from ..schemas.auth import UserOut
 from ..schemas.profile import AvatarOut, UpdateNameRequest
@@ -35,9 +36,12 @@ def update_my_name(payload: UpdateNameRequest, user: CurrentUser, profiles: Prof
     """Change the current user's display name (spec-04). Schema enforces 1..100 chars.
     Chặn nếu user có hồ sơ nhân sự (tên do hồ sơ quyết — Đ1)."""
     try:
+        ten_cu = user.name
         updated = profiles.update_name(user, payload.name)
     except ProfileError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    ghi_thao_tac(profiles.users.db, user, "doi_ten_tai_khoan", f"user:{user.id}",
+                 f"Đổi tên từ {ten_cu} thành {updated.name}", commit=True)
     return UserOut.model_validate(updated)
 
 
@@ -68,6 +72,7 @@ def upload_my_avatar(
     _remove_avatar_file(user.avatar_url)  # delete the previous file, if any
     avatar_url = url_from_key(key)
     profiles.set_avatar(user, avatar_url)
+    ghi_thao_tac(profiles.users.db, user, "doi_anh_dai_dien", f"user:{user.id}", "Ảnh đại diện của mình", commit=True)
     return AvatarOut(avatar_url=avatar_url)
 
 
@@ -76,6 +81,7 @@ def remove_my_avatar(user: CurrentUser, profiles: Profiles) -> Response:
     """Remove the avatar → fall back to initials (spec-04). Idempotent."""
     _remove_avatar_file(user.avatar_url)
     profiles.clear_avatar(user)
+    ghi_thao_tac(profiles.users.db, user, "go_anh_dai_dien", f"user:{user.id}", "Ảnh đại diện của mình", commit=True)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -1,0 +1,910 @@
+% Hướng dẫn sử dụng Nhân sự và lương ERP Sao Việt Nhật: việc hằng ngày, hằng tháng của nhân viên, tổ trưởng, HCNS, kế toán.
+% Biên dịch: xelatex huong-dan-nhan-su-luong.tex (chạy hai lần cho mục lục).
+% Phần khai báo nằm ở ../huong-dan-cau-hinh/cau-hinh-he-thong.tex. Ảnh chụp bằng kich-ban/*.mjs.
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[vietnamese]{babel}
+\setmainfont{Times New Roman}
+\newfontfamily\tieude{Arial}
+\usepackage[a4paper,margin=1.9cm,top=1.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+\usepackage[hidelinks,destlabel=true]{hyperref}
+\usepackage[most]{tcolorbox}
+\usepackage{booktabs}
+\usepackage{tabularx}
+% Ảnh 3e-* (chấm công kèm ảnh khuôn mặt) dùng chung với tài liệu cấu hình.
+\graphicspath{{hinh/}{../huong-dan-cau-hinh/hinh/}}
+
+\definecolor{gach}{HTML}{C2410C}
+\definecolor{xamnen}{HTML}{F4F4F5}
+\definecolor{xamchu}{HTML}{52525B}
+
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+
+\titleformat{\section}{\tieude\Large}{Chương \thesection.}{0.4em}{}[{\color{black!25}\titlerule[0.4pt]}]
+\titlespacing*{\section}{0pt}{1.2em}{0.6em}
+\titleformat{\subsection}{\tieude\large}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.3em}
+\renewcommand{\cftsecpresnum}{Chương }
+\setlength{\cftsecnumwidth}{5.2em}
+\renewcommand{\cftsecfont}{\tieude}
+\renewcommand{\cftsecpagefont}{\tieude}
+\setlength{\cftbeforesecskip}{0em}
+\setlength{\cftparskip}{-0.6pt}
+\addto\captionsvietnamese{\renewcommand{\contentsname}{Mục lục}}
+\renewcommand{\cfttoctitlefont}{\tieude\large}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\tieude\footnotesize\color{xamchu}Hướng dẫn sử dụng Nhân sự và lương}
+\fancyhead[R]{\tieude\footnotesize\color{xamchu}ERP Sao Việt Nhật}
+\fancyfoot[C]{\tieude\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{boicanh}{colback=xamnen,colframe=xamnen,boxrule=0pt,arc=3pt,
+  left=9pt,right=9pt,top=6pt,bottom=6pt,before skip=4pt,after skip=8pt}
+
+\definecolor{vang}{HTML}{FEF08A}
+\newcommand{\oo}[1]{{\setlength{\fboxsep}{1.2pt}\colorbox{vang}{\strut #1}}}
+\newcommand{\duong}[1]{{\tieude\small #1}}
+\newcommand{\so}[1]{{\tieude\bfseries\small\textcolor{white}{\colorbox{red!80!black}{\kern-2pt#1\kern-2pt}}}}
+\newcommand{\khung}[2]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
+  \fcolorbox{black!20}{white}{\includegraphics[width=\dimexpr#1-1pt\relax]{#2}}}}
+\newcommand{\q}[1]{\textquotedbl#1\textquotedbl{}}
+\newcommand{\canh}[3]{%
+  \par\noindent
+  \begin{minipage}[t]{#1\linewidth}\vspace{0pt}\khung{\linewidth}{#2}\end{minipage}\hfill
+  \begin{minipage}[t]{\dimexpr0.97\linewidth-#1\linewidth\relax}\vspace{0pt}\setlength{\parskip}{0.5em}#3\end{minipage}\par\medskip}
+\newcommand{\rong}[2][\linewidth]{\par\noindent\begin{center}\khung{#1}{#2}\end{center}\vspace{-0.6em}}
+% Tên tài liệu khác.
+\newcommand{\tl}[1]{\textit{#1}}
+% Liên kết sang một mục của tài liệu cấu hình (đích là tên \label bên đó, nhờ destlabel).
+\newcommand{\cauhinh}{../huong-dan-cau-hinh/cau-hinh-he-thong.pdf}
+\definecolor{lienket}{HTML}{1E40AF}
+\newcommand{\kbn}[2]{\href{\cauhinh\##1}{\textcolor{lienket}{#2}}}
+\newcommand{\kb}[2]{\tl{Hướng dẫn cấu hình hệ thống}, mục \kbn{#1}{#2}}
+
+\begin{document}
+
+\thispagestyle{empty}
+{\tieude\small\color{xamchu} ERP Sao Việt Nhật}\par\vspace{3pt}
+{\tieude\fontsize{22}{26}\selectfont Hướng dẫn sử dụng Nhân sự và lương}\par\vspace{4pt}
+{\small Chấm công, xin nghỉ, tăng ca, duyệt phiếu, chốt công, bảng lương, tạm ứng, thay đổi nhân sự}\par\vspace{2pt}
+{\small\color{xamchu} Cập nhật 28/12/2026}\par\vspace{6pt}
+\noindent{\color{black!25}\rule{\linewidth}{0.4pt}}\par\vspace{4pt}
+
+Tài liệu dạy các việc hằng ngày và hằng tháng, chia theo người làm. Nhân viên đọc chương \ref{nhan-vien}. Tổ trưởng,
+trưởng phòng đọc thêm chương \ref{duyet}. Nhân sự (HCNS) và Kế toán đọc từ chương \ref{duyet} trở đi.
+
+Phần khai báo làm một lần (thêm nhân viên, ca làm, điểm chấm công, ngày lễ, loại nghỉ, mức lương từng người, luật
+tính lương, quyền) nằm ở tài liệu \tl{Hướng dẫn cấu hình hệ thống}, chương \kbn{nhan-su}{Nhân sự}. Chữ màu xanh là liên
+kết, bấm vào mở đúng mục bên tài liệu đó.
+
+Ảnh chụp từ phần mềm thật, tên người và số tiền là dữ liệu mẫu. Ô đỏ đánh số là chỗ cần bấm hoặc cần đọc, số khớp
+với lời giải thích bên cạnh.
+
+\smallskip
+\tableofcontents
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Một tháng công và lương}\label{mot-thang}
+
+Lương tháng tính từ công đã chốt, công lấy từ lượt chấm và các phiếu đã duyệt. Phiếu nào còn treo thì chưa chốt được
+công, công chưa chốt thì chưa chốt được lương. Thứ tự trong tháng:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}p{2.9cm}Xp{3.7cm}l@{}}
+\toprule
+Khi nào & Việc & Ai làm & Xem mục \\
+\midrule
+Mỗi ngày & Chấm vào, chấm ra kèm chụp mặt. Quên thì xin chỉnh. & Mỗi nhân viên & \ref{cham-cong} đến \ref{chinh-cong} \\
+Khi cần & Gửi đơn nghỉ, phiếu đi muộn về sớm, phiếu tăng ca. & Mỗi nhân viên & \ref{di-muon} đến \ref{tang-ca} \\
+Trong ngày & Duyệt đơn và phiếu của người trong tổ. & Tổ trưởng, trưởng phòng & \ref{duyet} \\
+Mỗi ngày & Xem ảnh các lượt chấm có nhãn đáng ngờ. & Nhân sự & \ref{anh-dang-ngo} \\
+Vài ngày một lần & Xem ngày thiếu lượt bấm, duyệt yêu cầu chỉnh công, chấm bù. & Nhân sự & \ref{theo-doi} \\
+Giữa tháng & Lập phiếu lương đợt 1, duyệt, chi tiền. & Nhân sự, Kế toán & \ref{tam-ung} \\
+Đầu tháng sau & Dọn vướng mắc, chốt công tháng. & Nhân sự & \ref{chot-cong} \\
+Sau khi chốt công & Lập bảng lương, sửa khoản phát sinh, chốt lương. & Nhân sự & \ref{bang-luong} \\
+Sau khi chốt lương & Công bố phiếu lương, chuyển tiền, đánh dấu đã chi. & Nhân sự, Kế toán & \ref{cong-bo}, \ref{da-chi} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Việc của Nhân sự và Kế toán đi theo ô quyền được bật cho từng vai, xem \kb{nhan-su-quyen}{Quyền của phân hệ Nhân sự}.
+Tab hay nút nào có trong tài liệu mà bạn không thấy là do vai của bạn chưa được bật.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Việc của mỗi nhân viên}\label{nhan-vien}
+
+Trên điện thoại, thanh dưới cùng có \oo{Của tôi}, \oo{Công của tôi}, \oo{Nghỉ phép}, \oo{Phiếu lương} và \oo{Menu}. Tăng ca nằm
+trong Menu. Trên máy tính, các màn này nằm ở thanh bên trái, nhóm Nhân sự \& Lương.
+
+\subsection{Chấm công}\label{cham-cong}
+
+\canh{0.27}{ns-01-cham-cong.png}{%
+\duong{Chấm công > Chấm công của tôi}
+
+\so{1} \oo{Trong vùng}: điện thoại đang ở trong khu vực được chấm. Hiện ngoài vùng thì bật định vị, đi vào gần xưởng rồi
+thử lại.
+
+\so{2} Bấm nút tròn để chấm. Chưa vào ca thì nút ghi CHẤM VÀO, đã vào ca thì ghi CHẤM RA.
+
+\so{3} Điện thoại dùng để chấm công. Lần chấm đầu, phần mềm ghi nhận máy này là máy của bạn. Từ đó luôn chấm bằng đúng điện thoại và trình
+duyệt đó. Đổi máy thì phải chờ duyệt máy mới, lúc đầu là Nhân sự duyệt (\kbn{nhan-su-may-cham-cong}{Máy chấm công}).
+
+\so{4} \oo{Lịch sử chấm công}: các lượt bạn đã bấm.
+
+Bấm nút xong thì máy mở camera để chụp mặt, xem mục \ref{chup-mat}. Chụp và bấm \oo{Chấm công} rồi thì lượt chấm mới được ghi.
+
+Có phiếu tăng ca thì hết giờ tăng ca nhớ chấm ra.}
+
+\Needspace*{22\baselineskip}
+\subsection{Chụp mặt khi chấm công}\label{chup-mat}
+
+Mỗi lượt vào và ra kèm một ảnh khuôn mặt, để tránh người khác chấm hộ. Lần đầu điện thoại hỏi quyền dùng camera, bấm cho phép.
+Ảnh chấm đầu tiên rõ mặt của bạn thành ảnh đăng ký, các lần sau phần mềm so với ảnh đó.
+
+\par\noindent
+\begin{minipage}[t]{0.21\linewidth}\vspace{0pt}\khung{\linewidth}{3e-chup.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.21\linewidth}\vspace{0pt}\khung{\linewidth}{3e-chup-xong.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.53\linewidth}\vspace{0pt}\setlength{\parskip}{0.5em}%
+\oo{Ảnh bên trái}: đưa mặt vào vòng tròn. Dòng chữ phía trên nhắc cách sửa: \q{Lại gần hơn}, \q{Tối quá, ra chỗ sáng hơn},
+\q{Giữ yên máy}. Hiện \q{Đã rõ mặt} thì bấm \oo{Chụp}. Máy không tự chụp.
+
+\oo{Ảnh bên phải}: phần mềm báo \q{Đúng là bạn} thì bấm \oo{Chấm công}. Ảnh chưa ưng thì bấm \oo{Chụp lại}.
+
+Báo \q{Chưa khớp khuôn mặt đã đăng ký} thì chụp lại ở chỗ sáng, nhìn thẳng. Vẫn không khớp thì cứ bấm \oo{Chấm công}, lượt
+chấm vẫn được ghi và Nhân sự sẽ xem ảnh.
+
+Bấm \oo{Đóng} trước khi bấm \oo{Chấm công} thì chưa có lượt chấm nào.\end{minipage}\par\medskip
+
+\paragraph{Camera không mở được.} Màn chụp ghi lý do và cách sửa. Làm theo rồi bấm \oo{Thử lại camera}. Vẫn không được thì bấm
+\oo{Chấm công không ảnh}: công vẫn tính, lượt đó ghi là không có ảnh.
+
+\paragraph{Bị thu hồi ngày công.} Nhân sự xem ảnh thấy không phải bạn thì có thể thu hồi công của ngày đó. Bạn nhận tin
+\q{Công ngày \ldots{} của bạn đã bị thu hồi} kèm dòng lý do ở \oo{Hộp thư}, đang mở phần mềm thì còn thấy thông báo nổi.
+Bấm tin rồi bấm \oo{Mở chứng từ} thì tới \oo{Công của tôi} đúng tháng. Ngày công được khôi phục cũng có tin. Nếu nhầm thì
+gửi yêu cầu chỉnh công cho ngày đó, xem mục \ref{chinh-cong}.
+
+\paragraph{Bị thu hồi máy chấm công.} Bạn nhận tin \q{Máy chấm công của bạn đã bị thu hồi} ở \oo{Hộp thư}, người thu hồi
+có ghi lý do thì tin kèm lý do. Lần chấm sau, phần mềm nhận điện thoại đang bấm làm máy của bạn, không cần duyệt (trừ khi
+máy đó có vẻ trùng với máy chấm công của người khác).
+
+\Needspace*{26\baselineskip}
+\subsection{Xem công và xin chỉnh công}\label{chinh-cong}
+
+\canh{0.3}{ns-02-cong-cua-toi.png}{%
+\duong{Chấm công > Công của tôi}
+
+Lịch tháng ghi công từng ngày: 1 là đủ công, P là nghỉ phép, 0 là ngày thiếu lượt bấm.
+Dấu $\times$ là ngày làm đã qua mà không chấm lượt nào.
+
+\so{1} Bấm vào ngày bị thiếu. Trong ảnh, ngày 22 có giờ vào 07:28 mà không có giờ ra nên công bằng 0.
+
+\so{2} Bấm \oo{Xin chỉnh công ngày này}.
+
+Yêu cầu đã gửi nằm ngay bên dưới, bấm vào để xem đang chờ ai duyệt. Còn Chờ duyệt thì bấm \oo{Hủy} để rút lại.
+
+Mỗi tháng được xin chỉnh công tối đa 5 ngày (công ty đổi được số này). Gửi nhiều lần cho cùng một ngày chỉ tính một lượt.
+Ngày chưa tới và tháng đã chốt công thì không gửi được, khi đó báo thẳng cho Nhân sự.}
+
+\Needspace*{26\baselineskip}
+\canh{0.3}{ns-03-chinh-cong.png}{%
+\so{1} Chọn lượt bị thiếu: \oo{Chấm vào}, \oo{Chấm ra} hoặc \oo{Cả hai}.
+
+\so{2} Gõ giờ thật lúc vào hoặc ra. Không nhớ thì để trống, Nhân sự sẽ điền khi duyệt.
+
+\so{3} Bấm lý do có sẵn, hoặc gõ lý do khác vào ô.
+
+\so{4} \oo{Gửi duyệt}. Duyệt xong, công của ngày đó tự tính lại và bạn nhận thông báo. Bị từ chối thì yêu cầu ghi
+ai từ chối và vì sao.}
+
+\Needspace*{26\baselineskip}
+\subsection{Đi muộn, về sớm, nghỉ nửa buổi}\label{di-muon}
+
+\canh{0.3}{ns-04-ve-som.png}{%
+\duong{Chấm công > Đi muộn / về sớm / nghỉ nửa buổi}, bấm \oo{Xin đi muộn / về sớm}.
+
+\so{1} Ngày công.
+
+\so{2} Kiểu vắng: \oo{Đi muộn}, \oo{Về sớm} hoặc \oo{Nghỉ nửa buổi}.
+
+\so{3} Khoảng giờ bạn không có mặt ở xưởng. Ca 07:30 đến 16:30 mà về sớm một tiếng thì ghi từ 15:30 đến 16:30.
+
+\so{4} \oo{Gửi phiếu}. Người duyệt nhận thông báo ngay.
+
+Ngay trên nút gửi ghi phiếu sẽ tới tay ai. Bấm \oo{Xem quy trình} để xem đủ các bước. Đơn nghỉ và phiếu tăng ca cũng vậy.
+
+Phiếu được duyệt thì không bị phạt số phút đã xin. Vắng nhiều hơn số phút đã xin thì phần dôi ra vẫn tính phạt.
+
+Mỗi ngày một phiếu. Nếu có ô tick trừ vào phép năm mà bạn tick, phần vắng được làm tròn lên nửa ngày phép.}
+
+\Needspace*{26\baselineskip}
+\subsection{Xin nghỉ phép}\label{nghi-phep}
+
+\canh{0.3}{ns-05-nghi-phep.png}{%
+\duong{Nghỉ phép > Đơn của tôi}
+
+\so{1} Bấm \oo{Xin nghỉ phép} để tạo đơn.
+
+\so{2} Số ngày phép còn lại trong năm.
+
+\so{3} Lọc đơn theo trạng thái. Bấm vào một đơn để xem đơn đang chờ ai.
+
+Đơn còn Chờ duyệt thì bạn rút lại được, xem mục \ref{sau-khi-gui}. Đơn đã duyệt thì phải xin hủy, xem mục \ref{xin-huy}.}
+
+\Needspace*{26\baselineskip}
+\canh{0.3}{ns-06-don-nghi.png}{%
+\so{1} Loại nghỉ. Nhãn bên phải cho biết loại này có lương hay không.
+
+\so{2} \so{3} Ngày bắt đầu và ngày kết thúc. Nghỉ một ngày thì chọn cùng một ngày. Chủ nhật và ngày lễ nằm giữa không bị
+trừ phép.
+
+\so{4} \oo{Gửi đơn xin nghỉ}.
+
+Xin quá số ngày còn lại thì phần mềm không cho gửi. Đơn đang chờ duyệt cũng được đếm vào số ngày đã dùng. Hết phép năm
+thì chọn loại nghỉ không lương.
+
+Ngày đã chấm công thì đơn nghỉ của ngày đó không duyệt được. Tháng đã chốt công thì không gửi được đơn của tháng đó.}
+
+\Needspace*{26\baselineskip}
+\subsection{Gửi phiếu tăng ca}\label{tang-ca}
+
+\canh{0.3}{ns-07-tang-ca.png}{%
+\duong{Menu > Tăng ca}, bấm \oo{+ Gửi phiếu}.
+
+\so{1} Ngày công.
+
+\so{2} \so{3} Giờ bắt đầu và giờ kết thúc. Giờ kết thúc nhỏ hơn giờ bắt đầu thì phần mềm hiểu là làm qua nửa đêm.
+
+\so{4} \oo{Gửi phiếu}. Mỗi ngày một phiếu.
+
+Giờ tăng ca tính theo lượt bấm thật và không vượt quá giờ trên phiếu. Phiếu ghi tới 19:00 mà 18:30 chấm ra thì tính tới
+18:30.
+
+Thợ ăn lương khoán: khối Sản xuất không có tiền giờ tăng ca. Phần làm thêm nằm ở \textit{tăng ca khoán}, tính từ sản lượng
+của tổ trong ngày (\kbn{nhan-su-luong-khoan}{Lương khoán}). Người ăn công nhật vẫn được trả theo giờ.}
+
+\Needspace*{26\baselineskip}
+\subsection{Sau khi gửi: xem đơn và rút lại}\label{sau-khi-gui}
+
+\canh{0.3}{ns-09-don-cho.png}{%
+Gửi xong, đơn mở ra ngay. Sau này muốn xem lại thì bấm vào đơn trong danh sách của mình.
+
+Dòng màu vàng ở đầu cho biết đơn đang chờ ai duyệt. Tab \oo{Đơn} là nội dung đã gửi, tab \oo{Quy trình} là ai đã duyệt,
+ai đang giữ.
+
+\so{1} \oo{Rút lại}: dùng khi gửi nhầm hoặc đổi ý, lúc chưa ai duyệt. Phần mềm hỏi lại một lần rồi mới rút.
+
+Đơn được duyệt hoặc bị từ chối thì bạn nhận thông báo ngay. Bị từ chối thì đơn ghi ai từ chối và vì sao, muốn xin lại thì
+gửi đơn mới.
+
+Nút \oo{Rút lại} trên đơn và ở \oo{Công việc} không cần thêm quyền: người gửi tự rút được đơn chưa ai duyệt.}
+
+Ví dụ một phiếu tạm ứng bị từ chối: khung đỏ ghi ai từ chối và lý do, bên phải là các bước đơn đã đi qua.
+
+\rong[0.86\linewidth]{ns-16-bi-tu-choi.png}
+
+\Needspace*{24\baselineskip}
+Muốn xem một lượt mọi thứ mình đã gửi (nghỉ phép, tăng ca, chỉnh công, tạm ứng, đề nghị sửa hồ sơ\ldots) thì vào
+\duong{Công việc}, mục \oo{Tôi đã gửi}. Trên điện thoại, \oo{Công việc} nằm trong Menu. Mục này chỉ hiện sau khi
+bạn đã gửi đơn hoặc có đơn chờ bạn duyệt.
+
+\rong[0.86\linewidth]{ns-15-toi-da-gui.png}
+
+\Needspace*{26\baselineskip}
+\subsection{Xin hủy đơn đã duyệt}\label{xin-huy}
+
+Dùng khi đơn nghỉ hoặc phiếu tăng ca đã được duyệt mà bạn đổi ý.
+
+\par\noindent
+\begin{minipage}[t]{0.23\linewidth}\vspace{0pt}\khung{\linewidth}{ns-10-xin-huy.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.23\linewidth}\vspace{0pt}\khung{\linewidth}{ns-11-da-xin-huy.png}\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}\setlength{\parskip}{0.5em}%
+\oo{Ảnh bên trái}: bấm vào đơn đã duyệt. Với đơn nghỉ, nút chỉ hiện khi vai của bạn có ô \oo{Hủy đơn nghỉ của mình}. \so{1} Bấm \oo{Xin hủy đơn}, ghi lý do, rồi bấm \oo{Gửi yêu cầu hủy}.
+
+\oo{Ảnh bên phải}: đơn có thêm nhãn \oo{Đang xin hủy}. Đơn vẫn có hiệu lực cho tới khi người duyệt đồng ý. Muốn thôi xin
+hủy thì bấm \oo{Rút lại}.
+
+Đang nghỉ dở mà muốn đi làm sớm: cũng xin hủy như trên. Người duyệt đồng ý thì đơn rút ngắn lại, các ngày đã nghỉ giữ
+nguyên.
+
+Ngày trên đơn đã qua, hoặc đã chấm vào tăng ca, thì không xin hủy được nữa.
+
+Phiếu đi muộn về sớm thì không cần xin: bạn bấm \oo{Hủy phiếu đã duyệt}, miễn là tháng đó chưa chốt công.\end{minipage}\par\medskip
+
+\Needspace*{40\baselineskip}
+\subsection{Xem phiếu lương}\label{phieu-luong}
+
+\canh{0.3}{ns-12-phieu-luong.png}{%
+\duong{Phiếu lương} ở thanh dưới, hoặc \duong{Lương > Phiếu lương của tôi} trên máy tính.
+
+Phiếu chỉ hiện sau khi Nhân sự công bố, và có thể chỉ mở trong một khoảng thời gian. Cần giữ lại thì bấm \oo{In phiếu} trong
+thời gian đó. Phiếu mở hay bị thu hồi, bạn đều có tin ở \oo{Hộp thư}; bấm \oo{Mở chứng từ} thì tới \oo{Phiếu lương của tôi}
+đúng kỳ.
+
+Đọc phiếu theo thứ tự:
+
+\begin{itemize}
+\item Phần đầu: ngày công chuẩn của tháng, ngày công của bạn, giờ tăng ca, mức đóng bảo hiểm.
+\item Các khoản thu: lương, phụ cấp, chuyên cần, tăng ca. Thợ ăn khoán có dòng lương khoán, hoặc dòng \oo{Lương bù lỗ theo
+công} khi tiền khoán thấp hơn lương tính theo ngày công.
+\item Các khoản trừ: bảo hiểm, thuế, phạt, lương đợt 1 và tạm ứng đã nhận.
+\item \oo{Thực nhận}: số tiền về tay.
+\end{itemize}
+
+Thấy sai thì so ngày công trên phiếu với màn Công của tôi trước. Công đúng mà tiền vẫn lệch thì báo Nhân sự.}
+
+\Needspace*{26\baselineskip}
+\subsection{Xin tạm ứng, xin lương đợt 1}\label{xin-tam-ung}
+
+\canh{0.3}{ns-08-tam-ung.png}{%
+\duong{Lương > Tạm ứng của tôi}
+
+Bấm \oo{+ Đề nghị tạm ứng} hoặc \oo{+ Xin lương đợt 1}.
+
+\so{1} Kỳ lương sẽ trừ lại khoản này.
+
+\so{2} Số tiền muốn ứng.
+
+\so{3} Dòng cho biết bạn đã đủ công chưa. Mức đang cài là từ 13 công trong tháng.
+
+\so{4} \oo{Gửi đề nghị}.
+
+Phiếu đi qua ba bước: Chờ duyệt, Chờ phiếu chi, Đã chi. Bấm vào mã phiếu để xem ai đang giữ phiếu. Bị từ chối thì
+phiếu ghi ai từ chối và vì sao. Bấm hình máy in ở phiếu để in giấy đề nghị và ký.
+
+Chỉ khoản đã chi mới trừ vào lương. Lương tháng không đủ trừ thì phần còn lại chuyển sang tháng sau.}
+
+\Needspace*{26\baselineskip}
+\subsection{Sửa hồ sơ của mình}\label{ho-so-cua-toi}
+
+\canh{0.3}{ns-14-de-nghi-cap-nhat.png}{%
+\duong{Của tôi}
+
+Khối \oo{Thông tin liên hệ} bạn tự sửa: số điện thoại, email, chỗ ở, người liên hệ khẩn. Đổi mật khẩu cũng ở màn này.
+
+Họ tên, ngày sinh, CCCD, hộ khẩu, tài khoản ngân hàng, người phụ thuộc thì phải gửi đề nghị. Bấm \oo{Gửi đề nghị}, một bảng
+mở ra với số liệu đang có:
+
+\so{1} Sửa đúng mục cần đổi, để nguyên các mục khác. Ghi lý do ở ô cuối.
+
+\so{2} \oo{Gửi đề nghị}. Người được khai ở \oo{Quy trình duyệt}, thường là Nhân sự, duyệt xong hồ sơ mới đổi.
+
+Muốn biết đề nghị đang tới đâu thì bấm vào đề nghị ở khối \oo{Đề nghị cập nhật}.
+
+Đổi tài khoản nhận lương thì gửi trước ngày chốt lương, vì file chuyển khoản lấy số tài khoản trong hồ sơ.}
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Duyệt đơn và phiếu}\label{duyet}
+
+\begin{boicanh}
+Ai duyệt đơn nào là do luồng đặt ở màn \oo{Quy trình duyệt}. Luồng cài sẵn: đơn nghỉ, phiếu tăng ca, phiếu đi muộn về sớm
+gửi tới trưởng đơn vị của người xin (đơn của chính trưởng đơn vị thì lên cấp trên); chỉnh công, máy chấm công mới, đề nghị
+sửa hồ sơ, tạm ứng thường do Nhân sự. Được giao duyệt mà không thấy tab \oo{Tất cả} thì duyệt ở
+\oo{Công việc}. Một người bấm là xong. Công ty có thể đặt thêm bước: tab \oo{Quy trình} trên đơn
+cho biết đơn đi qua ai.
+Đơn từ không có bản nháp để sửa lại: đơn bị trả về tức là bị từ chối.
+
+Có đơn mới thì phần mềm báo ngay: hiện ở \oo{Hộp thư} và số đếm cạnh \oo{Công việc}. Mỗi đơn chờ duyệt chỉ hiện một dòng.
+\end{boicanh}
+
+\Needspace*{22\baselineskip}
+\subsection{Duyệt ở Công việc}\label{duyet-o-dau}
+
+\duong{Công việc}, mục \oo{Chờ tôi duyệt}. Mọi đơn đang chờ bạn đều nằm ở đây: nghỉ phép, tăng ca, đi muộn
+về sớm, yêu cầu hủy, chỉnh công, máy chấm công, sửa hồ sơ, tạm ứng.
+
+\rong{ns-20-viec-duyet.png}
+
+\so{1} Tick nhiều đơn, rồi \so{2} duyệt một lượt. \so{3} \oo{Mở} để xem trước khi quyết. \so{4} Duyệt
+ngay đơn đó. Từ chối thì bấm dấu ba chấm cuối dòng.
+
+\Needspace*{22\baselineskip}
+\canh{0.42}{ns-24-ngan-viec.png}{%
+Bấm \oo{Mở} thì ngăn này hiện ra: ai gửi, xin gì, đang tới bước nào.
+
+\so{1} Ghi ý kiến nếu muốn.
+
+\so{2} Nút \oo{Mở chứng từ}: sang đúng đơn để xem đầy đủ.
+
+\so{3} \oo{Từ chối}: bắt buộc ghi lý do, người gửi đọc được tên bạn và lý do đó.
+
+\so{4} \oo{Duyệt}.}
+
+Cũng duyệt được ở \oo{Hộp thư}, tab \oo{Cần duyệt}: bấm vào một tin, đơn hiện bên phải kèm nút duyệt. Trên điện thoại, hai màn
+này nằm trong Menu. Ở Hộp thư trên điện thoại, tin
+báo có chứng từ thì bấm dòng là vào thẳng chứng từ; nút chữ \oo{i} cuối dòng mở nội dung để đọc lý do, xoá hay đánh dấu
+chưa đọc. Duyệt hay từ chối xong, dòng đó đổi trạng thái ngay.
+
+Duyệt yêu cầu chỉnh công và máy chấm công từ đây cũng được, không cần sang màn Chấm công.
+Dòng chỉnh công ghi rõ xin chấm vào hay chấm ra, của ngày nào. Đơn nào còn phải điền thêm hoặc bắt ghi ý kiến thì bấm
+\oo{Duyệt} sẽ mở một hộp: phía trên tóm tắt đơn đang duyệt, phía dưới là ô cần điền.
+Yêu cầu chỉnh công đã có giờ thì phần mềm hỏi lại và ghi sẵn lỗi \q{NV quên chấm}. Muốn ghi lỗi khác thì bấm
+\oo{Thôi}, rồi bấm \oo{Mở} để duyệt từng đơn.
+
+Bấm duyệt hay đồng ý hủy xong, cuối màn hiện nút \oo{Hoàn tác} trong 5 giây. Bấm nhầm thì bấm ngay nút đó, hết
+5 giây thì quyết định được gửi đi. Từ chối thì gửi ngay.
+
+\Needspace*{18\baselineskip}
+\subsection{Duyệt nghỉ phép}\label{duyet-nghi}
+
+\duong{Nghỉ phép > Tất cả đơn}. Tab này cần ô \oo{Quản lý đơn nghỉ}, để tra mọi đơn trong tổ. Nút \oo{Đơn chờ bạn duyệt} ở góc trên đưa sang Công việc.
+Bấm vào một đơn đang chờ bạn thì duyệt được ngay trên đơn.
+
+\rong[0.86\linewidth]{ns-25-ngan-don.png}
+
+\so{1} \oo{Từ chối}. \so{2} \oo{Duyệt}.
+
+Trước khi duyệt, mở tab \oo{Lịch nghỉ} xem hôm đó tổ còn đủ người không. Chữ P là đã duyệt nghỉ có lương, chấm cam là đơn
+đang chờ.
+
+\rong[0.82\linewidth]{ns-34-lich-nghi.png}
+
+\Needspace*{16\baselineskip}
+\subsection{Duyệt tăng ca, khai hộ}\label{duyet-tang-ca}
+
+\duong{Tăng ca > Tất cả phiếu}
+
+\rong[0.9\linewidth]{ns-22-tat-ca-tang-ca.png}
+
+\so{1} Tab \oo{Tất cả phiếu}. \so{2} \oo{Đơn chờ bạn duyệt}: sang Công việc để duyệt. \so{3} \oo{Khai hộ}: lập phiếu cho
+người trong tổ, dùng khi cả tổ ở lại làm thêm. Phiếu khai hộ có hiệu lực ngay. Tab này và nút
+khai hộ cần ô \oo{Quản lý tăng ca}.
+
+Nên duyệt trước giờ tăng ca. Người đã được duyệt nghỉ ngày đó thì không lập phiếu tăng ca được.
+
+\Needspace*{20\baselineskip}
+\subsection{Duyệt đi muộn, về sớm}\label{duyet-di-muon}
+
+\duong{Chấm công > Đi muộn / về sớm / nghỉ nửa buổi}, tab \oo{Tất cả phiếu} (cần ô \oo{Quản lý phiếu đi muộn, về sớm}).
+
+\rong[0.86\linewidth]{ns-23-duyet-vang.png}
+
+\so{1} Tab \oo{Tất cả phiếu}. \so{2} \oo{Đơn chờ bạn duyệt}: số phiếu đang chờ bạn, bấm để sang Công việc. \so{3}
+\oo{Khai hộ}: dùng khi thợ gọi điện báo mà không gửi phiếu được. Phiếu khai hộ có hiệu lực ngay, không phải duyệt lại.
+
+\Needspace*{24\baselineskip}
+\subsection{Trả lời yêu cầu hủy đơn}\label{duyet-huy}
+
+Yêu cầu hủy tới Công việc như một đơn chờ duyệt, tên là Xin hủy nghỉ phép hoặc Xin hủy tăng ca. Mở đơn gốc thì thấy lý do
+xin hủy và hai nút ở đầu đơn.
+
+\rong[0.86\linewidth]{ns-21-xin-huy.png}
+
+\so{1} \oo{Giữ nguyên đơn}: đơn vẫn như cũ, phải ghi lý do. \so{2} \oo{Đồng ý hủy}: đơn bị hủy, ngày phép trả lại cho nhân
+viên.
+
+Trả lời sớm, vì trước khi bạn trả lời thì đơn vẫn còn hiệu lực. Người duyệt cũng hủy thẳng được một đơn nghỉ đã duyệt: mở
+đơn ở \oo{Tất cả đơn}, bấm \oo{Hủy đơn đã duyệt}, bắt buộc ghi lý do.
+
+\Needspace*{14\baselineskip}
+\subsection{Đơn chờ mà không ai nhận được}\label{chua-co-nguoi-duyet}
+
+Đơn gửi lúc chưa tìm ra người duyệt, thường vì phòng chưa chỉ định trưởng đơn vị, sẽ nằm ở Chờ duyệt mà không ai nhận.
+Báo người quản trị phần mềm: họ sửa chỗ thiếu và mở lại đơn, bạn không phải gửi lại.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Theo dõi và chốt công}\label{theo-doi}
+
+\begin{boicanh}
+Chương này dành cho Nhân sự. Xử lý ngày thiếu lượt bấm trong tuần, đừng để dồn tới cuối tháng, vì khi đó nhân viên không còn
+nhớ giờ về.
+\end{boicanh}
+
+\subsection{Xem ai chưa chấm}\label{nhat-ky}
+
+\duong{Chấm công > Nhật ký chấm công}
+
+\rong[0.8\linewidth]{ns-30-nhat-ky.png}
+
+\so{1} \oo{Quên chấm RA}: số người thiếu lượt ra. \so{2} \oo{Lọc} theo người, tổ, tình trạng; ô bên trái chọn khoảng ngày.
+\so{3} Mỗi dòng là một người trong ngày, có giờ vào và giờ ra. Trong giờ làm thì cột Ra ghi Chưa chấm ra là bình thường.
+
+\Needspace*{26\baselineskip}
+\subsection{Xem ảnh các lượt chấm đáng ngờ}\label{anh-dang-ngo}
+
+Phần mềm so ảnh từng lượt chấm với ảnh đăng ký và gắn nhãn cho lượt đáng ngờ. Nhãn không tự trừ công, bạn xem ảnh rồi quyết
+định. Người được bật quyền \oo{Xem ảnh chấm công, thu hồi ngày công} mới thấy phần này.
+
+\duong{Chấm công > Nhật ký chấm công}
+
+\rong[0.72\linewidth]{3e-nhat-ky.png}
+
+\so{1} Bấm một nhãn để chỉ còn những ngày có nhãn đó, số bên cạnh là số ngày. \so{2} Bấm một dòng để mở ảnh lớn.
+
+\begin{itemize}
+\item \oo{Không đúng mặt}: khác ảnh đăng ký. Giống nhân viên khác thì nhãn ghi luôn tên người đó.
+\item \oo{Nghi mặt giả}: có vẻ là ảnh in hoặc màn hình điện thoại giơ trước camera. Chỗ thiếu sáng dễ bị nghi oan.
+\item \oo{Không rõ mặt}: tối, mờ, quay đi hoặc đứng quá xa.
+\item \oo{Không có ảnh}: camera không mở được hoặc ảnh không gửi lên được.
+\end{itemize}
+
+\Needspace*{18\baselineskip}
+\rong[0.56\linewidth]{3e-mot-ngay.png}
+
+\so{1} So ảnh đăng ký với ảnh lúc chấm. \so{2} Nhãn của lượt chấm. \so{3} \oo{Dùng làm ảnh đăng ký}: lấy ảnh này thay ảnh đăng ký
+khi ảnh cũ xấu hoặc người đó đã khác nhiều. Chỉ bấm khi chắc chắn đúng người. \so{4} \oo{Xem cả tháng}: xem ảnh của người này
+theo từng ngày. \so{5} \oo{Thu hồi} ngày công. Mũi tên hai bên chuyển sang dòng trước, dòng sau.
+
+\Needspace*{16\baselineskip}
+\paragraph{Thu hồi ngày công.} Dùng khi xem ảnh thấy đúng là người khác chấm hộ.
+
+\canh{0.5}{3e-thu-hoi.png}{%
+Bấm \oo{Thu hồi}, ghi lý do hoặc bấm một câu có sẵn, rồi bấm \oo{Xác nhận thu hồi}.
+
+Cả ngày đó tính là không chấm công ở bảng công, tăng ca và lương. Nhân viên nhận tin ở \oo{Hộp thư} kèm
+lý do bạn ghi, bấm \oo{Mở chứng từ} thì tới \oo{Công của tôi} đúng tháng.
+
+Thu hồi nhầm thì mở lại ngày đó, bấm \oo{Khôi phục}, nhân viên cũng nhận tin. Tháng đã chốt công thì phải mở lại kỳ trước (mục \ref{chot-cong}).}
+
+Nên xem ảnh mỗi ngày: ảnh khớp mặt chỉ giữ 45 ngày, ảnh có nhãn đáng ngờ giữ 12 tháng. Cách cấp quyền, đổi hoặc gỡ ảnh đăng ký ở
+\kb{nhan-su-anh-cham-cong}{Chấm công kèm ảnh khuôn mặt}.
+
+\Needspace*{20\baselineskip}
+\subsection{Duyệt yêu cầu chỉnh công}\label{duyet-chinh-cong}
+
+\duong{Chấm công > Yêu cầu chỉnh công} (cần ô \oo{Xem yêu cầu chỉnh công})
+
+\rong[0.86\linewidth]{ns-31-yeu-cau-chinh-cong.png}
+
+\so{1} Tab \oo{Yêu cầu chỉnh công}. \so{2} Bấm \oo{Duyệt} ở dòng đang chờ bạn để mở yêu cầu. Đọc xong thì bấm \oo{Duyệt}
+hoặc \oo{Từ chối} trên ngăn đó. Từ chối phải ghi lý do.
+
+\Needspace*{22\baselineskip}
+\canh{0.42}{ns-35-duyet-chinh-cong.png}{%
+Bấm \oo{Duyệt} thì hiện hộp nhỏ trước khi ghi:
+
+\so{1} \oo{Giờ chấm bù}. Yêu cầu để trống giờ thì phải điền giờ mới duyệt được. Hỏi tổ trưởng hoặc xem camera cổng trước
+khi điền.
+
+\so{2} \oo{Lỗi do ai}: nhân viên quên chấm, máy hỏng hay mất điện, được duyệt (công tác, họp), hoặc khác.
+
+\so{3} \oo{Duyệt}: phần mềm thêm lượt bấm và tính lại công ngày đó.}
+
+\Needspace*{22\baselineskip}
+\subsection{Chấm bù cho một người}\label{cham-bu}
+
+Dùng khi nhân viên không tự gửi yêu cầu được, hoặc đã hết lượt trong tháng. Vào \duong{Chấm công > Bảng công tháng}, bấm vào ô
+ngày của người đó.
+
+\canh{0.5}{ns-33-cham-bu.png}{%
+\so{1} Loại chấm: VÀO hoặc RA.
+
+\so{2} Giờ. Làm qua nửa đêm thì tick \oo{Sang hôm sau}.
+
+\so{3} Nguyên nhân.
+
+\so{4} Lý do, bắt buộc. Lý do và tên người làm được lưu lại.
+
+\so{5} \oo{Thêm chấm bù}. Công của ngày tự tính lại từ các lượt bấm, không gõ thẳng số công.
+
+Bấm vào tên người trong bảng để xem cả tháng của họ dưới dạng lịch.}
+
+\Needspace*{22\baselineskip}
+\subsection{Bù lượt bấm tăng ca cho cả tổ}\label{bu-tang-ca}
+
+Người có phiếu tăng ca đã duyệt nhưng không bấm lượt vào và ra của phần tăng ca thì giờ tăng ca bằng 0. Bấm \oo{Xác nhận TC theo
+phiếu} ở Bảng công tháng để bù một lượt cho nhiều người.
+
+\rong[0.76\linewidth]{ns-37-xac-nhan-tang-ca.png}
+
+\so{1} Chọn ngày, có thể chọn thêm tổ. \so{2} Phần mềm liệt kê người thiếu lượt bấm. Bỏ tick người thật ra không ở lại làm.
+\so{3} Ghi lý do. \so{4} \oo{Xác nhận}.
+
+Cột bên phải cho biết phần mềm sẽ thêm gì cho từng người. Dòng ghi cần sửa tay thì mở ô ngày của người đó và chấm bù như mục
+\ref{cham-bu}.
+
+\Needspace*{34\baselineskip}
+\subsection{Chốt công tháng}\label{chot-cong}
+
+\duong{Chấm công > Bảng công tháng}
+
+\rong[0.86\linewidth]{ns-32-bang-cong.png}
+
+\so{1} Chọn tháng. \so{2} Khung \oo{Vướng mắc chốt công tháng} đếm những việc còn treo. Còn khung này thì chưa chốt được:
+
+\begin{itemize}
+\item Ngày treo: có lượt vào, thiếu lượt ra. Xử lý theo mục \ref{duyet-chinh-cong} hoặc \ref{cham-bu}.
+\item Đơn nghỉ, phiếu đi muộn về sớm, phiếu tăng ca, yêu cầu chỉnh công còn chờ duyệt. Nhắc người duyệt, hoặc Nhân sự
+duyệt thay.
+\end{itemize}
+
+\so{3} Bù lượt bấm tăng ca, mục \ref{bu-tang-ca}. \so{4} \oo{Chốt công tháng}.
+
+Hết vướng mắc thì khung vàng biến mất:
+
+\rong[0.86\linewidth]{ns-36-chot-cong.png}
+
+\so{1} Kiểm lại đúng tháng cần chốt. \so{2} Bấm \oo{Chốt công tháng}. Thẻ bên phải đổi từ Bản nháp sang Đã chốt. Nên bấm \oo{Xuất
+Excel} gửi các tổ trưởng xem trước khi chốt.
+
+Chốt rồi mới phát hiện sai thì bấm \oo{Mở lại kỳ công}, sửa, rồi chốt lại. Nếu lương tháng đó đã chốt hoặc đã chi thì phải mở
+lại kỳ lương trước, sửa công xong phải bấm Tính lại ở bảng lương.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Bảng lương tháng}\label{bang-luong}
+
+\begin{boicanh}
+Làm sau khi chốt công. Mức lương từng người khai ở \kb{nhan-su-luong-nv}{Lương nhân viên}, luật tính chung ở
+\kb{nhan-su-cau-hinh-luong}{Cấu hình lương}, tiền khoán của tổ ở \kb{nhan-su-luong-khoan}{Lương khoán}.
+\end{boicanh}
+
+\Needspace*{18\baselineskip}
+\subsection{Lập bảng lương}\label{lap-luong}
+
+\duong{Lương > Bảng lương tháng}
+
+\rong[0.86\linewidth]{ns-40-khoi-tao.png}
+
+\so{1} Chọn tháng vừa chốt công. \so{2} \oo{Khởi tạo bảng lương}. Phần mềm lấy công, tiền khoán, phụ cấp, bảo hiểm, thuế và tạm
+ứng rồi tính cho từng người.
+
+\Needspace*{26\baselineskip}
+\rong[0.86\linewidth]{ns-41-bang-luong.png}
+
+\so{1} \oo{Tính lại}: bấm mỗi khi đổi mức lương, công, tạm ứng hoặc luật tính. \so{2} \oo{Xem tóm tắt} rút bảng còn 8 cột.
+\so{3} Cách ra số thực lĩnh. \so{4} Sửa lương của một người. \so{5} Xem và in phiếu lương của người đó.
+
+Rê chuột lên một số để xem số đó gồm những gì. Khung nhắc phía trên bảng, nếu có, nêu tên người còn thiếu khai báo, ví dụ
+chưa khai mức đóng bảo hiểm.
+
+\Needspace*{30\baselineskip}
+\subsection{Sửa lương của một người}\label{sua-luong}
+
+Bấm hình cây bút ở cuối dòng. Hộp này dành cho khoản chỉ có trong tháng.
+
+\canh{0.52}{ns-42-sua-luong.png}{%
+\so{1} Các khoản phạt: điện thoại vượt trội, phạt biên bản, đồng phục / phạt 5S. Ô \oo{Đi trễ / nghỉ KP} phần mềm tự tính, muốn
+sửa thì bấm \oo{Sửa tay}.
+
+\so{2} \oo{Thêm khoản phát sinh}: thưởng nóng, trợ cấp một lần. Khoản này lưu ngay khi thêm và không lặp sang tháng sau.
+
+\so{3} Ghi chú, để sau này còn biết vì sao sửa.
+
+\so{4} \oo{Lưu}.
+
+\oo{Điều chỉnh lương} dùng để cộng thêm hoặc trừ bớt cho tròn số, gõ số âm để trừ.
+
+Số đã sửa tay được giữ nguyên khi bấm Tính lại.
+
+Khoản trả đều hằng tháng thì khai ở tab \oo{Lương nhân viên}, đừng thêm ở đây.}
+
+Tiền chuyên cần và tiền phạt đi trễ tính tự động theo mức đang cài:
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{\hspace{3em}}ll@{}}
+\toprule
+Nghỉ trong tháng & Chuyên cần còn & Trễ hoặc về sớm trong ngày, không phép & Phạt \\
+\midrule
+0,5 ngày & 75\% & Tới 15 phút & 20.000đ \\
+1 ngày & 50\% & Tới 30 phút & 40.000đ \\
+Từ 2 ngày & không còn & Tới 60 phút & 100.000đ \\
+ & & Trên 60 phút & 150.000đ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\Needspace*{18\baselineskip}
+\subsection{Chốt lương}\label{chot-luong}
+
+\rong[0.86\linewidth]{ns-43-chot.png}
+
+\so{1} Xem lại bảng rồi bấm \oo{Chốt}. Sau khi chốt, không ai sửa được số nữa.
+
+\Needspace*{12\baselineskip}
+Nút Chốt mờ thì rê chuột lên nút để đọc lý do. Các lý do và cách xử lý:
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Xp{8.2cm}@{}}
+\toprule
+Lý do & Cách xử lý \\
+\midrule
+Kỳ công chưa chốt & Chốt công tháng (mục \ref{chot-cong}) \\
+Có lượt bấm hoặc đổi ca sau khi chốt công & Mở lại kỳ công, xem lại, chốt lại, rồi Tính lại \\
+Có hồ sơ nhân viên vào sổ sau khi chốt công & Mở lại kỳ công, chốt lại, rồi Tính lại \\
+Còn phiếu tạm ứng chưa duyệt & Duyệt hoặc từ chối hết (mục \ref{duyet-tam-ung}), rồi Tính lại \\
+Phiếu tạm ứng đã duyệt chưa lập phiếu chi & Kế toán lập phiếu chi (mục \ref{phieu-chi}), rồi Tính lại \\
+Có người có công mà chưa khai mức lương & Khai ở tab Lương nhân viên, rồi Tính lại \\
+Mức lương, luật tính hoặc tạm ứng đổi sau lần tính cuối & Bấm Tính lại \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Chốt nhầm thì bấm \oo{Mở lại}. Phiếu lương đã công bố của tháng đó tự thu hồi, chốt lại xong phải công bố lần nữa.
+
+\Needspace*{22\baselineskip}
+\subsection{Công bố phiếu lương}\label{cong-bo}
+
+Nhân viên chưa thấy phiếu lương cho tới khi Nhân sự công bố.
+
+\rong[0.86\linewidth]{ns-44-cong-bo.png}
+
+\so{1} \oo{Công bố phiếu}. \so{2} Chọn phiếu mở trong bao lâu. Ô \oo{Mở lúc} để trống là mở ngay, ô \oo{Đóng lúc} để trống là không
+thời hạn. \so{3} \oo{Công bố}. Tới giờ mở phiếu, nhân viên nhận tin ở \oo{Hộp thư},
+bấm \oo{Mở chứng từ} thì tới \oo{Phiếu lương của tôi} đúng kỳ. Tin không ghi số tiền.
+
+Sau đó nút đổi thành \oo{Đổi lịch phiếu}, và có thêm \oo{Thu hồi phiếu} để ẩn phiếu ngay lập tức; nhân viên cũng nhận tin.
+
+\Needspace*{20\baselineskip}
+\subsection{Chuyển tiền và đánh dấu đã chi}\label{da-chi}
+
+Việc này của Kế toán.
+
+\rong[0.86\linewidth]{ns-46-da-chi.png}
+
+\so{1} \oo{File chuyển khoản}: tải danh sách tên, số tài khoản, số tiền để nộp ngân hàng. Nút này chỉ có sau khi chốt. \oo{Xuất
+Excel} bên cạnh là bảng lương đầy đủ để lưu. \so{2} Ngân hàng chuyển xong thì bấm \oo{Đã chi}.
+
+Nút Đã chi chỉ ghi nhận là tiền lương đã trả. Phần mềm không tự lập phiếu chi cho lương tháng, Kế toán lập phiếu chi riêng ở
+\duong{Kế toán > Phiếu chi}. Bấm nhầm thì dùng \oo{Hủy đã chi}.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Tạm ứng và lương đợt 1}\label{tam-ung}
+
+\begin{boicanh}
+Hai loại phiếu đi cùng một đường: lập, duyệt, lập phiếu chi. Có phiếu chi rồi thì khoản đó mới trừ vào bảng lương.
+\end{boicanh}
+
+\subsection{Duyệt đề nghị của nhân viên}\label{duyet-tam-ung}
+
+\duong{Lương > Tạm ứng}
+
+\rong[0.86\linewidth]{ns-50-duyet-tam-ung.png}
+
+\so{1} \oo{Chờ duyệt}: phiếu mới gửi. Ở tab này tick được nhiều phiếu để duyệt một lượt. \so{2} Duyệt. \so{3} Từ chối. \so{4}
+\oo{Lập phiếu}: Nhân sự lập thay cho nhiều người.
+
+Nút Duyệt và Từ chối chỉ hiện ở phiếu đang chờ chính bạn. Từ chối thì bắt buộc ghi lý do. Bấm vào mã phiếu để xem chi tiết và
+các bước duyệt. Phiếu đã bị từ chối ghi rõ ai từ chối và vì sao. Duyệt ở \oo{Công việc} hay \oo{Hộp thư} cũng được.
+
+Duyệt hay từ chối nhiều phiếu một lượt thì phần mềm chỉ gửi phiếu đang chờ chính bạn. Phiếu đang chờ người khác hoặc đã
+quyết được bỏ qua, hộp xác nhận nói rõ mấy phiếu. Phiếu bị người khác xử lý đúng lúc hộp đang mở thì cả lượt không đổi:
+phần mềm nói phiếu nào vướng, bấm \oo{Bỏ chọn} rồi duyệt lại.
+
+\Needspace*{30\baselineskip}
+\subsection{Lập lương đợt 1 cho cả công ty}\label{dot-1}
+
+\canh{0.58}{ns-51-lap-dot-1.png}{%
+Bấm \oo{+ Lập phiếu}.
+
+\so{1} Chọn \oo{Lương đợt 1}. Số tiền lấy sẵn theo mức trong hồ sơ lương từng người.
+
+\so{2} \oo{Chọn đủ ĐK}: tick mọi người đã đủ công (đang cài từ 13 công).
+
+\so{3} Sửa số tiền của từng người nếu cần.
+
+\so{4} \oo{Lập phiếu}.
+
+Nút này mờ khi có người được tick mà ô tiền trống. Bỏ tick người đó hoặc gõ số tiền.
+
+Muốn mọi người cùng một mức thì gõ số ở dòng \oo{Áp số tiền chung}.
+
+\oo{Khôi phục định mức} đưa về mức trong hồ sơ.}
+
+Phiếu lập xong nằm ở tab Chờ duyệt. Người đang được giao duyệt tick ô đầu bảng, bấm \oo{Duyệt}, xác nhận số phiếu và tổng tiền.
+
+\Needspace*{26\baselineskip}
+\subsection{Lập phiếu chi}\label{phieu-chi}
+
+Việc này của Kế toán, vào \duong{Lương > Tạm ứng}. Người có quyền \oo{Tạo} ở Phiếu chi thấy tab này, nhưng chỉ lập phiếu chi,
+không duyệt và không lập phiếu thay người khác. Phiếu vừa được duyệt hiện ngay ở tab Chờ chi.
+
+\rong[0.86\linewidth]{ns-52-cho-chi.png}
+
+\so{1} Tab \oo{Chờ chi}. \so{2} Tick ô đầu bảng để chọn hết. \so{3} \oo{Lập phiếu chi}. Muốn chuyển khoản theo lô thì bấm \oo{Xuất
+Excel} trước, file theo mẫu lô lương của MBBank.
+
+\canh{0.52}{ns-53-phieu-chi.png}{%
+Chọn hình thức chi và ngày chứng từ. Bấm dấu x ở cuối dòng để bỏ một người ra khỏi lượt này.
+
+\so{1} \oo{Lập phiếu chi}, nút ghi kèm số phiếu, ví dụ \oo{Lập 1 phiếu chi}. Cả lượt ra một phiếu chi, số tiền bằng tổng các phiếu. Bảng kê tên từng người in ở \duong{Kế toán >
+Phiếu chi}.
+
+Lập xong, các phiếu chuyển sang tab \oo{Đã chi}.}
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Thay đổi nhân sự}\label{thay-doi}
+
+Thêm nhân viên mới xem \kb{nhan-su-them}{Thêm nhân viên}. Chương này dành cho người đang có hồ sơ.
+
+\subsection{Lên chính thức, điều chuyển, nghỉ việc}\label{thao-tac}
+
+\duong{Hồ sơ nhân sự}, bấm vào tên người. Nút lọc \oo{Sắp hết thử việc} ở đầu danh sách giúp tìm người cần xét.
+
+\rong[0.86\linewidth]{ns-60-thao-tac.png}
+
+\so{1} \oo{Thao tác hồ sơ}. \so{2} Chọn việc cần làm.
+
+Mọi thay đổi có hiệu lực ngay lúc bấm, nên không chọn được ngày sau hôm nay. Thay đổi từ ngày 1 tháng sau thì tới ngày đó
+hãy bấm.
+
+\Needspace*{16\baselineskip}
+\canh{0.42}{ns-61-chinh-thuc.png}{%
+\textit{Chuyển chính thức.} \so{1} Ngày hiệu lực. \so{2} \oo{Xác nhận}.
+
+Xem lại mức lương ở \duong{Lương > Lương nhân viên}, vì hộp này không đổi mức lương.}
+
+\Needspace*{16\baselineskip}
+\canh{0.42}{ns-62-dieu-chuyen.png}{%
+\textit{Điều chuyển tổ.} \so{1} Chọn tổ mới. \so{2} \oo{Xác nhận}.
+
+Người đó có tài khoản thì tài khoản mất vai cũ, vào \kbn{phan-quyen-tai-khoan}{Tài khoản} gán lại vai theo tổ mới. Chưa gán thì
+họ không mở được các màn như trước.}
+
+\Needspace*{16\baselineskip}
+\canh{0.42}{ns-63-nghi-viec.png}{%
+\textit{Nghỉ việc.} \so{1} Lý do, bắt buộc. \so{2} \oo{Xác nhận}.
+
+Tài khoản bị khóa ngay. Trước khi bấm, xem người đó còn đơn, phiếu nào chờ duyệt và khoản tạm ứng nào chưa trừ hết không.}
+
+Đổi chức danh cũng không tự đổi mức lương.
+
+\Needspace*{20\baselineskip}
+\subsection{Duyệt đề nghị sửa hồ sơ}\label{duyet-ho-so}
+
+Nút \oo{Yêu cầu cập nhật} ở góc trên màn Hồ sơ nhân sự, số trong ngoặc là số đề nghị đang chờ.
+
+\rong[0.7\linewidth]{ns-64-yeu-cau-cap-nhat.png}
+
+Bảng so số hiện tại với số đề nghị mới. \so{1} \oo{Mở để duyệt}. Người không giữ đề nghị thì thấy nút \oo{Xem quy trình}. Đề
+nghị cũng hiện ở \oo{Công việc} và \oo{Hộp thư} của người duyệt.
+
+\Needspace*{16\baselineskip}
+\rong[0.86\linewidth]{ns-65-ngan-ho-so.png}
+
+\so{1} \oo{Duyệt}, hồ sơ đổi ngay. \so{2} \oo{Từ chối}, bắt buộc ghi lý do.
+
+Chưa có ô \oo{Xem lương} ở Hồ sơ nhân sự thì số tài khoản bị che. Đề nghị đổi tài khoản nhận lương chỉ người có ô
+\oo{Sửa lương} duyệt được. Người khác thì nút \oo{Duyệt} khóa sẵn kèm lý do, vẫn từ chối được.
+
+Đề nghị đổi tài khoản ngân hàng thì gọi hỏi lại chính người đó trước khi duyệt, vì tiền lương sẽ chuyển về số mới.
+
+% ============================================================
+\Needspace*{16\baselineskip}
+\section{Câu hỏi hay gặp}\label{hoi-dap}
+
+\textit{Chấm công báo ngoài vùng dù đang ở xưởng.} Bật định vị chính xác, ra chỗ thoáng rồi thử lại. Vẫn không được thì gửi xin
+chỉnh công và báo Nhân sự.
+
+\textit{Ngày đi làm mà công bằng 0.} Ngày đó thiếu lượt vào hoặc ra. Xin chỉnh công (mục \ref{chinh-cong}).
+
+\textit{Có phiếu tăng ca đã duyệt mà giờ tăng ca bằng 0.} Thiếu lượt bấm của phần tăng ca. Nhân sự bù ở mục \ref{bu-tang-ca}.
+
+\textit{Có giờ tăng ca mà không có tiền tăng ca theo giờ.} Người đó ở khối Sản xuất, ăn lương khoán. Xem mục \ref{tang-ca}.
+
+\textit{Không thấy phiếu lương.} Nhân sự chưa công bố, đã thu hồi, hoặc đã hết hạn xem.
+
+\textit{Đã xin nghỉ nhưng hôm đó lại đi làm.} Xin hủy đơn trước khi vào làm (mục \ref{xin-huy}). Đơn chưa duyệt mà đã chấm công thì
+đơn không duyệt được nữa.
+
+\textit{Gửi đơn mấy hôm mà chưa ai duyệt.} Bấm vào đơn để xem đang chờ ai rồi nhắc người đó. Không ghi tên ai thì báo
+quản trị (mục \ref{chua-co-nguoi-duyet}).
+
+\textit{Đã duyệt tạm ứng mà bảng lương không trừ.} Chưa có phiếu chi. Kế toán lập phiếu chi rồi Nhân sự bấm Tính lại.
+
+\textit{Đã chốt lương mới thấy sai công.} Bấm Mở lại ở bảng lương, mở lại kỳ công, sửa, chốt công, Tính lại, chốt lương, công bố
+lại phiếu. Kỳ đã đánh dấu đã chi thì phải Hủy đã chi trước.
+
+\end{document}

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api } from "../api/client";
 import type { LenhSxItem, LenhSxTab } from "../api/client";
+import { useTat } from "../auth/permissions";
 import { useAuth } from "../auth/useAuth";
 import type { NavigateFn } from "../components/AppShell";
 import { EmptyRow } from "../components/EmptyState";
@@ -390,6 +391,7 @@ export function LenhSanXuatPage({
           len={viTri > 0 ? () => moHoSoTay(rows[viTri - 1].id) : undefined}
           xuong={viTri >= 0 && viTri < rows.length - 1 ? () => moHoSoTay(rows[viTri + 1].id) : undefined}
           onMoDon={navigate ? (orderId) => navigate("don-hang-ban", { openOrderId: orderId }) : undefined}
+          onMoBaiGhep={navigate ? (id) => navigate("ke-hoach-sx", { openBaiGhepId: id }) : undefined}
         />
       )}
     </main>
@@ -398,6 +400,7 @@ export function LenhSanXuatPage({
 
 /** Một ô của dòng lệnh, theo khoá cột. Bấm dòng để mở hồ sơ. */
 function OLenh({ cot, r }: { cot: string; r: LenhSxItem }) {
+  const boKcs = useTat()("kcs");
   switch (cot) {
     case "ma":
       return (
@@ -435,7 +438,7 @@ function OLenh({ cot, r }: { cot: string; r: LenhSxItem }) {
       const mau = (r.khau === "sau_sx" && r.khau_chi_tiet && MAU_KHAU_CT[r.khau_chi_tiet]) || MAU_KHAU[r.khau] || "xam";
       return (
         <td>
-          <ChipTT mau={mau}>{nhanKhau(r.khau, r.khau_chi_tiet)}</ChipTT>
+          <ChipTT mau={mau}>{nhanKhau(r.khau, r.khau_chi_tiet, boKcs)}</ChipTT>
           {r.da_dong ? <span className="lds-tag">Đã đóng lệnh</span> : null}
         </td>
       );

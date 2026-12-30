@@ -40,7 +40,7 @@ describe("slText — khối lượng của một thẻ việc", () => {
   });
 
   it("chưa có số thì hiện gạch, không hiện 0 — 0 là 'đã chạy mà ra 0'", () => {
-    expect(slText(viec({}))).toBe("— → —");
+    expect(slText(viec({}))).toBe("—");
   });
 });
 

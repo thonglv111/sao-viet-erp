@@ -11,6 +11,7 @@ import { CircleDot, Package, Users, Warehouse } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OGoDinhDang } from "../components/OGoDinhDang";
 import { api, ApiError, type ThanhPhamChuaGiaGocPage, type ThanhPhamChuaGiaGocRow } from "../api/client";
+import { useTat } from "../auth/permissions";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyRow } from "../components/EmptyState";
 import { ChonCot, CuonLuoi, OTim, rongLuoi, useCauHinhLuoi, type CotLuoi } from "../components/LuoiDs";
@@ -139,6 +140,7 @@ function OGiaGoc({ row, dang, dv, onDoi, onBo, onLuu }: {
 }
 
 export function KhoGiaGocThanhPham({ token, onCount }: { token: string; onCount?: (n: number) => void }) {
+  const boKcs = useTat()("kcs");
   const [tim, setTim] = useState("");
   const timCham = useDebounced(tim.trim());
   const [ky, setKy] = useState<KyDS>(KY_MAC_DINH);
@@ -296,7 +298,7 @@ export function KhoGiaGocThanhPham({ token, onCount }: { token: string; onCount?
       ) : (
         <div className="banner banner--info">
           <span>
-            Thành phẩm KCS gửi kho nhập với giá gốc 0. Gõ giá gốc cho lô gốc — lô đã điều chuyển sang
+            Thành phẩm {boKcs ? "xưởng" : "KCS"} gửi kho nhập với giá gốc 0. Gõ giá gốc cho lô gốc — lô đã điều chuyển sang
             kho khác và phiếu xuất đã ghi sổ của các lô đó cập nhật theo. Kỳ đã khoá sổ thì không sửa được.
           </span>
         </div>
@@ -332,7 +334,7 @@ export function KhoGiaGocThanhPham({ token, onCount }: { token: string; onCount?
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={cot.length} className="lds-trong">
-                    {coLoc ? "Không có lô nào khớp điều kiện đang lọc." : "Chưa có lô thành phẩm nào nhập từ KCS."}{" "}
+                    {coLoc ? "Không có lô nào khớp điều kiện đang lọc." : `Chưa có lô thành phẩm nào nhập từ ${boKcs ? "xưởng" : "KCS"}.`}{" "}
                     {coLoc && <button type="button" className="lds-lk" onClick={xoaLoc}>Xoá bộ lọc</button>}
                   </td>
                 </tr>

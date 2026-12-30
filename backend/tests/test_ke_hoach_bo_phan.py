@@ -281,7 +281,7 @@ def test_chay_khac_may_theo_bao_gia_phai_co_ly_do_va_ghi_nhat_ky(db, admin, lenh
     log = (db.query(AuditLog).filter(AuditLog.action == "kh_bo_phan_doi_may",
                                      AuditLog.target == f"lsx:{lenh_phat}").one())
     assert "Máy 2 màu hỏng" in log.detail and log.actor_user_id == admin.id
-    assert "chạy Máy 4 màu" in log.detail and "thay máy theo báo giá Máy 2 màu" in log.detail
+    assert "chạy Máy 4 màu" in log.detail and "thay máy theo lệnh Máy 2 màu" in log.detail
     # Hồ sơ lệnh, tab Lịch sử: lần đổi máy hiện kèm lý do và tên người đổi.
     from app.services.lenh_sx.ho_so import ho_so
     tl = ho_so(db, lenh_phat, sale_ids=None, chi_khoi={"timeline"})["timeline"]

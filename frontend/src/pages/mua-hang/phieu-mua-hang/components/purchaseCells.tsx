@@ -6,7 +6,7 @@ import type {
   PurchaseRequestStatus,
 } from "../../../../api/client";
 import { money } from "../../../../utils/format";
-import { ChipTT, TT_DON, TT_YEU_CAU } from "../../trang-thai-mua";
+import { ChipTT, TT_YEU_CAU, nhanTrangThaiDon } from "../../trang-thai-mua";
 
 function getInitial(name?: string | null): string {
   if (!name) return "?";
@@ -73,8 +73,8 @@ export function ApproverCell({
   );
 }
 
-export function StatusBadge({ status }: { status: PurchaseRequestStatus }) {
-  return <ChipTT nhan={TT_DON[status]} />;
+export function StatusBadge({ status, bi_tu_choi }: { status: PurchaseRequestStatus; bi_tu_choi?: boolean }) {
+  return <ChipTT nhan={nhanTrangThaiDon({ status, bi_tu_choi })} />;
 }
 
 export function SourceStatusBadge({

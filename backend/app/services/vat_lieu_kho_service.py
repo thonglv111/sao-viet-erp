@@ -813,7 +813,7 @@ class VatLieuKhoService:
         cac_loai = (("giay", "vat_tu", "thanh_pham") if gom_san_xuat else ()) + (
             ("hang_thuong_mai",) if gom_thuong_mai and not tat(THUONG_MAI) else ())
         # Khuôn chỉ hiện ở ô chọn hàng của Kho (nhập, xuất, trả khuôn): ô của Yêu cầu mua và Nhà
-        # cung cấp không gọi `gom_khuon`, khuôn mua qua nút "Yêu cầu mua khuôn" ở lệnh sản xuất.
+        # cung cấp không gọi `gom_khuon`, khuôn không mua qua phần mềm (24/12/2026).
         if gom_khuon:
             cac_loai += ("khuon",)
         for loai in cac_loai:

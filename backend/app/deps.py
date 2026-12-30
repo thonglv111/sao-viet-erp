@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from . import audit_context
 from .db import get_db
 from .models.user import User
 from .repositories.audit_repo import AuditLogRepository
@@ -154,7 +155,9 @@ def get_current_user(
 ) -> User:
     if creds is None or not creds.credentials:
         raise _unauthorized()
-    return _user_from_claims(decode_access_token(creds.credentials), auth)
+    user = _user_from_claims(decode_access_token(creds.credentials), auth)
+    audit_context.ghi_nguoi(user.id)
+    return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -575,8 +578,7 @@ O_QUYEN_DUOC_GAC: set[tuple[str, str]] = set()
 #: registry ở trên không thấy. Khai tay — và có test đối chiếu với mã nguồn để không sót.
 O_QUYEN_GAC_O_SERVICE: set[tuple[str, str]] = {
     ("yeu_cau_mua_hang", "create"),   # purchase_service.can_create_department_request
-    ("ke_toan", "approve"),           # huỷ PMH đã gửi duyệt (purchase_service.cancel)
-    ("ke_toan", "read"),              # đếm đợt giao quá hạn cho badge Thu mua
+    ("thu_mua", "cancel"),            # huỷ đơn mua đã duyệt (purchase_service.cancel)
     ("kcs", "read"),                  # san_xuat/kcs.xem_kcs — màn KCS, báo cáo mọi tổ, ảnh lỗi
     ("kcs", "create"),                # san_xuat/kcs.gate_kcs — ghi lần kiểm, gửi nhập kho, đóng đủ
     ("kcs", "close_short"),           # san_xuat/dong_lenh.duoc_dong_thieu
@@ -586,6 +588,12 @@ O_QUYEN_GAC_O_SERVICE: set[tuple[str, str]] = {
     ("san_xuat_xuong", "record_output"),
     ("san_xuat_xuong", "request"),
     ("san_xuat_xuong", "manage_status"),
+}
+
+
+#: Chỗ router hỏi thêm một quyền GHI ngay trong thân hàm, ngoài cổng `require_*` nên registry không thấy.
+O_QUYEN_GAC_TRONG_ROUTER: set[tuple[str, str]] = {
+    ("san_xuat", "create"),  # routers/lsx.py tạo lệnh từ dòng đơn (cổng router đòi reassign)
 }
 
 
@@ -609,6 +617,10 @@ O_CHET_DA_XAC_MINH: set[tuple[str, str]] = {
     ("hoa_don_mua", "delete"),
     # Quy trình kinh doanh: BẢN ĐỒ LUỒNG tĩnh, vẽ bằng SVG ở trình duyệt — không endpoint nào,
     # không dữ liệu nào để thêm/sửa/xoá. Chỉ ô Xem (mở mục menu) là có nghĩa.
+    # Nhật ký: chỉ có Xem và Xuất CSV, không endpoint nào thêm, sửa, xóa được dòng nhật ký.
+    ("activity_log", "create"),
+    ("activity_log", "update"),
+    ("activity_log", "delete"),
     ("quy_trinh_kinh_doanh", "create"),
     ("quy_trinh_kinh_doanh", "update"),
     ("quy_trinh_kinh_doanh", "delete"),
@@ -626,6 +638,8 @@ O_CHET_DA_XAC_MINH: set[tuple[str, str]] = {
     # trận ngày 12/08/2026 (xem `PermissionMatrix.tsx`), mà danh sách này chỉ dùng để TẮT những ô
     # còn bày ra. Khai thêm chỉ làm guard đi soi một ô không tồn tại.
     ("nha_cung_cap", "delete"),
+    # Phiếu giao hàng không xóa, chỉ hủy (ô Sửa và hủy).
+    ("phieu_giao_hang", "delete"),
     ("ke_toan", "create"), ("ke_toan", "update"), ("ke_toan", "delete"),
     ("phieu_chi", "update"), ("phieu_chi", "delete"),
     ("phieu_thu", "update"), ("phieu_thu", "delete"),
@@ -665,6 +679,9 @@ O_CHET_DA_XAC_MINH: set[tuple[str, str]] = {
     ("di_muon", "read"),
     ("di_muon", "create"), ("di_muon", "update"), ("di_muon", "delete"),
     ("noi_quy", "update"),
+    # Quy trình duyệt (24/12/2026): Xem và Sửa. Luồng gắn với loại chứng từ do code khai, không thêm
+    # hay xoá được.
+    ("quy_trinh_duyet", "create"), ("quy_trinh_duyet", "delete"),
     # Màn Yêu cầu chỉnh công chỉ có BA cửa: xem danh sách (`read`), duyệt và từ chối (cùng
     # `approve`). NGƯỜI GỬI yêu cầu đi cửa khác hẳn — nhân viên tự gửi qua ô Tự phục vụ ·
     # Thao tác (`self_service:create`, attendance.py:716), không phải ô này.
@@ -680,7 +697,7 @@ O_CHET_DA_XAC_MINH: set[tuple[str, str]] = {
 def o_quyen_co_tac_dung() -> set[tuple[str, str]]:
     """Tập (màn, việc) mà MÁY CHỦ gác. KHÔNG phải "tập ô còn sống" — nhiều ô chỉ thi hành ở giao
     diện vẫn có tác dụng thật. Dùng cho test đối chiếu, đừng dùng để suy ra ô chết."""
-    return O_QUYEN_DUOC_GAC | O_QUYEN_GAC_O_SERVICE
+    return O_QUYEN_DUOC_GAC | O_QUYEN_GAC_O_SERVICE | O_QUYEN_GAC_TRONG_ROUTER
 
 
 def require_permission(module_key: str, action: str):
@@ -727,7 +744,66 @@ def require_quyen_don(action: str):
     return dependency
 
 
-def require_quyen_bao_gia(action: str):
+def require_quyen_huy_don():
+    """Cổng của nút Hủy đơn: đơn nháp đi ô Sửa, đơn đã chốt đi ô riêng (`o_huy_don_da_chot`)."""
+    O_QUYEN_DUOC_GAC.update({("don_hang_ban", "update"), ("don_hang_ban", "approve_exception"),
+                             ("don_ban_thuong_mai", "update"), ("don_ban_thuong_mai", "approve_exception")})
+
+    def dependency(
+        order_id: int,
+        user: CurrentUser,
+        db: Annotated[Session, Depends(get_db)],
+        authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> User:
+        from .models.order import STATUS_DRAFT, Order
+        from .services.quyen_loai_chung_tu import module_cua_don_id, o_huy_don_da_chot
+
+        don = db.get(Order, order_id)
+        o = ((module_cua_don_id(db, order_id), "update") if don is None or don.status == STATUS_DRAFT
+             else o_huy_don_da_chot(db, order_id))
+        if not authz.can(user, *o):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Bạn không có quyền thực hiện thao tác này")
+        return user
+
+    return dependency
+
+
+def require_quyen_don_da_chot():
+    """Cổng của thao tác tay trên đơn ĐÃ CHỐT: ô "Sửa, hủy đơn đã chốt" (`o_huy_don_da_chot`)."""
+    O_QUYEN_DUOC_GAC.update({("don_hang_ban", "approve_exception"), ("don_ban_thuong_mai", "approve_exception")})
+
+    def dependency(
+        order_id: int,
+        user: CurrentUser,
+        db: Annotated[Session, Depends(get_db)],
+        authz: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> User:
+        from .services.quyen_loai_chung_tu import o_huy_don_da_chot
+
+        if not authz.can(user, *o_huy_don_da_chot(db, order_id)):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Bạn không có quyền thực hiện thao tác này")
+        return user
+
+    return dependency
+
+
+def giu_viec_duyet(db: Session, user: User, loai: str, ban_ghi_id: int) -> bool:
+    """Người đã gửi hay đã giữ việc duyệt chứng từ thì ĐỌC được nó, kể cả không có ô quyền. Không mở ghi."""
+    from .repositories.duyet_repo import DuyetRepository
+
+    return bool(DuyetRepository(db).lien_quan_trong(user.id, loai, [ban_ghi_id]))
+
+
+def da_dinh_duyet(db: Session, user: User, loai: str) -> bool:
+    """Người này đã gửi hay đã giữ việc duyệt ít nhất một chứng từ loại đó."""
+    from .repositories.duyet_repo import DuyetRepository
+
+    return DuyetRepository(db).co_lien_quan(user.id, loai)
+
+
+def require_quyen_bao_gia(action: str, *, hoac_nguoi_duyet: bool = False):
     """Cổng của route có `quotation_id`: báo giá thương mại đi `bao_gia_thuong_mai`, báo giá in ấn đi
     `bao_gia` (cùng luật `require_quyen_don`). Bản cài không tách thì mọi báo giá đi `bao_gia`."""
     O_QUYEN_DUOC_GAC.update({("bao_gia", action), ("bao_gia_thuong_mai", action)})
@@ -740,7 +816,9 @@ def require_quyen_bao_gia(action: str):
     ) -> User:
         from .services.quyen_loai_chung_tu import module_cua_bao_gia_id
 
-        if not authz.can(user, module_cua_bao_gia_id(db, quotation_id), action):
+        if not authz.can(user, module_cua_bao_gia_id(db, quotation_id), action) and not (
+            hoac_nguoi_duyet and giu_viec_duyet(db, user, "bao_gia", quotation_id)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Bạn không có quyền thực hiện thao tác này",
@@ -916,6 +994,7 @@ def get_purchase_service(
         PurchaseStatusHistoryRepository, Depends(get_purchase_status_history_repository)
     ],
     db: Annotated[Session, Depends(get_db)] = None,  # type: ignore[assignment]
+    user: Annotated[User, Depends(get_current_user)] = None,  # type: ignore[assignment]
 ) -> PurchaseService:
     # `hang` = danh mục gốc (Giấy + Vật tư khác): bảng giá NCC gắn về mặt hàng và so giá qua đó.
     from .repositories.bai_ghep_repo import BaiGhepRepository
@@ -952,10 +1031,12 @@ def get_purchase_service(
         StockRequestRepository(db), StockLotRepository(db), StockThresholdRepository(db),
         SequenceService(DocumentSequenceRepository(db)), hang=hang,
     )
-    return PurchaseService(
+    svc = PurchaseService(
         suppliers, department_requests, requests, users, departments, audit, authz, lich_su,
         hang=hang, giu_cho=GiuChoService(db, kh_vt), stock_requests=yeu_cau_kho,
     )
+    svc.nguoi_xem = user
+    return svc
 
 
 def get_accounting_repository(

@@ -1,6 +1,6 @@
 """Màn Kế hoạch sản xuất: số truy vấn KHÔNG được chạy theo số đơn/số lệnh (rà 18/09/2026).
 
-Màn này mở ra là bắn ba lượt đọc (`KeHoachSXPage.tsx`): `/api/lsx/hang-cho` (tab Hàng chờ),
+Màn này mở ra là bắn ba lượt đọc (`KeHoachSXPage.tsx`): `/api/lsx/danh-sach?tab=cho` (tab Hàng chờ),
 `/api/lsx` (bảng lệnh + số trên tab) và `/api/lsx/tong-quan` (hàng ba đèn). Cả ba đều nhận cả
 TRANG dữ liệu, nên chỗ nào lỡ đọc thêm theo TỪNG dòng sẽ không ai thấy trên màn — chỉ chậm dần
 theo đà nhập liệu. Khoá bằng SỐ ĐO, cùng lối `test_danh_muc_so_truy_van.py`.
@@ -10,6 +10,7 @@ from __future__ import annotations
 from sqlalchemy import event, select
 
 from app.services import lsx_tong_quan
+from app.services.lsx_giao import LsxGiaoService
 
 # Fixtures + helper luồng thật (phiếu tính giá → báo giá → đơn → chuyển SX → lệnh).
 from tests.test_xep_lich_service import (  # noqa: F401
@@ -55,14 +56,17 @@ def _do(db, lsx_svc, ids: list[int]) -> dict[str, int]:
     """Ba lượt đọc của màn, đo riêng từng lượt."""
     # Phiên ORM giữ sẵn đối tượng của lượt dựng dữ liệu ⇒ lazy-load im lặng, số đo đẹp giả.
     db.expire_all()
-    _, n_hc = _dem(db, lambda: lsx_svc.hang_cho(page=1, size=50))
+    giao = LsxGiaoService(lsx_svc)
+    _, n_hc = _dem(db, lambda: giao.danh_sach(tab="cho", pham_vi=None, trang_thai=None, nguoi_xem_id=1, page=1, size=50))
+    db.expire_all()
+    _, n_chua = _dem(db, lambda: giao.chua_co_lenh(page=1, size=50, owner_ids=None))
     db.expire_all()
     _, n_ds = _dem(db, lambda: lsx_svc.list_rows(page=1, size=50))
     db.expire_all()
     _, n_facet = _dem(db, lambda: lsx_svc.dem_trang_thai())
     db.expire_all()
     _, n_den = _dem(db, lambda: lsx_tong_quan.tong_quan(db, ids))
-    return {"hang_cho": n_hc, "bang_lenh": n_ds, "so_tren_tab": n_facet, "ba_den": n_den}
+    return {"hang_cho": n_hc, "chua_co_lenh": n_chua, "bang_lenh": n_ds, "so_tren_tab": n_facet, "ba_den": n_den}
 
 
 def test_ba_luot_doc_cua_man_khong_chay_theo_so_dong(db, orders, lsx_svc, admin, customer):

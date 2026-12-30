@@ -1,0 +1,51 @@
+.vdd__ds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--r-5);
+}
+
+.vdd__ds li + li {
+  border-top: 1px solid var(--rule-soft);
+}
+
+.vdd__dong {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.vdd__dong--mo {
+  cursor: pointer;
+}
+
+.vdd__dong--mo:hover {
+  background: var(--paper);
+}
+
+.vdd__dong--mo .vdd__loai {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.vdd__chu {
+  margin: 6px 0 0;
+  color: var(--ash-2);
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .vdd__dong {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 10px 12px;
+  }
+}

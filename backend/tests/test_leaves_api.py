@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import date
 
 from app.db import SessionLocal
+from app.models.employee import Employee
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.thong_bao_helpers import tao_nguoi
 
 ADMIN = {"username": "admin", "password": "admin123"}
 
@@ -561,3 +563,27 @@ def test_danh_sach_co_ten_nv_duyet_va_loc_theo_nv_duyet(client):
 
     chon = client.get("/api/leaves/loc/nguoi_duyet", headers=_h(token)).json()
     assert chon == [{"id": admin_uid, "ten": "NV Nghỉ", "so": 2}]
+
+
+def test_don_cua_toi_noi_rut_duoc_ca_khi_thieu_o_huy(client):
+    """Thiếu ô "Hủy đơn nghỉ của mình" vẫn rút được đơn chưa ai duyệt theo Quy trình duyệt: danh sách
+    phải biết để hiện nút, không chỉ ngăn đơn và Công việc."""
+    token = _admin_token(client)
+    tid = _make_type(client, token)
+    uid = tao_nguoi("nv_khong_o_huy", {"nghi_phep": dict(can_read=True, can_create=True, scope="own")})
+    with SessionLocal() as db:
+        db.add(Employee(code="NV-KHOH", full_name="NV Khong O Huy", user_id=uid,
+                        department_id=DepartmentRepository(db).get_by_name("Kinh doanh").id))
+        db.commit()
+    h = _h(create_access_token(str(uid)))
+    r = client.post("/api/leaves", json={"leave_type_id": tid, "start_date": "2026-08-10",
+                                         "end_date": "2026-08-10"}, headers=h)
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    dong = client.get("/api/leaves/me", headers=h).json()["items"][0]
+    assert (dong["status"], dong["rut_duoc"]) == ("pending", True)
+    assert client.post(f"/api/leaves/{rid}/cancel", headers=h).status_code == 403
+    r = client.post(f"/api/duyet/documents/nghi_phep/{rid}/withdraw", json={}, headers=h)
+    assert r.status_code == 200, r.text
+    dong = client.get("/api/leaves/me", headers=h).json()["items"][0]
+    assert (dong["status"], dong["rut_duoc"]) == ("cancelled", False)

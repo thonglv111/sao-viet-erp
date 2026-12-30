@@ -19,6 +19,7 @@ from app.db import SessionLocal
 from app.repositories.rbac_repo import DepartmentRepository, RoleRepository
 from app.repositories.user_repo import UserRepository
 from app.security import create_access_token, hash_password
+from tests.duyet.luong_nhan_su import gui_don
 from tests.test_luong_api import _admin_token, _h
 
 
@@ -63,9 +64,11 @@ def _ot_pending(eid: int, *, work_date="2026-08-10") -> int:
             employee_id=eid, work_date=_date.fromisoformat(work_date), from_minute=1080,
             to_minute=1200, reason="test", status="pending", created_by=None,
         )
-        return r.id
+        rid = r.id
     finally:
         db.close()
+    gui_don("tang_ca", rid)
+    return rid
 
 
 def _loai_nghi(client, token) -> int:
@@ -90,9 +93,11 @@ def _leave_pending(client, token, eid: int, *, start="2026-08-11") -> int:
             start_date=_date.fromisoformat(start), end_date=_date.fromisoformat(start),
             days=1, reason="test", status="pending", created_by=None,
         )
-        return r.id
+        rid = r.id
     finally:
         db.close()
+    gui_don("nghi_phep", rid)
+    return rid
 
 
 # --- TĂNG CA ---------------------------------------------------------------

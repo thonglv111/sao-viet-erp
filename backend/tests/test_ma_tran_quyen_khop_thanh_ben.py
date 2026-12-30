@@ -31,11 +31,7 @@ MA_TRAN = FE / "components" / "PermissionMatrix.tsx"
 APP_SHELL = FE / "components" / "AppShell.tsx"
 
 #: Khoá có mục menu nhưng CỐ Ý không có dòng trong ma trận — kèm lý do.
-KHOA_KHONG_BAY_MA_TRAN: dict[str, str] = {
-    "bai_ghep_2":
-        "Mục 'Bài ghép' đang ẩn theo cờ `BAI_GHEP_ENABLED` (10/09/2026). Khoá vẫn khai trong "
-        "`MODULE_GROUPS`, chỉ bị `MODULE_DA_NGUNG` lọc khi cờ tắt — bật cờ là hiện lại cả hai đầu.",
-}
+KHOA_KHONG_BAY_MA_TRAN: dict[str, str] = {}
 
 #: Khoá có dòng trong ma trận nhưng KHÔNG có mục menu nào — kèm lý do.
 #:
@@ -52,7 +48,14 @@ KHOA_KHONG_BAY_MA_TRAN: dict[str, str] = {
 #:     máy hỏng' là TAB của màn 'Sửa chữa máy' ⇒ ô `ky_thuat_may` + ô chi tiết `can_request`.
 #:     Lý do cũ ("cửa thứ hai của cùng một màn") KHÔNG đủ để giữ một dòng ma trận: người đi cấp
 #:     quyền nhìn thanh bên đếm 2 mục mà ma trận bày 3 dòng thì họ không nối được với cái gì.
-KHOA_KHONG_CO_MUC_MENU: dict[str, str] = {}
+KHOA_KHONG_CO_MUC_MENU: dict[str, str] = {
+    "ke_toan":
+        "Màn Kế toán > Đơn mua hàng đã bỏ (25/12/2026). Ô Xem còn gác đường mở đơn mua chỉ đọc từ "
+        "Phiếu chi và Công nợ.",
+    "phieu_giao_hang":
+        "Màn Phiếu giao hàng dựng ở bước G5 (kế hoạch 2026-12-24-phieu-giao-hang). Thêm mục menu thì "
+        "bỏ dòng này.",
+}
 
 
 #: Khoá mà NHÃN trong ma trận cố ý KHÁC chữ của mục menu — kèm lý do.

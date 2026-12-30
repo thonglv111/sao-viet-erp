@@ -5,6 +5,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ChonNgay, ymdCuaNgay } from "../../components/ChonNgay";
 import { OGoDinhDang } from "../../components/OGoDinhDang";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icons";
 import { nhanChangLenh } from "../lsxBuoc";
 import { num } from "../keHoachSxShared";
@@ -26,12 +27,15 @@ export function kiemGhi(soChu: string, hongChu: string, conGhi: number | null) {
   return { tot, hong, daGo, vuot };
 }
 
-export function GhiSanLuongTaiCho({ congViecId, donVi, donViTinhLenh, conGhi, ngayMacDinh, hd, onDaGhi }: {
+export function GhiSanLuongTaiCho({ congViecId, donVi, donViTinhLenh, conGhi, chung, ngayMacDinh, hd, onDaGhi }: {
   congViecId: number;
   donVi: string | null;
   /** Đơn vị tính của sản phẩm trên lệnh — chặng thành phẩm gọi bằng chữ này. */
   donViTinhLenh?: string | null;
   conGhi: number | null;
+  /** Bước chạy chung của bài ghép: số đã ghi và số kế hoạch của CẢ bài. Ghi nhiều đợt vẫn hợp lệ,
+   *  chỉ hỏi lại một câu khi lần này đẩy tổng vượt kế hoạch. */
+  chung?: { daGhi: number; keHoach: number | null } | null;
   ngayMacDinh?: string;
   hd: HanhDongXuong;
   onDaGhi: (ngay: string) => void;
@@ -42,14 +46,20 @@ export function GhiSanLuongTaiCho({ congViecId, donVi, donViTinhLenh, conGhi, ng
   const [hong, setHong] = useState("");
   const [ghiChu, setGhiChu] = useState("");
   const [loi, setLoi] = useState<string | null>(null);
+  const [hoiVuot, setHoiVuot] = useState(false);
   const oSo = useRef<HTMLInputElement>(null);
 
   const dv = donVi ? nhanChangLenh(donVi, donViTinhLenh) : "";
   const { tot, hong: h, daGo, vuot } = kiemGhi(so, hong, conGhi);
   const duocGhi = daGo && vuot === 0 && !!ngay && !hd.busy;
 
-  async function luu() {
+  const tongSauGhi = chung ? chung.daGhi + tot : 0;
+  const vuotKeHoach = !!chung && chung.keHoach != null && Number.isFinite(tot) && tongSauGhi > chung.keHoach + 1e-9;
+
+  async function luu(daXacNhan = false) {
     if (!duocGhi) return;
+    if (vuotKeHoach && !daXacNhan) { setHoiVuot(true); return; }
+    setHoiVuot(false);
     setLoi(null);
     const r = await hd.ghiSanLuong(congViecId, {
       tong: tot + h, tot, hong: h, don_vi: donVi, ghi_chu: ghiChu.trim() || null, ngay_lam: ngay,
@@ -91,6 +101,9 @@ export function GhiSanLuongTaiCho({ congViecId, donVi, donViTinhLenh, conGhi, ng
         <p className="sxx-ghi__goi sai" role="alert">Quá {num(vuot)} {dv} so với số còn ghi được ({num(conGhi ?? 0)} {dv}).</p>
       )}
       {loi && <p className="sxx-ghi__goi sai" role="alert">{loi}</p>}
+      <ConfirmDialog open={hoiVuot} title="Ghi vượt số kế hoạch của bài?" confirmLabel="Vẫn ghi" busy={hd.busy}
+        message={chung ? `Cả bài đã ghi ${num(chung.daGhi)} ${dv}. Lần này ghi thêm ${num(tot)} ${dv} thành ${num(tongSauGhi)} ${dv}, vượt số kế hoạch của bài là ${num(chung.keHoach ?? 0)} ${dv}.` : ""}
+        onCancel={() => setHoiVuot(false)} onConfirm={() => void luu(true)} />
     </form>
   );
 }

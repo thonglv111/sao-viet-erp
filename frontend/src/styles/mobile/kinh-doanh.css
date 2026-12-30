@@ -164,16 +164,9 @@
   }
 
   /* ---- Đơn hàng bán — ngăn chi tiết đơn -------------------------------------- */
-  .dhb__drawer-content .dhb__drawer-body {
-    padding: 12px !important;
-  }
-  .dhb__drawer-content .dhb__viec-han {
+  .dhb__ngan .dhb__viec-han {
     flex-wrap: wrap !important;
     row-gap: 2px;
-  }
-  .dhb__drawer-content .dhb__drawer-tabs {
-    margin: 0 -12px;
-    padding: 0 12px;
   }
 
   /* Khối Cọc / Thanh toán trong đơn: hàng "nhãn · diễn giải · số" (cột nhãn cứng 190px) ⇒ nhãn và số

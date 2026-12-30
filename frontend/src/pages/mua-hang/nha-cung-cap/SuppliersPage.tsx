@@ -141,7 +141,7 @@ export function SuppliersPage({
   // Tab 2 internal item search filter
   const [itemSearchQ, setItemSearchQ] = useState("");
 
-  // Gợi ý tên vật tư gộp-mọi-NCC (`api.suppliers.itemCatalog`) ĐÃ BỎ: ô Tên vật tư giờ chọn từ
+  // Gợi ý tên vật tư gộp-mọi-NCC ĐÃ BỎ: ô Tên vật tư giờ chọn từ
   // DANH MỤC GỐC qua `MaterialCombobox`, nên tên không còn cơ hội trượt ("Couche 150" vs
   // "Couché 150") — thứ mà gợi ý kia sinh ra để chữa.
   // Nhập / xuất Excel bảng giá vật tư.
@@ -628,7 +628,6 @@ export function SuppliersPage({
           cot={mode === "edit" && selected ? (
             <RayThuocTinh o={[
               { nhan: "Nhóm hàng", giaTri: selected.supplier_group || <span className="kt-mo">Chưa khai</span> },
-              ...(selected.lam_khuon ? [{ nhan: "Loại nhà", giaTri: "Nhà làm khuôn" }] : []),
               { nhan: "Liên hệ", giaTri: selected.contact_name || <span className="kt-mo">Chưa khai</span> },
               { nhan: "Điện thoại", giaTri: selected.phone
                   ? <a className="kt-lk" href={`tel:${selected.phone.replace(/\s+/g, "")}`}>{selected.phone}</a>
@@ -650,7 +649,7 @@ export function SuppliersPage({
           // (chân ngăn là khối riêng của vỏ) nên gắn vào form bằng thuộc tính `form`.
           chan={
             <>
-              {mode === "edit" && selected && (
+              {mode === "edit" && selected && canUpdate && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -662,10 +661,13 @@ export function SuppliersPage({
                   {selected.status === "active" ? "Ngừng hợp tác" : "Mở lại hợp tác"}
                 </Button>
               )}
-              <NutHuyNgan disabled={saving} />
-              <Button type="submit" form="ncc-form" variant="accent" loading={saving}>
-                Lưu
-              </Button>
+              {/* Vai chỉ xem: không bày nút ghi (bấm Lưu thì form bỏ qua, người dùng không biết vì sao). */}
+              <NutHuyNgan disabled={saving} chu={mode === "edit" && !canUpdate ? "Đóng" : "Huỷ"} />
+              {(mode !== "edit" || canUpdate) && (
+                <Button type="submit" form="ncc-form" variant="accent" loading={saving}>
+                  Lưu
+                </Button>
+              )}
             </>
           }
         >
@@ -725,12 +727,12 @@ export function SuppliersPage({
 }
 
 /** Nút Huỷ ở chân ngăn: đóng qua vỏ ngăn — đang gõ dở thì vỏ hỏi trước khi bỏ. */
-function NutHuyNgan({ disabled }: { disabled: boolean }) {
+function NutHuyNgan({ disabled, chu }: { disabled: boolean; chu: string }) {
   const dong = useDongNgan();
   return (
     <button type="button" className="btn btn--ghost" onClick={dong} disabled={disabled}
       style={{ marginLeft: "auto" }}>
-      Huỷ
+      {chu}
     </button>
   );
 }

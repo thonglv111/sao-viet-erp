@@ -1,0 +1,229 @@
+/* Màn Phiếu giao hàng và ngăn xem phiếu. Chữ thường, dòng thấp, màu theo token. Lớp điện thoại do
+   `useLaDienThoai` đổi cấu trúc nên không cần thêm mốc @media nào ngoài mốc 639px của cả hệ. */
+
+.pgh-tab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pgh-tab .lds-flt { flex: 1 1 auto; min-width: 0; }
+.pgh-huy { margin-left: auto; }
+
+/* Ô trạng thái: nhãn, dòng phụ, hai cờ riêng xếp dưới nhau. */
+.pgh-bang td.pgh-o-tt { white-space: normal; overflow: visible; text-overflow: clip; }
+/* Hẹp đến đâu nhãn cũng xuống dòng, không bao giờ cắt thành "…". */
+.pgh-tt .lds-chip { white-space: normal; max-width: 100%; height: auto; }
+.pgh-tt { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.pgh-tt__ngay { font-size: 12px; color: var(--tt-cam-fg); }
+.pgh-tt__co { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+
+.pgh-don { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pgh-don__them { border: 1px solid var(--rule); background: var(--canvas); border-radius: 6px; padding: 0 6px; height: 20px;
+  font: inherit; font-size: 12px; color: var(--ash); cursor: pointer; }
+.pgh-don__ds { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px; }
+
+/* Thẻ trên điện thoại. */
+/* Tên khách đã bỏ đầu loại hình công ty; tên còn dài thì xuống hai dòng, quá mới cắt. */
+.pgh-bang td.pgh-o-khach { white-space: normal; }
+.pgh-khach { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+.pgh-the-ds { display: flex; flex-direction: column; gap: 8px; }
+.pgh-the { border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--canvas); overflow: hidden; }
+.pgh-the__than { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px; border: 0; background: none;
+  font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+.pgh-the__hang { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; }
+.pgh-the__hang .pgh-tt { align-items: flex-end; flex: none; }
+.pgh-the__tien { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pgh-the__mo { color: var(--ash); font-size: 13px; }
+.pgh-the__nut { display: flex; gap: 8px; padding: 0 12px 10px; }
+.pgh-the__nut .lds-btn, .pgh-trai a.lds-btn { justify-content: center; height: 44px; text-decoration: none; }
+.pgh-the__nut .lds-btn { flex: 1; }
+.pgh-the-trong { text-align: center; color: var(--ash); padding: 24px 12px; }
+
+/* Ngăn xem phiếu: cột trái thông tin, cột phải ba tab. */
+.pgh-ngan .kt-ngan__tieu .pgh-tt { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pgh-ngan__than { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.pgh-trai { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pgh-khoi { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; margin: 0; border: 1px solid var(--rule-soft);
+  border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.pgh-khoi__nhan { font-size: 12px; color: var(--ash-2); }
+/* Mỗi yêu cầu kho một cụm: số và trạng thái, phiếu kho, việc đang chờ. */
+.pgh-yc { display: flex; flex-direction: column; gap: 3px; }
+.pgh-yc + .pgh-yc { margin-top: 6px; }
+.pgh-yc__dau { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pgh-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
+.pgh-kv dt { color: var(--ash-2); }
+.pgh-kv dd { margin: 0; }
+.pgh-phai { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pgh-phai > .kt-ngan__tab { margin-top: 0; }
+.pgh-hang { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.pgh-dai { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--rule-soft); border-radius: 10px; }
+.pgh-dai--hai { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pgh-dai__o { display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; min-width: 0; }
+.pgh-dai__o + .pgh-dai__o { border-left: 1px solid var(--rule-hair); }
+.pgh-dai__nhan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ash-2); }
+.pgh-dai__chinh { font-variant-numeric: tabular-nums; }
+.pgh-dai__phu { font-size: 12px; color: var(--ash); }
+.pgh-dai__ds { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.pgh-dai__ray { display: block; margin-top: auto; }
+.pgh-vi { margin: 0; font-size: 13px; color: var(--ash); }
+
+/* Bảng trong ngăn: cuộn ngang khi ngăn hẹp, tên hàng xuống dòng chứ không bị cắt. */
+.pgh-cuon { overflow-x: auto; }
+/* Cột tên hàng ăn phần còn lại, nên bề ngang tối thiểu phải hơn tổng các cột cố định (506px, có giá 714px). */
+.pgh-ct { min-width: 700px; }
+.pgh-ct--gia { min-width: 900px; }
+.pgh-so { min-width: 760px; }
+.pgh-so .pgh-c-sl { width: 80px; }
+.pgh-so .pgh-c-don { width: 112px; }
+.pgh-nk { min-width: 520px; }
+.pgh-ct td, .pgh-so td, .pgh-nk td { vertical-align: top; }
+.lds-g td.pgh-ten { white-space: normal; overflow-wrap: anywhere; }
+.pgh-c-stt { width: 36px; }
+.pgh-c-lo { width: 150px; }
+.pgh-c-sl { width: 124px; }
+.pgh-c-dvt { width: 56px; }
+.pgh-c-hd { width: 140px; }
+.pgh-c-tien { width: 104px; }
+.pgh-c-don { width: 130px; }
+.pgh-c-ngay { width: 100px; }
+.pgh-c-luc { width: 164px; }
+.pgh-phu { display: block; font-size: 12px; color: var(--ash); overflow-wrap: anywhere; }
+.pgh-ct td .pgh-phu, .pgh-mon .pgh-phu { white-space: normal; }
+.pgh-ct td .pgh-phu--mot, .pgh-mon .pgh-phu--mot { white-space: nowrap; }
+.lds-g tr.pgh-ct__don td { background: var(--paper); }
+.pgh-nhom { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.pgh-thanh { display: flex; flex-direction: column; gap: 3px; }
+.pgh-thanh__chu { display: flex; justify-content: space-between; gap: 8px; }
+.pgh-thanh__ray { height: 3px; border-radius: 2px; background: var(--rule-hair); overflow: hidden; }
+.pgh-thanh__ray span { display: block; height: 100%; background: var(--tt-la-fg); }
+.pgh-tong { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 10px 14px; border: 1px solid var(--rule-soft);
+  border-radius: 10px; font-size: 13px; color: var(--ash); }
+.pgh-tong__so { font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Danh sách món trên điện thoại. */
+.pgh-mon { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pgh-mon__don { font-size: 13px; padding-top: 4px; }
+.pgh-mon__dong { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--rule-soft); border-radius: 10px; }
+.pgh-mon__so { font-size: 13px; color: var(--ash); }
+.pgh-len { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.pgh-len input.lds-cb { width: 20px; height: 20px; }
+
+/* Ngăn phiếu kho mở từ tab Sổ kho: đứng trên ngăn phiếu giao. */
+.pgh-kho-lop { position: relative; z-index: 90; }
+
+/* ---- Ngăn lập phiếu ---- */
+.pgh-lap .pgh-ngan__than { grid-template-columns: 280px minmax(0, 1fr); }
+.pgh-o { width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid var(--rule-soft); border-radius: 8px;
+  background: var(--canvas); color: var(--ink); font: inherit; }
+textarea.pgh-o { resize: vertical; }
+/* Ô chọn: mũi tên nét như các mục xổ khác, không dùng mũi tên của trình duyệt. */
+select.pgh-o { appearance: none; padding-right: 28px; background: var(--canvas) no-repeat right 10px center / 12px 8px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%236b7280' stroke-width='1.6'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E"); }
+.pgh-o.is-sai { border-color: var(--danger, #dc2626); }
+.pgh-o--so { width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.pgh-nhap-ds { gap: 8px; }
+.pgh-nhap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pgh-nhap > span:first-child { font-size: 12px; color: var(--ash-2); }
+.pgh-co-dinh { min-height: 24px; }
+.pgh-don { display: flex; flex-wrap: wrap; gap: 2px 10px; padding-top: 4px; }
+.pgh-hang-dau { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pgh-hang-dau h3 { margin: 0; font-size: var(--fs-lg); font-weight: 500; }
+.pgh-hang-dau .pgh-phu { display: inline; }
+.pgh-quet { width: 260px; margin-left: auto; }
+.pgh-sai { display: block; font-size: 12px; color: var(--danger, #dc2626); }
+.pgh-hang-dau .pgh-sai { display: inline; }
+.pgh-dai-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 30%, transparent);
+  background: color-mix(in srgb, var(--danger, #dc2626) 8%, var(--canvas)); color: var(--danger, #dc2626); }
+.pgh-cuon-lap, .pgh-hop__cuon { overflow-x: auto; border: 1px solid var(--rule-soft); border-radius: 10px; }
+.pgh-bang-lap { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.pgh-bang-lap th { font-size: 12px; font-weight: 500; color: var(--ash); text-align: left; white-space: nowrap; }
+.pgh-bang-lap th, .pgh-bang-lap td { padding: 6px 8px; border-bottom: 1px solid var(--rule-soft); vertical-align: middle; }
+.pgh-bang-lap tbody tr:last-child td { border-bottom: 0; }
+.pgh-bang-lap .n { text-align: right; font-variant-numeric: tabular-nums; }
+.pgh-lap .pgh-bang-lap th, .pgh-lap .pgh-bang-lap td { padding-left: 6px; padding-right: 6px; }
+.pgh-c-ton { width: 1%; }
+.pgh-bat-buoc { color: var(--danger, #dc2626); }
+.pgh-bang-lap td .pgh-ton { width: 130px; }
+.pgh-ten-mon { display: block; min-width: 180px; }
+.pgh-noi-khac, .pgh-da-bo { display: flex; font-size: 12px; color: var(--ink); }
+.pgh-noi-khac { flex-direction: column; align-items: flex-start; gap: 2px; }
+.pgh-da-bo { align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--rule-soft); border-radius: 10px; }
+.pgh-da-bo__ds { display: flex; flex-direction: column; gap: 2px; }
+.pgh-gon { white-space: nowrap; }
+.pgh-ton { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.pgh-ton__chu { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; color: var(--ash); white-space: nowrap; }
+.pgh-ton__ray { display: block; height: 4px; border-radius: 4px; background: var(--rule-soft); overflow: hidden; }
+.pgh-ton__ray span { display: block; height: 100%; background: var(--success, #15803d); }
+.pgh-ton.is-thieu .pgh-ton__chu span:last-child { color: var(--danger, #dc2626); }
+.pgh-ton.is-thieu .pgh-ton__ray span { background: var(--danger, #dc2626); }
+.pgh-lap .pgh-tong { align-items: flex-end; }
+.pgh-trong { margin: 0; text-align: center; color: var(--ash); padding: 24px 12px; }
+.pgh-kbd { font: inherit; font-size: 11px; color: var(--ash); border: 1px solid var(--rule-soft); border-radius: 4px; padding: 0 4px; }
+.pgh-hop__tim { margin-bottom: 8px; }
+.pgh-hop__cuon { max-height: 50vh; overflow: auto; }
+.pgh-hop tbody tr { cursor: pointer; }
+.pgh-hop tr.is-mo { opacity: .4; cursor: default; }
+.pgh-lmon-ds { display: flex; flex-direction: column; gap: 8px; }
+.pgh-lmon { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--rule-soft); border-radius: 10px; }
+.pgh-lmon__dau { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+
+@media (max-width: 639px) {
+  .pgh-lap .pgh-ngan__than { grid-template-columns: minmax(0, 1fr); }
+  .pgh-lap .pgh-o { min-height: 44px; font-size: 16px; }
+  .pgh-lap .pgh-o--so { width: 100%; }
+  /* Thẻ đơn trong hộp Lấy từ đơn bán: tên khách chữ thường. */
+  :root:root:root .pgh-hop.pgh-hop[data-the][data-the] > tbody > tr > td[data-vai] { font-weight: 400; }
+  .pgh-quet { width: 100%; margin-left: 0; }
+  .pgh-lap .kt-ngan__chan .kt-ngan__xt, .pgh-lap .pgh-kbd { display: none; }
+  .pgh-lap .kt-ngan__chan { flex-wrap: nowrap; }
+  .pgh-lap .kt-ngan__chan > button { flex: 1 1 auto; min-height: 44px; justify-content: center; white-space: nowrap; }
+  /* Làm theo việc được giao thì nút Trả lại việc đứng riêng một hàng. */
+  .pgh-lap .kt-ngan__chan:has(.dv-tra) { flex-wrap: wrap; }
+  .pgh-lap .kt-ngan__chan > .dv-tra { flex: 1 0 100%; }
+  /* Câu nhắc còn thiếu gì đứng riêng một hàng, không chen giữa các nút. */
+  .pgh-lap .kt-ngan__chan:has(> .pgh-phu) { flex-wrap: wrap; }
+  .pgh-lap .kt-ngan__chan > .pgh-phu { flex: 1 0 100%; }
+  /* Bốn tab thấy đủ, hết chỗ thì xuống hàng (hàng tab chung của hệ thì cuộn ngang). */
+  .pgh-tab .lds-flt.lds-flt { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0 !important; }
+  .pgh-tab .lds-flt.lds-flt button { flex: 1 1 auto; }
+  .pgh-trang .pgh-huy, .pgh-trang .pgh-nut-dt { width: 40px; min-width: 40px; height: 40px; padding: 0; justify-content: center; margin: 0; }
+  .kt-ngan.pgh-ngan.pgh-ngan .kt-ngan__hd:has(> :only-child) { flex: 0 0 auto; margin-left: auto; }
+  .pgh-ngan__than { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pgh-dai, .pgh-dai--hai { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pgh-dai__o:nth-child(odd) { border-left: 0; }
+  .pgh-dai__o:nth-child(n+3) { border-top: 1px solid var(--rule-hair); }
+}
+
+/* Hộp Khách trả hàng: rộng hơn hộp hỏi, mỗi món một hàng tên bên trái ô số bên phải. */
+.kt-hoi:has(.pgh-tra) { width: min(560px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; }
+.kt-hoi:has(.pgh-tra) .kt-hoi__than { padding-left: 22px; }
+.pgh-tra { list-style: none; margin: 0; padding: 0; color: var(--ink); }
+.pgh-tra li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule-hair); }
+.pgh-tra__ten { min-width: 0; overflow-wrap: anywhere; }
+.pgh-tra .pgh-o--so { flex: none; }
+@media (max-width: 639px) { .pgh-tra .pgh-o { min-height: 44px; font-size: 16px; } }
+
+/* Dải việc đứng tách khỏi tiêu đề ngăn. */
+.pgh-lap .dv { margin-top: var(--sp-3); }
+
+/* Cột trái hẹp: ba cách giao và các ô của nó xếp một cột. */
+.pgh-trai .ccg__loai, .pgh-trai .ccg__luoi { grid-template-columns: minmax(0, 1fr); }
+/* Người xem tiền có 11 cột: tiêu đề được xuống dòng, ô số và thanh tồn hẹp lại để vừa khung ở 1440. */
+.pgh-lap .pgh-bang-lap th { white-space: normal; vertical-align: bottom; }
+.pgh-lap .pgh-bang-lap th, .pgh-lap .pgh-bang-lap td { padding-left: 4px; padding-right: 4px; }
+.pgh-lap .pgh-bang-lap td .pgh-o--so { width: 76px; }
+.pgh-lap .pgh-bang-lap td .pgh-ton { width: 100px; }
+.pgh-lap .pgh-bang-lap td:first-child { min-width: 120px; }
+/* Phiếu có dòng ở hai kho thì thêm cột Kho: thu các cột cố định để tên mặt hàng không bị bóp. */
+.pgh-so .pgh-c-don { width: 104px; }
+.pgh-so .pgh-c-lo { width: 124px; }
+.pgh-so .pgh-c-ngay { width: 100px; }
+.pgh-so .pgh-c-sl { width: 68px; }
+.pgh-so .pgh-c-dvt { width: 68px; }
+
+/* Bốn tab của ngăn phải vừa bề ngang điện thoại, không để mép cắt mất số đếm của Nhật ký. */
+@media (max-width: 639px) { .pgh-ngan__than .pgh-phai .kt-ngan__tab.kt-ngan__tab { gap: 8px; } }
+
+/* Điện thoại: Sổ kho và Nhật ký thành thẻ (styles/mobile/the.css). Mỗi thẻ đã có viền nên bỏ khung bảng;
+   chữ thường như thẻ ở tab Hàng giao. */
+@media (max-width: 639px) {
+  .lds-sheet.pgh-cuon:has(> table[data-the]) { border: 0; background: transparent; }
+  :root:root:root table:is(.pgh-so, .pgh-nk)[data-the][data-the] > tbody > tr > td { font-weight: 400; }
+}

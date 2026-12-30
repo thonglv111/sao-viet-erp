@@ -6,11 +6,15 @@
 //
 // Gắn vào `document.body` qua portal: ngăn chi tiết có `overflow` và `container-type`, hộp nằm
 // trong đó sẽ bị cắt và bị khoá theo khổ ngăn.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "../../components/Button";
 import "./thsx-hop.css";
+
+/** Câu máy chủ vừa từ chối một thao tác ghi. Hộp đang mở hiện nó ngay trên nút (toast nằm dưới nền
+ *  hộp, ở điện thoại không đọc được) và giữ tới khi người dùng sửa ô hoặc bấm trong thân hộp. */
+export const LoiGhiContext = createContext<{ loi: string | null; xoa: () => void } | null>(null);
 
 export function ThsxHop({
   tieuDe, phuDe, co = "thuong", dienThoai, phimTat, onPhimTat, nutPhu = "Huỷ", nutChinh, nutChinhKhoa,
@@ -38,6 +42,11 @@ export function ThsxHop({
   const idTieuDe = useId();
   const hopRef = useRef<HTMLDivElement>(null);
   const nhanTrenNen = useRef(false);
+  const ghi = useContext(LoiGhiContext);
+  const xoaLoiGhi = ghi?.xoa;
+  const cauLoi = loi ?? ghi?.loi;
+  // Hộp vừa mở không mang theo câu lỗi của thao tác trước.
+  useEffect(() => { xoaLoiGhi?.(); }, [xoaLoiGhi]);
   const kieuDt = dienThoai ?? (co === "hep" ? "day" : "toan");
   const khoaChinh = !!nutChinhKhoa || !!dangGui;
 
@@ -79,8 +88,9 @@ export function ThsxHop({
           </div>
           <button type="button" className="thsx-hop__x" aria-label="Đóng" disabled={dangGui} onClick={onDong}>×</button>
         </header>
-        <div className="thsx-hop__than">{children}</div>
-        {loi && <div className="thsx-hop__loi thsx-bao thsx-bao--do" role="alert">{loi}</div>}
+        <div className="thsx-hop__than" onChange={xoaLoiGhi}
+          onClick={(e) => { if ((e.target as HTMLElement).closest("button")) xoaLoiGhi?.(); }}>{children}</div>
+        {cauLoi && <div className="thsx-hop__loi thsx-bao thsx-bao--do" role="alert">{cauLoi}</div>}
         <footer className="thsx-hop__chan">
           {phimTat && <span className="thsx-hop__phim">{phimTat}</span>}
           <Button variant="ghost" onClick={onDong} disabled={dangGui}>{nutPhu}</Button>

@@ -70,7 +70,7 @@ def chia_theo_lenh(db: Session, viec, cuoi, chang_sau: list) -> list[dict]:
                 continue
             # `he_so_nhan` = đúng hệ số toả lúc lưu: bước nhận ăn tờ ghép thì × 1 (nó tự cắt ra
             # `so_con` con mỗi tờ), ăn con thì × số con/tờ.
-            ra.append({"lsx_id": dich.lsx_id, "so_con": float(c.ty_le_ghep),
+            ra.append({"lsx_id": dich.lsx_id, "so_con": float(c.ty_le_ghep), "thu": c.id,
                        "he_so_nhan": he_so_nhanh_toa(c),
                        "don_vi": c.don_vi_dich or dich.don_vi_vao, "buoc_nhan": dich.ten_cong_doan})
     elif nhanh == NHANH_KHO:
@@ -186,16 +186,19 @@ def ly_do_khong_go(db: Session, *, dong, viec, cuoi, nguoi_nhan_id: int | None) 
             if dich is not None and sl_repo.cac_batch(dich.id) and bg.trang_thai != BG_DE_XUAT:
                 return (f"Tổ bước “{ten}” đã ghi sản lượng trên hàng nhận về — không huỷ được. Nhờ tổ "
                         "xoá lần ghi đó trước nếu số nhận cần sửa.")
+            if pg := ThueGiaCongRepository(db).phieu_giao_song_cua_ban_giao(bg.id):
+                return (f"Bán thành phẩm của bước “{ten}” đã mang đi gia công ở phiếu {pg[0][0]} — huỷ "
+                        "phiếu giao đó trước.")
             tu_xac_nhan = (bg.xac_nhan_by_id is not None and bg.xac_nhan_by_id == nguoi_nhan_id
                            and bg.xac_nhan_by_id == bg.de_xuat_by_id)
             if bg.trang_thai != BG_DE_XUAT and not tu_xac_nhan:
-                return f"Tổ bước “{ten}” đã xác nhận nhận hàng — không huỷ được phiếu nhận."
+                return f"Tổ bước “{ten}” đã xác nhận nhận hàng — không huỷ được lần nhận về."
         return None
     sx = SanXuatRepository(db)
     for nhom_id in _nhom_ids(db, viec, cuoi):
         nhom = sx.nhom(nhom_id)
         if nhom is not None and nhom.trang_thai == NHOM_DONG:
-            return "Lệnh đã đóng — mở lại lệnh trước rồi mới huỷ phiếu nhận."
+            return "Lệnh đã đóng — mở lại lệnh trước rồi mới huỷ lần nhận về."
     return None
 
 

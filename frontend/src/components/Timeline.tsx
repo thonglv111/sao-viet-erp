@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import "./ui-blocks.css";
 
 export interface TimelineEntry {
   title: string;
-  /** Dòng phụ: "17/05/2026 · Nguyễn Văn A" */
-  meta?: string;
+  /** Dòng phụ: ngày và người làm, mỗi mẩu một `span`. */
+  meta?: ReactNode;
   /** Chấm màu nhấn (sự kiện quan trọng: gửi khách, duyệt...) */
   accent?: boolean;
   /** Màu chấm theo loại sự kiện: rust (mốc đầu) / moss (tích cực) / steel / signal (kết thúc). */

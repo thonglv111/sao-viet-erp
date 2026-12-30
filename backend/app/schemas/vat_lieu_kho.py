@@ -118,7 +118,8 @@ class VatTuIn(BaseModel):
     don_vi_them: list[str] | None = None
     # Tỷ lệ đơn vị chuyển đổi `{mã đơn vị: tỷ lệ}` (mg 0528): 1 đơn vị đó = bao nhiêu ĐVT chính. Vắng = không đụng.
     ty_le_them: dict[str, Any] | None = None
-    don_gia: float = Field(default=0, ge=0)
+    # None = ô giá bị che, router giữ giá cũ — cùng luật với Giấy (24/12/2026).
+    don_gia: float | None = Field(default=0, ge=0)
     ghi_chu: str | None = None
     cong_thuc_gia: str | None = None
     cong_thuc_dinh_muc: str | None = None
@@ -139,7 +140,8 @@ class VatTuRow(BaseModel):
     ty_le_them: dict[str, float] | None = None
     # Tên đơn vị cho BẢNG đọc được — router gán, không có trong DB.
     don_vi_ten: str | None = None
-    don_gia: float
+    # None = người xem không được xem giá (máy chủ che, như Giấy).
+    don_gia: float | None = None
     ghi_chu: str | None = None
     cong_thuc_gia: str | None = None
     cong_thuc_dinh_muc: str | None = None

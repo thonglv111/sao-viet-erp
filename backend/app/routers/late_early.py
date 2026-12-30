@@ -48,7 +48,9 @@ from ..schemas.late_early import (
     LateEarlySummaryOut,
     MyLateEarlyOut,
 )
-from ..services.thong_bao_man import bao
+from ..services.duyet.loai._don_nhan_su import duoc_xem, la_cua_toi
+from ..services.thong_bao_man import bao, bao_nguoi_giu_viec
+from ..services.tin_don_nhan_su import ma_tin_don
 from ..services.late_early_service import (
     KIEU_VANG,
     LateEarlyError,
@@ -172,10 +174,10 @@ def _notify_pending_changed() -> None:
 
 
 def _cham_cho_duyet(r, employees: EmployeeRepository, actor_id: int) -> None:
-    """Chấm đỏ Chấm công cho người DUYỆT phiếu đi muộn/về sớm trong phạm vi phòng người nộp."""
-    emp = employees.get_by_id(r.employee_id)
-    bao(employees.db, kenh="cham_cong", loai="di_muon_moi", actor_id=actor_id,
-        quyen="approve_late_early", phong_id=emp.department_id if emp else None, ma=str(r.id))
+    """Chấm đỏ Chấm công cho người đang giữ việc duyệt phiếu đi muộn/về sớm này."""
+    bao_nguoi_giu_viec(employees.db, kenh="cham_cong", o_mo_man="approve_late_early", loai_tin="di_muon_moi",
+                       loai_duyet="di_muon", ban_ghi_ids=[r.id], actor_id=actor_id,
+                       ma=lambda _: ma_tin_don(employees.db, "di_muon", r.id))
 
 
 def _notify_decision(r, employees: EmployeeRepository, decision: str,
@@ -186,7 +188,7 @@ def _notify_decision(r, employees: EmployeeRepository, decision: str,
         hub.publish(emp.user_id, {"type": "el_decision", "decision": decision,
                                   "code": emp.full_name})
         bao(employees.db, kenh="cham_cong", loai="di_muon_quyet_dinh", actor_id=actor_id,
-            nguoi_nhan=emp.user_id, ma=str(r.id))
+            nguoi_nhan=emp.user_id, ma=ma_tin_don(employees.db, "di_muon", r.id, nguoi_nhan=emp.user_id))
     _notify_pending_changed()
 
 
@@ -255,7 +257,11 @@ def create_for_employee(body: LateEarlyRequestForIn, svc: Service, employees: Em
                                scope=_scope(authz, user))
     except LateEarlyError as exc:
         _raise(exc)
-    _notify_decision(r, employees, "approved", user.id)
+    if r.status == "approved":
+        _notify_decision(r, employees, "approved", user.id)
+    else:
+        _notify_pending_changed()
+        _cham_cho_duyet(r, employees, user.id)
     return _resolve(employees, leaves, [r])[0]
 
 
@@ -325,7 +331,7 @@ def loc_lua_chon(truong: Annotated[str, Path(pattern="^(nhan_vien|phong)$")], sv
 
 @router.post("/bulk-approve", response_model=LateEarlyBulkResultOut)
 def bulk_approve(body: LateEarlyBulkIn, svc: Service, employees: Employees, authz: Authz,
-                 user: Annotated[User, Depends(require_permission(MODULE_CHAM_CONG, "approve_late_early"))]):
+                 user: CurrentUser):
     done = svc.bulk_approve(actor=user, request_ids=body.ids, scope=_scope(authz, user))
     for r in done:
         _notify_decision(r, employees, "approved", user.id)
@@ -335,7 +341,7 @@ def bulk_approve(body: LateEarlyBulkIn, svc: Service, employees: Employees, auth
 
 @router.post("/bulk-reject", response_model=LateEarlyBulkResultOut)
 def bulk_reject(body: LateEarlyBulkRejectIn, svc: Service, employees: Employees, authz: Authz,
-                user: Annotated[User, Depends(require_permission(MODULE_CHAM_CONG, "approve_late_early"))]):
+                user: CurrentUser):
     try:
         done = svc.bulk_reject(actor=user, request_ids=body.ids, note=body.note,
                                scope=_scope(authz, user))
@@ -350,7 +356,7 @@ def bulk_reject(body: LateEarlyBulkRejectIn, svc: Service, employees: Employees,
 @router.post("/{request_id}/approve", response_model=LateEarlyRequestOut)
 def approve(request_id: int, body: LateEarlyDecisionIn, svc: Service, employees: Employees,
             leaves: Leaves, authz: Authz,
-            user: Annotated[User, Depends(require_permission(MODULE_CHAM_CONG, "approve_late_early"))]):
+            user: CurrentUser):
     try:
         r = svc.approve(actor=user, request_id=request_id, note=body.note,
                         scope=_scope(authz, user))
@@ -363,7 +369,7 @@ def approve(request_id: int, body: LateEarlyDecisionIn, svc: Service, employees:
 @router.post("/{request_id}/reject", response_model=LateEarlyRequestOut)
 def reject(request_id: int, body: LateEarlyRejectIn, svc: Service, employees: Employees,
            leaves: Leaves, authz: Authz,
-           user: Annotated[User, Depends(require_permission(MODULE_CHAM_CONG, "approve_late_early"))]):
+           user: CurrentUser):
     try:
         r = svc.reject(actor=user, request_id=request_id, note=body.note,
                        scope=_scope(authz, user))
@@ -400,3 +406,16 @@ def cancel(request_id: int, svc: Service, employees: Employees, leaves: Leaves,
         _raise(exc)
     _notify_pending_changed()
     return _resolve(employees, leaves, [r])[0]
+
+
+# Đứng CUỐI tệp: khai sớm hơn thì "/{request_id}" nuốt mất các đường GET có tên.
+@router.get("/{request_id}", response_model=LateEarlyRequestOut)
+def get_one(request_id: int, svc: Service, employees: Employees, leaves: Leaves,
+    user: SelfUser) -> LateEarlyRequestOut:
+    """Một đơn cho ngăn chi tiết (mở từ Hộp thư, Công việc, hay bấm dòng)."""
+    if not duoc_xem(employees.db, user, "di_muon", request_id):
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn.")
+    r = svc.late_early.get_request(request_id)
+    ra = _resolve(employees, leaves, [r])[0]
+    ra.cua_toi = la_cua_toi(employees.db, user, r)
+    return ra

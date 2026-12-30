@@ -175,7 +175,12 @@ class Lsx(Base):
 
     # --- Quản lý ---
     trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, default=TT_NHAP)
+    # NULL = CHƯA GIAO (23/12/2026). Giao từng lệnh: máy chủ ghi từ tài khoản, `phu_trach_mo_luc` là
+    # lúc người được giao mở lệnh lần đầu (NULL = còn chấm "chưa mở").
     nguoi_phu_trach_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)  # → users.id
+    giao_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    nguoi_giao_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # → users.id (mềm)
+    phu_trach_mo_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ghi_chu: Mapped[str | None] = mapped_column(Text, nullable=True)
     # TỔ CẮT CHỐT GIẤY sau phát hành (mg 0356, spec giấy theo khổ §4.6): `cat` = đã chèn bước cắt
     # đầu tuyến, `khong_cat` = đủ giấy đúng khổ; NULL = chưa chốt (bước mang giấy chờ, §4.7).

@@ -20,7 +20,7 @@ import { ChonNgay } from "../../../components/ChonNgay";
 import { Banknote, CircleAlert, Landmark } from "lucide-react";
 import { OGoDinhDang } from "../../../components/OGoDinhDang";
 import { OSoLe } from "../../../components/OSoLe";
-import { useId } from "react";
+import { createContext, useContext, useId } from "react";
 import type { FormEvent, ReactNode } from "react";
 
 import { amountInWords } from "../../../utils/format";
@@ -324,6 +324,10 @@ export function SauPhieu({ o }: { o: { nhan: string; tu?: number; den: number }[
   );
 }
 
+/** Form mở từ việc được giao: trang đặt dải việc (đầu thân form) và nút trả việc (chân) qua đây, khỏi phải
+ *  luồn hai prop qua từng form thu tiền. */
+export const ViecTrongForm = createContext<{ dau: ReactNode; nut: ReactNode } | null>(null);
+
 /** Chip gợi ý tên người nộp / nhận: bấm là điền. Chip trùng tên đang gõ viền đậm. */
 export function GoiYTen({
   goiY,
@@ -405,6 +409,7 @@ export function KhungFormPhieu({
   children: ReactNode;
 }) {
   const idForm = useId();
+  const viec = useContext(ViecTrongForm);
   const moi = !!banXem || !!kieuMoi;
   const form = (
     <form id={idForm} className={["kt-f", hep ? "kt-f--hep" : "", moi ? "kt-f--moi" : ""].filter(Boolean).join(" ")} noValidate
@@ -412,6 +417,7 @@ export function KhungFormPhieu({
         e.preventDefault();
         onSubmit();
       }}>
+      {viec?.dau}
       {loiChung && (
         <p className="kt-o__loi" role="alert">
           <CircleAlert size={14} aria-hidden="true" />
@@ -439,6 +445,7 @@ export function KhungFormPhieu({
       chan={
         <>
           <span className="kt-ngan__xt">{xemTruoc}</span>
+          {viec?.nut}
           <NutDong disabled={dangLuu} />
           <button type="submit" form={idForm} className="kt-btn kt-btn--chinh" disabled={dangLuu || khoaNut}>
             {dangLuu ? nhanDangLuu : nhanNut}

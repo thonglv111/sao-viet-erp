@@ -25,17 +25,19 @@ _MA_SINH_DONG: tuple[tuple[str, str, str], ...] = (
     *[(f"employee_{e}", "services/employee_service.py", 'f"employee_{event_type}"') for e in (
         "hired", "probation_ended", "confirmed", "transferred", "promoted", "leave_start",
         "leave_end", "suspended", "unsuspended", "resigned", "reinstated")],
-    *[(f"leave_{s}", "services/leave_service.py", 'f"leave_{new_status}"') for s in (
-        "approved", "rejected", "cancelled")],
-    *[(f"overtime_{s}", "services/overtime_service.py", 'f"overtime_{new_status}"') for s in (
-        "approved", "rejected", "cancelled")],
-    *[(f"late_early_{s}", "services/late_early_service.py", 'f"late_early_{new_status}"') for s in (
-        "approved", "rejected", "cancelled")],
+    # Duyệt, từ chối, rút của đơn nhân sự ghi nhật ký ở một chỗ: loại đơn trong bộ máy duyệt.
+    *[(f"{ten}_{s}", "services/duyet/loai/_don_nhan_su.py", 'f"{self.nhat_ky}_{status}"')
+      for ten in ("leave", "overtime", "late_early") for s in ("approved", "rejected")],
+    *[(f"{ten}_cancelled", "services/duyet/loai/_don_nhan_su.py", 'f"{self.nhat_ky}_cancelled"')
+      for ten in ("leave", "overtime", "late_early")],
+    *[(f"{ten}_cancel_request_{s}", "services/duyet/loai/_don_nhan_su.py", f'f"{{self.nhat_ky}}_cancel_request_{s}"')
+      for ten in ("leave", "overtime") for s in ("rejected", "withdrawn")],
     ("create_late_early_request", "services/late_early_service.py", '"create_late_early_request"'),
-    ("create_late_early_request_approved", "services/late_early_service.py", '("_approved" if approved else "")' ),
+    ("create_late_early_request_approved", "services/late_early_service.py", '("_approved" if r.status == STATUS_APPROVED else "")'),
     ("create_overtime_request", "services/overtime_service.py", '"create_overtime_request"'),
-    ("create_overtime_request_approved", "services/overtime_service.py", '("_approved" if approved else "")' ),
-    *[(f"quote_exception_{d}", "services/quotation_service.py", 'f"quote_exception_{decision}"')
+    ("create_overtime_request_approved", "services/overtime_service.py", '("_approved" if r.status == STATUS_APPROVED else "")'),
+    *[(f"quote_exception_{d}", "services/quotation_service.py",
+        """f"quote_exception_{'approved' if dong_y else 'rejected'}\"""")
       for d in ("approved", "rejected")],
     *[(f"transition_{s}", "services/quotation_service.py", 'f"transition_{to_status}"') for s in (
         "draft", "pending_approval", "approved", "sent", "accepted", "rejected", "expired",
@@ -102,7 +104,9 @@ def _quet() -> dict[str, str]:
         except SyntaxError:  # pragma: no cover
             continue
         hang = _hang_chuoi_module(tree)
-        boc = _wrapper_chuyen_tiep(tree)
+        # `ghi_thao_tac(db, actor, action, ...)` là hàm bọc DÙNG CHUNG nhiều module.
+        boc = {**_wrapper_chuyen_tiep(tree), "ghi_thao_tac": 2, "_ghi_yeu_cau_kho": 2, "_ghi_yc": 3, "_ghi_chuyen": 3, "_ghi_giu": 2,
+               **_wrapper_chuyen_tiep(tree)}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue

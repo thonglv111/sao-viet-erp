@@ -61,12 +61,15 @@ def luot_chua_ghi_cua_don(repo: HoaDonBanRepository, order) -> list[dict]:
     if not ket_qua:
         return []
     da_ghi = repo.da_ghi_theo_cap(order.id)
+    from ..phieu_giao_hang.kho import tra_cho_kho
+
+    cho_tra = tra_cho_kho(db, order.id)
     thong_tin = {r["trip_id"]: r for r in gia_tri_luot_giao(order, _luot_cua_don(db, order))}
     mo_ta = {ln.id: ln.description for ln in order.lines}
     ra: dict[tuple[str, int], dict] = {}
     for (lid, kind, luot_id), gt in sorted(ket_qua.items(), key=lambda kv: (kv[0][2], kv[0][0])):
         da = da_ghi.get((lid, kind, luot_id))
-        con = qty_con(gt, da)
+        con = qty_con(gt, da) - cho_tra.get((lid, kind, luot_id), (0, []))[0]
         if con <= 0:
             continue
         t = tien_dong_hang(gt, da, con)

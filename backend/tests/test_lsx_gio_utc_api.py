@@ -29,6 +29,12 @@ def test_danh_sach_va_chi_tiet_lenh_tra_gio_kem_mui(client, sess, admin):  # noq
 
 
 def test_kieu_utc_gan_nhan_cho_naive_va_giu_nguyen_aware():
-    from app.schemas.lsx import HangChoItem
-    it = HangChoItem(order_id=1, order_no="X", created_at=datetime(2026, 12, 4, 6, 57))
+    from pydantic import BaseModel
+
+    from app.schemas.lsx import UtcDatetime
+
+    class _Dong(BaseModel):
+        created_at: UtcDatetime
+
+    it = _Dong(created_at=datetime(2026, 12, 4, 6, 57))
     assert it.model_dump_json().count("2026-12-04T06:57:00Z") == 1

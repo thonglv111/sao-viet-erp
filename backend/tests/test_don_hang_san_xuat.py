@@ -34,6 +34,25 @@ def test_lenh_chua_phat_hanh_cho_ke_hoach(sess, admin, lenh):
     assert "ke_hoach" in t["dang_cho"]
 
 
+def test_lenh_chua_giao_noi_chua_giao(sess, admin, lenh):
+    """Đơn vừa xuống đã có lệnh mà chưa ai phụ trách (12/2026): đơn hàng và Theo dõi theo đơn đều phải biết là
+    CHƯA GIAO, không để người bán tưởng lệnh đang chờ phát hành."""
+    from app.services.lenh_sx import theo_doi_don
+
+    don = sess.get(Order, lenh.order_id)
+
+    def doc():
+        sess.commit()
+        ban = tom_tat_nhieu_don(sess, [don])[don.id]["mon"][0]["lenh"][0]
+        theo = theo_doi_don._tinh(sess, [don], datetime.now(timezone.utc))[0][don.id]["mon"][0]
+        return ban["chua_giao"], theo["chua_giao"], theo["lenh"][0]["chua_giao"], theo["nhom"]
+
+    lenh.nguoi_phu_trach_id = None
+    assert doc() == (True, True, True, "chua")
+    lenh.nguoi_phu_trach_id = admin.id
+    assert doc() == (False, False, False, "chua")
+
+
 def test_tron_goi_dang_o_nha_gia_cong(sess, admin, orders, lenh):
     """Phần "nhà gia công giao thẳng đủ ⇒ đủ hàng" đi theo Phiếu nhận (đợt 5, `test_tgc_phieu_nhan`)."""
     nha = ncc(sess, "In bao bì Phú Thịnh")

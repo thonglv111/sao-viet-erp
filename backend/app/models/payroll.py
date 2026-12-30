@@ -42,6 +42,8 @@ ADVANCE_STATUSES = (ADV_PENDING, ADV_APPROVED, ADV_PAID, ADV_REJECTED, ADV_CANCE
 # (số cố định theo hồ sơ). Cùng workflow duyệt, tách nhau khi hiển thị trên phiếu lương.
 ADV_KIND_TAM_UNG = "tam_ung"
 ADV_KIND_LUONG_DOT_1 = "luong_dot_1"
+#: Đầu mã phiếu theo loại; bộ máy duyệt đọc để gọi đúng tên từng phiếu.
+ADV_TIEN_TO = {ADV_KIND_TAM_UNG: "TU", ADV_KIND_LUONG_DOT_1: "L1"}
 ADVANCE_KINDS = (ADV_KIND_TAM_UNG, ADV_KIND_LUONG_DOT_1)
 
 # --- Trạng thái kỳ lương ----------------------------------------------------

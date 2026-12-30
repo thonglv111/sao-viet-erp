@@ -88,7 +88,7 @@ def test_co_tat_quyen_module_khong_thay_quyen_to(db, orders, lsx_svc, admin, cus
         thuc_thi.bat_dau(db, user=quan_doc, cong_viec_id=cv.id)
 
 
-def test_bon_o_quyen_tach_rieng(db, bat_xuong):
+def test_bon_o_quyen_tach_rieng(db, admin, bat_xuong):
     quan_doc = _nguoi(db, "quan_doc", can_update=True, can_request=True, can_manage_status=True)
     ke_toan = _nguoi(db, "ke_toan", can_record_output=True)
     nguoi_la = _nguoi(db, "nguoi_la")
@@ -97,7 +97,8 @@ def test_bon_o_quyen_tach_rieng(db, bat_xuong):
     assert quyen_xuong.quyen_tren_viec(db, ke_toan) == {
         "run_order": False, "confirm_output": True, "warehouse": False, "xem_loi_kcs": False}
     assert not any(quyen_xuong.quyen_tren_viec(db, nguoi_la).values())
-    assert quyen_xuong.nguoi_nhan_ghi(db) == [ke_toan.id]
+    # Giám đốc của DB trắng có đủ ô nên cũng nhận; quản đốc và người lạ thì không.
+    assert sorted(quyen_xuong.nguoi_nhan_ghi(db)) == sorted([admin.id, ke_toan.id])
 
 
 # --- Phát hành thẳng sẵn sàng ----------------------------------------------------------------
@@ -199,6 +200,32 @@ def test_ban_giao_khac_to_tu_xac_nhan_nhung_cung_to_giu_su_that(db, orders, lsx_
     assert bg.trang_thai == BG_XAC_NHAN                      # khác tổ nhưng không chờ ai
     assert bg.cung_to is False                               # sự thật vẫn là khác tổ
     assert bg.xac_nhan_by_id is not None
+
+
+def test_sua_lan_ghi_o_xuong_giu_ban_giao_da_nhan_va_khong_bao_ai(db, orders, lsx_svc, admin, customer, bat_xuong):
+    from tests.test_san_xuat_ban_giao import _hai_cv
+
+    to, cv1, cv2, _lsx = _hai_cv(db, orders, lsx_svc, admin, customer, ma="TO-XUONG-SUA")
+    khac = Department(name="Tổ Khác Sửa", code="TO-KHAC-SUA", la_san_xuat=True)
+    db.add(khac)
+    db.flush()
+    cv2.department_id = khac.id
+    db.commit()
+    ke_toan = _nguoi(db, "kt_sua", can_record_output=True)
+    _nguoi(db, "kt_sua_2", can_record_output=True)          # người sẽ nhận nhầm toast nếu có
+    b = san_luong.tao_batch(db, user=ke_toan, cong_viec_id=cv1.id, tong=20, tot=20, hong=0,
+                            tu_giao=False)["batch_id"]
+    bg = ban_giao.lap_ban_giao(db, user=ke_toan, nguon_cv=cv1, dich_cv=cv2, so_luong=20,
+                               don_vi="tờ", batch_ids=[b])
+    db.commit()
+
+    ra = san_luong.sua_so_me(db, user=ke_toan, batch_id=b, tot=15)
+
+    db.refresh(bg)
+    assert float(bg.so_luong) == 15
+    assert bg.trang_thai == BG_XAC_NHAN and bg.xac_nhan_luc is not None   # không kẹt chờ ai
+    assert ra["ban_giao"]["notify_user_ids"] == []
+    assert ra["ban_giao"]["su_kien"] == "sua"
 
 
 # --- Migration ---------------------------------------------------------------------------------

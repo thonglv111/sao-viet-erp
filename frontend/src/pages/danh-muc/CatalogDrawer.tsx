@@ -123,6 +123,8 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
   useNapTenDonVi();
   const api = useMemo(() => crud(config.prefix), [config.prefix]);
   const isEdit = existing != null;
+  // Chỉ có ô Xem thì không bày nút Lưu: bấm là máy chủ trả 403.
+  const chiXem = isEdit && !!config.moduleQuyen && !can(config.moduleQuyen, "update");
   const [form, setForm] = useState<Record<string, unknown>>(() => {
     const init: Record<string, unknown> = {
       // Mã gợi ý điền SAU (hỏi máy chủ, xem effect bên dưới) — mở drawer ra ô mã trống một nhịp
@@ -593,7 +595,7 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!token || isMaDuplicate) return;
+    if (!token || isMaDuplicate || chiXem) return;
     setSaving(true); setErr(null);
     const body: Record<string, unknown> = { ten: form.ten };
     if (!config.autoCode || isEdit) body.ma = form.ma;
@@ -839,10 +841,12 @@ export function CatalogDrawer({ config, existing, onClose, onSaved }: {
       onClose={yeuCauDong}
       foot={
         <>
-          <Button type="button" variant="ghost" onClick={yeuCauDong}>Hủy</Button>
-          <Button type="button" variant="primary" loading={saving} disabled={isMaDuplicate || (!isEdit && !config.autoCode && !typedMa)} onClick={() => submit(new Event("submit") as unknown as FormEvent)}>
-            {isEdit ? "Lưu thay đổi" : "Tạo mới"}
-          </Button>
+          <Button type="button" variant="ghost" onClick={yeuCauDong}>{chiXem ? "Đóng" : "Hủy"}</Button>
+          {!chiXem && (
+            <Button type="button" variant="primary" loading={saving} disabled={isMaDuplicate || (!isEdit && !config.autoCode && !typedMa)} onClick={() => submit(new Event("submit") as unknown as FormEvent)}>
+              {isEdit ? "Lưu thay đổi" : "Tạo mới"}
+            </Button>
+          )}
         </>
       }
     >

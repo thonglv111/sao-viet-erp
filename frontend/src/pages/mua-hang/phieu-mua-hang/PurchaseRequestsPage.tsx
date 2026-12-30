@@ -25,6 +25,8 @@ import {
 import { coDonViGoc, coKho } from "../../../lib/khoGiay";
 import { useDebounced } from "../../../utils/useDebounced";
 import { useAuth } from "../../../auth/useAuth";
+import { DaiViec, NutTraViec, useViecTrenPhieu } from "../../../components/phan-viec/DaiViec";
+import { nhacHopThu } from "../../../lib/demHopThu";
 import { useKhiTickDoi } from "../../../hooks/useKhiTickDoi";
 import { useMoLenh } from "../mua-cho/OMuaCho";
 import { useCan } from "../../../auth/permissions";
@@ -54,7 +56,7 @@ import {
   useDieuKienDonMuaHang,
   type LocManDonMuaHang,
 } from "../loc-mua-hang/dieu-kien-don-mua";
-import { PAGE_SIZE, SOURCE_PAGE_SIZE } from "./shared/constants";
+import { GHI_DOT_DUOC, PAGE_SIZE, SOURCE_PAGE_SIZE } from "./shared/constants";
 import {
   chaoGiaChoMatHang,
   emptyLine,
@@ -96,6 +98,9 @@ export function PurchaseRequestsPage({
   navigate,
   eventTick = 0,
   focusRequestCode = null,
+  openDonMuaId = null,
+  navSeq,
+  viecId = null,
   lapDonTuYeuCau = false,
   onDataRefreshed,
 }: {
@@ -105,11 +110,17 @@ export function PurchaseRequestsPage({
    *  Mã `PMH-…` = phiếu mua → tab "phieu"; mã `YCMH-…` = yêu cầu → tab "yeu-cau".
    *  Xem effect "BẪY LIÊN THÔNG" bên dưới trước khi đụng vào. */
   focusRequestCode?: string | null;
+  /** Mở thẳng ngăn của đơn này (Công việc, Hộp thư, chuông), kể cả khi đơn ngoài kỳ hay bộ lọc đang đặt. */
+  openDonMuaId?: number | null;
+  /** Đổi theo mỗi lượt điều hướng: bấm lại cùng một đơn vẫn mở. */
+  navSeq?: number;
+  /** Việc "Đặt mua" được giao (`?workItem=`): mở sẵn đơn từ đúng yêu cầu của việc. */
+  viecId?: number | null;
   /** Kèm mã YCMH: mở luôn form lập đơn cho yêu cầu đó khi nó nạp xong (nút ở chi tiết yêu cầu). */
   lapDonTuYeuCau?: boolean;
   onDataRefreshed?: () => void;
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const can = useCan();
   const moLenh = useMoLenh(can("san_xuat", "read") ? navigate : undefined);
   // Nạp danh mục Đơn vị MỘT lần: mọi chỗ hiện số lượng ở màn này (dòng hàng, đợt giao, hộp ghi
@@ -218,6 +229,14 @@ export function PurchaseRequestsPage({
   const [demTien, setDemTien] = useState<Record<string, number> | null>(null);
   const [demYeuCau, setDemYeuCau] = useState<Record<string, number> | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [donRieng, setDonRieng] = useState<PurchaseRequestRow | null>(null);
+  const donRiengRef = useRef<number | null>(null);
+  const napDonRieng = useCallback((id: number) => {
+    if (!token) return;
+    api.purchaseRequests.get(token, id)
+      .then((r) => { if (donRiengRef.current === id) setDonRieng(r); })
+      .catch((e) => setListError(e instanceof ApiError ? e.message : "Không tải được đơn mua."));
+  }, [token]);
 
   const [sourceRows, setSourceRows] = useState<DepartmentPurchaseRequestRow[]>(
     [],
@@ -417,11 +436,14 @@ export function PurchaseRequestsPage({
         setTotal(res.total);
         setDemDon(res.dem_theo_tab ?? null);
         setDemTien(res.dem_theo_tien ?? null);
+        const rieng = donRiengRef.current;
         setSelectedId((current) =>
-          current != null && res.items.some((row) => row.id === current)
+          current != null && (current === rieng || res.items.some((row) => row.id === current))
             ? current
             : null,
         );
+        // Đơn mở riêng không nằm trong trang đang xem thì danh sách không làm tươi giùm: hỏi lại.
+        if (rieng != null && !res.items.some((row) => row.id === rieng)) napDonRieng(rieng);
         onDataRefreshed?.();
       })
       .catch((err) => {
@@ -463,9 +485,8 @@ export function PurchaseRequestsPage({
 
   // ⚠️ ĐƯỜNG PHÒNG THỦ — HIỆN CHƯA CÓ AI GỌI, ĐỪNG GỠ.
   //
-  // Tình trạng thật (kiểm 08/08/2026): KHÔNG màn nào đang `navigate("mua-hang", …)` kèm mã. Các
-  // màn Kế toán / Công nợ bấm mã thì nhảy sang `ke-toan-don-mua-hang` hoặc `yeu-cau-mua-hang`,
-  // không vào đây. Nên đoạn dưới CHƯA chạy lần nào.
+  // Lối đang dùng: liên kết cũ tới màn "Đơn mua hàng" của Kế toán (đã gỡ) đưa người có quyền Mua
+  // hàng vào đây kèm mã đơn (`LienKetDonMuaCu`).
   //
   // Vì sao vẫn giữ: từ 08/08/2026 màn này mở mặc định ở tab "Yêu cầu chờ xử lý". Ngày nào có
   // người nối một đường nhảy vào đây kèm mã phiếu mà thiếu đoạn này, người dùng sẽ rơi vào tab
@@ -492,6 +513,15 @@ export function PurchaseRequestsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequestCode]);
 
+  // Chỉ chạy theo lượt điều hướng: nạp lại danh sách không mở lại ngăn đã đóng.
+  useEffect(() => {
+    if (openDonMuaId == null) return;
+    donRiengRef.current = openDonMuaId;
+    setTab("phieu");
+    setSelectedId(openDonMuaId);
+    napDonRieng(openDonMuaId);
+  }, [openDonMuaId, navSeq, napDonRieng]);
+
   // "Lập đơn mua cho N món" ở chi tiết yêu cầu: danh sách yêu cầu đã lọc theo mã (effect trên),
   // nạp xong là mở form một lần. Ref giữ mã đã mở để nạp lại danh sách không bật form lần nữa.
   const daMoLapDon = useRef<string | null>(null);
@@ -507,10 +537,89 @@ export function PurchaseRequestsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lapDonTuYeuCau, focusRequestCode, sourceRows, nccDaNap]);
 
+  // Mở từ việc "Đặt mua": hỏi lại đúng yêu cầu của việc rồi mở form, chỉ tick món việc gồm.
+  const viec = useViecTrenPhieu(token, "mua-hang", viecId);
+  const [lapViec, setLapViec] = useState(false); // form đang mở là của việc
+  const daLapViec = useRef<number | null>(null);
+  const duViec = viec.du;
+  const [donNhan, setDonNhan] = useState<number | null>(null); // đơn mà việc "Nhận hàng" đang ghi đợt
+  /** Lọc đúng một đơn rồi mở ngăn của nó. */
+  const soiDon = (ma: string, id: number) => {
+    setQ(ma);
+    setStatus("all");
+    setLocManGoc({ ...locMan, dmh: LOC_MAN_DMH_TRONG });
+    setPage(1);
+    setTab("phieu");
+    setSelectedId(id);
+  };
+  useEffect(() => {
+    if (!token || !duViec || !nccDaNap || daLapViec.current === duViec.item.id) return;
+    const { item, actions } = duViec;
+    const nhanHang = item.step === "nhan_hang";
+    if ((!nhanHang && item.source.type !== "yeu_cau_mua_hang") || item.status !== "assigned" || !actions.create) return;
+    daLapViec.current = item.id;
+    if (nhanHang) {
+      api.purchaseRequests.get(token, item.source.id)
+        .then((don) => {
+          soiDon(don.code, don.id);
+          setDonNhan(don.id);
+          // Chưa đánh dấu đã đặt hàng thì chưa ghi đợt được: để người làm bấm trên đơn.
+          if (GHI_DOT_DUOC.includes(don.status)) setDeliveryModal({ row: don, delivery: null });
+        })
+        .catch((err) => setError(err instanceof ApiError ? err.message : "Không mở được đơn mua của việc này."));
+      return;
+    }
+    // Đơn đã lập mà chưa gửi duyệt: mở đúng đơn đó, không lập thêm.
+    const nhap = item.summary?.toSubmit ? item.summary.drafts?.[0] : undefined;
+    if (nhap) {
+      soiDon(nhap.number, nhap.id);
+      return;
+    }
+    setLapViec(true);
+    api.departmentPurchaseRequests.get(token, item.source.id)
+      .then((src) => openCreatePurchaseRequest(src, item.lineIds?.length ? new Set(item.lineIds) : undefined))
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Không mở được yêu cầu của việc này."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, duViec, nccDaNap]);
+  const daiViec = <DaiViec viec={viec} toiId={user?.id ?? null} onMo={navigate} />;
+  /** Đóng form chưa lập = rời việc; lập rồi thì giữ dải để thấy việc đã xong chưa. */
+  const doiForm: typeof setMode = (m) => {
+    setMode(m);
+    if (m === null && lapViec) {
+      setLapViec(false);
+      viec.bo();
+    }
+  };
+  const trongForm = lapViec && token
+    ? {
+        dau: daiViec,
+        nut: <NutTraViec token={token} viec={viec} onXong={() => { doiForm(null); navigate?.("cong-viec"); }} />,
+      }
+    : undefined;
+
+  const dangNhan = donNhan != null && deliveryModal?.row.id === donNhan;
+  /** Ngăn đơn của việc đang mở: dải việc nằm trong ngăn, không để ngăn che dải của trang. */
+  const nganCuaViec = !dangNhan && donNhan != null && selectedId === donNhan && !!viec.du;
+  const trongDot = dangNhan && token
+    ? {
+        dau: daiViec,
+        nut: <NutTraViec token={token} viec={viec}
+          onXong={() => { setDeliveryModal(null); setSelectedId(null); navigate?.("cong-viec"); }} />,
+      }
+    : undefined;
+
   const selected = useMemo(
-    () => rows.find((row) => row.id === selectedId) ?? null,
-    [rows, selectedId],
+    () => rows.find((row) => row.id === selectedId) ?? (donRieng?.id === selectedId ? donRieng : null),
+    [rows, selectedId, donRieng],
   );
+  // Đóng ngăn (hay chuyển sang đơn khác) là quên đơn mở riêng. So với lượt trước để không xóa nhầm ngay
+  // lúc vừa đặt, khi `selectedId` còn chưa kịp đổi.
+  const chonTruoc = useRef<number | null>(null);
+  useEffect(() => {
+    const rieng = donRiengRef.current;
+    if (rieng != null && chonTruoc.current === rieng && selectedId !== rieng) donRiengRef.current = null;
+    chonTruoc.current = selectedId;
+  }, [selectedId]);
 
   // Drawer chi tiết đơn: Esc để đóng (trước đây do DetailModal lo, nay drawer tự nghe).
   useEffect(() => {
@@ -547,6 +656,7 @@ export function PurchaseRequestsPage({
   // bảng, chọn dòng ở đây sẽ tự bung popup chi tiết. Popup đang mở thì `selected`
   // tự lấy lại dòng mới từ `rows`.
   function updateRow(next: PurchaseRequestRow) {
+    setDonRieng((cu) => (cu?.id === next.id ? next : cu));
     setRows((current) =>
       current.map((row) => (row.id === next.id ? next : row)),
     );
@@ -847,6 +957,10 @@ export function PurchaseRequestsPage({
         if (items[0]) setSelectedId(items[0].id);
       }
       setMode(null);
+      if (lapViec) {
+        setLapViec(false);
+        nhacHopThu();
+      }
       loadSuppliers();
       napLaiYeuCau();
     } catch (err) {
@@ -1000,6 +1114,7 @@ export function PurchaseRequestsPage({
 
   return (
     <main className="md-page acct-std pmh mh-trang lds">
+      {!lapViec && !dangNhan && !(nganCuaViec && selected) && (viec.du || viec.loi) && daiViec}
       {/* Đầu màn theo khuôn danh sách Kinh doanh (`lds-dau`): tên màn + hai tab dạng nút đoạn. Tab
           không mang số đếm (luật chung) — số nằm ở dải lọc nhanh bên dưới; còn yêu cầu đã quá ngày
           cần hàng thì một chấm đỏ trên tab Yêu cầu chờ xử lý. */}
@@ -1110,6 +1225,10 @@ export function PurchaseRequestsPage({
           onMoLenh={moLenh}
           onMoNcc={can("nha_cung_cap", "read") ? (id) => navigate("nha-cung-cap", { openSupplierId: id }) : undefined}
           selected={selected}
+          viecLam={nganCuaViec && token ? {
+            dau: daiViec,
+            nut: <NutTraViec token={token} viec={viec} onXong={() => { setSelectedId(null); navigate?.("cong-viec"); }} />,
+          } : undefined}
           setSelectedId={setSelectedId}
           openYcmh={openYcmh}
           canUpdate={canUpdate}
@@ -1131,8 +1250,9 @@ export function PurchaseRequestsPage({
 
       {mode && (
         <PurchaseFormDrawer
+          viec={trongForm}
           mode={mode}
-          setMode={setMode}
+          setMode={doiForm}
           editing={editing}
           form={form}
           setForm={setForm}
@@ -1161,6 +1281,7 @@ export function PurchaseRequestsPage({
         receiveModal={receiveModal}
         setReceiveModal={setReceiveModal}
         deliveryModal={deliveryModal}
+        viecDot={trongDot}
         setDeliveryModal={setDeliveryModal}
         deletingDelivery={deletingDelivery}
         setDeletingDelivery={setDeletingDelivery}

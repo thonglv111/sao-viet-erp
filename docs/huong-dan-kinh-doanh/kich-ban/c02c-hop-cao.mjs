@@ -8,6 +8,8 @@ const SP = process.env.SP || "Hộp bánh tiramisu";
 export default async ({ page, chup, khoanh, mo }) => {
   await mo("tinh-gia");
   await page.addStyleTag({ content: "[data-sonner-toaster]{display:none!important}" }).catch(() => {});
+  await page.getByPlaceholder(/Tìm mã phiếu/).fill(PHIEU);
+  await page.waitForTimeout(1500);
   await page.getByText(PHIEU, { exact: true }).first().click();
   await page.getByText(SP, { exact: true }).first().waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
@@ -17,6 +19,19 @@ export default async ({ page, chup, khoanh, mo }) => {
 
   // Khổ tờ in 415 × 750: hai con xếp đối đầu, nắp lồng nhau.
   const lb = (nhan) => page.locator("label.tg-field").filter({ has: page.getByText(nhan, { exact: true }) }).first();
+  // Sản phẩm mẫu còn trống thì gõ quy cách hộp ngay trên màn hình.
+  if (SP !== "Hộp bánh tiramisu") {
+    const go = async (nhan, v) => { const o = lb(nhan).locator("input"); await o.fill(v); await o.press("Tab"); };
+    await go("Tên sản phẩm", "Hộp bánh tiramisu");
+    await go("Số lượng", "1000");
+    await go("Dài", "95"); await go("Rộng", "95"); await go("Cao", "240");
+    await go("Dài nguyên", "1100"); await go("Rộng nguyên", "800");
+    // Ô Giấy là danh sách thả riêng của phần mềm, không phải select gốc.
+    const o = page.locator(".tg-field").filter({ has: page.getByText("Giấy", { exact: true }) }).first();
+    await o.getByText(/Chọn giấy/).click();
+    await page.getByText(/^Duplex 300/).first().click();
+    await page.waitForTimeout(800);
+  }
   const dai = lb("Khổ tờ in dài").locator("input");
   const rong = lb("Khổ tờ in rộng").locator("input");
   await dai.fill("415"); await dai.press("Tab");
